@@ -191,6 +191,37 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "the capture reports each completed retrieve, rerank and generator duration" do
+    manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
+    rows = [ photo_manual_row(24), photo_manual_row(9) ]
+    cassette = Cassette.new(rows, @account.id, manual.canonical_uri)
+    def cassette.rerank(payload)
+      super
+      results = payload.fetch(:sources).each_index.map do |index|
+        OpenStruct.new(index: index, relevance_score: 1.0)
+      end
+      Struct.new(:results, :next_token).new(results, nil)
+    end
+    result = nil
+    events = Rag::ValidationCapture.capture do
+      result = with_providers(cassette) { run_text(manual, cassette) }
+    end
+
+    assert_equal "completed", result.fetch(:status)
+    retrieves = events.select { |row| row["kind"] == "retrieve_result" }
+    reranks = events.select { |row| row["kind"] == "companion_rerank" && row["api_called"] }
+    generators = events.select { |row| row["kind"] == "companion_direct" }
+    assert_equal result[:calls].fetch("retrieve"), retrieves.size
+    assert_equal 1, result[:calls].fetch("rerank")
+    assert_equal [ "applied" ], reranks.pluck("result")
+    assert_equal 1, generators.size
+    (retrieves + reranks + generators).each do |row|
+      latency = row.fetch("latency_ms")
+      assert_kind_of Integer, latency
+      assert_operator latency, :>=, 0
+    end
+  end
+
   test "the photo job stores the same pending as the text turn and the flag adds no calls" do
     manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
     row = JSON.parse(Rails.root.join("test/fixtures/field_companion/thyssen_ea_t4/chunks.json").read)

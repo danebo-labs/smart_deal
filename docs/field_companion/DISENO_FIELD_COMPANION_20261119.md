@@ -2,7 +2,7 @@
 
 Origen: 19 de noviembre de 2026. Plan vigente revisado el 24 de noviembre de 2026.
 
-Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Siguiente trabajo: Paso 0 de la [sección 5](#5-plan-paso-a-paso).**
+Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Paso 0 aceptado offline. El Paso 1 queda pendiente de autorización.**
 
 Cómo leer este documento:
 
@@ -16,7 +16,7 @@ Cómo leer este documento:
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
 | F3 | La foto entra al caso con procedencia | Implementada. Foto aceptada en vivo; continuidad bloqueada |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Por hacer** |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Paso 0 aceptado offline. Pasos 1–8 pendientes.** |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -404,6 +404,62 @@ Si el vivo muestra que el intérprete no reconoce cómo llama el técnico a un c
 El informe completo de la revisión, con la evidencia turno por turno, está en `tmp/arch_review/INFORME_REVISION_F1_F3_20261124.md` (local, ignorado por git). Donde ese informe y este plan difieren, manda este plan (decisiones 1 y 2 de la sección 3.9).
 
 ## 8. Historial (no es contrato)
+
+### Paso 0 · Base, fixtures y medición · 24-nov-2026
+
+El commit «Field Companion: caracteriza y mide el Paso 0 offline» contiene este registro y parte del plan guardado en `094e60dad84722ba0002e7ea90c9dfb6dd1e4019`.
+
+Se cotejaron 13 turnos con sus capturas (120 T4–T5, 121 T1–T6 y 122 T1–T5). El replay fijó el veto de Otis T2, la divergencia entre publicación y pendiente en Otis T5, la cita de DCL asentada en DOS en Otis T6 y la republicación tras el cierre en Thyssen T5. La captura de validación registra `latency_ms` en `interpreter_response`, `diagnostic_review` (respuesta), `retrieve_result`, `companion_rerank` y `companion_direct`. La solicitud `diagnostic_review` registra el `message_text` enviado, incluidos los índices de evidencia.
+
+| Ejecución | `FIELD_CHECK_OUTCOME` | Pruebas | Aserciones | Fallos | Errores | Omisiones |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Batería acumulada | `true` | 628 | 8327 | 0 | 0 | 1 |
+| Batería acumulada | `false` | 628 | 8325 | 0 | 0 | 1 |
+| Pruebas nuevas del Paso 0 | `true` | 7 | 176 | 0 | 0 | 0 |
+| Pruebas nuevas del Paso 0 | `false` | 7 | 172 | 0 | 0 | 0 |
+
+Se usaron la semilla `4143` y PostgreSQL local aislado, con salida de red restringida a esa base. La omisión histórica es la auditoría fotográfica optativa que requiere `AUDIT_THYSSEN_PHOTO_PATH`. Se verificó la instrumentación con dobles de los proveedores. Quedaron sin ejecutar el Minitest completo, la auditoría optativa y la medición en vivo.
+
+**Archivos exactos de la batería acumulada de F3 (628 pruebas).** La ejecución histórica del Paso 0 usó esta lista y excluyó la prueba nueva `/capture_reports_each/` del archivo del job fotográfico. Las pruebas nuevas se ejecutaron por separado.
+
+```text
+test/services/rag/thyssen_audit_grant_test.rb
+test/services/rag/thyssen_b_replay_test.rb
+test/services/rag/otis_case29_full_replay_test.rb
+test/services/rag/otis_case29_live_run2_test.rb
+test/services/rag/otis_case29_replay2_test.rb
+test/services/rag/otis_case29_replay3_test.rb
+test/services/rag/otis_case29_replay_test.rb
+test/services/rag/otis_case29_rubric_test.rb
+test/services/rag/otis_case29_runner_test.rb
+test/services/rag/pilot_nov19_regression_test.rb
+test/services/rag/pilot_elevator_closure_test.rb
+test/services/rag/active_photo_context_test.rb
+test/services/rag/photo_observation_continuity_test.rb
+test/services/rag/photo_retrieval_snapshot_test.rb
+test/services/rag/companion_turn_publication_test.rb
+test/services/rag/diagnostic_turn_test.rb
+test/services/rag/stage2_retirement_test.rb
+test/services/rag/functional_report_test.rb
+test/services/rag/check_outcome_flag_test.rb
+test/services/rag/pending_budget_test.rb
+test/services/rag/pending_question_test.rb
+test/services/rag/turn_perception_test.rb
+test/services/rag/work_context_reducer_test.rb
+test/services/rag/provenance_segmenter_test.rb
+test/services/rag/followup_question_publication_test.rb
+test/services/rag/followup_question_test.rb
+test/services/rag/unconfirmed_applicability_test.rb
+test/services/field_cases/check_outcome_reopen_test.rb
+test/services/field_cases/close_race_test.rb
+test/services/field_cases/open_text_test.rb
+test/services/field_cases/persistence_test.rb
+test/services/field_cases/pilot_elevator_t12_test.rb
+test/controllers/field_companion_haiku55_journey_test.rb
+test/controllers/field_companion_stage1_photo_job_test.rb
+test/controllers/thyssen_ea_measurement_case_test.rb
+test/services/field_photo_observation_test.rb
+```
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 

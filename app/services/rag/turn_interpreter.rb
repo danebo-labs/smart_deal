@@ -283,7 +283,7 @@ module Rag
       stage = STAGE_EXTRACT
       usage = response.usage
       track_paid_call(usage, latency_ms)
-      record_interpreter_response(response)
+      record_interpreter_response(response, latency_ms: latency_ms)
       raw = extract_tool_input(response.output&.message&.content)
       record_interpreter_raw(raw)
       stop_reason = response.respond_to?(:stop_reason) ? response.stop_reason.to_s : ""
@@ -372,21 +372,23 @@ module Rag
       review = DiagnosticReview.new(raw: raw, turn: @turn, episode: @episode, photo_context: current_photo)
       review_params = params.deep_dup
       review_params[:system] = [ { text: review.prompt } ]
-      review_params[:messages].first[:content].first[:text] = JSON.generate(review.input(goal: @episode.goal&.dig("text"), facts: @episode.facts))
+      message_text = JSON.generate(review.input(goal: @episode.goal&.dig("text"), facts: @episode.facts))
+      review_params[:messages].first[:content].first[:text] = message_text
       review_params[:inference_config][:max_tokens] = DiagnosticReview::MAX_TOKENS
       tool = review_params.dig(:tool_config, :tools).sole.fetch(:tool_spec)
       tool[:description] = "Adjudicate the published check and the reported test using evidence indexes."
       tool[:input_schema] = { json: DiagnosticReview.schema }
 
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      ValidationCapture.record("diagnostic_review", "stage" => "request")
+      ValidationCapture.record("diagnostic_review", "stage" => "request", "message_text" => message_text)
       record_interpreter_request(review_params)
       response = invoke_converse(client, review_params)
       usage = response.usage
-      track_paid_call(usage, elapsed_since(started))
-      record_interpreter_response(response)
+      latency_ms = elapsed_since(started)
+      track_paid_call(usage, latency_ms)
+      record_interpreter_response(response, latency_ms: latency_ms)
       output = extract_tool_input(response.output&.message&.content)
-      ValidationCapture.record("diagnostic_review", "stage" => "response", "output" => output)
+      ValidationCapture.record("diagnostic_review", "stage" => "response", "output" => output, "latency_ms" => latency_ms)
       return [ nil, usage ] if response.respond_to?(:stop_reason) && response.stop_reason.to_s == "max_tokens"
 
       replacement = review.apply(output)
@@ -617,7 +619,7 @@ module Rag
       ValidationCapture.record("interpreter_request", payload)
     end
 
-    def record_interpreter_response(response)
+    def record_interpreter_response(response, latency_ms:)
       return unless ValidationCapture.active?
 
       ValidationCapture.record(
@@ -626,6 +628,7 @@ module Rag
         "result" => "returned",
         "operation" => "interpreter",
         "links" => "interpreter_request",
+        "latency_ms" => latency_ms,
         "response" => serialize_observed(response)
       )
     end

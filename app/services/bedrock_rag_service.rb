@@ -1812,20 +1812,21 @@ class BedrockRagService
 
   def companion_candidate_order(chunks, question:)
     api_called = chunks.size >= 2 && question.to_s.strip.present?
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC) if api_called
     ordered = Rag::CompanionCandidateOrder.call(
       chunks,
       question: question,
       client: @client,
       region: @region
     )
-    note_companion_rerank("applied", chunks.size, ordered.size, nil, ordered: ordered, api_called: api_called)
+    note_companion_rerank("applied", chunks.size, ordered.size, ordered: ordered, api_called: api_called, started: started)
     ordered
   rescue StandardError => error
-    note_companion_rerank("error", chunks.size, 0, error, api_called: api_called, kept: "retrieve_order")
+    note_companion_rerank("error", chunks.size, 0, error, api_called: api_called, kept: "retrieve_order", started: started)
     chunks
   end
 
-  def note_companion_rerank(result, requested, returned, error = nil, ordered: nil, api_called: nil, kept: nil)
+  def note_companion_rerank(result, requested, returned, error = nil, ordered: nil, api_called: nil, kept: nil, started: nil)
     payload = {
       "result" => result,
       "operation" => "rerank",
@@ -1834,6 +1835,7 @@ class BedrockRagService
       "returned" => returned,
       "api_called" => api_called == true
     }
+    payload["latency_ms"] = elapsed_ms_since(started) if started
     payload["kept"] = kept if kept
     if ordered
       payload["order"] = Array(ordered).each_with_index.map { |chunk, index|
@@ -3607,8 +3609,9 @@ class BedrockRagService
     transport_attempt = 0
     limit = armed_retrieve_limit
     limit.begin_logical! if limit&.armed?
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC) if Rag::ValidationCapture.active?
     begin
-      Bedrock::AuroraColdStartRetry.with_retry(
+      response = Bedrock::AuroraColdStartRetry.with_retry(
         error_classes: [ Aws::BedrockAgentRuntime::Errors::ServiceError ],
         on_retry: (Rag::ValidationCapture.active? ? method(:note_cold_start_retry) : nil)
       ) do
@@ -3620,10 +3623,21 @@ class BedrockRagService
         ) if Rag::ValidationCapture.active?
         @client.retrieve(params)
       end
+      if started
+        Rag::ValidationCapture.record(
+          "retrieve_result", "stage" => "retrieve", "result" => "returned",
+          "latency_ms" => elapsed_ms_since(started), "transport_attempt" => transport_attempt
+        )
+      end
+      response
     rescue StandardError => error
-      record_terminal_remote_error("retrieve", error, transport_attempt)
+      record_terminal_remote_error("retrieve", error, transport_attempt, latency_ms: (elapsed_ms_since(started) if started))
       raise
     end
+  end
+
+  def elapsed_ms_since(started)
+    ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
   end
 
   def record_retrieve_and_generate_request(params)
@@ -3683,19 +3697,19 @@ class BedrockRagService
     )
   end
 
-  def record_terminal_remote_error(operation, error, transport_attempt)
+  def record_terminal_remote_error(operation, error, transport_attempt, latency_ms: nil)
     return unless Rag::ValidationCapture.active?
 
     reason = error.respond_to?(:message) ? error.message.to_s : ""
-    Rag::ValidationCapture.record(
-      "terminal_error",
+    Rag::ValidationCapture.record("terminal_error", {
       "stage" => operation,
       "result" => "error",
       "operation" => operation,
       "error_class" => error.class.name,
       "reason" => reason.presence || "unavailable",
-      "transport_attempt" => transport_attempt.to_i
-    )
+      "transport_attempt" => transport_attempt.to_i,
+      "latency_ms" => latency_ms
+    }.compact)
   end
 
   # Exhaustive queries retrieve broadly, then rerank down before generation.

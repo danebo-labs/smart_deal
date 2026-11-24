@@ -16,7 +16,7 @@ class FieldPhotoAnalysisService
   DEFAULT_MODEL = "claude-sonnet-5-5"
 
   def initialize(binary:, content_type:, filename:, locale:, account_id:, user_id:,
-                 conv_session_id:, correlation_id:, client: nil, visual_task_context: nil)
+                 conv_session_id:, correlation_id:, client: nil, visual_task_context: nil, observation_summary: false)
     @binary = binary
     @content_type = content_type
     @filename = filename
@@ -27,6 +27,7 @@ class FieldPhotoAnalysisService
     @correlation_id = correlation_id
     @client = client
     @context = Rag::VisualTaskContext.coerce(visual_task_context)
+    @observation_summary = observation_summary
   end
 
   def call
@@ -46,7 +47,8 @@ class FieldPhotoAnalysisService
         content_type: @content_type,
         filename: @filename,
         locale: @locale,
-        visual_task_context: @context
+        visual_task_context: @context,
+        observation_summary: @observation_summary
       ),
       filename: @filename,
       max_tokens: BatchChunkingPrompt::WEB_PAGE_MAX_TOKENS,

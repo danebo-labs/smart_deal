@@ -1,0 +1,77 @@
+{
+  "otis_t1": {
+    "source": "20261120T121417Z/otis-t1/capture.json, evento 19",
+    "reading": {
+      "canonical_component": "Terminal de servicio portátil con pantalla",
+      "manufacturer": "UNKNOWN",
+      "model": "UNKNOWN",
+      "subsystem": "CONTROLLER_LOGIC",
+      "condition": "UNKNOWN",
+      "visible_text": [
+        "Ad** COR CR ][][",
+        "C> U00D00 D 1C",
+        "MODULE",
+        "FUNCTION",
+        "SET",
+        "7 DISP STATE D",
+        "8 ENT CALL E",
+        "9 TEST F",
+        "4 DISP IN A",
+        "5 SEL OUT B",
+        "6 C",
+        "1 ON",
+        "2 UP",
+        "3 DOWN",
+        "0 OFF",
+        "GO ON GO BACK",
+        "CLEAR ENTER"
+      ],
+      "summary": "En la foto se ve una consola de servicio portátil azul con pantalla verde y teclado. La pantalla muestra dos líneas de texto codificado, pero desde esta imagen no puedo saber qué significan ni si tienen relación con la puerta del piso 3 que se abre otra vez al intentar cerrar. Si puedes, fíjate en si el texto de la pantalla cambia justo cuando la puerta se invierte y anótalo tal como aparece.",
+      "relevance_to_goal": "uncertain",
+      "target_visible": true
+    }
+  },
+  "otis_t3": {
+    "source": "20261120T121417Z/otis-t3/capture.json, evento 19",
+    "reading": {
+      "canonical_component": "Guía inferior de puerta (umbral)",
+      "manufacturer": "UNKNOWN",
+      "model": "UNKNOWN",
+      "subsystem": "DOOR_OPERATOR",
+      "condition": "DEGRADED",
+      "visible_text": [],
+      "summary": "En la foto se ve una ranura metálica larga, probablemente la guía por donde se desliza la puerta, con bastante suciedad acumulada: restos oscuros, algo de óxido y pequeños residuos sueltos. No puedo confirmar desde aquí que sea la guía del piso 3 ni relacionar esta suciedad con la falla de cierre y reapertura. Si puedes, revisa a simple vista si la ranura está libre en todo su recorrido y si hay residuos que puedan estorbar el paso del patín de la puerta.",
+      "relevance_to_goal": "relevant",
+      "target_visible": true
+    }
+  },
+  "thyssen_schematic": {
+    "source": "20261124T181108Z/thyssen-t4/capture.json, evento 27",
+    "reading": {
+      "canonical_component": "Diagrama de plugueado de tablero de comando",
+      "manufacturer": "UNKNOWN",
+      "model": "UNKNOWN",
+      "subsystem": "CONTROLLER_LOGIC",
+      "condition": "UNKNOWN",
+      "visible_text": [
+        "PLUGAGAO DO Q DE COMANDO",
+        "PV-1",
+        "PV-2",
+        "PV-3",
+        "MO-1",
+        "MO6",
+        "MO-2",
+        "MO-5",
+        "RIB1",
+        "RIB2",
+        "ND1",
+        "ND2",
+        "ND3",
+        "MANUT"
+      ],
+      "summary": "Es una captura de un esquema escaneado que parece mostrar la distribución de bornes por bloques (PV-1, PV-2, PV-3, MO-1, MO-2, RIB1, ND1, MANUT, entre otros) de un tablero de comando. Con esta resolución no logro leer con certeza los rótulos RA-53, RA-94 ni P28, así que no puedo confirmar dónde están ni qué función tienen en tu medición de 0 Vcc. Un control visual posible: buscá en el esquema el bloque donde aparece P28 y comparalo, mirando, con el marcado impreso en el borne real del tablero para asegurarte de que medís el mismo punto.",
+      "relevance_to_goal": "uncertain",
+      "target_visible": null
+    }
+  }
+}

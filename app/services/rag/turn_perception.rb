@@ -114,15 +114,15 @@ module Rag
       end
     end
 
-    def self.build(raw, turn:, episode:, catalog:, viewer_account:, require_work_change_evidence: false)
-      new(raw:, turn:, episode:, catalog:, viewer_account:, require_work_change_evidence:).build
+    def self.build(raw, turn:, episode:, catalog:, viewer_account:, require_work_change_evidence: false, photo_context: nil)
+      new(raw:, turn:, episode:, catalog:, viewer_account:, require_work_change_evidence:, photo_context:).build
     end
 
     def self.same_equipment_reply?(turn)
       FollowupQueryRewriter.normalize_label(turn).match?(SAME_EQUIPMENT_REPLY)
     end
 
-    def self.tool_schema(contextual: false)
+    def self.tool_schema(contextual: false, photo: false)
       schema = {
         type: "object",
         additionalProperties: false,
@@ -190,6 +190,9 @@ module Rag
         schema[:required] += [ "diagnosis" ]
         schema[:properties][:diagnosis] = DiagnosticTurn.schema
         schema[:properties][:part_replies][:items][:properties][:reason] = { type: "string", maxLength: MAX_MISSING_CHARS }
+      end
+      if photo
+        schema[:properties][:part_replies][:items][:properties][:source] = { type: "string", enum: %w[photo] }
       end
       schema
     end
@@ -356,8 +359,11 @@ module Rag
       return nil unless item.is_a?(Hash)
 
       item = item.deep_stringify_keys
-      allowed = CheckOutcomeFlag.enabled? ? PART_REPLY_KEYS + %w[missing reason] : PART_REPLY_KEYS
+      allowed = CheckOutcomeFlag.enabled? ? PART_REPLY_KEYS + %w[missing reason source] : PART_REPLY_KEYS
       return nil if (item.keys - allowed).any?
+      if item.key?("source")
+        return nil unless item["source"] == "photo" && item["part_id"].present? && item["state"].in?(%w[complete partial])
+      end
       return nil unless item["question_id"].is_a?(String)
       return nil unless item.key?("part_id")
       return nil unless item["part_id"].nil? || item["part_id"].is_a?(String)
@@ -414,13 +420,14 @@ module Rag
         }
     end
 
-    def initialize(raw:, turn:, episode:, catalog:, viewer_account:, require_work_change_evidence:)
+    def initialize(raw:, turn:, episode:, catalog:, viewer_account:, require_work_change_evidence:, photo_context:)
       @raw = raw
       @turn = TurnText.truncate(turn)
       @episode = episode || ActiveEpisode.new
       @catalog = catalog
       @viewer_account = viewer_account
       @require_work_change_evidence = require_work_change_evidence
+      @photo_context = photo_context
       @field_rejections = []
       @catalog_disagreements = []
       @adjustments = []
@@ -463,12 +470,16 @@ module Rag
       end
       checks = recover_stated_not_done(checks) if CheckOutcomeFlag.enabled? && diagnosis.nil?
       replies = prepared.is_a?(Hash) ? Array(prepared["part_replies"]) : []
+      visual_replies, replies = replies.partition { |reply| reply["source"] == "photo" }
+      visual_replies.select! { |reply| @photo_context&.reply_span(reply["quote"]) }
       if diagnosis
         observations = (observations + [ diagnosis.symptom, diagnosis.test ]).compact.uniq
       else
         replies = legacy_part_replies(replies.reject { |reply| reply["state"] == "obsolete" }, data, checks, observations)
       end
       observations = absorb_quote_observations(observations, replies)
+      replies += visual_replies
+      @part_replies_field = "present" if visual_replies.any?
       observations = cap_observations(observations)
       @correction = ObservationCorrection.resolve(
         turn: @turn, observations: observations, assertions: assertions
@@ -2231,7 +2242,7 @@ module Rag
     def pending_answer?(resolution, identities, replies)
       if documented_context_pending?
         if AnswerContract.active?(@episode) && @part_replies_field == "present"
-          return AnswerContract.open_reply_proposed?(@episode, @turn, replies)
+          return AnswerContract.open_reply_proposed?(@episode, @turn, replies, photo_context: @photo_context)
         end
 
         # Stage 2: on a contract episode with the flag on, only a part_reply

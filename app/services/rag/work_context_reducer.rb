@@ -614,20 +614,21 @@ module Rag
       :closed_reply?, :connection_stems, :question_parts, :component_parts,
       :other_connection?
 
-    def self.apply!(episode:, perception:, decision:, turn:, correlation_id:, now:)
+    def self.apply!(episode:, perception:, decision:, turn:, correlation_id:, now:, photo_context: nil)
       new(
         episode: episode, perception: perception, decision: decision,
-        turn: turn, correlation_id: correlation_id, now: now
+        turn: turn, correlation_id: correlation_id, now: now, photo_context: photo_context
       ).apply!
     end
 
-    def initialize(episode:, perception:, decision:, turn:, correlation_id:, now:)
+    def initialize(episode:, perception:, decision:, turn:, correlation_id:, now:, photo_context: nil)
       @episode = episode
       @perception = perception
       @decision = decision
       @turn = turn.to_s
       @correlation_id = correlation_id
       @now = now
+      @photo_context = photo_context if photo_context&.correlation_id == correlation_id
     end
 
     def apply!
@@ -1495,7 +1496,8 @@ module Rag
         correlation_id: @correlation_id,
         proposals: proposals,
         contract: @contract_at_entry,
-        field: field
+        field: field,
+        photo_context: @photo_context
       )
       promote_settled_main_clarification if @contract_at_entry
     end

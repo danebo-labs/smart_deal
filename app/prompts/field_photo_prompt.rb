@@ -116,7 +116,7 @@ module FieldPhotoPrompt
     }
   ].freeze
 
-  def self.user_content(binary:, content_type:, filename:, locale: nil, visual_task_context: nil)
+  def self.user_content(binary:, content_type:, filename:, locale: nil, visual_task_context: nil, observation_summary: false)
     blocks = BatchChunkingPrompt.user_content(
       binary:       binary,
       content_type: content_type,
@@ -124,9 +124,11 @@ module FieldPhotoPrompt
       locale:       locale
     )
     context = Rag::VisualTaskContext.coerce(visual_task_context)
-    return blocks unless context&.relevance_anchor?
-
-    blocks + [ { type: "text", text: context_block(context) } ]
+    blocks += [ { type: "text", text: context_block(context) } ] if context&.relevance_anchor?
+    if observation_summary
+      blocks += [ { type: "text", text: "For this case, use summary only for directly visible observations. Start with the evidence relevant to the question. Report visible conditions and legible text, including uncertainty about what is visible. Leave out technician reports, inferred causes, procedures and suggested checks." } ]
+    end
+    blocks
   end
 
   def self.context_block(context)

@@ -79,6 +79,10 @@ module Rag
       [ PROMPT, PART_REPLY_GUIDANCE, (DiagnosticTurn::GUIDANCE if contextual) ].compact.join("\n")
     end
 
+    PHOTO_REPLY_GUIDANCE = <<~GUIDANCE.freeze
+      The correlated active_photo_context is a reading of the image attached to this message. Interpret it with the current message and the published check. Keep visible labels and conditions separate from what the technician reports and from documentary facts. Use only an explicit visible detail that actually answers the check. If it does, return the existing question and part IDs, source "photo", and a literal quote from the visual summary or a visible field. Use complete or partial as warranted. An assertion or observation attributed to the technician, and a diagnosis of the outcome of a functional test, still has to come from the technician's message. A printed value is not a field measurement.
+    GUIDANCE
+
     Result = Data.define(
       :perception, :fallback, :status, :latency_ms, :input_tokens, :output_tokens, :model_id,
       :error_class, :error_reason, :stage
@@ -150,9 +154,11 @@ module Rag
 
     def converse_params
       contextual = CheckOutcomeFlag.enabled? && @session.is_a?(FieldCases::TurnContext)
+      prompt = self.class.system_prompt(contextual: contextual)
+      prompt = [ prompt, PHOTO_REPLY_GUIDANCE ].join("\n") if current_photo
       {
         model_id: MODEL_ID,
-        system: [ { text: self.class.system_prompt(contextual: contextual) } ],
+        system: [ { text: prompt } ],
         messages: [
           { role: "user", content: [ { text: JSON.generate("turn" => @turn, "work_context" => work_context) } ] }
         ],
@@ -163,7 +169,7 @@ module Rag
               tool_spec: {
                 name: TOOL_NAME,
                 description: contextual ? "Interpret a technician turn and propose the next diagnostic objective." : "Classify one technician turn.",
-                input_schema: { json: TurnPerception.tool_schema(contextual: contextual) }
+                input_schema: { json: TurnPerception.tool_schema(contextual: contextual, photo: current_photo.present?) }
               }
             }
           ],
@@ -335,10 +341,17 @@ module Rag
       )
     end
 
+    def current_photo
+      return unless CheckOutcomeFlag.enabled? && @session.is_a?(FieldCases::TurnContext)
+      return unless @active_photo_context&.correlation_id == @correlation_id && @active_photo_context&.reply_text
+
+      @active_photo_context
+    end
+
     def build_perception(raw)
       TurnPerception.build(
         raw, turn: @turn, episode: @episode, catalog: @catalog, viewer_account: @viewer_account,
-        require_work_change_evidence: @session.is_a?(FieldCases::TurnContext)
+        require_work_change_evidence: @session.is_a?(FieldCases::TurnContext), photo_context: current_photo
       )
     end
 
@@ -352,13 +365,13 @@ module Rag
       return true unless perception.diagnosis
 
       terminal = perception.part_replies.select { |row| row["state"].in?(%w[complete unknown contradictory]) }
-      !AnswerContract.open_reply_proposed?(@episode, @turn, terminal)
+      !AnswerContract.open_reply_proposed?(@episode, @turn, terminal, photo_context: current_photo)
     end
 
     def review_diagnosis(client, params, raw)
-      review = DiagnosticReview.new(raw: raw, turn: @turn, episode: @episode)
+      review = DiagnosticReview.new(raw: raw, turn: @turn, episode: @episode, photo_context: current_photo)
       review_params = params.deep_dup
-      review_params[:system] = [ { text: DiagnosticReview::PROMPT } ]
+      review_params[:system] = [ { text: review.prompt } ]
       review_params[:messages].first[:content].first[:text] = JSON.generate(review.input(goal: @episode.goal&.dig("text"), facts: @episode.facts))
       review_params[:inference_config][:max_tokens] = DiagnosticReview::MAX_TOKENS
       tool = review_params.dig(:tool_config, :tools).sole.fetch(:tool_spec)

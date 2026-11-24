@@ -925,11 +925,15 @@ class BedrockRagService
       # The composed query also carries earlier observations. The order reads
       # the technician's turn; the generation window does not grow.
       if window.positive?
+        # The case photo snapshot already leads with the admitted message.
+        # Rerank the same window against that message without retrieving it again.
+        case_photo = Rag::CheckOutcomeFlag.enabled? && conv_session.is_a?(FieldCases::TurnContext) &&
+          conv_session.admitted_photo_context&.correlation_id == query_correlation_id
         chunks = with_turn_candidates(
           chunks, raw_turn: raw_turn, question: question, entity_s3_uris: attempt_uris, entity_sources: entity_sources,
           force_entity_filter: force_entity_filter && index.zero?, vector: vector, attribution: attribution,
           correlation_id: query_correlation_id
-        )
+        ) unless case_photo
         if chunks.any?
           chunks = Rag::CompanionCaseRecord.fresh_window(
             companion_candidate_order(chunks, question: raw_turn), window,
@@ -2740,12 +2744,16 @@ class BedrockRagService
     # draft when the only rejection is an uncited state word (20261120T230532Z).
     result[:recoverable_answer] = guarded if reference_mode && !accepted && citation_gap_only?(result)
     if reference_mode && accepted
+      visual_observation = current_photo_observation(conv_session, correlation_id)
       unless reference_confirmed
         filter_unconfirmed_reference!(result, citations: citations, passages: passages, chunks: chunks,
-          question: question, locale: locale, technician_texts: technician_texts)
+          question: question, locale: locale, technician_texts: technician_texts,
+          photo_labels: Array(visual_observation&.dig("visible_text")))
       end
-      if result[:applicability_violation] || (result[:citations].empty? && !@companion_followup&.valid?)
+      if result[:applicability_violation]
         result[:route_outcome] = :abstained
+      elsif result[:citations].empty? && !@companion_followup&.valid?
+        result[:route_outcome] = :abstained unless published_photo_observation?(result[:answer], visual_observation)
       else
         notice = I18n.t("rag.controller_reference_boundary", locale: locale)
         if parameter_review
@@ -2785,6 +2793,22 @@ class BedrockRagService
     capture_cited_sources(result[:citations])
     attach_direct_case!(result, chunks, correlation_id)
     result
+  end
+
+  def current_photo_observation(session, correlation_id)
+    return unless Rag::CheckOutcomeFlag.enabled? && session.is_a?(FieldCases::TurnContext)
+
+    context = session.admitted_photo_context
+    context&.accepted_observation if context&.correlation_id == correlation_id
+  end
+
+  # This answer has already cleared safety and the reference filter. The
+  # visual observation can stand on its own when no manual fact is published.
+  def published_photo_observation?(answer, observation)
+    return false if observation.nil?
+
+    Rag::ProvenanceSegmenter.call(answer: answer, citations: [], visual_observation: observation)
+      .any? { |segment| segment["band"] == Rag::ProvenanceSegmenter::VISUAL_OBSERVATION }
   end
 
   def restore_diagnostic_result!(result, diagnosis, question, locale)
@@ -2981,9 +3005,9 @@ class BedrockRagService
     result
   end
 
-  def filter_unconfirmed_reference!(result, citations:, passages:, chunks:, question:, locale:, technician_texts: [])
+  def filter_unconfirmed_reference!(result, citations:, passages:, chunks:, question:, locale:, technician_texts: [], photo_labels: [])
     filtered = Rag::DocumentIdentityScope.unconfirmed_reference_filter(
-      result[:answer], chunks, question, technician_texts: technician_texts
+      result[:answer], chunks, question, technician_texts: technician_texts, photo_labels: photo_labels
     )
     kind = :identity_assertion if filtered.identity
     if filtered.removed.any?

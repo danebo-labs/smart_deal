@@ -6,6 +6,7 @@
 class FieldPhotoObservation
   SCHEMA_VERSION = 1
   MAX_BYTES = 2048
+  MAX_SUMMARY_CHARS = 300
   MAX_CHARS = 80
   MAX_VISIBLE_TEXT = 24
   FINGERPRINT_RE = /\A[0-9a-f]{64}\z/
@@ -45,7 +46,7 @@ class FieldPhotoObservation
     def sanitize(raw)
       payload = build_payload(raw)
       return nil if payload.nil?
-      return nil if JSON.generate(payload).bytesize > MAX_BYTES
+      return nil if JSON.generate(payload.except("observed_summary")).bytesize > MAX_BYTES
 
       payload
     end
@@ -62,7 +63,7 @@ class FieldPhotoObservation
 
     # Bounded projection. target_visible and relevance_to_goal are the values
     # FieldPhotoAnalysisService already normalized. They are not read from parsed.
-    def from_analysis(parsed:, model_id:, target_visible: nil, relevance_to_goal: nil)
+    def from_analysis(parsed:, model_id:, target_visible: nil, relevance_to_goal: nil, include_summary: false)
       data = parsed.to_h.stringify_keys
       payload = {
         "schema_version" => SCHEMA_VERSION,
@@ -78,19 +79,21 @@ class FieldPhotoObservation
         "relevance_to_goal" => relevance_to_goal
       }
       trim_visible_text_to_budget!(payload)
+      summary = squish_string(data["summary"]) if include_summary
+      payload["observed_summary"] = summary.first(MAX_SUMMARY_CHARS) if summary.present?
       payload
     end
 
     # Job gate. persist! stays for a caller that already holds a known payload.
     # A previous observation on this row is left in place unless status is stored.
-    def accept!(photo:, parsed:, model_id:, target_visible: nil, relevance_to_goal: nil)
+    def accept!(photo:, parsed:, model_id:, target_visible: nil, relevance_to_goal: nil, include_summary: false)
       if photo.nil?
         return Acceptance.new(status: "unavailable", observation: nil, reason: "persistence_failure")
       end
 
       candidate = from_analysis(
         parsed: parsed, model_id: model_id,
-        target_visible: target_visible, relevance_to_goal: relevance_to_goal
+        target_visible: target_visible, relevance_to_goal: relevance_to_goal, include_summary: include_summary
       )
       reason = rejection_reason(candidate)
       return Acceptance.new(status: "invalid", observation: nil, reason: reason) if reason
@@ -173,7 +176,7 @@ class FieldPhotoObservation
 
     def rejection_reason(candidate)
       return "invalid_enum" if invalid_enum?(candidate)
-      return "over_budget" if JSON.generate(candidate).bytesize > MAX_BYTES
+      return "over_budget" if JSON.generate(candidate.except("observed_summary")).bytesize > MAX_BYTES
       return "invalid_shape" if sanitize(candidate).nil?
 
       nil
@@ -216,6 +219,13 @@ class FieldPhotoObservation
       return nil unless CONDITIONS.include?(data["condition"])
       return nil if visible_text.nil? || target_visible == :invalid || relevance == :invalid
 
+      summary = data["observed_summary"]
+      if data.key?("observed_summary")
+        return nil unless summary.is_a?(String) && summary.present? && summary.length <= MAX_SUMMARY_CHARS
+
+        summary = summary.squish
+      end
+
       {
         "schema_version" => schema_version,
         "prompt_fingerprint" => fingerprint,
@@ -228,7 +238,7 @@ class FieldPhotoObservation
         "visible_text" => visible_text,
         "target_visible" => target_visible,
         "relevance_to_goal" => relevance
-      }
+      }.tap { |payload| payload["observed_summary"] = summary if summary.present? }
     end
 
     def bounded_string(value)

@@ -70,6 +70,22 @@ class Rag::UnconfirmedApplicabilityTest < ActiveSupport::TestCase
     end
   end
 
+  test "an observed label survives reference filtering without authorizing a function or an action" do
+    labels = [ "XQ7" ]
+    observation = "En la foto se lee el rótulo XQ7."
+    hidden_source = "El borne XQ7 aparece en el equipo."
+    unsupported_function = "En la foto, XQ7 sirve para habilitar el circuito."
+    action = "En la foto se lee XQ7. Corta la tensión en XQ7."
+
+    keep = Rag::DocumentIdentityScope.unconfirmed_reference_filter(observation, [ @zephyr ], "", photo_labels: labels)
+    assert_equal observation, keep.text
+
+    [ hidden_source, unsupported_function, action ].each do |answer|
+      filtered = Rag::DocumentIdentityScope.unconfirmed_reference_filter(answer, [ @zephyr ], "", photo_labels: labels)
+      assert filtered.removed.any?, answer
+    end
+  end
+
   test "a qualified manual reference in the same paragraph is published" do
     answer = "Según el manual uP-900, p. 12, se indica enviar la cabina al piso inferior. No está confirmado que ese procedimiento aplique a este equipo."
     assert_nil classify(answer)

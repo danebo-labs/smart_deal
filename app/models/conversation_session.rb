@@ -1131,7 +1131,7 @@ class ConversationSession < ApplicationRecord
       episode_id: context_episode.episode_id
     )
     record_answer_contract(opened_episode) if opened_episode
-    photo_context = Rag::ActivePhotoContext.resolve(episode: context_episode, viewer_account: account)
+    photo_context = owner_photo_context(context_episode)
     photo_status = photo_context.status
     interpreted = Rag::TurnInterpreter.call(
       turn: admitted,
@@ -1172,6 +1172,10 @@ class ConversationSession < ApplicationRecord
     record_document_focus(focus_before)
   end
 
+  def owner_photo_context(episode)
+    Rag::ActivePhotoContext.resolve(episode: episode, viewer_account: account)
+  end
+
   def apply_owner_perception!(turn, interpreted, correlation_id, user_id, now, locale, focus, photo_context, opened_episode: nil, answer_contract: Rag::AnswerContract::VERSION)
     self.turn_next_check_note = nil
     perception = interpreted.perception
@@ -1210,7 +1214,7 @@ class ConversationSession < ApplicationRecord
     end
     Rag::WorkContextReducer.apply!(
       episode: working, perception: perception, decision: decision,
-      turn: turn, correlation_id: correlation_id, now: now
+      turn: turn, correlation_id: correlation_id, now: now, photo_context: photo_context
     )
     self.turn_next_check_note = working.next_check_note
     remember_answer_report!(working.answer_report, correlation_id)

@@ -28,8 +28,16 @@ module Rag
     GUIDE_OBSERVATION = "La foto de la guía es el dato nuevo. No pidas ejecutar ajustes mecánicos ni un procedimiento de un operador que no está confirmado. " \
       "La pregunta pide si la hoja llega al cierre o se detiene antes, o si algo en la guía la traba, roza u obstruye."
 
-    Part = Data.define(:question_id, :part_id, :text, :state_before, :state, :settled_this_turn, :quote, :reply_id)
-    Closed = Data.define(:question_id, :part_id, :state, :question, :quote, :correlation_id, :cut, :reply_id) do
+    Part = Data.define(:question_id, :part_id, :text, :state_before, :state, :settled_this_turn, :quote, :reply_id, :source) do
+      def initialize(source: nil, **attributes)
+        super(source: source, **attributes)
+      end
+    end
+    Closed = Data.define(:question_id, :part_id, :state, :question, :quote, :correlation_id, :cut, :reply_id, :source) do
+      def initialize(source: nil, **attributes)
+        super(source: source, **attributes)
+      end
+
       def ref
         "#{question_id}.#{part_id}"
       end
@@ -226,7 +234,7 @@ module Rag
           question_id: reply["q"].to_s, part_id: pid, text: part&.dig("text") || history_question(reply),
           state_before: before, state: state,
           settled_this_turn: state != "obsolete" && AnswerContract.settled?(state) && !AnswerContract.settled?(before),
-          quote: quote_of(reply), reply_id: reply["id"].to_s
+          quote: quote_of(reply), reply_id: reply["id"].to_s, source: reply["src"]
         )
       end
 
@@ -240,7 +248,7 @@ module Rag
           question: part&.dig("text") || history_question(reply),
           quote: reply["state"] == "unknown" ? nil : quote_of(reply),
           correlation_id: reply["cid"].to_s, cut: AnswerContract.cut_note(@session, reply),
-          reply_id: reply["id"].to_s
+          reply_id: reply["id"].to_s, source: reply["src"]
         )
       }
       @closed = closed.last(MAX_CLOSED)
@@ -255,8 +263,12 @@ module Rag
 
     def quote_of(reply)
       text = AnswerContract.reconstruct(reply, @session)
-      text = case_quote(reply) if text.nil? && SessionContextBuilder.companion_message_for(@session, reply["cid"]).nil?
-      note_missing(reply, "technician_text") if text.nil?
+      if reply["src"] == "photo"
+        note_missing(reply, "photo_text") if text.nil?
+      else
+        text = case_quote(reply) if text.nil? && SessionContextBuilder.companion_message_for(@session, reply["cid"]).nil?
+        note_missing(reply, "technician_text") if text.nil?
+      end
       text&.squish&.first(TEXT_CAP)
     end
 
@@ -353,6 +365,7 @@ module Rag
       head = "#{ACTIVE_PREFIX} #{part.question_id}.#{part.part_id}"
       head += " «#{part.text}»" if part.text.present?
       words = part.quote.present? ? " «#{part.quote}»" : " (texto del técnico no reconstruido del historial)"
+      words = part.quote.present? ? " la fotografía «#{part.quote}»" : " (evidencia fotográfica no reconstruida)" if part.source == "photo"
       case part.state
       when "complete"
         "#{head}: contestada en este turno (complete, #{part.reply_id}) con#{words}. No la repitas ni pidas de nuevo lo que ya cubre."
@@ -373,6 +386,7 @@ module Rag
       head = "- #{row.question_id}.#{row.part_id}"
       head += " «#{row.question}»" if row.question.present?
       words = row.quote.present? ? " («#{row.quote}»)" : ""
+      words = " (fotografía #{row.correlation_id}: «#{row.quote}»)" if row.source == "photo" && row.quote.present?
       missing = " Queda pendiente el dato que esa respuesta no aporta." if row.state == "partial"
       "#{head}: #{row.state} (#{row.reply_id})#{words}.#{row.cut}#{missing}"
     end

@@ -81,7 +81,7 @@ class SessionContextBuilder
     Rag::ActiveEpisode.parse(session.active_episode)
   end
 
-  def self.companion_case(episode, trace, session: nil, correlation_id: nil)
+  def self.companion_case(episode, trace, session: nil, correlation_id: nil, include_photo: true)
     return "" if episode.nil? || episode.blank?
 
     units = [ companion_unit("Caso:", keep: true) ]
@@ -106,7 +106,7 @@ class SessionContextBuilder
         units << companion_unit(line, keep: keep, protect: companion_protected_text?(line))
       end
     end
-    photo = active_photo_block(session, nil)
+    photo = active_photo_block(session, nil) if include_photo
     units << companion_unit(photo, protect: true) if photo.present?
     text = fit_companion_units(units, companion_case_budget, trace, "companion_case").join("\n")
     if Rag::ValidationCapture.active?

@@ -314,7 +314,7 @@ module Rag
     # and instructions aimed at the technician, are removed. An identity
     # assertion still withholds the whole answer. A designator or value the
     # technician already stated is not taken from the manual.
-    def self.unconfirmed_reference_filter(answer, chunks, question, technician_texts: [])
+    def self.unconfirmed_reference_filter(answer, chunks, question, technician_texts: [], photo_labels: [])
       text = answer.to_s
       patterns = identity_phrase_patterns(chunks)
       units = applicability_units(text)
@@ -323,7 +323,7 @@ module Rag
       end
 
       removed = units.select { |unit|
-        reference_unit_removed?(unit, units, patterns, chunks, question, technician_texts)
+        reference_unit_removed?(unit, units, patterns, chunks, question, technician_texts, photo_labels: photo_labels)
       }.map(&:text).uniq
       return ReferenceFilter.new(text: text, removed: [], identity: false) if removed.empty?
 
@@ -337,7 +337,7 @@ module Rag
       ReferenceFilter.new(text: lines.join("\n").gsub(/\n{3,}/, "\n\n").strip, removed: removed, identity: false)
     end
 
-    def self.reference_unit_removed?(unit, units, patterns, chunks, question, technician_texts = [])
+    def self.reference_unit_removed?(unit, units, patterns, chunks, question, technician_texts = [], photo_labels: [])
       normalized = applicability_normalize(unit.text)
       return true if directed_measurement?(normalized, unit.text) || control_actuation?(normalized, unit.text)
       return false if documentary_reference?(unit, chunks.size, patterns)
@@ -352,8 +352,11 @@ module Rag
       # still leaves.
       return false if engineering_review_referral?(normalized) && !foreign_value_unit?(unit.text, chunks, question, technician_texts)
 
+      if AnswerSafetyProcessor::VISION_SOURCE_PATTERN.match?(unit.text) && ProvenanceSegmenter::PHOTO_FRAME.match?(normalized)
+        observed_labels = photo_labels
+      end
       (operation_unit?(normalized, question, unit.text, reported: technician_texts) && !negated_frame?(unit)) ||
-        foreign_value_unit?(unit.text, chunks, question, technician_texts)
+        foreign_value_unit?(unit.text, chunks, question, technician_texts, photo_labels: Array(observed_labels))
     end
     private_class_method :reference_unit_removed?
 
@@ -848,7 +851,7 @@ module Rag
           next false if sentence.match?(WorkContextReducer::NON_ASSERTED_MEASUREMENT) || !sentence.match?(TurnPerception::FIELD_READING)
 
           (values - signed_measurement_pairs(sentence)).empty? &&
-            original.scan(CHUNK_DESIGNATOR_PATTERN).all? { |term| stated_by_technician?(term, [ sentence ]) }
+            original.scan(CHUNK_DESIGNATOR_PATTERN).all? { |term| stated_label?(term, [ sentence ]) }
         end
       end
     end
@@ -863,7 +866,7 @@ module Rag
 
       values = CitedParaphrase.quantities(original)
       values.present? && (values - CitedParaphrase.quantities(question)).empty? &&
-        fault_tokens(original).all? { |token| stated_by_technician?(token, [ question ]) }
+        fault_tokens(original).all? { |token| stated_label?(token, [ question ]) }
     end
     private_class_method :reported_closure_measurement?
 
@@ -972,12 +975,12 @@ module Rag
     end
     private_class_method :attribution_text?
 
-    def self.foreign_value_unit?(original, chunks, question, technician_texts = [])
+    def self.foreign_value_unit?(original, chunks, question, technician_texts = [], photo_labels: [])
       return false if echo_of_question?(original, question)
 
       body = Array(chunks).map { |chunk| chunk[:content].to_s }.join("\n")
       return false if body.blank?
-      return true if foreign_tokens(original, body, question, chunks, technician_texts).any?
+      return true if foreign_tokens(original, body, question, chunks, technician_texts, photo_labels: photo_labels).any?
       return true if promoted_code_meaning?(original, body, question)
       return true if promoted_connection?(original, body, question, chunks)
       return true if promoted_function?(original, body, question, chunks)
@@ -986,7 +989,7 @@ module Rag
     end
     private_class_method :foreign_value_unit?
 
-    def self.foreign_tokens(original, body, question, chunks, technician_texts = [])
+    def self.foreign_tokens(original, body, question, chunks, technician_texts = [], photo_labels: [])
       phrases = identity_phrases(chunks).to_set
       tokens = []
       tokens.concat(original.to_s.scan(AnswerSafetyProcessor::IDENTIFIER_PATTERN))
@@ -997,16 +1000,17 @@ module Rag
         next false if identity_phrase_token?(token, phrases)
         next false unless body.match?(/#{Regexp.escape(token)}/i)
         next false if question.to_s.match?(/#{Regexp.escape(token)}/i)
-        next false if stated_by_technician?(token, technician_texts)
+        next false if stated_label?(token, technician_texts)
+        next false if !token.match?(SourceFidelityGuard::PAIR_PATTERN) && stated_label?(token, photo_labels)
 
         true
       }
     end
     private_class_method :foreign_tokens
 
-    # The same label the technician already wrote. A hyphen they did not type
-    # is still that label, so the sentence is not borrowing it from the manual.
-    def self.stated_by_technician?(token, texts)
+    # Compare label spelling in the supplied evidence, including hyphens
+    # and spaces that vary across transcriptions.
+    def self.stated_label?(token, texts)
       label = normalize_label(token)
       return false if label.blank?
 
@@ -1014,7 +1018,7 @@ module Rag
         normalize_label(text).match?(/(?<!\S)#{Regexp.escape(label)}(?!\S)/)
       end
     end
-    private_class_method :stated_by_technician?
+    private_class_method :stated_label?
 
     def self.identity_phrase_token?(token, phrases)
       label = normalize_label(token)

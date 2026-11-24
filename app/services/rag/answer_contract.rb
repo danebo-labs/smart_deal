@@ -84,7 +84,7 @@ module Rag
       text == question["question"].to_s || text == question.dig("shown", "question").to_s
     end
 
-    def open_reply_proposed?(episode, turn, proposals)
+    def open_reply_proposed?(episode, turn, proposals, photo_context: nil)
       return false unless active?(episode)
 
       parts = open_parts(episode).pluck("id")
@@ -95,7 +95,7 @@ module Rag
         state = reply["state"]
         question_id.present? && reply["question_id"] == question_id &&
           parts.include?(part_id) && STATES.include?(state) &&
-          span_for(admitted, reply).is_a?(Hash) &&
+          reply_span(admitted, reply, photo_context).is_a?(Hash) &&
           !reply_block(episode, part_id, state, supersedes_ids(reply))
       end
     end
@@ -203,7 +203,7 @@ module Rag
     # contract is the version selected when this episode was opened.
     # Publishing a question does not change it. field is absent, empty,
     # invalid, or present. None of those values invents an association.
-    def apply!(episode, turn:, correlation_id:, proposals:, contract:, field:)
+    def apply!(episode, turn:, correlation_id:, proposals:, contract:, field:, photo_context: nil)
       report = {
         "route" => contract ? "contract" : "legacy",
         "field" => field.to_s,
@@ -217,7 +217,7 @@ module Rag
 
       admitted = admitted_text(turn)
       Array(proposals).each do |raw|
-        reason = store_one!(episode, admitted, correlation_id, raw)
+        reason = store_one!(episode, admitted, correlation_id, raw, photo_context)
         if reason
           report["refused"] << refusal(raw, reason)
         else
@@ -239,6 +239,13 @@ module Rag
 
     def reconstruct(reply, session)
       return nil unless reply.is_a?(Hash)
+
+      if reply["src"] == "photo"
+        return nil unless session.respond_to?(:case_photo_context_for)
+
+        context = session.case_photo_context_for(reply["cid"])
+        return reply_slice(reply, context&.reply_text)
+      end
 
       message = SessionContextBuilder.companion_message_for(session, reply["cid"])
       return nil unless message.is_a?(Hash)
@@ -336,8 +343,12 @@ module Rag
       "#{prefix}#{number}"
     end
 
-    def store_one!(episode, admitted, correlation_id, raw)
+    def store_one!(episode, admitted, correlation_id, raw, photo_context)
       return "not_a_reply" unless raw.is_a?(Hash)
+      if raw["source"] == "photo"
+        return "invalid_photo_source" unless CheckOutcomeFlag.enabled? && photo_context&.correlation_id == correlation_id &&
+          raw["part_id"].present? && raw["state"].in?(%w[complete partial])
+      end
       return retire_one!(episode, admitted, correlation_id, raw) if raw["state"] == "obsolete"
 
       question = episode.pending_question
@@ -354,7 +365,7 @@ module Rag
       part = Array(question["parts"]).find { |item| item.is_a?(Hash) && item["id"] == pid }
       return "unknown_part" unless part
 
-      span = span_for(admitted, raw)
+      span = reply_span(admitted, raw, photo_context)
       return span if span.is_a?(String)
       return "invalid_span" unless span.is_a?(Hash) && span[:ranged]
 
@@ -375,6 +386,7 @@ module Rag
         "state" => state,
         "cid" => correlation_id.to_s
       }
+      reply["src"] = "photo" if raw["source"] == "photo"
       if span[:ranged]
         reply["a"] = span[:a]
         reply["b"] = span[:b]
@@ -498,6 +510,12 @@ module Rag
     # A quote is located in the admitted turn. One exact match becomes the
     # stored offsets. Several matches, a missing match, and a missing quote
     # are refusals. They do not invalidate the perception.
+    def reply_span(admitted, raw, photo_context)
+      return span_for(admitted, raw) unless raw["source"] == "photo"
+
+      photo_context&.reply_span(raw["quote"]) || "quote_not_in_photo"
+    end
+
     def span_for(admitted, raw)
       return "invalid_span" unless raw.is_a?(Hash) && raw.key?("quote") && raw["quote"].is_a?(String)
 
@@ -597,13 +615,15 @@ module Rag
     end
 
     def cut_note(session, reply)
+      return "" if reply["src"] == "photo"
+
       message = SessionContextBuilder.companion_message_for(session, reply["cid"])
       return "" unless message.is_a?(Hash) && SessionContextBuilder.companion_message_cut?(message)
 
       " Texto almacenado truncado en el historial, no es el mensaje íntegro."
     end
     private_class_method :note_missing, :store_one!, :retire_one!, :store_declared!, :current_span, :spans_overlap?,
-      :restore_declared, :span_for, :supersedes_ids, :reply_block, :refusal,
+      :restore_declared, :span_for, :reply_span, :supersedes_ids, :reply_block, :refusal,
       :state_of, :reply_targets, :fits?, :allocate_id!
   end
 end

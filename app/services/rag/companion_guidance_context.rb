@@ -80,7 +80,7 @@ module Rag
     /ix
     MAX_TURNS = 2
     MAX_MANUALS = 3
-    PHOTO_HEADING = "## Photo Evidence (this turn)"
+    PHOTO_HEADING = ActivePhotoContext::CURRENT_HEADER
     PROBLEM_HEADING = "## Active Field Problem"
     FIELD_LABELS = {
       "Component" => "component",
@@ -88,7 +88,8 @@ module Rag
       "Model" => "model",
       "Subsystem" => "subsystem",
       "Visible text/codes" => "visible_text",
-      "Condition" => "condition"
+      "Condition" => "condition",
+      "Summary" => "summary"
     }.freeze
     ORPHAN_HEADINGS = {
       "manuals_heading" => "manual",

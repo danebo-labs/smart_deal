@@ -40,7 +40,7 @@ module Rag
     # turn. The route also keeps the full bounded session context for the
     # structured guidance stack. The photo block is what this route's own
     # generator preface reads.
-    PHOTO_EVIDENCE_HEADING = "## Photo Evidence (this turn)"
+    PHOTO_EVIDENCE_HEADING = ActivePhotoContext::CURRENT_HEADER
 
     def self.photo_evidence_block(session_context)
       text = session_context.to_s

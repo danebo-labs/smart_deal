@@ -581,6 +581,11 @@ module Rag
           reply["a"] = start
           reply["b"] = finish
         end
+        if item["src"] == "photo"
+          next unless reply.key?("a") && state.in?(%w[complete partial])
+
+          reply["src"] = "photo"
+        end
         referenced = Array(item["of"]).select { |ref| ref.is_a?(String) && ref.match?(/\Ar\d+\z/) }
         reply["of"] = referenced if referenced.any?
         reply["purpose"] = item["purpose"] if PendingQuestion::PURPOSES.include?(item["purpose"])

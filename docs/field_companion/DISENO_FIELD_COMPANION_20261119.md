@@ -1,7 +1,7 @@
 # Rediseño de Danebo Field Companion
 
 Fecha: 19 de noviembre de 2026.
-Estado de F2: implementación contextual y validación offline. La generación nueva con Haiku queda pendiente de autorización. Ver [cómo mantener el plan vivo](#7-cómo-mantener-el-plan-vivo).
+Estado: F2 se aceptó en vivo con el caso 120 el 24 de noviembre de 2026. F3 completó la validación offline. Ver [el historial de las fases](#7-cómo-mantener-el-plan-vivo).
 Base: `32e56ee`. Evidencia: `test/fixtures/files/field_companion/pilot_2026_11_19.json` y `tmp/pilot_exports/2026-11-19_2026-11-19_danebo-pilot-elevator/validation_captures/`. El runner en vivo queda en pausa, incluidos `script/field_companion/run_pilot_elevator_t12.rb`, `stage2_journey_a.rb` y `run_haiku55_http.rb`.
 
 ## 1. Cómo viaja hoy un turno
@@ -376,6 +376,56 @@ El segundo intento genérico se sustituye por una revisión enfocada cuando la c
 La generación contextual recibe un único contrato de seguimiento. La ruta histórica conserva su contrato. El escritor distingue continuar la pregunta vigente de abrir otra. Para continuar conserva texto e identificadores y registra el turno en que la publicó. Un cambio de pregunta requiere una transición previa en el ledger. La compactación de observaciones del caso prioriza los fragmentos cubiertos por el mismo mensaje y protege los hallazgos ligados a una comprobación.
 
 La prueba de caso 119 reutiliza la pregunta original de T1, la salida inicial de T2, la pregunta que antes se descartaba, la salida inicial de T5 y el estado recargado real de la foto para probar la retención. La prueba de integración usa la foto original, el publicador, la recarga y la rúbrica del runner. Las decisiones de la nueva revisión se simulan para verificar el contrato offline. La comprobación de esas decisiones con generación nueva sigue pendiente.
+
+### Caso 120 · Cierre de F2 en vivo
+
+El 24 de noviembre de 2026, Thyssen B T1–T5 terminó **5/5, EXIT 0** sobre el commit `b6cad608e8bc7f7f1a9c3ca670dd2ac83e62b139`, árbol `3ac900418f6c797ef26300fdf70239ab44d31f66`. El candidato tenía el diff vacío. El generador de texto fue Haiku (`claude-haiku-5-5-direct`). El costo total del runner fue USD 0,049307. Evidencia en `tmp/field_companion/stage1_live/20261124T181108Z/` (`candidate.json`, `exit_code.txt`, `spend.json` y cinco capturas). T4 deja `q3/p3` y conserva la lectura del técnico y los respaldos de las páginas 9 y 10. T5 cierra esa parte, conserva los hallazgos previos y limita el resultado a la maniobra reportada.
+
+### F3 · Fotografía y procedencia
+
+La rama parte del commit y árbol validados del caso 120. El repositorio local no contiene el objeto `afefce84`, por lo que este registro incorpora el cierre documental. El worktree principal sigue en `941b0832eb138d48b2b3e6a097cc51a46de007eb`.
+
+**Interpretación y estado.** Visión entrega la observación aceptada antes de la interpretación del mensaje fotográfico. El intérprete recibe el mensaje literal, la foto correlacionada, las comprobaciones abiertas y el historial del caso. En la misma salida puede marcar una parte existente como completa o parcial con `source: photo` y una cita presente en la lectura de esa imagen. El contrato guarda sus ids, la correlación y los offsets. Una cita del técnico sigue anclada a su mensaje. `DiagnosticReview` retiene su condición de llamada y distingue los índices visuales de los índices del técnico. El estado del síntoma y el resultado de la maniobra exigen evidencia del mensaje del técnico. Al reabrir, el contrato recupera la foto por la correlación de un turno completado del mismo caso, aunque ese turno haya salido de la ventana de historial.
+
+**Proyección y publicación.** La lectura aceptada conserva los rótulos y un resumen de hasta 300 caracteres. La evidencia original de la foto sigue disponible en su propio adjunto. Cuando el turno publica una respuesta a la foto, conserva la lectura de visión en `render.visual_summary`. El resumen compacto viaja en un bloque con procedencia y correlación. En el camino F3, se retiraron la segunda copia del bloque y la línea sintética `[FOTO]` del historial. La interfaz conserva la respuesta publicada y su procedencia. Una observación visual que ya pasó las guardas puede publicarse en la ruta de referencia sin una cita documental. El manual conserva su propia validación de fuente y aplicabilidad. `PhotoTurn#publish` mantiene el mismo pendiente que instala `TurnContext#install_published_pending!`. La nota de derivación usa el número de turnos completados del caso, incluidas las fotos y los turnos fuera de la ventana de contexto.
+
+**Retrieve.** La consulta fotográfica compuesta del snapshot ya empieza por el mensaje admitido. En el camino F3 se usa esa consulta con el filtro y la ventana existentes y se ordenan sus candidatos contra el mensaje actual. El segundo `Retrieve` que `with_turn_candidates` hacía con el mensaje crudo se omite para este turno. La traza T4 del caso 120 confirma que la primera recuperación ya devolvía las dos filas citadas (`chunk_p9_3.txt` y `chunk_p10_1.txt`). De los cinco candidatos añadidos por la segunda búsqueda, ninguno fue citado. Las primeras recuperaciones de Otis 29 T1 y T3 también contenían la fila citada de p. 42.
+
+| Llamadas medidas con dobles | F2 | F3 con bandera encendida | Bandera apagada |
+| --- | ---: | ---: | ---: |
+| Retrieve en el turno de foto con pin y referencia | 2 | 1 | 2 |
+| Intérprete, turno fotográfico con percepción válida | 1 | 1 | 1 |
+| Generador, turno fotográfico | 1 | 1 | 1 |
+| Visión, turno fotográfico | 1 | 1 | 1 |
+
+Los recorridos Thyssen B con revisión conservan la llamada de revisión cuando ya la necesitaban. El conjunto de comprobaciones prueba el fragmento manual entregado al generador y el resultado publicado. El comportamiento de búsqueda se verificó con dobles y trazas existentes.
+
+**Casos offline.** Thyssen B T1–T5 conserva la lectura del técnico en T4 y cierra la parte publicada en T5. Otis 29 T1 conserva COR/CR y T3 guarda los residuos como observación de la foto, junto al DCL reportado como no verificado. Thyssen 28 A T1 es el control fotográfico independiente de F3. Usa el mensaje original y la misma imagen de esquema que el caso B usa en T4, con lectura de visión capturada. Verifica que EA procede del técnico y los rótulos PV-1 y PV-2 de la imagen. B T1 sigue siendo texto. Una variante nueva responde una comprobación solo con un rótulo visible y verifica el mismo id de parte y la cita tras reabrir.
+
+**Regresión.** La prueba de integración falla sobre F2 al encontrar dos bloques visuales y pasa con uno. La prueba de la foto que responde una comprobación comprueba además que una cita tomada solo del mensaje se rechaza como evidencia visual. La guarda de referencia conserva el rótulo observado y sigue rechazando atribuirle una función o indicar una intervención que ese rótulo no respalda. Las cadenas de acumulación incluyen Otis 29 completo, Fermator 23 T1–T3, Thyssen B y las reproducciones históricas de F1 y F2. La línea base completa sobre `b6cad608` registró 6162 pruebas en ambos modos, con 50510 aserciones en `true` y 50508 en `false`, sin fallos ni errores y con 203 omisiones por modo.
+
+**Resultados offline de F3.** Ambas suites completas se ejecutaron en copias y bases PostgreSQL locales separadas. RuboCop revisó los 24 archivos Ruby modificados y terminó sin infracciones.
+
+| Ejecución | FIELD_CHECK_OUTCOME | Pruebas | Aserciones | Fallos | Errores | Omisiones |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Batería acumulada | `true` | 628 | 8327 | 0 | 0 | 1 |
+| Batería acumulada | `false` | 628 | 8325 | 0 | 0 | 1 |
+| Minitest completo | `true` | 6166 | 50574 | 0 | 0 | 203 |
+| Minitest completo | `false` | 6166 | 50572 | 0 | 0 | 203 |
+
+La auditoría optativa del worker fotográfico se ejecutó aparte con el JPEG preparado de la traza del caso 120, `576 × 448` y SHA-256 `db42165ba1559b2a4d4ed9dd04abcd94f0c8d2c2103bbb3c4d194b3bd5fc91e9`. En cada modo pasó una prueba con 89 aserciones y los proveedores simulados.
+
+**Pendiente en vivo.** Confirmar la calidad de la lectura nueva de visión, que Haiku proponga el vínculo fotográfico por sí mismo y que la recuperación única conserve las filas pertinentes con consultas nuevas. Comparar llamadas, contexto, procedencia y recarga en Thyssen B T4–T5 y Otis 29 T1/T3. La prueba de Thyssen 28 A T1 queda como escenario independiente offline. El runner existente encadena Thyssen B con este comando en una ejecución autorizada posterior:
+
+```sh
+env -u BUNDLE_PATH -u GEM_SPEC_CACHE -u STAGE1_TURNS \
+  KNOWLEDGE_BASE_S3_BUCKET=multimodal-source-destination \
+  SHARED_SESSION_ENABLED=false FIELD_CHECK_OUTCOME=true STAGE1_LIVE_CONFIRM=1 \
+  STAGE1_FULL=thyssen STAGE1_DATABASE=smart_deal_stage1_live \
+  RAILS_ENV=development bin/rails runner script/field_companion/run_stage1_live.rb
+```
+
+El mismo runner acepta `STAGE1_FULL=otis` para Otis 29 y `STAGE1_FULL=case23` para Fermator 23.
 
 ## 8. Prompt para ejecutar la etapa autorizada
 

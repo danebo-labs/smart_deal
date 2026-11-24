@@ -143,7 +143,7 @@ class FieldPhotoAnalysisJob < ApplicationJob
       turn = @case_photo.turn
       Rag::ValidationCapture.bind(field_case_id: turn.field_case_id, field_turn_id: turn.id)
       Rag::ValidationCapture.record("photo_attachment", "field_photo_id" => turn.field_photo_id, "attachment" => turn.attachment)
-      case_context.start_photo_turn!(turn)
+      case_context.start_photo_turn!(turn, interpret: !contextual_case_photo?)
       expected_episode_id = case_context.live_episode_id
     end
     session = case_context || (ConversationSession.find_by(id: conversation_session_id) if conversation_session_id)
@@ -243,7 +243,8 @@ class FieldPhotoAnalysisJob < ApplicationJob
       user_id: user_id,
       conv_session_id: conversation_session_id,
       correlation_id: correlation_id,
-      visual_task_context: visual_context.to_h
+      visual_task_context: visual_context.to_h,
+      observation_summary: contextual_case_photo?
     ).call
 
     accept = -> {
@@ -253,6 +254,10 @@ class FieldPhotoAnalysisJob < ApplicationJob
     }
     acceptance = @case_photo ? @case_photo.with_running_turn(&accept) : accept.call
     return unless acceptance
+
+    if contextual_case_photo?
+      session.start_photo_turn!(@case_photo.turn, observation: acceptance.observation)
+    end
     if continuity.to_s == "reread"
       log_observation_reread(
         account_id: account_id,
@@ -493,7 +498,8 @@ class FieldPhotoAnalysisJob < ApplicationJob
       parsed: result[:parsed],
       model_id: result[:model],
       target_visible: result[:target_visible],
-      relevance_to_goal: result[:relevance_to_goal]
+      relevance_to_goal: result[:relevance_to_goal],
+      include_summary: contextual_case_photo?
     )
     log_photo_observation_acceptance(
       acceptance, field_photo_id: field_photo_id, account_id: account_id, correlation_id: correlation_id
@@ -506,6 +512,10 @@ class FieldPhotoAnalysisJob < ApplicationJob
       acceptance, field_photo_id: field_photo_id, account_id: account_id, correlation_id: correlation_id
     )
     acceptance
+  end
+
+  def contextual_case_photo?
+    @case_photo.present? && Rag::CheckOutcomeFlag.enabled?
   end
 
   def evidence_from(acceptance)
@@ -558,7 +568,9 @@ class FieldPhotoAnalysisJob < ApplicationJob
       expected_episode_id: expected_episode_id
     )
     consequences = evidence_value.present? && write_state != :stale
-    turn_context = if consequences
+    turn_context = if consequences && contextual_case_photo?
+      session.case_photo_question_context(question:, accepted_observation:, correlation_id:)
+    elsif consequences
       session&.record_photo_assistant_context!(
         evidence_value.fetch(:compact_context),
         user_id: user_id,
@@ -571,8 +583,9 @@ class FieldPhotoAnalysisJob < ApplicationJob
     end
     history_state = turn_context&.status
     # :stale is the only photo-history result that stops the question path.
-    # :not_recording still continues. The history write captures the generation
-    # context before the lock is released. Bedrock uses that snapshot.
+    # Bedrock uses the snapshot from this accepted reading. A field case
+    # gets its visual context from the photo row and keeps its published
+    # reply as the assistant history.
     photo_question = consequences && history_state != :stale &&
       (@case_photo || Rag::PhotoQuestionFlag.enabled?) && question.present?
 

@@ -35,19 +35,59 @@ module FieldCases
         end
     end
 
-    def start_photo_turn!(turn)
+    def start_photo_turn!(turn, interpret: true, observation: nil)
       if active_episode.blank?
         episode = open_owner_episode(turn.correlation_id, turn.admitted_at, Rag::AnswerContract::VERSION)
         update!(active_episode: episode.to_h)
       end
-      return if turn.message.blank?
+      return if !interpret || turn.message.blank?
 
+      if Rag::CheckOutcomeFlag.enabled? && observation
+        @admitted_photo_context = Rag::ActivePhotoContext.from_observation(
+          field_photo_id: turn.field_photo_id, observation: observation,
+          correlation_id: turn.correlation_id, current_turn: true
+        )
+      end
       record_user_turn!(turn.message, user_id: user_id, correlation_id: turn.correlation_id,
                         now: turn.admitted_at, locale: turn.locale)
     end
 
+    attr_reader :admitted_photo_context
+
     def case_photo_context
-      Rag::ActivePhotoContext.resolve(episode: Rag::ActiveEpisode.parse(active_episode), viewer_account: account)
+      episode = Rag::ActiveEpisode.parse(active_episode)
+      photo = episode.active_photo
+      if @admitted_photo_context&.correlation_id == photo&.dig("correlation_id") &&
+          @admitted_photo_context&.matches?(photo&.dig("field_photo_id"))
+        return @admitted_photo_context
+      end
+
+      Rag::ActivePhotoContext.resolve(episode: episode, viewer_account: account, include_summary: Rag::CheckOutcomeFlag.enabled?)
+    end
+
+    def case_photo_context_for(correlation_id)
+      return @admitted_photo_context if @admitted_photo_context&.correlation_id == correlation_id
+
+      @case_photo_contexts ||= {}
+      unless @case_photo_contexts.key?(correlation_id)
+        observation, photo_id = FieldPhoto.joins("INNER JOIN field_turns ON field_turns.field_photo_id = field_photos.id")
+          .where(account_id: account_id, field_turns: { field_case_id: case_id, correlation_id: correlation_id, status: "completed", kind: "photo" })
+          .pick(:visual_observation, :id)
+        @case_photo_contexts[correlation_id] = if photo_id
+          Rag::ActivePhotoContext.from_observation(field_photo_id: photo_id, observation: observation, correlation_id: correlation_id)
+        end
+      end
+      @case_photo_contexts[correlation_id]
+    end
+
+    def case_photo_question_context(question:, accepted_observation:, correlation_id:)
+      capture_photo_turn_context(:applied, question:, accepted_observation:, correlation_id:)
+    end
+
+    def technician_turn_number
+      return unless case_id
+
+      FieldTurn.where(field_case_id: case_id, status: "completed").count + 1
     end
 
     def technical_state
@@ -131,6 +171,7 @@ module FieldCases
       opened = source.case_opened_at if source.respond_to?(:case_opened_at)
       @case_opened_at = opened if opened
       @case_id ||= source.case_id if source.respond_to?(:case_id)
+      @admitted_photo_context = source.admitted_photo_context if source.respond_to?(:admitted_photo_context)
     end
 
     def episode_history_cutoff(now = Time.current)
@@ -162,6 +203,12 @@ module FieldCases
 
     private
 
+    def owner_photo_context(episode)
+      return super unless Rag::CheckOutcomeFlag.enabled?
+
+      @admitted_photo_context || Rag::ActivePhotoContext.resolve(episode: episode, viewer_account: account, include_summary: true)
+    end
+
     def load_case_turn_reference(correlation_id)
       completed = FieldTurn.where(field_case_id: @case_id, status: "completed")
       sequence, message, published = completed.where(correlation_id: correlation_id).pick(:sequence, :message, Arel.sql("response->>'published_text'"))
@@ -173,7 +220,7 @@ module FieldCases
     end
 
     def restored_reply(turn)
-      return turn.prompt_reply unless turn.kind == "photo"
+      return turn.prompt_reply if turn.kind != "photo" || Rag::CheckOutcomeFlag.enabled?
 
       summary = turn.response.dig("render", "visual_summary")
       [ ("[FOTO] #{summary}" if summary.present?), turn.prompt_reply ].compact.uniq.join("\n")

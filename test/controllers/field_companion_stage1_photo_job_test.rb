@@ -207,6 +207,15 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
           "photo" => run_photo(manual, cassette)
         }
       end
+      next unless flag == "true"
+
+      assert_includes cassette.retrieval_queries.last, QUESTION
+      assert_includes cassette.generator_prompt, QUOTE
+      assert_equal 1, cassette.generator_prompt.scan(/Photo Evidence/).length
+      assert_includes cassette.generator_prompt, "Se ve el panel."
+      case_id = counts[label]["photo"][:body].fetch("field_case_id")
+      photo_turn = FieldCase.find(case_id).field_turns.sole
+      assert_includes cassette.generator_prompt, photo_turn.correlation_id
     end
 
     %w[off on].each do |label|
@@ -218,12 +227,9 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       assert_equal 1, photo[:calls].fetch("vision")
       assert_equal 1, photo[:calls].fetch("interpreter")
       assert_equal 1, photo[:calls].fetch("generator")
-      # The photo retrieval question is not the raw turn, so with_turn_candidates
-      # issues a second Retrieve. The text turn does not.
-      assert_equal 2, photo[:calls].fetch("retrieve"), photo[:calls].inspect
+      assert_equal(label == "on" ? 1 : 2, photo[:calls].fetch("retrieve"), photo[:calls].inspect)
     end
     assert_equal counts["off"]["text"][:calls], counts["on"]["text"][:calls]
-    assert_equal counts["off"]["photo"][:calls], counts["on"]["photo"][:calls]
 
     # Flag on: PhotoTurn#publish and the text writer both persist from_publication.
     photo_on = comparable(counts["on"]["photo"][:pending])
@@ -234,10 +240,144 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
 
     # Flag off stays on the previous writers. capture_pending! invents a target
     # for the text turn. install_published_pending! does not run, so the photo
-    # reloads with no pending. Same calls either way.
+    # reloads with no pending.
     assert_nil counts["off"]["photo"][:pending]
     assert_equal "¿El trinco engancha con la puerta cerrada?", comparable(counts["off"]["text"][:pending])["question"]
     assert_equal [ "¿El trinco engancha con la puerta cerrada?" ], comparable(counts["off"]["text"][:pending])["targets"].pluck("item")
+  end
+
+  test "captured console and guide keep their own photo evidence across the Otis turns" do
+    ENV["FIELD_CHECK_OUTCOME"] = "true"
+    captures = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/otis_case29_live_20261120T121417Z.json").read).fetch("turns")
+    readings = photo_readings
+    uri = Stage1Live::OTIS.last.last
+    source = captures.fetch("t2").fetch("sources").find { |row| row["page"] == 85 }
+    manual = KbDocument.create!(account: @account, s3_key: uri, display_name: source.fetch("title"), aliases: [])
+    doc = { "content" => source.fetch("text"), "page" => 85, "chunk" => File.basename(source.fetch("uri")) }
+    event = "Como referencia, la fila del evento 0102 dice «La puerta no fue capaz de cerrar (perdido DCL,DFC ó DW) dentro del tiempo permitido» [p85]."
+    drafts = [
+      "En la foto se leen los rótulos COR y CR en la pantalla.\n\n¿Qué evento aparece en el historial?",
+      "Reportaste el evento 0102. #{event}",
+      "#{event}\n\nEn la foto se ven pequeños residuos sueltos.\n\n¿La hoja llega al cierre o se detiene antes?"
+    ]
+    kase = nil
+    photo_turns = []
+
+    drafts.each.with_index(1) do |draft, number|
+      input = captures.fetch("t#{number}")
+      tool = input.fetch("tool").except("part_replies")
+      reading = readings.dig("otis_t#{number}", "reading")
+      cassette = Cassette.new(doc, @account.id, manual.canonical_uri, answer: draft, tool: tool, vision: reading)
+      args = { question: input.fetch("message"), case_id: kase&.id }
+      result = with_providers(cassette) do
+        if reading
+          filename = number == 1 ? "otis-t1-console.jpg" : "otis-t3-guide.jpg"
+          image = Rails.root.join("test/fixtures/files/field_companion/otis_case29", filename).binread
+          run_photo(manual, cassette, **args, image: image)
+        else
+          run_text(manual, cassette, **args)
+        end
+      end
+      assert_equal "completed", result[:status]
+      kase = FieldCase.find(result[:body].fetch("field_case_id"))
+      next unless reading
+
+      turn = kase.field_turns.find_by!(sequence: number)
+      photo_turns << turn
+      visual = cassette.interpreter_inputs.first.dig("work_context", "active_photo_context")
+      assert_equal turn.correlation_id, visual.fetch("correlation_id")
+      assert_equal "photo", visual.fetch("source")
+      assert_operator visual.fetch("summary").length, :<=, 300
+      assert_equal 1, cassette.generator_prompt.scan(/Photo Evidence/).length
+      assert_equal 1, result[:calls].fetch("retrieve")
+      assert_includes turn.response.dig("render", "visual_summary"), reading.fetch("summary")
+      assert turn.response.fetch("provenance").any? { |segment| segment["band"] == "VISUAL_OBSERVATION" }, turn.response.inspect
+    end
+
+    context = FieldCases::TurnContext.build(kase.reload, focus: [])
+    console, guide = photo_turns.map { |turn| context.case_photo_context_for(turn.correlation_id) }
+    assert console.to_prompt.fetch("visible_text").any? { |line| line.include?("COR CR") }
+    assert_includes guide.to_prompt.fetch("summary"), "pequeños residuos sueltos"
+    assert_equal guide.correlation_id, context.case_photo_context.correlation_id
+    episode = Rag::ActiveEpisode.parse(context.active_episode)
+    assert_includes Rag::DeclaredUnverified.open_codes(episode), "dcl"
+    continuation = Rag::CompanionDirectAnswer.prepare(raw_question: "Se detiene antes", chunks: [], episode:, session: context)
+    assert_includes continuation.user, "Turno 4 del técnico"
+  end
+
+  test "independent Thyssen A photo keeps schematic labels apart from the reported EA" do
+    ENV["FIELD_CHECK_OUTCOME"] = "true"
+    message = "Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido y el display marca EA"
+    reading = photo_readings.dig("thyssen_schematic", "reading")
+    manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
+    tool = TOOL.merge("assertions" => TOOL.fetch("assertions").reject { |row| row["span"] == "FDN Universal" })
+    cassette = Cassette.new(photo_manual_row(24), @account.id, manual.canonical_uri, tool: tool, vision: reading,
+      answer: "Reportaste que el display marca EA. La fuente dice «Falha de sinais» [p24].\n\n" \
+              "En la foto se leen los rótulos PV-1 y PV-2 del esquema.")
+    image = Stage1Live::THYSSEN_PHOTO.binread
+    result = nil
+    events = Rag::ValidationCapture.capture do
+      result = with_providers(cassette, image: image) { run_photo(manual, cassette, question: message, image: image) }
+    end
+
+    assert_equal "completed", result[:status]
+    kase = FieldCase.find(result[:body].fetch("field_case_id"))
+    turn = kase.field_turns.sole
+    episode = Rag::ActiveEpisode.parse(kase.technical_state)
+    assert_equal [ "EA", "user" ], episode.fact("fault_code").values_at("value", "source")
+    assert_includes turn.field_photo.visual_observation.fetch("visible_text"), "PV-1"
+    assert_not_includes turn.field_photo.visual_observation.fetch("visible_text"), "EA"
+    visual_segments = turn.response.fetch("provenance").select { |row| row["band"] == "VISUAL_OBSERVATION" }
+    details = events.select { |event| %w[companion_publication companion_claim_backing companion_reference_filter companion_direct].include?(event["kind"]) }
+    assert_equal [ "En la foto se leen los rótulos PV-1 y PV-2 del esquema." ], visual_segments.pluck("text"), [ turn.prompt_reply, details ].inspect
+  end
+
+  test "a new photo answers the published part and preserves the cited visual slice on reopen" do
+    ENV["FIELD_CHECK_OUTCOME"] = "true"
+    manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
+    question = "¿Qué rótulo aparece junto al indicador?"
+    opening = Cassette.new(photo_manual_row, @account.id, manual.canonical_uri,
+      tool: TOOL.merge("diagnosis" => { "status" => "undetermined" }),
+      answer: "Reportaste que el display marca EA.\n\n<seguimiento origen=\"terreno\" finalidad=\"diagnostic\">#{question}</seguimiento>")
+    first = with_providers(opening) { run_text(manual, opening) }
+    kase = FieldCase.find(first[:body].fetch("field_case_id"))
+    pending = first.fetch(:pending)
+    proposal = TOOL.merge("move" => "answer_pending", "assertions" => [], "observations" => [],
+      "diagnosis" => { "status" => "undetermined" },
+      "part_replies" => [
+        { "question_id" => pending.fetch("id"), "part_id" => pending.fetch("parts").sole.fetch("id"),
+          "state" => "complete", "source" => "photo", "quote" => "P1" }
+      ])
+    reading = VISION.merge("summary" => "Se ve el panel con el indicador encendido.")
+    cassette = Cassette.new(photo_manual_row, @account.id, manual.canonical_uri, tool: proposal, vision: reading,
+      answer: "En la foto se ve el rótulo P1 en el panel.")
+    second = with_providers(cassette) do
+      run_photo(manual, cassette, case_id: kase.id, question: "Adjunto la imagen del indicador.")
+    end
+
+    assert_equal "completed", second[:status]
+    assert_nil second[:pending]
+    assert_includes second[:answer], "rótulo P1"
+    assert_equal 1, second[:calls].fetch("interpreter")
+    assert_equal 1, second[:calls].fetch("generator")
+    assert_equal 1, second[:calls].fetch("vision")
+    turn = kase.field_turns.find_by!(sequence: 2)
+    context = FieldCases::TurnContext.build(kase.reload, focus: [])
+    episode = Rag::ActiveEpisode.parse(context.active_episode)
+    reply = episode.replies.find { |row| row["cid"] == turn.correlation_id }
+    assert_equal [ pending["id"], pending["parts"].sole["id"], "complete", "photo" ], reply.values_at("q", "p", "state", "src")
+    assert_equal "P1", Rag::AnswerContract.reconstruct(reply, context)
+    assert_empty episode.observations.select { |row| row["text"].include?("P1") }
+    outcome = Rag::CheckOutcome.current(episode:, session: context)
+    assert_includes outcome.lines.join("\n"), "fotografía #{turn.correlation_id}: «P1»"
+
+    photo_context = context.case_photo_context_for(turn.correlation_id)
+    earlier = Rag::ActiveEpisode.parse(kase.field_turns.find_by!(sequence: 1).checkpoint)
+    bad_quote = proposal.fetch("part_replies").sole.merge("quote" => "Adjunto la imagen")
+    report = Rag::AnswerContract.apply!(earlier, turn: turn.message, correlation_id: turn.correlation_id,
+      proposals: [ bad_quote ], contract: true, field: "present", photo_context:)
+    assert_equal [ "quote_not_in_photo" ], report.fetch("refused").pluck("reason")
+    assert_empty report.fetch("stored")
   end
 
   test "with sources shown or hidden the photo publishes the decided follow-up once and stores it with its target" do
@@ -369,6 +509,15 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     tool
   end
 
+  def photo_readings
+    JSON.parse(Rails.root.join("test/fixtures/files/field_companion/f3_photo_readings.json").read)
+  end
+
+  def photo_manual_row(page = 9)
+    JSON.parse(Rails.root.join("test/fixtures/field_companion/thyssen_ea_t4/chunks.json").read)
+      .fetch("rows").find { |row| row["page"] == page }
+  end
+
   def case_params(manual, case_id)
     return { field_case_id: case_id } if case_id
 
@@ -433,15 +582,17 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   end
 
   class Cassette
-    attr_reader :interpreter_payload, :retrieval_queries
+    attr_reader :interpreter_payload, :retrieval_queries, :generator_prompt, :interpreter_inputs
 
-    def initialize(row, viewer_id, focus_uri, answer: ANSWER, tool: TOOL, tool_stop: "tool_use")
+    def initialize(row, viewer_id, focus_uri, answer: ANSWER, tool: TOOL, tool_stop: "tool_use", vision: VISION)
       @rows = row.is_a?(Array) ? row : [ row ]
       @viewer_id = viewer_id
       @focus_uri = focus_uri
       @answer = answer
       @tool = tool
       @tool_stop = tool_stop
+      @vision = vision
+      @interpreter_inputs = []
       @ops = []
       @marks = [ 0 ]
       @retrieval_queries = []
@@ -468,6 +619,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       end
 
       prompt = Array(payload[:messages]).flat_map { |message| Array(message[:content]).map { |block| block[:text].to_s } }.join
+      @generator_prompt = prompt
       text_reply(@answer.gsub(/\bp(\d+)\b/) do
         page = Regexp.last_match(1)
         prompt[/^\[(\d+)\] [^\n]+, página #{page}(?:\D|$)/, 1] || "1"
@@ -476,7 +628,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
 
     def stream(**)
       @ops << "vision"
-      text = Struct.new(:type, :text).new(:text, JSON.generate(VISION))
+      text = Struct.new(:type, :text).new(:text, JSON.generate(@vision))
       usage = OpenStruct.new(input_tokens: 12, output_tokens: 8)
       message = Struct.new(:content, :usage, :model, :stop_reason).new([ text ], usage, "claude-sonnet-5-5", "end_turn")
       Struct.new(:accumulated_message).new(message)
@@ -499,7 +651,9 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
 
     def tool_reply(payload)
       input = @tool.is_a?(Array) ? @tool.shift : @tool
-      input = input.call(JSON.parse(payload.fetch(:messages).first.fetch(:content).first.fetch(:text))) if input.respond_to?(:call)
+      request = JSON.parse(payload.fetch(:messages).first.fetch(:content).first.fetch(:text))
+      @interpreter_inputs << request
+      input = input.call(request) if input.respond_to?(:call)
       content = [ { type: :tool_use, id: "tool-1", name: "turn_perception", input: input } ]
       message(@tool_stop, content)
     end

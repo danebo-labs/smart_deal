@@ -56,7 +56,7 @@ module Rag
 
     def classify(sentence, numbers, fields)
       return MANUAL_FACT if cited?(sentence, numbers)
-      return VISUAL_OBSERVATION if visual?(sentence, fields)
+      return VISUAL_OBSERVATION if visual?(sentence, fields) || framed_photo_evidence?(sentence)
 
       DANEBO_GUIDANCE
     end
@@ -96,8 +96,25 @@ module Rag
       normalize(sentence).match?(/(?<![[:alnum:]])#{Regexp.escape(phrase)}(?![[:alnum:]])/)
     end
 
+    def framed_photo_evidence?(sentence)
+      observation = accepted_observation
+      summary = observation&.dig("observed_summary")
+      return false if summary.blank? || !PHOTO_FRAME.match?(normalize(sentence))
+
+      phrase = normalize(sentence).gsub(PHOTO_FRAME, "").strip
+      terms = significant_tokens(phrase)
+      return true if terms.size >= 2 && terms.all? { |term| significant_tokens(summary).include?(term) }
+
+      labels = Array(observation["visible_text"]).flat_map(&:split)
+      labels.any? { |label| phrase_present?(phrase, label) }
+    end
+
+    def accepted_observation
+      @accepted_observation ||= FieldPhotoObservation.sanitize(@visual_observation)
+    end
+
     def observation_fields
-      observation = FieldPhotoObservation.sanitize(@visual_observation)
+      observation = accepted_observation
       return [] if observation.nil?
 
       values = VISUAL_KEYS.filter_map { |key| usable_value(observation[key]) }

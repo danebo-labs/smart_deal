@@ -31,7 +31,9 @@ module Rag
       }
     end
 
-    def initialize(raw:, turn:, episode:)
+    PHOTO_GUIDANCE = "Photo evidence is listed separately. It may answer the check as complete or partial only when it directly shows the requested result. Select its index in answer_ref. Symptom and test refs can only select evidence from the current technician message."
+
+    def initialize(raw:, turn:, episode:, photo_context: nil)
       @raw = raw
       @turn = turn
       @question = episode.pending_question
@@ -53,11 +55,19 @@ module Rag
 
         text
       end.first(24)
+      @visual = photo_context&.reply_text.to_s.lines.map(&:strip)
+      @visual += @proposals.filter_map { |row| row["quote"] if row["source"] == "photo" && photo_context&.reply_span(row["quote"]) }
+      @visual = @visual.uniq.select { |text| text.length <= ActiveEpisode::MAX_OBSERVATION_CHARS && photo_context&.reply_span(text) }
+    end
+
+    def prompt
+      @visual.empty? ? PROMPT : [ PROMPT, PHOTO_GUIDANCE ].join("\n")
     end
 
     def input(goal:, facts:)
       { "turn" => @turn, "goal" => goal, "facts" => facts, "check" => @part&.dig("text"),
-        "purpose" => @question&.dig("purpose"), "evidence" => @evidence.each_with_index.to_h { |span, index| [ index, span ] } }.compact
+        "purpose" => @question&.dig("purpose"), "evidence" => @evidence.each_with_index.to_h { |span, index| [ index, span ] },
+        "photo_evidence" => (@visual.each_with_index.to_h { |span, index| [ @evidence.size + index, span ] } if @visual.any?) }.compact
     end
 
     def apply(output)
@@ -75,7 +85,13 @@ module Rag
       answer = output["answer"]
       replies = @raw["part_replies"].is_a?(Array) ? @raw["part_replies"].reject { |row| addresses_part?(row) } : []
       if answer != "unanswered"
-        quote = evidence(output["answer_ref"])
+        ref = output["answer_ref"]
+        quote = evidence(ref)
+        source = nil
+        if quote.nil? && ref.is_a?(Integer) && ref >= @evidence.size && answer.in?(%w[complete partial])
+          quote = @visual[ref - @evidence.size]
+          source = "photo" if quote
+        end
         return unless @part && quote
 
         if answer == "obsolete"
@@ -86,7 +102,7 @@ module Rag
           replies << literal_partial if literal_partial
         end
         replies << { "question_id" => @question["id"], "part_id" => @part["id"], "state" => answer, "quote" => quote,
-                     "reason" => output["reason"] }.compact
+                     "reason" => output["reason"], "source" => source }.compact
       end
       move = @raw["move"]
       move = "follow_up" if move == "answer_pending" && replies.empty? && @part

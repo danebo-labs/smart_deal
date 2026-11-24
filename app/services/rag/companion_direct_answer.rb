@@ -126,11 +126,13 @@ module Rag
         merged = CompanionCaseRecord.sources(session, episode_id, kept, scope_uris: scope_uris, viewer_account: viewer_account)
         allowed = scope_uris.nil? ? nil : merged.each_index.filter_map { |index| index + 1 unless CompanionCaseRecord.gap?(merged[index]) }
         turns = history_turns(session, correlation_id, episode, allowed_numbers: allowed)
-        technician_turn = turns.count { |turn| turn[:role] == "user" } + 1
+        technician_turn = session.technician_turn_number if CheckOutcomeFlag.enabled? && session.is_a?(FieldCases::TurnContext)
+        technician_turn ||= turns.count { |turn| turn[:role] == "user" } + 1
         referent = CompanionSequence.referent_context(raw_question, episode)
         case_context = if session.is_a?(FieldCases::TurnContext)
           SessionContextBuilder.companion_case(SessionContextBuilder.companion_episode(session, episode), {}, session: session,
-                                                  correlation_id: correlation_id)
+                                                  correlation_id: correlation_id,
+                                                  include_photo: !CheckOutcomeFlag.enabled? || photo_evidence.blank?)
         end
         parameter_review = CompanionParameterReview.build(question: raw_question, episode: episode, chunks: merged)
         carry = "Pregunta del mismo caso que quedó sin responder: #{unresolved_question}" if unresolved_question.present?

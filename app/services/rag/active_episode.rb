@@ -581,6 +581,13 @@ module Rag
           reply["a"] = start
           reply["b"] = finish
         end
+        if item.key?("sp")
+          spans = AnswerContract.stored_spans(item["sp"])
+          next unless reply.key?("a") && spans
+          next if spans.any? { |source,| source == "photo" } && !state.in?(%w[complete partial])
+
+          reply["sp"] = spans
+        end
         if item["src"] == "photo"
           next unless reply.key?("a") && state.in?(%w[complete partial])
 

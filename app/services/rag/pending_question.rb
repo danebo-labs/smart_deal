@@ -6,6 +6,7 @@ module Rag
     TYPES = %w[fault_code manufacturer model controller choice absent work_relation referent correction_target documented_context].freeze
     CONVERSATIONAL_TYPES = %w[work_relation referent correction_target].freeze
     MAX_CARRY = 2
+    MAX_WHY_CHARS = 160
     FACT_TYPES = %w[fault_code manufacturer model controller].freeze
     PURPOSES = %w[diagnostic safety unclassified].freeze
     CHOICE_OPENING = %w[opening closing].freeze
@@ -85,6 +86,10 @@ module Rag
 
       question = { "type" => "documented_context", "question" => text, "targets" => targets }
       question["purpose"] = raw["purpose"] if PURPOSES.include?(raw["purpose"])
+      why = raw["why"]
+      if CheckOutcomeFlag.enabled? && why.is_a?(String) && why.present?
+        question["why"] = why.squish.first(MAX_WHY_CHARS)
+      end
       asked = raw["asked_cid"]
       question["asked_cid"] = asked if question["purpose"] && asked.is_a?(String) && asked.length.between?(1, 100)
       id = raw["id"].to_s

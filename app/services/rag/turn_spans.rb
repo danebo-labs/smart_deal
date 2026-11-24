@@ -1,0 +1,56 @@
+# frozen_string_literal: true
+
+module Rag
+  # Character offsets into the admitted message or the correlated photo reading.
+  class TurnSpans
+    SENTENCE = /(?<=[.!?])\s+|\n+/
+    CLAUSE = /(?<=[;:,])\s+|\s+(?:y|e|o|ni|pero|aunque)\s+/i
+    MAX_TECHNICIAN_SPANS = 48
+    MAX_PHOTO_SPAN_CHARS = 180
+
+    Span = Data.define(:source, :text, :start, :finish)
+
+    def self.fragments(text, separator, source:, offset: 0)
+      cursor = 0
+      text.split(separator).filter_map do |piece|
+        start = text.index(piece, cursor)
+        cursor = start + piece.length
+        literal = piece.strip
+        next if literal.empty?
+
+        start += piece.index(literal) + offset
+        Span.new(source, literal, start, start + literal.length)
+      end
+    end
+
+    def initialize(turn, photo_context: nil)
+      sentences = self.class.fragments(turn, SENTENCE, source: "technician")
+      clauses = sentences.flat_map do |sentence|
+        self.class.fragments(sentence.text, CLAUSE, source: sentence.source, offset: sentence.start)
+      end
+      pairs = clauses.each_cons(2).filter_map do |left, right|
+        text = turn[left.start...right.finish]
+        next if text.length > ActiveEpisode::MAX_OBSERVATION_CHARS
+
+        Span.new(left.source, text, left.start, right.finish)
+      end
+      phrases = [ *clauses, *pairs ].map do |span|
+        text = span.text.sub(/[.!?;:,]+\z/, "").rstrip
+        span.with(text: text, finish: span.start + text.length)
+      end
+      technician = [ *sentences, *clauses, *pairs, *phrases ].uniq
+        .select { |span| span.text.length.between?(1, ActiveEpisode::MAX_OBSERVATION_CHARS) }.first(MAX_TECHNICIAN_SPANS)
+      @spans = technician + Array(photo_context&.reply_spans)
+    end
+
+    def [](index)
+      @spans[index] if index.is_a?(Integer) && index >= 0
+    end
+
+    def to_prompt
+      @spans.each_with_index.map do |span, index|
+        { "index" => index, "source" => span.source, "text" => span.text }
+      end
+    end
+  end
+end

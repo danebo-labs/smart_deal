@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/numbered_interpreter_fixture"
 require "ostruct"
 
 module Stage1Live
@@ -109,7 +110,10 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       tools = case number
       when 2, 5
         stale = capture&.fetch("t#{number}_interpreter") || tool.merge("diagnosis" => diagnosis.merge("status" => "persists", "symptom" => "la puerta de piso quedó abierta"))
-        stale = stale.except("part_replies") if number == 2 && !capture
+        stale = stale.except("part_replies") unless capture
+        if capture && number == 5
+          stale = stale.merge("assertions" => stale.fetch("assertions").select { |row| message.include?(row["span"]) })
+        end
         observed = if capture && number == 2
           stale.fetch("part_replies").sole.fetch("quote")
         elsif capture && number == 5
@@ -135,10 +139,10 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
         end
       end
       assert_equal "completed", result[:status], "T#{number}: #{result.inspect}"
-      assert_equal(tools.is_a?(Array) ? 2 : 1, result[:calls].fetch("interpreter"))
+      assert_equal(tools.is_a?(Array) ? 2 : 1, result[:calls].fetch("interpreter"), "T#{number}")
       assert_equal 1, result[:calls].fetch("generator")
       assert_equal 1536, cassette.interpreter_payload.fetch(:max_tokens)
-      assert_includes cassette.interpreter_payload.fetch(:tools).sole.dig(:input_schema, :required), "diagnosis"
+      assert_includes cassette.interpreter_payload.fetch(:tools).sole.dig(:input_schema, :required), "symptom"
       kase = FieldCase.find(result[:body].fetch("field_case_id"))
       episode = Rag::ActiveEpisode.parse(kase.technical_state)
       turn = kase.field_turns.find_by!(sequence: number)
@@ -152,8 +156,11 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
         assert_not_equal previous["id"], episode.pending_question["id"]
       elsif quote
         reply = episode.replies.find { |row| row["cid"] == turn.correlation_id }
+        assert reply, "T#{number}: no se asentó #{quote.inspect}"
         assert_equal [ previous["id"], previous.fetch("parts").sole["id"], "complete" ], reply.values_at("q", "p", "state")
-        assert_equal quote, Rag::AnswerContract.reply_slice(reply, message)
+        cited = Rag::AnswerContract.reply_slice(reply, message)
+        assert_includes cited, quote
+        assert_includes message, cited
       end
       if number < 5
         if photo_continuation && number == 4
@@ -477,7 +484,8 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
 
     part = photo.fetch(:pending).fetch("parts").sole.fetch("id")
     closing_tool = data.fetch("t5_tool")
-    closing_tool.fetch("part_replies").sole.merge!("question_id" => photo[:pending]["id"], "part_id" => part)
+    closing_tool.fetch("part_replies").sole.merge!("question_id" => photo[:pending]["id"], "part_id" => part, "quote" => "no cerraba eléctricamente")
+    closing_tool["diagnosis"] = { "status" => "cleared_in_test", "symptom" => "EA desapareció", "test" => "la maniobra se completa" }
     closing = replay.call(tool: closing_tool,
       answer: "El contacto no cerraba eléctricamente y lo ajustó. P28 volvió a +110 Vcc, se completó la maniobra y desapareció EA. La fuente indica «#{QUOTE}» [p9].")
     fifth = with_providers(closing) { run_text(manual, closing, question: data.fetch("t5_message"), case_id: kase.id) }
@@ -645,7 +653,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       tools = payload[:tools] || payload["tools"] || payload[:tool_choice] || payload["tool_choice"]
       @ops << (tools ? "interpreter" : "generator")
       if tools
-        @interpreter_payload = payload if payload.dig(:tools, 0, :input_schema, :required).include?("diagnosis")
+        @interpreter_payload = payload if payload.dig(:tools, 0, :input_schema, :required).include?("symptom")
         return tool_reply(payload)
       end
 
@@ -685,6 +693,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       request = JSON.parse(payload.fetch(:messages).first.fetch(:content).first.fetch(:text))
       @interpreter_inputs << request
       input = input.call(request) if input.respond_to?(:call)
+      input = NumberedInterpreterFixture.adapt(input, request)
       content = [ { type: :tool_use, id: "tool-1", name: "turn_perception", input: input } ]
       message(@tool_stop, content)
     end

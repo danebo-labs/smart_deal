@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/numbered_interpreter_fixture"
 require Rails.root.join("test/support/haiku55_journey_rubric")
 require_relative "../support/pilot_nov19_rubric"
 
@@ -841,6 +842,14 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
         "pending_resolution" => nil,
         "clarification_target" => nil
       })
+
+      if Rag::CheckOutcomeFlag.enabled?
+        # The numbered contract salvages valid identities independently of the
+        # move. Keep this replay focused on the unconfirmed-manual route.
+        first.tool_input["move"] = "report"
+        first.tool_input["assertions"].shift
+        first.tool_input["observations"] = []
+      end
 
       case_a = create_text_case
       post pinned_documents_path, params: { field_case_id: case_a.fetch("id"), kb_document_id: manual.id }, as: :json
@@ -2586,7 +2595,8 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       turn = @turns[@index] or raise "model call without a turn"
       if payload[:tool_choice] || payload["tool_choice"]
         @before_interpreter&.call
-        reply(turn.tool_input, "tool_use", tool: true)
+        request = JSON.parse(payload.dig(:messages, 0, :content, 0, :text))
+        reply(NumberedInterpreterFixture.adapt(turn.tool_input, request), "tool_use", tool: true)
       else
         raise Anthropic::Errors::APITimeoutError.new(url: URI("https://api.anthropic.com/v1/messages")) if turn.raw == :timeout
 

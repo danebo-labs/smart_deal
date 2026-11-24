@@ -218,6 +218,17 @@ module Rag
         *Array(projection["visible_text"]) ].compact_blank.join("\n").presence
     end
 
+    def reply_spans
+      sentences = TurnSpans.fragments(reply_text.to_s, TurnSpans::SENTENCE, source: "photo")
+      sentences.flat_map do |span|
+        next span if span.text.length <= TurnSpans::MAX_PHOTO_SPAN_CHARS
+
+        TurnSpans.fragments(span.text, TurnSpans::CLAUSE, source: "photo", offset: span.start).select do |clause|
+          clause.text.length <= TurnSpans::MAX_PHOTO_SPAN_CHARS
+        end
+      end
+    end
+
     def reply_span(quote)
       return unless quote.is_a?(String) && quote.present? && quote.exclude?("\n")
 

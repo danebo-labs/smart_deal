@@ -67,8 +67,8 @@ module Rag
       \b(?:pulse|pulsar|pressione|pressionar|press|reset(?:ar|e)?|rearm(?:ar|e))\b
     /x
 
-    Field = Data.define(:body, :origin, :numbers, :question, :dropped_body_questions, :part, :datum, :evidence, :reason_for_switch, :purpose)
-    Decision = Struct.new(:question, :origin, :numbers, :reason, :purpose, :continuation, keyword_init: true) do
+    Field = Data.define(:body, :origin, :numbers, :question, :dropped_body_questions, :part, :datum, :evidence, :reason_for_switch, :purpose, :why)
+    Decision = Struct.new(:question, :origin, :numbers, :reason, :purpose, :continuation, :why, keyword_init: true) do
       def valid?
         reason.nil?
       end
@@ -91,7 +91,8 @@ module Rag
       body, dropped = without_questions(raw.gsub(TAG, "").gsub(STRAY_TAG, ""))
       Field.new(body: body, origin: origin, numbers: numbers, question: question.presence, dropped_body_questions: dropped,
                 part: attribute(attributes, "parte"), datum: attribute(attributes, "dato"),
-                evidence: attribute(attributes, "evidencia"), reason_for_switch: attribute(attributes, "motivo"), purpose: attribute(attributes, "finalidad"))
+                evidence: attribute(attributes, "evidencia"), reason_for_switch: attribute(attributes, "motivo"),
+                purpose: attribute(attributes, "finalidad"), why: attribute(attributes, "motivo_pregunta"))
     end
 
     def attribute(attributes, name)
@@ -110,7 +111,7 @@ module Rag
       reason ||= continuity_error
       origin = field.numbers.any? ? "manual" : field.origin
       decision = Decision.new(question: field.question, origin: origin, numbers: field.numbers, reason: reason,
-                              purpose: purpose, continuation: continuation)
+                              purpose: purpose, continuation: continuation, why: (field.why if diagnosis))
       record(field, decision)
       decision
     end
@@ -139,9 +140,11 @@ module Rag
       if decision.continuation
         question, part = decision.continuation
         parts = question.fetch("parts").map { |row| row == part ? row.merge("text" => stored["question"]) : row }
+        stored["why"] = question["why"] if CheckOutcomeFlag.enabled? && question["why"]
         return stored.merge("id" => question["id"], "parts" => parts, "purpose" => question["purpose"])
       end
       stored["purpose"] = decision.purpose if decision.purpose
+      stored["why"] = decision.why.squish.first(PendingQuestion::MAX_WHY_CHARS) if CheckOutcomeFlag.enabled? && decision.why.present?
       stored
     end
 

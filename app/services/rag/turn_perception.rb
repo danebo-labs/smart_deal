@@ -114,8 +114,8 @@ module Rag
       end
     end
 
-    def self.build(raw, turn:, episode:, catalog:, viewer_account:, require_work_change_evidence: false, photo_context: nil)
-      new(raw:, turn:, episode:, catalog:, viewer_account:, require_work_change_evidence:, photo_context:).build
+    def self.build(raw, turn:, episode:, catalog:, viewer_account:, require_work_change_evidence: false, photo_context: nil, indexed: nil)
+      new(raw:, turn:, episode:, catalog:, viewer_account:, require_work_change_evidence:, photo_context:, indexed:).build
     end
 
     def self.same_equipment_reply?(turn)
@@ -123,6 +123,8 @@ module Rag
     end
 
     def self.tool_schema(contextual: false, photo: false)
+      return indexed_schema if contextual
+
       schema = {
         type: "object",
         additionalProperties: false,
@@ -178,7 +180,7 @@ module Rag
               properties: {
                 question_id: { type: "string" },
                 part_id: { type: %w[string null] },
-                state: { type: "string", enum: contextual ? AnswerContract::CONTEXTUAL_STATES : AnswerContract::STATES },
+                state: { type: "string", enum: AnswerContract::STATES },
                 quote: { type: "string", maxLength: ActiveEpisode::MAX_OBSERVATION_CHARS },
                 supersedes: { type: %w[array null], items: { type: "string" } }
               }.merge(part_reply_missing_property)
@@ -186,15 +188,34 @@ module Rag
           }
         }
       }
-      if contextual
-        schema[:required] += [ "diagnosis" ]
-        schema[:properties][:diagnosis] = DiagnosticTurn.schema
-        schema[:properties][:part_replies][:items][:properties][:reason] = { type: "string", maxLength: MAX_MISSING_CHARS }
-      end
       if photo
         schema[:properties][:part_replies][:items][:properties][:source] = { type: "string", enum: %w[photo] }
       end
       schema
+    end
+
+    def self.indexed_schema
+      properties = tool_schema.fetch(:properties).except(:assertions, :pending_resolution, :part_replies)
+      properties[:identities] = tool_schema.dig(:properties, :assertions)
+      properties[:replies] = {
+        type: "array", maxItems: MAX_PART_REPLIES,
+        items: indexed_object(
+          part_id: { type: "string" },
+          state: { type: "string", enum: AnswerContract::STATES + [ "unanswered" ] },
+          spans: { type: "array", maxItems: AnswerContract::MAX_REPLY_SPANS, items: { type: "integer" } },
+          missing: { type: "array", maxItems: 4, items: { type: "string", maxLength: MAX_MISSING_CHARS } }
+        )
+      }
+      properties[:symptom] = indexed_object(
+        status: { type: "string", enum: DiagnosticTurn::STATES },
+        symptom_span: { type: "integer" }, test_span: { type: "integer" }
+      )
+      properties[:search] = { type: "array", maxItems: 8, items: { type: "string", maxLength: DiagnosticTurn::MAX_OBJECTIVE } }
+      indexed_object(**properties)
+    end
+
+    def self.indexed_object(**properties)
+      { type: "object", additionalProperties: false, required: properties.keys.map(&:to_s), properties: properties }
     end
 
     # Stage 2, flag on. The interpreter may say in its own words what the part
@@ -420,8 +441,9 @@ module Rag
         }
     end
 
-    def initialize(raw:, turn:, episode:, catalog:, viewer_account:, require_work_change_evidence:, photo_context:)
+    def initialize(raw:, turn:, episode:, catalog:, viewer_account:, require_work_change_evidence:, photo_context:, indexed:)
       @raw = raw
+      @indexed = indexed
       @turn = TurnText.truncate(turn)
       @episode = episode || ActiveEpisode.new
       @catalog = catalog
@@ -464,15 +486,20 @@ module Rag
         end
       end
       checks = literal_checks(data["checks"])
-      diagnosis = DiagnosticTurn.parse(data["diagnosis"], turn: @turn) if CheckOutcomeFlag.enabled?
+      diagnosis = @indexed ? @indexed.diagnosis : (DiagnosticTurn.parse(data["diagnosis"], turn: @turn) if CheckOutcomeFlag.enabled?)
       if CheckOutcomeFlag.enabled? && data.key?("diagnosis") && diagnosis.nil?
         note_rule("diagnostic_turn", "diagnosis", "invalid_proposal")
       end
-      checks = recover_stated_not_done(checks) if CheckOutcomeFlag.enabled? && diagnosis.nil?
+      checks = recover_stated_not_done(checks) if CheckOutcomeFlag.enabled? && diagnosis.nil? && !@indexed
       replies = prepared.is_a?(Hash) ? Array(prepared["part_replies"]) : []
       visual_replies, replies = replies.partition { |reply| reply["source"] == "photo" }
       visual_replies.select! { |reply| @photo_context&.reply_span(reply["quote"]) }
-      if diagnosis
+      if @indexed
+        replies = @indexed.replies.reject { |reply| reply["source"] == "photo" }
+        visual_replies = @indexed.replies.select { |reply| reply["source"] == "photo" }
+        @part_replies_field = @indexed.replies.empty? ? "empty" : "present"
+        observations = (observations + [ diagnosis&.symptom, diagnosis&.test ]).compact.uniq
+      elsif diagnosis
         observations = (observations + [ diagnosis.symptom, diagnosis.test ]).compact.uniq
       else
         replies = legacy_part_replies(replies.reject { |reply| reply["state"] == "obsolete" }, data, checks, observations)
@@ -495,11 +522,15 @@ module Rag
       )
       if move == "new_work" && @require_work_change_evidence && open_job? && !work_change_evidence?(data, observations)
         note_rule("adjust_move", move, "new_work_without_distinct_evidence", { "to" => "follow_up" })
+        reject_field("move", "new_work_without_distinct_evidence") if @indexed
         move = "follow_up"
       end
       if move == "meta" && meta_incompatible?(@turn)
         note_rule("reject_meta", "meta", "meta_incompatible", { "from" => "meta", "to" => "fallback" })
-        return invalid("meta_incompatible", original_move: "meta")
+        return invalid("meta_incompatible", original_move: "meta") unless @indexed
+
+        reject_field("move", "meta_incompatible")
+        move = "report"
       end
       resolution = nil unless move == "answer_pending"
       identities = apply_structured_slots(move, resolution, identities)
@@ -1659,6 +1690,14 @@ module Rag
     def catalog_identity(item)
       return negate_identity(item) if item["act"] == "negate"
 
+      span = item["span"]
+      if @indexed && item["slot_hint"] == "controller" && item["act"] == "assert"
+        controller = WorkContextReducer.reported_controller(@turn, catalog: @catalog)
+        if controller && catalog_normalizes?(span, controller) && declared_identity?(span)
+          return fact(span, "assert", "controller", controller, "user", nil)
+        end
+      end
+
       designator = lookup_designator(item["span"])
       return nil if designator.nil?
       return Ambiguity.new(span: item["span"], candidates: designator.candidates) if designator.status == :ambiguous
@@ -2107,11 +2146,16 @@ module Rag
           note_rule("adjust_move", "move", "correct_without_slot_negation", { "from" => move, "to" => "unclear" })
           note_rule("adjust_move", identities.map(&:span).join(", "), "correct_without_slot_negation") if identities.any?
           note_rule("adjust_move", observations.join(" | "), "correct_without_slot_negation") if observations.any?
-          move = "unclear"
-          target = "correction_target"
-          resolution = nil
-          identities = []
-          observations = []
+          if @indexed
+            reject_field("move", "correct_without_slot_negation")
+            move = "report"
+          else
+            move = "unclear"
+            target = "correction_target"
+            resolution = nil
+            identities = []
+            observations = []
+          end
         end
       elsif move == "new_work" && !self.class.technical_payload?(identities, observations, ambiguities) && prior_context? && !work_relation_pending?
         note_rule("adjust_move", move, "new_work_without_technical_payload")

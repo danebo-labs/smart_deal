@@ -38,7 +38,8 @@ module Rag
       @turn = turn
       @question = episode.pending_question
       @part = AnswerContract.open_parts(episode).first
-      fragments = turn.split(/(?<=[.!?;])\s+|,\s+/).map(&:strip)
+      fragments = TurnSpans.fragments(turn, /(?<=[.!?;])\s+|,\s+/, source: "technician")
+        .map(&:text)
       proposals = TurnPerception.clean_part_replies(raw["part_replies"]).first if raw["part_replies"].is_a?(Array)
       observations = raw["observations"].is_a?(Array) ? raw["observations"] : []
       @proposals = Array(proposals).select { |row| addresses_part?(row) }
@@ -55,7 +56,7 @@ module Rag
 
         text
       end.first(24)
-      @visual = photo_context&.reply_text.to_s.lines.map(&:strip)
+      @visual = Array(photo_context&.reply_spans).map(&:text)
       @visual += @proposals.filter_map { |row| row["quote"] if row["source"] == "photo" && photo_context&.reply_span(row["quote"]) }
       @visual = @visual.uniq.select { |text| text.length <= ActiveEpisode::MAX_OBSERVATION_CHARS && photo_context&.reply_span(text) }
     end

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/numbered_interpreter_fixture"
 
 class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
   CAPTURES = {
@@ -12,17 +13,23 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
   end.freeze
 
   class CapturedInterpreter
-    attr_reader :requests
+    attr_reader :requests, :schemas
 
-    def initialize(turn)
-      @outputs = turn.values_at("tool", "review").compact
+    def initialize(turn, outputs: nil)
+      @outputs = outputs || turn.values_at("tool", "review").compact
       @requests = []
+      @schemas = []
     end
 
     def converse(params)
       index = @requests.size
       @requests << params.dig(:messages, 0, :content, 0, :text)
-      block = { "tool_use" => { "name" => "turn_perception", "input" => @outputs.fetch(index) } }
+      @schemas << params.dig(:tool_config, :tools, 0, :tool_spec, :input_schema)
+      request = JSON.parse(@requests.last)
+      output = @outputs.fetch(index)
+      output = output.call(request) if output.respond_to?(:call)
+      output = NumberedInterpreterFixture.adapt(output, request)
+      block = { "tool_use" => { "name" => "turn_perception", "input" => output } }
       message = Struct.new(:content).new([ block ])
       Struct.new(:output, :usage, :stop_reason).new(Struct.new(:message).new(message), {}, "tool_use")
     end
@@ -80,34 +87,125 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
     end
   end
 
-  test "Otis T6 settles the DOS part as unknown using the DCL quote" do
+  test "Otis T6 does not record DCL against the DOS check" do
     with_contextual_replay do
-      turn, before, _published, reloaded, events = replay(121, "t6")
-      question = before.pending_question
-      reply = reloaded.replies.find { |row| row["cid"] == turn.fetch("correlation_id") }
+      output = lambda do |request|
+        original = CAPTURES.fetch(121).fetch("t6").fetch("tool")
+        numbered = NumberedInterpreterFixture.adapt(original, request)
+        spans = request.dig("work_context", "spans")
+        numbered.merge("move" => "answer_pending", "replies" => [
+          reply("p1", "unknown", spans, "No verifique DCL")
+        ])
+      end
+      turn, before, _published, reloaded, events = replay(121, "t6", outputs: [ output, output ])
 
-      assert_includes question.fetch("question"), "DOS"
-      assert_equal [ question.fetch("id"), question.fetch("parts").sole.fetch("id"), "unknown" ], reply.values_at("q", "p", "state")
-      assert_equal "No verifique DCL", Rag::AnswerContract.reply_slice(reply, turn.fetch("message"))
-      assert_equal turn.dig("live", "episode_reloaded", "replies"), reloaded.replies
-      assert_nil reloaded.pending_question
-      assert_equal true, review_decision(events).fetch("applied")
+      assert_includes before.pending_question.fetch("question"), "DOS"
+      assert_equal before.replies, reloaded.replies
+      assert_not reloaded.replies.any? { |row| row["cid"] == turn.fetch("correlation_id") }
+      assert reloaded.checks.any? { |row| row["subject"] == "No verifique DCL" && row["status"] == "not_done" }
+      assert_equal [ "first", "repair" ], invalid_events(events).pluck("stage")
+      invalid_events(events).each { |row| assert_includes row.fetch("reasons").pluck("reason"), "subject_mismatch" }
     end
   end
 
-  test "Thyssen T5 republishes the earlier question after the closure in the draft" do
+  test "Thyssen T5 repairs once and retains the symptom when the reply is still missing" do
     with_contextual_replay do
-      turn, before, published, reloaded, events = replay(122, "t5")
+      output = lambda do |request|
+        turn = CAPTURES.fetch(122).fetch("t5")
+        numbered = NumberedInterpreterFixture.adapt(turn.fetch("tool"), request)
+        spans = request.dig("work_context", "spans")
+        numbered.merge("move" => "answer_pending", "symptom" => cleared(spans)).except("replies")
+      end
+      turn, before, published, reloaded, events, client, perception = replay(122, "t5", outputs: [ output, output ])
       question = before.pending_question.fetch("question")
-      result = "la maniobra se completó"
 
+      assert_equal 2, client.requests.size
+      assert_equal client.schemas.first, client.schemas.last
+      assert_equal invalid_events(events).first.fetch("reasons"), JSON.parse(client.requests.last).dig("repair", "errors")
+      assert_equal [ "first", "repair" ], invalid_events(events).pluck("stage")
+      assert_includes invalid_events(events).last.fetch("reasons").pluck("reason"), "answer_pending_without_reply"
+      assert_nil review_decision(events)
+      assert_equal [ "cleared_in_test", "EA desapareció", "la maniobra se completa" ],
+        perception.diagnosis.to_trace.values_at("status", "symptom", "test")
+      assert_equal before.replies, reloaded.replies
+      assert_nil Rag::AnswerContract.part_state(reloaded, "p3")
       assert_nil Rag::PendingQuestion.question_in(turn.fetch("raw_draft"))
       assert_equal question, turn.dig("live", "asked_again")
       assert_equal question, Rag::PendingQuestion.question_in(published)
-      assert_operator published.index(result), :<, published.index(question)
       assert_equal before.pending_question.values_at("id", "question"), reloaded.pending_question.values_at("id", "question")
       assert_equal turn.fetch("correlation_id"), reloaded.pending_question.fetch("asked_cid")
-      assert_equal false, review_decision(events).fetch("applied")
+    end
+  end
+
+  test "Thyssen 120 T5 records the numbered contact result and reloads q3 complete" do
+    with_contextual_replay do
+      output = lambda do |request|
+        numbered = NumberedInterpreterFixture.adapt(CAPTURES.fetch(120).fetch("t5").fetch("tool"), request)
+        spans = request.dig("work_context", "spans")
+        numbered.merge("move" => "answer_pending", "symptom" => cleared(spans),
+          "replies" => [ reply("p3", "complete", spans, "no cerraba eléctricamente") ])
+      end
+      turn, _before, _published, episode, events, client, perception = replay(120, "t5", outputs: [ output ])
+      row = episode.replies.find { |item| item["cid"] == turn.fetch("correlation_id") }
+
+      assert_equal 1, client.requests.size
+      assert_equal %w[q3 p3 complete], row.values_at("q", "p", "state")
+      assert_equal "no cerraba eléctricamente", Rag::AnswerContract.reply_slice(row, turn.fetch("message"))
+      assert_equal "cleared_in_test", perception.diagnosis.status
+      assert_empty perception.adjustments.select { |item| item["rule"].start_with?("bind_") }
+      assert_empty invalid_events(events)
+      assert_nil review_decision(events)
+    end
+  end
+
+  test "a correction to an out of range index records the repaired reply" do
+    with_contextual_replay do
+      valid = lambda do |request|
+        numbered = NumberedInterpreterFixture.adapt(CAPTURES.fetch(120).fetch("t5").fetch("tool"), request)
+        spans = request.dig("work_context", "spans")
+        numbered.merge("move" => "answer_pending", "symptom" => cleared(spans),
+          "replies" => [ reply("p3", "complete", spans, "no cerraba eléctricamente") ])
+      end
+      invalid = lambda do |request|
+        tool = valid.call(request)
+        tool.fetch("replies").sole["spans"] = [ request.dig("work_context", "spans").length ]
+        tool
+      end
+      _turn, _before, _published, episode, events, client = replay(120, "t5", outputs: [ invalid, valid ])
+
+      assert_equal 2, client.requests.size
+      assert_equal client.schemas.first, client.schemas.last
+      assert_equal [ "first" ], invalid_events(events).pluck("stage")
+      assert_includes invalid_events(events).sole.fetch("reasons").pluck("reason"), "invalid_span"
+      assert_equal "complete", Rag::AnswerContract.part_state(episode, "p3")
+    end
+  end
+
+  test "Otis T3 sends the accepted guide photo as bounded numbered fragments" do
+    with_contextual_replay do
+      turn = CAPTURES.fetch(121).fetch("t3")
+      vision = turn.fetch("vision_reading")
+      observation = FieldPhotoObservation.from_analysis(parsed: vision, model_id: "offline",
+        target_visible: vision["target_visible"], relevance_to_goal: vision["relevance_to_goal"], include_summary: true)
+      photo = Rag::ActivePhotoContext.from_observation(field_photo_id: 1, observation: observation,
+        correlation_id: turn.fetch("correlation_id"), current_turn: true)
+      now = Time.iso8601(turn.fetch("at"))
+      travel_to(now) do
+        episode = Rag::ActiveEpisode.parse(turn.fetch("episode_before"), now: now)
+        output = lambda do |request|
+          tool = { "move" => "report", "assertions" => [], "observations" => [] }
+          NumberedInterpreterFixture.adapt(tool, request)
+        end
+        client, _perception, _session, _events = interpret(turn, episode, outputs: [ output, turn.fetch("review") ], photo: photo)
+        context = JSON.parse(client.requests.first).fetch("work_context")
+        spans = context.fetch("spans")
+        visual = spans.select { |span| span["source"] == "photo" }
+        assert_equal (0...spans.length).to_a, spans.pluck("index")
+        assert visual.any? { |span| span["text"].include?("acumulación de suciedad") }
+        assert visual.all? { |span| span["text"].length <= 180 }
+        assert observation.fetch("observed_summary").end_with?("superficie.")
+        assert_equal %w[p1 diagnostic], context.fetch("open_checks").sole.values_at("part_id", "purpose")
+      end
     end
   end
 
@@ -150,7 +248,24 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
     events.find { |row| row.values_at("kind", "stage") == [ "diagnostic_review", "decision" ] }
   end
 
-  def replay(case_id, label)
+  def invalid_events(events)
+    events.select { |row| row["kind"] == "interpreter_invalid" }
+  end
+
+  def reply(part, state, spans, text)
+    { "part_id" => part, "state" => state, "spans" => [ exact_index(spans, text) ], "missing" => [] }
+  end
+
+  def cleared(spans)
+    { "status" => "cleared_in_test", "symptom_span" => exact_index(spans, "EA desapareció"),
+      "test_span" => exact_index(spans, "la maniobra se completa") }
+  end
+
+  def exact_index(spans, text)
+    spans.find { |span| span["source"] == "technician" && span["text"] == text }.fetch("index")
+  end
+
+  def replay(case_id, label, outputs: nil)
     turn = CAPTURES.fetch(case_id).fetch(label)
     now = Time.iso8601(turn.fetch("at"))
     correlation_id = turn.fetch("correlation_id")
@@ -158,7 +273,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
     travel_to(now) do
       before = Rag::ActiveEpisode.parse(turn.fetch("episode_before"), now: now)
       episode = before.fork
-      _client, perception, session, interpretation = interpret(turn, episode)
+      client, perception, session, interpretation = interpret(turn, episode, outputs: outputs)
       route = Rag::RoutePolicy.call(previous: episode, perception: perception, turn: message, focus_count: 1)
       Rag::WorkContextReducer.apply!(
         episode: episode, perception: perception, decision: route, turn: message, correlation_id: correlation_id, now: now
@@ -172,18 +287,18 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
         state: episode, text: published, correlation_id: correlation_id, pending_question: result[:pending_question], now: now
       ).state
       reloaded = Rag::ActiveEpisode.parse(JSON.parse(JSON.generate(stored)), now: now)
-      [ turn, before, published, reloaded, interpretation + publication ]
+      [ turn, before, published, reloaded, interpretation + publication, client, perception ]
     end
   end
 
-  def interpret(turn, episode)
-    client = CapturedInterpreter.new(turn)
+  def interpret(turn, episode, outputs: nil, photo: nil)
+    client = CapturedInterpreter.new(turn, outputs: outputs)
     session = FieldCases::TurnContext.new(conversation_history: [], active_episode: episode.to_h)
     result = nil
     events = Rag::ValidationCapture.capture do
       result = Rag::TurnInterpreter.call(
         turn: turn.fetch("message"), episode: episode, viewer_account: nil,
-        correlation_id: turn.fetch("correlation_id"), client: client, session: session
+        correlation_id: turn.fetch("correlation_id"), client: client, session: session, active_photo_context: photo
       )
     end
     assert_equal "ok", result.status, result.inspect

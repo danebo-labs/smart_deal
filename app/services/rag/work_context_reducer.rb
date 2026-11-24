@@ -53,22 +53,25 @@ module Rag
     def self.record_reported_controller!(episode, turn, correlation_id:, now:)
       return if episode.fact("controller")&.dig("status") == "known"
 
-      catalog = DocumentIdentityCatalog.current
-      turn.to_s.scan(/(?:controlador|controladora)\s+([A-Za-z0-9][A-Za-z0-9+\-]{2,})/i) do |token|
-        resolution = catalog.resolve_designator(token.first)
-        next unless resolution.respond_to?(:status) && resolution.status == :exact
-        next if resolution.value.blank?
+      value = reported_controller(turn)
+      return if value.nil?
 
-        episode.write_fact!(
-          "controller",
-          status: "known",
-          value: resolution.value,
-          source: "user",
-          correlation_id: correlation_id,
-          at: now.iso8601
-        )
-        break
+      episode.write_fact!(
+        "controller",
+        status: "known",
+        value: value,
+        source: "user",
+        correlation_id: correlation_id,
+        at: now.iso8601
+      )
+    end
+
+    def self.reported_controller(turn, catalog: DocumentIdentityCatalog.current)
+      turn.to_s.scan(/(?:controlador|controladora)\s+([A-Za-z0-9][A-Za-z0-9+\-]{2,})/i).each do |token|
+        resolution = catalog.resolve_designator(token.first)
+        return resolution.value if resolution.respond_to?(:status) && resolution.status == :exact && resolution.value.present?
       end
+      nil
     end
 
     # The interpreter rejected the turn as meta. A "no sé cómo…" answers the

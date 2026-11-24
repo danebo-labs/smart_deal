@@ -16,6 +16,8 @@ module Rag
     DECLARED_LIMIT = 2
     SETTLED = %w[complete unknown obsolete].freeze
     ID_LIMIT = 10_000
+    MAX_REPLY_SPANS = 4
+    DESIGNATOR = /(?<![[:alnum:]-])(?:[A-Z]{2,}|[A-Za-z]+-?\d[A-Za-z\d-]*)(?![[:alnum:]-])/
 
     module_function
 
@@ -65,6 +67,27 @@ module Rag
       return nil if parts.empty?
 
       [ { "id" => question["id"], "parts" => parts } ]
+    end
+
+    def open_checks(episode)
+      question = episode.pending_question
+      open_parts(episode).map do |part|
+        { "part_id" => part["id"], "text" => part["text"], "purpose" => question["purpose"], "why" => question["why"] }
+      end
+    end
+
+    def indexed_evidence_failure(part, state, evidence)
+      if evidence.any? { |span| span.source == "photo" } && !state.in?(%w[complete partial])
+        return "invalid_photo_state"
+      end
+
+      "subject_mismatch" if subject_mismatch?(part["text"], evidence.map(&:text))
+    end
+
+    def subject_mismatch?(question, evidence)
+      subjects = question.to_s.scan(DESIGNATOR).map(&:upcase)
+      named = evidence.flat_map { |text| text.scan(DESIGNATOR) }.map(&:upcase)
+      subjects.any? && named.any? && (subjects & named).empty?
     end
 
     def open_parts(episode)
@@ -240,6 +263,14 @@ module Rag
     def reconstruct(reply, session)
       return nil unless reply.is_a?(Hash)
 
+      if reply["sp"]
+        message = SessionContextBuilder.companion_message_for(session, reply["cid"]) if reply["sp"].any? { |source,| source == "technician" }
+        technician = SessionContextBuilder.companion_message_text(message) if message
+        photo = session.case_photo_context_for(reply["cid"])&.reply_text if
+          reply["sp"].any? { |source,| source == "photo" } && session.respond_to?(:case_photo_context_for)
+        return reconstruct_spans(reply["sp"], technician: technician, photo: photo)
+      end
+
       if reply["src"] == "photo"
         return nil unless session.respond_to?(:case_photo_context_for)
 
@@ -257,6 +288,9 @@ module Rag
     # that carried them. Nil when the stored offsets do not fit that text.
     def reply_slice(reply, body)
       return nil unless reply.is_a?(Hash) && body.is_a?(String)
+      if reply["sp"]
+        return reconstruct_spans(reply["sp"], technician: body, photo: (body if reply["src"] == "photo"))
+      end
       return body unless reply.key?("a") || reply.key?("b")
 
       start = reply["a"]
@@ -265,6 +299,24 @@ module Rag
       return nil unless start >= 0 && finish >= start && finish <= body.length
 
       body[start...finish]
+    end
+
+    def reconstruct_spans(spans, technician:, photo:)
+      texts = spans.map do |source, start, finish|
+        reply_slice({ "a" => start, "b" => finish }, source == "photo" ? photo : technician)
+      end
+      texts.join(" … ") if texts.none?(&:nil?)
+    end
+
+    def stored_spans(raw)
+      return unless raw.is_a?(Array) && raw.size.between?(2, MAX_REPLY_SPANS)
+
+      raw if raw.all? do |row|
+        next false unless row.is_a?(Array) && row.size == 3
+
+        source, start, finish = row
+        source.in?(%w[technician photo]) && start.is_a?(Integer) && finish.is_a?(Integer) && start >= 0 && finish > start
+      end
     end
 
     def context_lines(episode, session)
@@ -365,6 +417,15 @@ module Rag
       part = Array(question["parts"]).find { |item| item.is_a?(Hash) && item["id"] == pid }
       return "unknown_part" unless part
 
+      evidence = raw["indexed_spans"]
+      if evidence
+        return "closed_part" unless open_part?(episode, question, part)
+        return "invalid_photo_source" if evidence.any? { |item| item.source == "photo" } && photo_context&.correlation_id != correlation_id
+
+        reason = indexed_evidence_failure(part, state, evidence)
+        return reason if reason
+      end
+
       span = reply_span(admitted, raw, photo_context)
       return span if span.is_a?(String)
       return "invalid_span" unless span.is_a?(Hash) && span[:ranged]
@@ -391,6 +452,7 @@ module Rag
         reply["a"] = span[:a]
         reply["b"] = span[:b]
       end
+      reply["sp"] = span[:spans] if span[:spans]&.many?
       reply["of"] = referenced if referenced.any?
       reply["purpose"] = question["purpose"] if question["purpose"]
       reply["asked_cid"] = question["asked_cid"] if question["asked_cid"]
@@ -511,9 +573,24 @@ module Rag
     # stored offsets. Several matches, a missing match, and a missing quote
     # are refusals. They do not invalidate the perception.
     def reply_span(admitted, raw, photo_context)
+      return indexed_reply_span(admitted, raw["indexed_spans"], photo_context) if raw["indexed_spans"]
       return span_for(admitted, raw) unless raw["source"] == "photo"
 
       photo_context&.reply_span(raw["quote"]) || "quote_not_in_photo"
+    end
+
+    def indexed_reply_span(admitted, evidence, photo_context)
+      return "invalid_span" unless evidence.is_a?(Array) && evidence.size.between?(1, MAX_REPLY_SPANS)
+
+      photo = photo_context&.reply_text if evidence.any? { |span| span.source == "photo" }
+      return "invalid_span" unless evidence.all? do |span|
+        body = span.source == "photo" ? photo : admitted
+        body && span.start >= 0 && span.finish > span.start && body[span.start...span.finish] == span.text
+      end
+
+      primary = evidence.find { |span| span.source == "technician" } || evidence.first
+      spans = evidence.map { |span| [ span.source, span.start, span.finish ] }
+      { ranged: true, a: primary.start, b: primary.finish, spans: spans }
     end
 
     def span_for(admitted, raw)

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/numbered_interpreter_fixture"
 
 # Offline replay of turns 4 and 5 of the Thyssen EA case, from the state the
 # first three turns leave. Turn 4 uses the interpreter output and the sixteen
@@ -298,7 +299,10 @@ class ThyssenEaMeasurementCaseTest < ActionDispatch::IntegrationTest
     def create(**payload)
       @sent << payload
       turn = @turns.fetch(@index)
-      return reply(turn[:tool_input], "tool_use", tool: true) if payload[:tool_choice] || payload["tool_choice"]
+      if payload[:tool_choice] || payload["tool_choice"]
+        request = JSON.parse(payload.dig(:messages, 0, :content, 0, :text))
+        return reply(NumberedInterpreterFixture.adapt(turn[:tool_input], request), "tool_use", tool: true)
+      end
 
       @index += 1
       prompt = payload.fetch(:messages).last.fetch(:content).pluck(:text).join

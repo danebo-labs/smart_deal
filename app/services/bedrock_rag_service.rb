@@ -2585,7 +2585,10 @@ class BedrockRagService
       diagnosis = conv_session.diagnostic_turn_for(correlation_id) if !parameter_review && conv_session.respond_to?(:diagnostic_turn_for)
       diagnostic_episode = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
     end
-    structured_followup = field.present? || outcome&.followup_parts.present? || diagnosis.present? || diagnostic_episode&.pending_question&.dig("purpose").present?
+    # The numbered tool always supplies a symptom status. An undetermined
+    # status by itself doesn't turn a prose follow-up into a structured one.
+    diagnostic_followup = diagnosis && !diagnosis.without_symptom_evidence?
+    structured_followup = field.present? || outcome&.followup_parts.present? || diagnostic_followup || diagnostic_episode&.pending_question&.dig("purpose").present?
     @companion_followup_field = structured_followup
     @companion_followup = nil
     if field
@@ -2604,7 +2607,7 @@ class BedrockRagService
       end
     end
     if structured_followup && !parameter_review &&
-        (@companion_followup&.reason == "pending_check_unresolved" || (!field && diagnosis && !diagnosis.closes?(diagnostic_episode)))
+        (@companion_followup&.reason == "pending_check_unresolved" || (!field && diagnostic_followup && !diagnosis.closes?(diagnostic_episode)))
       preserved = Rag::FollowupQuestion.republish_pending(diagnostic_episode, sources: sources, technician_texts: [ question, *technician_texts ])
       @companion_followup = preserved if preserved&.valid?
     end

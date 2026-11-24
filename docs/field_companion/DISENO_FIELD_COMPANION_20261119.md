@@ -2,7 +2,7 @@
 
 Origen: 19 de noviembre de 2026. Plan vigente revisado el 24 de noviembre de 2026.
 
-Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Paso 0 aceptado offline. El Paso 1 queda pendiente de autorización.**
+Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Paso 0 aceptado offline. Paso 1 aceptado offline.**
 
 Cómo leer este documento:
 
@@ -16,7 +16,7 @@ Cómo leer este documento:
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
 | F3 | La foto entra al caso con procedencia | Implementada. Foto aceptada en vivo; continuidad bloqueada |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Paso 0 aceptado offline. Pasos 1–8 pendientes.** |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0 y 1 aceptados offline. Pasos 2–8 pendientes.** |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -460,6 +460,21 @@ test/controllers/field_companion_stage1_photo_job_test.rb
 test/controllers/thyssen_ea_measurement_case_test.rb
 test/services/field_photo_observation_test.rb
 ```
+
+### Paso 1 · Comprensión con fragmentos numerados · 24-nov-2026
+
+El commit «Field Companion: numera la evidencia del intérprete» contiene este registro. Árbol de código y pruebas validado antes del registro: `20bb411efb4974b2366b3daa004e514009d64d3d`.
+
+Con dobles, Thyssen 120 T5 asienta q3 como `complete` y reconstruye la evidencia literal. Thyssen 122 T5 recibe una sola reparación con el mismo esquema y conserva el síntoma cuando la respuesta a q3 sigue ausente. La traza `interpreter_invalid` registra los motivos. Otis 121 T6 conserva DCL como no verificado sin asentar la respuesta en DOS. Otis 121 T3 entrega la lectura visual en fragmentos de hasta 180 caracteres. Las variantes sin marca comprueban alcance, implicación, alternativas, maniobras distintas, procedencia y recarga. Otis T2 y T5 conservan sus caracterizaciones del Paso 0.
+
+| Ejecución | `FIELD_CHECK_OUTCOME` | Pruebas | Aserciones | Fallos | Errores | Omisiones |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Batería acumulada del Paso 0 | `true` | 628 | 8363 | 0 | 0 | 1 |
+| Batería acumulada del Paso 0 | `false` | 628 | 8361 | 0 | 0 | 1 |
+| Paso 1 y caracterización e instrumentación del Paso 0 | `true` | 16 | 279 | 0 | 0 | 0 |
+| Paso 1 y caracterización e instrumentación del Paso 0 | `false` | 16 | 275 | 0 | 0 | 0 |
+
+Semilla `4143`, PostgreSQL local aislado y dobles con salida de red IP bloqueada. RuboCop revisó los 21 archivos Ruby sin infracciones. Quedaron pendientes la validación en vivo, el Minitest completo y la auditoría fotográfica optativa que requiere `AUDIT_THYSSEN_PHOTO_PATH`.
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 

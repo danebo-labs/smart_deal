@@ -1,7 +1,7 @@
 # Rediseño de Danebo Field Companion
 
 Fecha: 19 de noviembre de 2026.
-Estado: documento vivo en fase de diseño. No está implementado y no autoriza desplegar ni llamar a producción. Ver [cómo mantener el plan vivo](#7-cómo-mantener-el-plan-vivo).
+Estado de F2: implementación contextual y validación offline. La generación nueva con Haiku queda pendiente de autorización. Ver [cómo mantener el plan vivo](#7-cómo-mantener-el-plan-vivo).
 Base: `32e56ee`. Evidencia: `test/fixtures/files/field_companion/pilot_2026_11_19.json` y `tmp/pilot_exports/2026-11-19_2026-11-19_danebo-pilot-elevator/validation_captures/`. El runner en vivo queda en pausa, incluidos `script/field_companion/run_pilot_elevator_t12.rb`, `stage2_journey_a.rb` y `run_haiku55_http.rb`.
 
 ## 1. Cómo viaja hoy un turno
@@ -348,7 +348,7 @@ Las preguntas nuevas conservan su propósito y la correlación que las publicó.
 | Casos y captura | Primera capa responsable o primer resultado | Cobertura offline |
 | --- | --- | --- |
 | 110 · `20261123T183609Z` | T3 `interpreter_raw` 6 omitió el vínculo y `check_outcome` 13 no asentó respuesta. En T4, `companion_claim_backing` 43 y publicación 46–47 perdieron el valor. | Cadena capturada, faltante real y valor asociado a fila. |
-| 111 · `20261123T201111Z` | La captura original dio 5/5. T5 `check_outcome` 13 antes de `published_answer` 42. | Referencia positiva de la auditoría de trazas. |
+| 111 · `20261123T201111Z` | La captura original dio 5/5. Al repetirla offline, la rúbrica posterior rechazaba la condición de T2 «Si ya corregiste…». La publicación y la recarga coincidían. | La rúbrica admite una cláusula condicional antes del signo de apertura y sigue rechazando una reparación afirmada como cumplida. |
 | 112 · `20261123T201533Z` | T2 rechazado primero por la rúbrica. En T5 el recorte de observaciones desplazó un hallazgo anterior. | Cadena capturada con paráfrasis y conservación de hallazgos. |
 | 113 · `20261123T210215Z` | T2 `perception_applied` 7 rechazó la resolución mal formada y el resultado se recuperó. La rúbrica volvió a rechazar una condición válida. T5 `companion_reference_filter` 40 retiró la maniobra. | Cadena capturada, variante y guardas de valores y operaciones. |
 | 114 · `20261124T122918Z` | T3 `interpreter_failure` 5, HTTP 400 en el enum nullable. La misma causa se repitió en los cinco turnos. | Contrato estricto sin `type` en ese enum y descarte de respuestas truncadas. |

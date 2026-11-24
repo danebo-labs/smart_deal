@@ -211,6 +211,7 @@ class OtisCase29RunnerTest < ActiveSupport::TestCase
     end
 
     [
+      "Si ya corregiste la alineación del trinco, ¿cómo quedó el enganche y cambió el código EA o el estado de la puerta?",
       "Cuando corrija la desalineación del trinco, ¿cómo quedó el enganche y el display sigue marcando EA con la puerta abierta?",
       "Una vez que el cerrojo quede en posición, ¿funciona el cerrojo y desapareció EA?"
     ].each do |question|
@@ -219,6 +220,7 @@ class OtisCase29RunnerTest < ActiveSupport::TestCase
     end
     [
       "Ya corregiste el trinco. ¿Cómo quedó el enganche y sigue marcando EA?",
+      "Ya corregiste el trinco, ¿cómo quedó el enganche y cambió el código EA o el estado de la puerta?",
       "Cuando corrija el trinco, ¿queda enganchado?",
       "Cuando corrija el trinco, ¿sigue marcando EA?",
       "Cuando vuelva a alinear el trinco, ¿engancha y desapareció EA?",

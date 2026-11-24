@@ -69,13 +69,16 @@ module Stage1Live
     end
 
     def asks_result_after_intervention?(asked, published)
-      return false unless asked.match?(AFTER_INTERVENTION)
       return false if asked.match?(REALIGN_REQUEST)
 
       condition, _, interrogative = asked.partition("¿")
       # The published field can lead with the condition, outside the opening
       # question mark. Its subject anchors the hypothetical intervention.
-      named_condition = interrogative.present? && condition.match?(AFTER_INTERVENTION) && condition.match?(LATCH)
+      hypothetical = condition.lstrip.downcase.start_with?("si ") && condition.match?(INTERVENTION)
+      leading_condition = condition.match?(AFTER_INTERVENTION) || hypothetical
+      return false unless leading_condition || interrogative.match?(AFTER_INTERVENTION)
+
+      named_condition = interrogative.present? && leading_condition && condition.match?(LATCH)
       explicit = asked.match?(INTERVENTION)
       context = published.partition(asked).first
       referenced = asked.match?(IMPLIED_INTERVENTION) && context.split(/[.!?\n]+/).any? do |sentence|

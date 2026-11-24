@@ -43,7 +43,7 @@ class Rag::SourceFidelityGuardTest < ActiveSupport::TestCase
       assert_equal 1, guard("Referencia 5 V.", evidence: [ table ])[:removed]
       assert_equal 1, guard("Referencia 0 V.", evidence: [ "RA-94/ A- = 0 VOLTIMETRO" ])[:removed]
     end
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       assert_equal 1, guard("Su referencia es RA-94/A-, con 0 V [2].", evidence: [ table ])[:removed], "flag off keeps the base reading"
     end
   end

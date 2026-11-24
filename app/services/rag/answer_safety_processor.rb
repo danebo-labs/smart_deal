@@ -225,8 +225,18 @@ module Rag
 
     def unsupported_connection?(fragment, evidence)
       return false unless fragment.match?(CONNECTION_CLAIM_PATTERN)
+      return false if negated_connection?(fragment) && quoted_in_evidence?(fragment, evidence)
 
       identifier_pair_supported?(fragment, evidence) == false
+    end
+
+    def negated_connection?(line)
+      line.match?(/\bno\b(?:\s+\p{L}+){0,4}\s+conect/i)
+    end
+
+    def quoted_in_evidence?(line, evidence)
+      source = evidence.to_s
+      line.to_s.scan(/[«"]([^»"]{8,})[»"]/).any? { |(quote)| source.include?(quote) }
     end
 
     def unsupported_led?(fragment, evidence)
@@ -279,6 +289,10 @@ module Rag
     def reject_unsupported_connection_claims(answer, evidence)
       transform_claim_lines(answer) do |line|
         next unless line.match?(CONNECTION_CLAIM_PATTERN)
+        # Live 20261121T185712Z. "no la conectan" denies a link in the same
+        # line as a literal quote. Replacing the line dropped the quote and
+        # the publication abstained the motion question.
+        next if negated_connection?(line) && quoted_in_evidence?(line, evidence)
 
         supported = identifier_pair_supported?(line, evidence)
         supported = traced_pair_supported?(line, evidence) if supported.nil?
@@ -398,6 +412,7 @@ module Rag
     def reject_unsupported_led_logic(answer, evidence)
       transform_claim_lines(answer) do |line|
         led_ids = identifiers_in(line).select { |identifier| led_identifier?(identifier) }
+        led_ids -= listed_as_in_evidence(line, evidence)
         next if led_ids.empty? || !led_state_claim?(line)
 
         supported = led_ids.all? do |identifier|
@@ -414,6 +429,17 @@ module Rag
           )
         end
       end
+    end
+
+    # An identifier that only appears inside a list of codes the evidence
+    # holds word for word ("START, RED, T100, P28 y BKF") is that list, not
+    # the subject of an on/off claim.
+    CODE_LIST = /\b[A-Z][A-Z0-9]*(?:(?:\s*,\s*|\s+y\s+)[A-Z][A-Z0-9]*){2,}\b/
+
+    def listed_as_in_evidence(line, evidence)
+      source = evidence_fragments(evidence).join(" ").gsub(/\s+/, " ")
+      line.to_s.scan(CODE_LIST).select { |list| source.include?(list.gsub(/\s+/, " ")) }
+        .flat_map { |list| list.scan(/[A-Z][A-Z0-9]*/) }.uniq
     end
 
     def reject_unsupported_device_functions(answer, evidence)

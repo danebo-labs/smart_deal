@@ -19,7 +19,6 @@ module Rag
   class DeclaredUnverified
     CODE = /(?<![[:alnum:]])[A-Z][A-Z0-9]{1,5}(?![[:alnum:]])/
     NEGATION = /(?<![[:alnum:]])(?:no|ni|sin|nunca|tampoco|todavia|aun|not|yet)(?![[:alnum:]])/
-    LABEL_TAIL = /(?:\*\*)?(?:pregunta|comprobaci[oó]n)(?::\*\*|\*\*:|:)[ \t]*\z/i
 
     Result = Data.define(:text, :question, :dropped)
 
@@ -49,7 +48,7 @@ module Rag
         return Result.new(text: text, question: nil, dropped: false) if question.blank?
         return Result.new(text: text, question: question, dropped: false) unless repeated_question?(question, episode)
 
-        trimmed = remove(text, question)
+        trimmed = PendingQuestion.without_question(text, question)
         return Result.new(text: text, question: question, dropped: false) if trimmed.blank?
 
         ValidationCapture.record("companion_declared_unverified", "question" => question, "codes" => open_codes(episode)) if ValidationCapture.active?
@@ -57,16 +56,6 @@ module Rag
       end
 
       private
-
-      def remove(text, question)
-        at = text.rindex(question)
-        return text if at.nil?
-
-        before = text[...at].sub(LABEL_TAIL, "").rstrip
-        after = text[(at + question.length)..].to_s
-        joined = after.start_with?("\n") || after.empty? ? "#{before}#{after}" : "#{before} #{after.lstrip}"
-        joined.gsub(/\n{3,}/, "\n\n").strip
-      end
 
       def reported_since?(word, check, observations)
         declared_at = observations.rindex { |row| row["correlation_id"] == check["correlation_id"] } || -1

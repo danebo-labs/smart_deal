@@ -25,7 +25,7 @@ module Otis29Replay
     directory = ENV["STAGE1_EVIDENCE_DIR"].to_s
     return if directory.empty?
 
-    mode = ENV["FIELD_CHECK_OUTCOME"].presence || "off"
+    mode = (Rag::CheckOutcomeFlag.enabled? ? "on" : "off")
     FileUtils.mkdir_p(directory)
     rows.each do |label, row|
       File.write(File.join(directory, "full-replay-#{mode}-#{label}.json"), JSON.pretty_generate(
@@ -166,6 +166,8 @@ module Otis29Replay
       "observations" => Stage1Live.send(:episode_texts, reloaded.observations, cid, same: true),
       "earlier_observations" => Stage1Live.send(:episode_texts, reloaded.observations, cid, same: false),
       "all_observations" => Array(reloaded.observations).map { |row| row["text"].to_s },
+      "observation_records" => reloaded.observations,
+      "outcome" => Rag::CheckOutcome.current(episode: reloaded, session: nil, correlation_id: cid).to_trace,
       "earlier_checks" => Array(reloaded.checks).reject { |row| row["correlation_id"] == cid }
     }
   end

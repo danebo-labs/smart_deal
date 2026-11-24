@@ -385,7 +385,7 @@ class Rag::UnconfirmedApplicabilityTest < ActiveSupport::TestCase
   test "a reference filter keeps the narration of an action the technician reported and its result" do
     with_check_outcome_flag("true") { assert_narration_kept }
     # Off: the base filter, unchanged.
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       filtered = Rag::DocumentIdentityScope.unconfirmed_reference_filter(
         T5_REPORT, [], T5_QUESTION, technician_texts: [ T5_QUESTION ]
       )
@@ -436,7 +436,7 @@ class Rag::UnconfirmedApplicabilityTest < ActiveSupport::TestCase
       assert_empty filtered.removed
       assert_includes filtered.text, "explique el cambio"
     end
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       filtered = Rag::DocumentIdentityScope.unconfirmed_reference_filter(
         LIKELY_CAUSE, [], T5_QUESTION, technician_texts: [ T5_QUESTION ]
       )
@@ -525,6 +525,80 @@ class Rag::UnconfirmedApplicabilityTest < ActiveSupport::TestCase
       assigned, [ chunk ], question, technician_texts: texts
     )
     assert_equal [ assigned ], function.removed
+  end
+
+  test "a reported measurement label cannot excuse an instruction or an unreported reading" do
+    with_check_outcome_flag("true") do
+      field = "Medición reportada: **-2 Vcc** en AB-1."
+      question = "Con el equipo detenido medí -2 Vcc en AB-1."
+      filtered = ->(text, report = question) { Rag::DocumentIdentityScope.unconfirmed_reference_filter(text, [], report) }
+
+      assert_equal field, filtered.call(field).text
+      [ field.sub("-2", "+2"), field.sub("AB-1", "AB-2"), field.sub(".", ", vuelve a medir en AB-1.") ].each do |changed|
+        assert_equal [ changed ], filtered.call(changed).removed
+      end
+      assert_equal [ field ], filtered.call(field, "En AB-1 podrían ser -2 Vcc.").removed
+    end
+  end
+
+  test "a quote removed with its sentence leaves the publication contract and the question stays" do
+    sentence = "La línea P28 es la puerta."
+    question = "¿Qué evento aparece en el historial?"
+    answer = "Según la guía [1].\n\n#{sentence}\n\n#{question}"
+    chunk = { content: "Falha de P28 - porta aberta.", metadata: { "page_number" => 24, "canonical_name" => "MCINV4" } }
+    result = {
+      answer: answer,
+      companion_publication: { "quotes" => [ { "text" => sentence, "source" => 1 } ] }
+    }
+    service = BedrockRagService.allocate
+    service.instance_variable_set(:@citation_processor, Bedrock::CitationProcessor.new)
+    service.send(
+      :filter_unconfirmed_reference!,
+      result,
+      citations: [ { content: chunk[:content], metadata: chunk[:metadata], location: nil } ],
+      passages: nil,
+      chunks: [ chunk ],
+      question: "el display marca EA",
+      locale: :es
+    )
+
+    assert_includes result[:answer], question
+    assert_not_includes result[:answer], sentence
+    assert_empty result[:companion_publication]["quotes"]
+    assert_nil Rag::CompanionTurnPublication.after_guards(result[:answer], result[:companion_publication])
+  end
+
+  # A "¿" left in the prose is no reason to keep the reference. A follow-up
+  # Ruby already decided is: it is appended after this filter.
+  test "only a decided follow-up keeps the turn when the filter removed its cited sentence" do
+    sentence = "La línea P28 es la puerta."
+    chunk = { content: "Falha de P28 - porta aberta.", metadata: { "page_number" => 24, "canonical_name" => "MCINV4" } }
+    run = lambda do |answer, decision|
+      result = { answer: answer }
+      service = BedrockRagService.allocate
+      service.instance_variable_set(:@citation_processor, Bedrock::CitationProcessor.new)
+      service.instance_variable_set(:@companion_followup, decision)
+      with_check_outcome_flag("true") do
+        service.send(
+          :filter_unconfirmed_reference!, result,
+          citations: [ { content: chunk[:content], metadata: chunk[:metadata], location: nil } ],
+          passages: nil, chunks: [ chunk ], question: "No se mueve", locale: :es
+        )
+      end
+      result
+    end
+    body = "Tomo que la puerta de cabina no se mueve.\n\n#{sentence}"
+
+    prose = run.call("#{body}\n\n¿ves algún impedimento visible en el recorrido de la puerta de cabina?", nil)
+    assert_equal :procedure_application, prose[:applicability_violation]
+
+    decided = Rag::FollowupQuestion::Decision.new(
+      question: "¿Ves algún impedimento visible en el recorrido de la puerta de cabina?", origin: "terreno", numbers: [], reason: nil
+    )
+    kept = run.call(body, decided)
+    assert_nil kept[:applicability_violation]
+    assert_includes kept[:answer], "no se mueve"
+    assert_not_includes kept[:answer], sentence
   end
 
   private

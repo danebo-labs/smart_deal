@@ -10,6 +10,28 @@ module Rag
     MAX_TURN_EXCERPTS = 3
     SENTENCE_BREAK = /(?<=[.!?])\s+/
 
+    REPORTED_MEASUREMENT = /\b(?:med[ií]|medimos)\b/i
+    NON_ASSERTED_MEASUREMENT = /[¿?«»“”"]|\b(?:no|si|quiz[aá]s|supongamos|imagina|podr[ií]a)\b/i
+
+    # Retain a literal numeric reading on the existing job when no perception
+    # was delivered. It is an observation, not an answer or an identity.
+    def self.retain_reported_measurement!(episode:, turn:, correlation_id:, now:)
+      return if episode.blank?
+
+      turn.to_s.split(/(?<=[.!?])\s+|[;\n]+/).each do |sentence|
+        reading = sentence.strip.sub(/[.!]\z/, "")
+        next if reading.length > ActiveEpisode::MAX_OBSERVATION_CHARS || reading.match?(NON_ASSERTED_MEASUREMENT)
+
+        _, verb, value = reading.partition(REPORTED_MEASUREMENT)
+        measured_clause = value.split(/\b(?:y|pero|seg[uú]n)\b/i, 2).first
+        next if verb.empty? || reading_properties(measured_clause).empty?
+
+        previous_last = episode.observations.last
+        episode.append_observation!(reading, correlation_id: correlation_id)
+        episode.touch!(now) if episode.observations.last != previous_last
+      end
+    end
+
     # A failed interpretation did not classify the turn. Keep the literal
     # report so the next turn still has this job. Do not write manufacturer,
     # model, controller, or any other extracted identity.
@@ -1352,9 +1374,18 @@ module Rag
         return
       end
       if open_documented_pending?
+        # The technician stated a different fact. The choice stays unanswered
+        # and is not asked again in other words. Live 20261121T170037Z.
+        if CheckOutcomeFlag.enabled? && unmatched_choice_released? && Array(@perception.part_replies).empty?
+          # The choice was not answered. The generator otherwise asks it again
+          # in other words.
+          @episode.next_check_note = "La respuesta no eligió ninguna de las alternativas preguntadas. No repitas esa elección con otras palabras. Sigue desde lo que el técnico sí informó."
+          @episode.clear_pending!
+          return
+        end
         # Contract replies already settle their parts and promote any open
         # clarification. Keep their ids available for later corrections.
-        if !(@contract_at_entry && part_reply_field == "present") &&
+        if !(@contract_at_entry && (part_reply_field == "present" || CheckOutcomeFlag.enabled?)) &&
             @perception.move == "answer_pending" && self.class.open_reply?(@episode.pending_question, @turn)
           self.class.settle_answered_pending!(@episode, @episode.pending_question["question"])
         end
@@ -1501,6 +1532,10 @@ module Rag
 
     # The published question stays until a corresponding answer clears it.
     # A later "qué sigue" or an unrelated report does not remove it.
+    def unmatched_choice_released?
+      Array(@perception.adjustments).any? { |row| row.is_a?(Hash) && row["rule"] == "release_unmatched_choice" }
+    end
+
     def open_documented_pending?
       question = @episode.pending_question
       question.is_a?(Hash) && question["type"] == "documented_context"

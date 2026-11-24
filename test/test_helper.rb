@@ -45,7 +45,7 @@ module ActiveSupport
       ENV["DOCUMENT_IDENTITY_SCOPE_ENABLED"] = "false"
     end
 
-    # FIELD_CHECK_OUTCOME for one block. nil removes it (the base behavior).
+    # FIELD_CHECK_OUTCOME for one block. nil removes it (the default, which is on). Pass "false" for the previous path.
     def with_check_outcome_flag(value)
       previous = ENV["FIELD_CHECK_OUTCOME"]
       value.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = value

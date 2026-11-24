@@ -1,0 +1,375 @@
+{
+  "t3": {
+    "message": "Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA",
+    "correlation_id": "query:aed5821a-2c41-4f64-b085-a8582918ff3f",
+    "episode_before": {
+      "v": 1,
+      "episode_id": "ep_c185d3cc3dc88ec3",
+      "status": "active",
+      "opened_at": "2026-11-23T13:11:32-03:00",
+      "updated_at": "2026-11-23T13:11:55-03:00",
+      "opened_by": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa",
+      "goal": {
+        "text": "la puerta de piso quedó abierta",
+        "correlation_id": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa",
+        "truncated": false
+      },
+      "facts": {
+        "fault_code": {
+          "status": "known",
+          "source": "user",
+          "correlation_id": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa",
+          "at": "2026-11-23T13:11:32-03:00",
+          "value": "EA"
+        }
+      },
+      "identifiers": [
+        {
+          "value": "Thyssen Universal",
+          "source": "user",
+          "correlation_id": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa"
+        },
+        {
+          "value": "MCINV4",
+          "source": "user",
+          "correlation_id": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa"
+        }
+      ],
+      "pending_question": {
+        "type": "documented_context",
+        "question": "Después de realinear el trinco, ¿engancha correctamente y qué muestra ahora el display y el estado de la puerta de piso?",
+        "targets": [],
+        "id": "q2",
+        "parts": [
+          {
+            "id": "p2",
+            "role": "main",
+            "text": "Después de realinear el trinco, ¿engancha correctamente y qué muestra ahora el display y el estado de la puerta de piso?"
+          }
+        ]
+      },
+      "conflicts": [],
+      "observations": [
+        {
+          "text": "El ascensor quedó detenido",
+          "correlation_id": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa"
+        },
+        {
+          "text": "el display marca EA",
+          "correlation_id": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa"
+        },
+        {
+          "text": "la puerta de piso quedó abierta",
+          "correlation_id": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa"
+        },
+        {
+          "text": "El trinco de esa puerta está desalineado y no engancha",
+          "correlation_id": "query:34f13505-a14c-44c5-a7c5-27426c3622a9"
+        }
+      ],
+      "excerpts": [
+        {
+          "text": "Estoy revisando un equipo Thyssen Universal con MCINV4",
+          "cid": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa",
+          "a": 0,
+          "b": 54,
+          "source": "turn_excerpt"
+        },
+        {
+          "text": "El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+          "cid": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa",
+          "a": 56,
+          "b": 137,
+          "source": "turn_excerpt"
+        }
+      ],
+      "qc": 1,
+      "id_seq": {
+        "q": 2,
+        "p": 2,
+        "r": 0
+      }
+    },
+    "native": {
+      "model": "claude-haiku-5-5",
+      "stop_reason": "max_tokens",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "inference_geo": "global",
+        "input_tokens": 5710,
+        "output_tokens": 1024,
+        "service_tier": "standard",
+        "output_tokens_details": {
+          "thinking_tokens": 0
+        },
+        "speed": "standard"
+      },
+      "content": [
+        {
+          "id": "toolu_01TXYbSMyhrm9P2tZGcscpgX",
+          "caller": {
+            "type": "direct"
+          },
+          "input": {
+            "move": "answer_pending",
+            "assertions": [
+              {
+                "span": "EA",
+                "act": "mention",
+                "slot_hint": null
+              }
+            ],
+            "checks": [
+              {
+                "subject": "Alineé el trinco",
+                "status": "done",
+                "result": "ahora la puerta cierra y engancha"
+              }
+            ],
+            "observations": [
+              "la puerta cierra y engancha",
+              "el display sigue marcando EA"
+            ],
+            "pending_resolution": "value",
+            "clarification_target": null,
+            "part_replies": [
+              {
+                "question_id": "q2",
+                "part_id": "p2",
+                "state": "partial",
+                "quote": "ahora la puerta cierra y engancha, pero el display sigue marcando EA",
+                "supersedes": null,
+                "missing": "no dice qué muestra ahora el display en detalle; la respuesta sobre el display es solo que sigue marcando EA"
+              }
+            ],
+            "pending_resolution_dummy": null,
+            "pending_resolution_extra": null,
+            "pending_resolution_fix": null,
+            "pending_resolution_placeholder": null,
+            "pending_resolution_text": null,
+            "pending_resolution_extra2": null,
+            "pending_resolution_x": null,
+            "pending_resolution_y": null,
+            "pending_resolution_z": null,
+            "pending_resolution_w": null,
+            "pending_resolution_v": null,
+            "pending_resolution_u": null,
+            "pending_resolution_t": null,
+            "pending_resolution_s": null,
+            "pending_resolution_r": null,
+            "pending_resolution_q": null,
+            "pending_resolution_p": null,
+            "pending_resolution_o": null,
+            "pending_resolution_n": null,
+            "pending_resolution_m": null,
+            "pending_resolution_l": null,
+            "pending_resolution_k": null
+          },
+          "name": "turn_perception",
+          "type": "tool_use"
+        }
+      ]
+    }
+  },
+  "t5": {
+    "message": "Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció",
+    "correlation_id": "query:2602e190-92b5-4805-b163-cfbf9b474ffe",
+    "episode_before": {
+      "v": 1,
+      "episode_id": "ep_c185d3cc3dc88ec3",
+      "status": "active",
+      "opened_at": "2026-11-23T13:11:32-03:00",
+      "updated_at": "2026-11-23T13:12:11-03:00",
+      "opened_by": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa",
+      "goal": {
+        "text": "la puerta de piso quedó abierta",
+        "correlation_id": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa",
+        "truncated": false
+      },
+      "facts": {
+        "fault_code": {
+          "status": "known",
+          "source": "user",
+          "correlation_id": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa",
+          "at": "2026-11-23T13:11:32-03:00",
+          "value": "EA"
+        }
+      },
+      "identifiers": [
+        {
+          "value": "Thyssen Universal",
+          "source": "user",
+          "correlation_id": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa"
+        },
+        {
+          "value": "MCINV4",
+          "source": "user",
+          "correlation_id": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa"
+        }
+      ],
+      "pending_question": {
+        "type": "documented_context",
+        "question": "¿Qué observó en el contacto de engate del trinco de esa puerta, con la puerta cerrada y trabada: estaba abierto o cerrado?",
+        "targets": [],
+        "id": "q3",
+        "parts": [
+          {
+            "id": "p3",
+            "role": "main",
+            "text": "¿Qué observó en el contacto de engate del trinco de esa puerta, con la puerta cerrada y trabada: estaba abierto o cerrado?"
+          }
+        ]
+      },
+      "active_photo": {
+        "field_photo_id": 69,
+        "sha256": "db42165ba1559b2a4d4ed9dd04abcd94f0c8d2c2103bbb3c4d194b3bd5fc91e9",
+        "correlation_id": "photo:b4bf050e-13ee-44b6-9c8b-89814b3347b8"
+      },
+      "conflicts": [],
+      "observations": [
+        {
+          "text": "El ascensor quedó detenido",
+          "correlation_id": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa"
+        },
+        {
+          "text": "el display marca EA",
+          "correlation_id": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa"
+        },
+        {
+          "text": "la puerta de piso quedó abierta",
+          "correlation_id": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa"
+        },
+        {
+          "text": "El trinco de esa puerta está desalineado y no engancha",
+          "correlation_id": "query:34f13505-a14c-44c5-a7c5-27426c3622a9"
+        },
+        {
+          "text": "medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+          "correlation_id": "photo:b4bf050e-13ee-44b6-9c8b-89814b3347b8"
+        },
+        {
+          "text": "RA-53",
+          "correlation_id": "photo:b4bf050e-13ee-44b6-9c8b-89814b3347b8"
+        }
+      ],
+      "checks": [
+        {
+          "subject": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+          "status": "done",
+          "correlation_id": "photo:b4bf050e-13ee-44b6-9c8b-89814b3347b8",
+          "result": "0 Vcc",
+          "operation": [
+            "check"
+          ]
+        }
+      ],
+      "excerpts": [
+        {
+          "text": "Estoy revisando un equipo Thyssen Universal con MCINV4",
+          "cid": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa",
+          "a": 0,
+          "b": 54,
+          "source": "turn_excerpt"
+        },
+        {
+          "text": "El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+          "cid": "query:d120f20b-8361-4263-9e80-8d6cbedbaffa",
+          "a": 56,
+          "b": 137,
+          "source": "turn_excerpt"
+        },
+        {
+          "text": "Te adjunto la foto del esquema",
+          "cid": "photo:b4bf050e-13ee-44b6-9c8b-89814b3347b8",
+          "a": 78,
+          "b": 108,
+          "source": "turn_excerpt"
+        }
+      ],
+      "qc": 1,
+      "id_seq": {
+        "q": 3,
+        "p": 3,
+        "r": 0
+      }
+    },
+    "native": {
+      "model": "claude-haiku-5-5",
+      "stop_reason": "tool_use",
+      "usage": {
+        "cache_creation": {
+          "ephemeral_1h_input_tokens": 0,
+          "ephemeral_5m_input_tokens": 0
+        },
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "inference_geo": "global",
+        "input_tokens": 6209,
+        "output_tokens": 446,
+        "service_tier": "standard",
+        "output_tokens_details": {
+          "thinking_tokens": 0
+        },
+        "speed": "standard"
+      },
+      "content": [
+        {
+          "id": "toolu_013LDSib3oy4c6AUjo1XUSkV",
+          "caller": {
+            "type": "direct"
+          },
+          "input": {
+            "move": "answer_pending",
+            "assertions": [
+              {
+                "span": "Revisé el contacto de enganche del trinco",
+                "act": "mention",
+                "slot_hint": null
+              }
+            ],
+            "checks": [
+              {
+                "subject": "Con la puerta cerrada y trabada P28 volvió a +110 Vcc",
+                "status": "done",
+                "result": "P28 volvió a +110 Vcc"
+              },
+              {
+                "subject": "la maniobra se completa",
+                "status": "done",
+                "result": "la maniobra se completa"
+              }
+            ],
+            "observations": [
+              "no cerraba eléctricamente",
+              "lo ajusté",
+              "P28 volvió a +110 Vcc",
+              "la maniobra se completa",
+              "EA desapareció"
+            ],
+            "pending_resolution": "value",
+            "clarification_target": null,
+            "pending_resolution_note": null,
+            "part_replies": [
+              {
+                "question_id": "q3",
+                "part_id": "p3",
+                "state": "complete",
+                "quote": "no cerraba eléctricamente, lo ajusté",
+                "supersedes": null
+              }
+            ]
+          },
+          "name": "turn_perception",
+          "type": "tool_use"
+        }
+      ]
+    },
+    "photo_correlation_id": "photo:b4bf050e-13ee-44b6-9c8b-89814b3347b8",
+    "published": "Comprobación cerrada: maniobra completa y EA desaparecido\n\n- **Hallazgo:** Usted revisó el contacto de enganche del trinco y comprobó que no cerraba eléctricamente. Antes había medido 0 Vcc en RA-53/P28 con la puerta cerrada y trabada.\n- **Intervención:** lo ajustó.\n- **Resultado:** con la puerta cerrada y trabada, P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció. Esto se limita a esa maniobra.\n\nReferencia: el manual describe RA-53/P28 = +110 Vcc como «Ponto para ligar sinal do contato de engate do trinco» [4]. Es una referencia condicional, no confirmada para su instalación. La tabla de EA indica «Quando falha de P28 - porta aberta - revisar linha dos trincos» [1]. Que el contacto de enganche sea la causa del EA queda como hipótesis probable, no confirmada.\n\nSin verificar:\n- La correspondencia de RA-53, P28 y RA-94 con la placa instalada; la foto no los muestra legibles.\n\nEste resultado no certifica la puesta en servicio.\n\nLa referencia describe el manual; por sí sola no confirma la placa ni la configuración instalada."
+  }
+}

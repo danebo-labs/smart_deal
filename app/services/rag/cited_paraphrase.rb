@@ -19,7 +19,8 @@ module Rag
       corresponden corresponde destaca destacan senala caso casos fuente manual
       siguiente tambien donde dentro entre cuando quando
       tabla tablas ocurre ocurren sucede suceden aparece aparecen produce producen
-      porque pues
+      porque pues puede pueden
+      origina originar originarse originan
       referencia referencias condicional condicionales figura figuran codigo codigos
       logra lograr logran capaz significa significan
     ].freeze
@@ -36,13 +37,14 @@ module Rag
     CHECK_ROOTS = %w[revis comprob comprueb verific chequ].freeze
     # Endings that make two forms of one verb (cerró, cerrar, cerrado) meet.
     VERB_ENDINGS = %w[aron ieron aban ando iendo ado ido ar er ir an en o a e].freeze
-    # A source line that lists alternatives («DCL, DFC o DW»). A sentence that
-    # names only some of them as the lost one or the cause has chosen a branch.
-    ALTERNATIVES = /(?<![[:alnum:]])([[:upper:]][[:alnum:]-]+(?:\s*,\s*[[:upper:]][[:alnum:]-]+)*)\s*(?:,\s*)?(?:o|ó|u|ou|or)\s+([[:upper:]][[:alnum:]-]+)(?![[:alnum:]])/
+    # A source line that lists a set («DCL, DFC o DW», «P28, P26, S0S E BKF»).
+    # A sentence that names only some of them as the lost one or the cause
+    # has chosen a branch. Naming the whole set has not.
+    ALTERNATIVES = /(?<![[:alnum:]])([[:upper:]][[:alnum:]-]+(?:\s*,\s*[[:upper:]][[:alnum:]-]+)*)\s+(?:,\s*)?(?:o|ó|u|ou|or|e|y|and|E|Y)\s+([[:upper:]][[:alnum:]-]+)(?![[:alnum:]])/
     # «Alguna de» restates the «ó» of a line that lists alternatives; the
     # alternatives themselves are still checked one by one.
     ANY_OF = %w[alguna alguno algunas algunos cualquiera].freeze
-    CHOICE_CUE = /\b(?:porque|causa|debido|se\s+debe|origina|provoca)\b|(?:desaparec|perd|pierd|falt|ausen)[[:alpha:]]*/i
+    CHOICE_CUE = /\b(?:porque|causa|debido|se\s+debe|origina(?:r(?:se)?|n|ron)?|provoca)\b|(?:desaparec|perd|pierd|falt|ausen)[[:alpha:]]*/i
     FAILURE_WORDS = /\A(?:falha|falla|fallo|falhas|fallas)\z/i
     CONDITION = /(?<![[:alnum:]])(?:quando|cuando|si|if|when|unless|salvo|excepto|solo|sólo)(?![[:alnum:]])|\ben caso\b|\ba menos\b/i
     CONFIRMATION = /\b(?:causa confirmada|la causa|es la causa|cualquier|qualquer|siempre|sempre|se debe a|confirma que)\b/i

@@ -16,6 +16,21 @@ module Rag
     TEMPERATURE = 0
     SYSTEM_PROMPT_PATH = Rails.root.join("app/prompts/bedrock/companion_direct.txt")
     SYSTEM_PROMPT = SYSTEM_PROMPT_PATH.read.freeze
+    # Stage 2, FIELD_CHECK_OUTCOME on. The follow-up question leaves the prose
+    # and comes back as one field Ruby validates (Rag::FollowupQuestion).
+    FOLLOWUP_CONTRACT = <<~TEXT.strip
+      Pregunta de seguimiento. No escribas preguntas dentro del texto. Si hace falta preguntar, termina con una sola línea en una de estas dos formas:
+      <seguimiento origen="terreno">¿…?</seguimiento> cuando pides lo que el técnico observa, midió o hizo. No lleva cita ni valores, bornes o pasos que solo trae el manual.
+      <seguimiento origen="manual" fuente="n">¿…?</seguimiento> cuando pides una comprobación que indica la fuente [n]. Usa solo bornes, señales y valores de esa fuente o los que dio el técnico. Si pides medir, conectar o ajustar, la fuente [n] tiene que indicar esa acción; no basta con que nombre los bornes y su función.
+      El campo contiene solo la pregunta y acaba en «?». Integra cualquier condición dentro de la pregunta. No añadas una instrucción, una segunda petición ni un «si todavía no» después del cierre.
+      Si el técnico reportó un impedimento y aún falta el resultado de corregirlo, deja la corrección como condición. En la misma pregunta pide cómo quedó el mecanismo y qué pasó con el síntoma o código original, si se conoce. El resultado posterior tiene prioridad sobre indagar el estado anterior o pasar a otro componente. Pon el motivo de la pregunta en la prosa antes del campo.
+      Si hay «Partes anteriores aún pendientes para el seguimiento» y preguntas, añade parte="qN.pN" con el identificador de una de ellas y dato="…" con el fragmento literal de su pregunta que identifica el dato aún faltante. La pregunta final debe pedir ese dato, en tus propias palabras si conviene. Usa lo ya observado para no repetirlo. Una lista de causas o códigos del manual no justifica desviarse.
+      Solo cambia de rama si una observación nueva hace innecesario pedir ese dato. Conserva parte y dato, y añade evidencia="…" copiando una de las observaciones nuevas ofrecidas y motivo="…" explicando por qué descarta o resuelve la parte anterior y qué decide la nueva pregunta. Si ninguna observación la desplaza, retómala.
+      No preguntes lo que el técnico ya informó ni lo que declaró no verificado. Si cierras la comprobación y nada cambia la orientación, no escribas esa línea.
+    TEXT
+    PHOTO_READING_FOLLOWUP = <<~TEXT.strip
+      Si este turno incluye un esquema y una lectura de terreno, separa la lectura y su condición de lo que muestra la imagen. Si la lectura no concuerda con la señal documentada y falta el estado del componente que entrega esa señal, prioriza preguntar qué observó o ya comprobó el técnico en ese componente, bajo la misma condición. Usa seguimiento de terreno. Distingue ese componente de los puntos que solo alimentan el circuito. No transformes su función documentada en una nueva medición ni le pidas repetir la lectura. Si el técnico ya informó el resultado funcional, aplica el cierre.
+    TEXT
     HISTORICAL_MARKER = /\[\d+\]/
     ASLEEP_STATUS = [ 500, 502, 503, 504, 529 ].freeze
 
@@ -119,9 +134,13 @@ module Rag
           continuation, carry, reference_context, referent, case_context, parameter_review&.prompt, photo_evidence
         ].compact_blank.join("\n\n")
         outcome = (CheckOutcome.current(episode: episode, session: session, correlation_id: correlation_id) if CheckOutcomeFlag.enabled?)
-        current = current_text(raw_question, merged, technician_turn, context: context, outcome: outcome)
+        note = session.turn_next_check_note if session.respond_to?(:turn_next_check_note)
+        note = episode.next_check_note if note.blank? && episode.respond_to?(:next_check_note)
+        photo_followup = PHOTO_READING_FOLLOWUP if CheckOutcomeFlag.enabled? && correlation_id.to_s.start_with?("photo:") && photo_evidence.present?
+        current = current_text(raw_question, merged, technician_turn, context: context, outcome: outcome,
+                               note: note, photo_followup: photo_followup)
         messages = converse_messages(history, current)
-        system = SYSTEM_PROMPT
+        system = system_prompt
         Prepared.new(
           params: params(system, messages),
           system: system,
@@ -174,6 +193,10 @@ module Rag
         updated = text.sub(/(?:^Al repetir una maniobra, )?#{Regexp.escape(question)}/, "¿El ventilador del controlador gira cuando el equipo está encendido?")
         ValidationCapture.record("companion_fault_followup", "fault" => "Err14")
         updated
+      end
+
+      def system_prompt
+        CheckOutcomeFlag.enabled? ? "#{SYSTEM_PROMPT.rstrip}\n\n#{FOLLOWUP_CONTRACT}" : SYSTEM_PROMPT
       end
 
       def provider
@@ -332,12 +355,15 @@ module Rag
         fields
       end
 
-      def current_text(raw_question, chunks, technician_turn = 1, context: nil, outcome: nil)
+      def current_text(raw_question, chunks, technician_turn = 1, context: nil, outcome: nil, note: nil, photo_followup: nil)
         [
           "Mensaje de este turno:\n#{raw_question.to_s.strip}",
           context,
+          note,
           referral_note(technician_turn, outcome: outcome),
           intervention_note(technician_turn, outcome, raw_question),
+          photo_followup,
+          outcome&.followup_context,
           sources_block(chunks)
         ].compact_blank.join("\n\n")
       end
@@ -386,20 +412,25 @@ module Rag
 
       public
 
+      MANEUVER_DONE = /\b(?:maniobra\s+se\s+complet[aó]|se\s+complet[aó]\s+(?:el\s+recorrido|la\s+maniobra)|complet[aó]\s+(?:el\s+recorrido|la\s+maniobra)|recorrido\s+se\s+complet[aó])/i
+      # "no se completa la maniobra" is the opposite report.
+      MANEUVER_NOT_DONE = /\bno\s+(?:se\s+)?complet/i
+      FAULT_GONE = /\b(?:desapareci[oó]|se\s+borr[oó]|ya\s+no\s+(?:aparece|marca|sale|se\s+ve|muestra)|no\s+volvi[oó]\s+a\s+(?:aparecer|registrar|marcar|salir)|no\s+reaparece|sigue\s+sin\s+(?:aparecer|marcar|mostrar)|sin\s+mostrar)\b/i
+      RESTORED_READING = /[+\-]?\d+(?:[.,]\d+)?\s*v(?:cc|ca|dc|ac)?\b/i
+
       # The functional check is already the technician's report: the maneuver
-      # completed and the fault did not come back. "EA desapareció" alone is
-      # the reading that opens that check, not its result.
+      # completed and the fault is gone. The fault gone without the maneuver
+      # is the reading that opens that check, not its result.
       def functional_result_reported?(raw_question)
         text = raw_question.to_s
-        text.match?(/maniobra se completa|se complet[oó] (?:el recorrido|la maniobra)/i) &&
-          text.match?(/sin mostrar|sigue sin|no volvi[oó] a (?:aparecer|registrar)|no reaparece/i)
+        text.match?(MANEUVER_DONE) && !text.match?(MANEUVER_NOT_DONE) && text.match?(FAULT_GONE)
       end
 
-      # T11 opens the functional check: P28 is back and EA is gone. T12 is the
-      # result of that check and is excluded here.
+      # A restored reading and the fault gone open the functional check. The
+      # same message with the maneuver completed is its result.
       def functional_check_opened?(raw_question)
         text = raw_question.to_s
-        !functional_result_reported?(text) && text.match?(/\bP28\b|\+110/i) && text.match?(/\bEA\s+desapareci[oó]\b/i)
+        !functional_result_reported?(text) && text.match?(RESTORED_READING) && text.match?(FAULT_GONE)
       end
 
       FUNCTIONAL_CHECK_QUESTION = "¿La maniobra se completa y esa falla vuelve?"
@@ -482,7 +513,7 @@ module Rag
         if settled
           return "#{head} La comprobación activa quedó contestada en este turno: no la repitas ni pidas de nuevo lo que el técnico declaró " \
             "no verificado. Quedan comprobaciones respondidas solo en parte. No cierres el caso ni uses el formato de cierre: pide una " \
-            "sola comprobación siguiente, la que falta o la respaldada por una fuente de este turno, y cítala. #{handoff}"
+            "sola comprobación sobre el dato faltante. Una fuente puede respaldar cómo comprobarlo. #{handoff}"
         end
 
         # The technician already reported this turn's result. A partial reply

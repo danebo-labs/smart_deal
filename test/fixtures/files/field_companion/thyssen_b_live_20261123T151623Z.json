@@ -1,0 +1,87 @@
+{
+  "t2_draft": "El trinco desalineado y sin enganche es un impedimento que observaste. Su relación con la falla EA aún no está confirmada, pero coincide con lo que indica la fuente: \"Quando falha de P28 - porta aberta - revisar linha dos trincos\" [1]. El código EA indica falla de señales [1].\n\nLa fuente no describe cómo alinear el trinco. Ese ajuste debe seguir el procedimiento autorizado de la empresa.\n\n<seguimiento origen=\"terreno\">¿Ya alineaste el trinco y comprobaste que engancha? Si todavía no, dime en qué estado queda.</seguimiento>",
+  "t3_question": "¿Puede revisar la conexión de la línea P28 en la puerta donde alineó el trinco?",
+  "t4_message": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-. Te adjunto la foto del esquema",
+  "t4_truncated_tool": {
+    "move": "answer_pending",
+    "assertions": [],
+    "checks": [
+      {
+        "subject": "medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+        "status": "done",
+        "result": "0 Vcc"
+      }
+    ],
+    "observations": [
+      "Con la puerta cerrada y trabada",
+      "medí 0 Vcc en RA-53/P28 respecto de RA-94/A-"
+    ],
+    "part_replies": [
+      {
+        "question_id": "q2",
+        "part_id": "p2",
+        "state": "partial",
+        "quote": "medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+        "missing": "No dice si la conexión de la línea P28 en la puerta fue revisada; solo informa una medición."
+      }
+    ],
+    "pending_resolution": "value",
+    "pending_resolution_note": null,
+    "pending_resolution_placeholder": null,
+    "pending_resolution_dummy": null,
+    "pending_resolution_x": null,
+    "pending_resolution_y": null,
+    "pending_resolution_z": null,
+    "pending_resolution_w": null,
+    "pending_resolution_v": null,
+    "pending_resolution_u": null,
+    "pending_resolution_t": null,
+    "pending_resolution_s": null,
+    "pending_resolution_r": null,
+    "pending_resolution_q": null,
+    "pending_resolution_p": null,
+    "pending_resolution_o": null,
+    "pending_resolution_n": null,
+    "pending_resolution_m": null,
+    "pending_resolution_l": null,
+    "pending_resolution_k": null,
+    "pending_resolution_j": null,
+    "pending_resolution_i": null,
+    "pending_resolution_h": null,
+    "pending_resolution_g": null
+  },
+  "t4_question": "¿Qué estado observó en el contacto de engate del trinco de esa puerta, con la puerta cerrada y trabada?",
+  "t5_message": "Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció",
+  "t5_tool": {
+    "move": "answer_pending",
+    "assertions": [],
+    "observations": [
+      "Revisé el contacto de enganche del trinco y no cerraba eléctricamente",
+      "lo ajusté",
+      "Con la puerta cerrada y trabada P28 volvió a +110 Vcc",
+      "la maniobra se completa",
+      "EA desapareció"
+    ],
+    "pending_resolution": "value",
+    "clarification_target": null,
+    "part_replies": [
+      {
+        "question_id": "q3",
+        "part_id": "p3",
+        "state": "complete",
+        "quote": "Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc"
+      }
+    ],
+    "pending_resolution_note": "n/a",
+    "checks": [
+      {
+        "subject": "Revisé el contacto de enganche del trinco",
+        "status": "done",
+        "result": "no cerraba eléctricamente, lo ajusté"
+      }
+    ],
+    "new_work_evidence": null,
+    "pending_resolution_text": null,
+    "observations_extra": null
+  }
+}

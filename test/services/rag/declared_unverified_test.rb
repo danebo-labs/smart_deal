@@ -83,7 +83,7 @@ class Rag::DeclaredUnverifiedTest < ActiveSupport::TestCase
     episode = episode_with(checks: [ check("No llegamos a verificar DCL ni DFC", T5) ])
     question = { "type" => "documented_context", "question" => "¿DCL aparece activo en la consola?", "targets" => [] }
 
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       assert_nil Rag::ActiveEpisodeTurn.install_pending!(episode, question, T6)
       assert_equal "¿DCL aparece activo en la consola?", episode.pending_question["question"]
     end

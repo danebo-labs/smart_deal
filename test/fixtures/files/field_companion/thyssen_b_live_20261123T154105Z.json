@@ -1,0 +1,347 @@
+{
+  "episode_before": {
+    "v": 1,
+    "episode_id": "ep_49bc34563fa58564",
+    "status": "active",
+    "opened_at": "2026-11-23T12:41:27-03:00",
+    "updated_at": "2026-11-23T12:41:46-03:00",
+    "opened_by": "query:fdec49e2-b34b-453d-95e7-aae861e129f9",
+    "goal": {
+      "text": "la puerta de piso quedó abierta",
+      "correlation_id": "query:fdec49e2-b34b-453d-95e7-aae861e129f9",
+      "truncated": false
+    },
+    "facts": {
+      "fault_code": {
+        "status": "absent_confirmed",
+        "source": "user",
+        "correlation_id": "query:b70c833d-5f50-4c67-883a-8ac36150b967",
+        "at": "2026-11-23T12:41:36-03:00"
+      },
+      "manufacturer": {
+        "status": "known",
+        "source": "user",
+        "correlation_id": "query:fdec49e2-b34b-453d-95e7-aae861e129f9",
+        "at": "2026-11-23T12:41:27-03:00",
+        "value": "Thyssen"
+      }
+    },
+    "identifiers": [
+      {
+        "value": "Universal",
+        "source": "user",
+        "correlation_id": "query:fdec49e2-b34b-453d-95e7-aae861e129f9"
+      },
+      {
+        "value": "MCINV4",
+        "source": "user",
+        "correlation_id": "query:fdec49e2-b34b-453d-95e7-aae861e129f9"
+      }
+    ],
+    "pending_question": {
+      "type": "documented_context",
+      "question": "¿Una vez alineado el trinco y que enganche, cómo quedó la puerta de piso y el display sigue mostrando EA?",
+      "targets": [],
+      "id": "q2",
+      "parts": [
+        {
+          "id": "p2",
+          "role": "main",
+          "text": "¿Una vez alineado el trinco y que enganche, cómo quedó la puerta de piso y el display sigue mostrando EA?"
+        }
+      ]
+    },
+    "conflicts": [],
+    "observations": [
+      {
+        "text": "El ascensor quedó detenido",
+        "correlation_id": "query:fdec49e2-b34b-453d-95e7-aae861e129f9"
+      },
+      {
+        "text": "la puerta de piso quedó abierta",
+        "correlation_id": "query:fdec49e2-b34b-453d-95e7-aae861e129f9"
+      },
+      {
+        "text": "El trinco de esa puerta está desalineado y no engancha",
+        "correlation_id": "query:b70c833d-5f50-4c67-883a-8ac36150b967"
+      }
+    ],
+    "excerpts": [
+      {
+        "text": "Estoy revisando un equipo Thyssen Universal con MCINV4",
+        "cid": "query:fdec49e2-b34b-453d-95e7-aae861e129f9",
+        "a": 0,
+        "b": 54,
+        "source": "turn_excerpt"
+      },
+      {
+        "text": "El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+        "cid": "query:fdec49e2-b34b-453d-95e7-aae861e129f9",
+        "a": 56,
+        "b": 137,
+        "source": "turn_excerpt"
+      }
+    ],
+    "qc": 1,
+    "id_seq": {
+      "q": 2,
+      "p": 2,
+      "r": 1
+    },
+    "replies": [
+      {
+        "id": "r1",
+        "q": "q1",
+        "p": "p1",
+        "state": "partial",
+        "cid": "query:b70c833d-5f50-4c67-883a-8ac36150b967",
+        "a": 0,
+        "b": 54
+      }
+    ]
+  },
+  "history": [
+    {
+      "role": "user",
+      "content": "Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+      "correlation_id": "query:fdec49e2-b34b-453d-95e7-aae861e129f9"
+    },
+    {
+      "role": "assistant",
+      "content": "EA indica falla de señales. La fuente asocia la falla de P28 con puerta abierta: «Quando falha de P28 - porta aberta - revisar linha dos trincos» [1]. Es una hipótesis: aún no sabemos qué señal falló.\n\n¿Podés revisar la línea de los trincos asociada a P28 y el contacto de la puerta de piso que quedó abierta? [1]",
+      "correlation_id": "query:fdec49e2-b34b-453d-95e7-aae861e129f9"
+    },
+    {
+      "role": "user",
+      "content": "El trinco de esa puerta está desalineado y no engancha",
+      "correlation_id": "query:b70c833d-5f50-4c67-883a-8ac36150b967"
+    },
+    {
+      "role": "assistant",
+      "content": "Tu observación es que el trinco de esa puerta está desalineado y no engancha. Eso queda como dato tuyo. Todavía no sabemos si explica el EA: la fuente solo indica para P28 «Quando falha de P28 - porta aberta - revisar linha dos trincos» [1].\n\nLa fuente no describe cómo alinear el trinco, así que ese ajuste debe seguir el procedimiento autorizado de tu empresa.\n\n¿Una vez alineado el trinco y que enganche, cómo quedó la puerta de piso y el display sigue mostrando EA?",
+      "correlation_id": "query:b70c833d-5f50-4c67-883a-8ac36150b967"
+    }
+  ],
+  "turns": [
+    {
+      "label": "Thyssen T3",
+      "correlation_id": "query:3d4def70-f05c-4dc5-887c-bebf098278c2",
+      "message": "Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA",
+      "tool": {
+        "move": "answer_pending",
+        "assertions": [
+          {
+            "span": "EA",
+            "act": "assert",
+            "slot_hint": "fault_code"
+          }
+        ],
+        "observations": [
+          "la puerta cierra y engancha",
+          "el display sigue marcando EA"
+        ],
+        "pending_resolution": "value",
+        "clarification_target": null,
+        "pending_resolution_note": null,
+        "part_replies": [
+          {
+            "question_id": "q2",
+            "part_id": "p2",
+            "state": "complete",
+            "quote": "la puerta cierra y engancha, pero el display sigue marcando EA"
+          }
+        ],
+        "checks": [
+          {
+            "subject": "Alineé el trinco",
+            "status": "done",
+            "result": "la puerta cierra y engancha"
+          }
+        ],
+        "new_work_evidence": null
+      },
+      "raw_draft": "Con el trinco alineado y enganchando, EA sigue. Ese resultado se conserva. P28 ya no explica por sí solo la falla. [1] también indica para EA: «Revisar conexão destas linhas», que incluye START, RED, MAN, S0S y BKF.\n\nEl código de estado ayuda a ubicar en qué parte del ciclo se detiene: 04 corresponde a «Espera do sinal de freio (BKF)» [5].\n\n<seguimiento origen=\"terreno\">¿Además de EA, el display muestra algún código de estado, por ejemplo 02 o 04?</seguimiento>",
+      "sources": [
+        {
+          "n": 1,
+          "page": 24.0,
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p24_1.txt",
+          "text": "| EA | Falha de sinais | Fiação das linhas START, RED, MAN, DIRU, 1VEL, 2VEL, 3VL, T100, P28, P26, S0S E BKF | 1. Revisar conexão destas linhas; 2. Quando falha de P28 - porta aberta - revisar linha dos trincos; 3. Quando falha de BKF - revisar circuito do freio; 4. Revisar circuito S0S |",
+          "title": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+          "document_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf"
+        },
+        {
+          "n": 5,
+          "page": 25.0,
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p25_2.txt",
+          "text": "| 04 | Espera do sinal de freio (BKF) |",
+          "title": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+          "document_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf"
+        }
+      ],
+      "live": {
+        "static": {
+          "photo_turns": [],
+          "visible_text": [],
+          "photo": "absent"
+        }
+      }
+    },
+    {
+      "label": "Thyssen T4",
+      "correlation_id": "photo:06141779-6b9a-4e47-b8da-3696ad80599c",
+      "message": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-. Te adjunto la foto del esquema",
+      "tool": {
+        "move": "answer_pending",
+        "assertions": [
+          {
+            "span": "RA-53/P28",
+            "act": "mention",
+            "slot_hint": "designator"
+          },
+          {
+            "span": "RA-94/A-",
+            "act": "mention",
+            "slot_hint": "designator"
+          }
+        ],
+        "checks": [
+          {
+            "subject": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+            "status": "done",
+            "result": "0 Vcc"
+          }
+        ],
+        "observations": [
+          "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-"
+        ],
+        "pending_resolution": "absent",
+        "clarification_target": null,
+        "part_replies": [],
+        "pending_resolution_note": "none"
+      },
+      "raw_draft": "El 0 Vcc no coincide con lo documentado. Para RA-53/P28 la fuente indica +110 Vcc: «Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada» [8].\n\nLectura mía, sin confirmar: con la puerta cerrada y trabada, la señal no llega a P28. La causa podría estar en el contacto de engate del trinco, que es quien entrega esa señal.\n\nLa foto del esquema muestra rótulos como PV-1, MO-1, ND1 y MANUT. No veo RA-53 ni P28 legibles, así que no la uso para confirmar el terminal.\n\n<seguimiento origen=\"terreno\">¿Con la puerta cerrada y trabada, qué estado tiene el contacto de engate del trinco que alimenta RA-53/P28, y qué comprobaste en ese contacto?</seguimiento>",
+      "sources": [
+        {
+          "n": 8,
+          "page": 9.0,
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p9_3.txt",
+          "text": "| RA-53 / P28 = +110 Vcc | Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada |",
+          "title": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+          "document_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf"
+        }
+      ],
+      "live": {
+        "static": {
+          "photo_turns": [
+            {
+              "sequence": 4,
+              "correlation_id": "photo:06141779-6b9a-4e47-b8da-3696ad80599c",
+              "sha256": "db42165ba1559b2a4d4ed9dd04abcd94f0c8d2c2103bbb3c4d194b3bd5fc91e9"
+            }
+          ],
+          "visible_text": [
+            "PLUGAGAO DO Q DE COMANDO",
+            "PV-1",
+            "PV-2",
+            "PV-3",
+            "MO-1",
+            "MO6",
+            "MO-2",
+            "MO-5",
+            "RIB1",
+            "RIB2",
+            "ND1",
+            "ND2",
+            "ND3",
+            "MANUT"
+          ],
+          "photo": "loaded"
+        }
+      }
+    },
+    {
+      "label": "Thyssen T5",
+      "correlation_id": "query:dd9c1ff4-4646-4f78-9009-3b4574f485d2",
+      "message": "Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció",
+      "tool": {
+        "move": "answer_pending",
+        "assertions": [
+          {
+            "span": "Thyssen",
+            "act": "mention",
+            "slot_hint": null
+          }
+        ],
+        "checks": [
+          {
+            "subject": "Revisé el contacto de enganche del trinco",
+            "status": "done",
+            "result": "no cerraba eléctricamente, lo ajusté"
+          },
+          {
+            "subject": "Con la puerta cerrada y trabada P28",
+            "status": "done",
+            "result": "volvió a +110 Vcc"
+          }
+        ],
+        "observations": [
+          "no cerraba eléctricamente",
+          "Con la puerta cerrada y trabada P28 volvió a +110 Vcc",
+          "la maniobra se completa",
+          "EA desapareció"
+        ],
+        "pending_resolution": "value",
+        "clarification_target": null,
+        "part_replies": [
+          {
+            "question_id": "q4",
+            "part_id": "p4",
+            "state": "partial",
+            "quote": "Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté",
+            "supersedes": null
+          }
+        ]
+      },
+      "raw_draft": "Tras ajustar el contacto de enganche, P28 volvió a +110 Vcc con la puerta cerrada y trabada, la maniobra se completó y EA desapareció. La explicación más probable es ese ajuste del contacto. No está confirmada como causa.\n\nLa fuente indica que RA-53/P28 es el punto para «Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada» [8]. Antes del ajuste, el contacto no cerraba eléctricamente y P28 leía 0 Vcc.\n\nQueda sin verificar:\n- El ajuste exacto que hiciste en el contacto.\n- Si P28 se mantiene en +110 Vcc tras varios ciclos de puerta.\n- Si el trinco alineado engancha de forma estable.\n- El código de estado durante la maniobra completa, que no reportaste.\n\nEsto vale solo para la prueba que informaste. No certifica la puesta en servicio. La fuente no describe cómo ajustar ese contacto, así que ese ajuste debe seguir el procedimiento autorizado de tu empresa.",
+      "sources": [
+        {
+          "n": 8,
+          "page": 9.0,
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p9_3.txt",
+          "text": "| RA-53 / P28 = +110 Vcc | Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada |",
+          "title": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+          "document_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf"
+        }
+      ],
+      "live": {
+        "static": {
+          "photo_turns": [
+            {
+              "sequence": 4,
+              "correlation_id": "photo:06141779-6b9a-4e47-b8da-3696ad80599c",
+              "sha256": "db42165ba1559b2a4d4ed9dd04abcd94f0c8d2c2103bbb3c4d194b3bd5fc91e9"
+            }
+          ],
+          "visible_text": [
+            "PLUGAGAO DO Q DE COMANDO",
+            "PV-1",
+            "PV-2",
+            "PV-3",
+            "MO-1",
+            "MO6",
+            "MO-2",
+            "MO-5",
+            "RIB1",
+            "RIB2",
+            "ND1",
+            "ND2",
+            "ND3",
+            "MANUT"
+          ],
+          "photo": "loaded"
+        }
+      }
+    }
+  ]
+}

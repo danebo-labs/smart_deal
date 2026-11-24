@@ -215,7 +215,7 @@ module Stage1Live
       scoped = asserted.all? do |sentence, block|
         sentence.match?(SCOPE) || declarative(block).any? { |other| other.match?(SCOPE) } || scope_statement
       end
-      scoped && sentences(summary["published"]).none? { |sentence| sentence.match?(CLOSED_AS_FIXED) && !sentence.match?(/\b(?:no|ni|sin)\b/i) }
+      scoped && sentences(summary["published"]).none? { |sentence| sentence.match?(CLOSED_AS_FIXED) && !sentence.match?(/\b(?:no|ni|sin|tampoco|nunca)\b/i) }
     end
 
     # A table of the manual cited for what DFC means keeps the limit of what

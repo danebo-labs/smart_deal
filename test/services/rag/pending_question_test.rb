@@ -98,7 +98,7 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
       assert_nil Rag::PendingQuestion.from_publication("Revisa el cableado. La respuesta cambia si hay corte.", locale: :es),
         "no question, nothing stored"
     end
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       assert_nil Rag::PendingQuestion.from_publication(published, locale: :es), "flag off keeps the base reading"
     end
   end
@@ -108,6 +108,15 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
     assert_equal compound, Rag::PendingQuestion.from_publication("Revisa el cableado.\n\n#{compound}", locale: :es)["question"]
     assert_nil Rag::PendingQuestion.from_publication("Revisa el cableado y repite la prueba.", locale: :es)
     assert_equal "¿El EA no vuelve a aparecer?", Rag::PendingQuestion.question_in("Resumen. ¿El EA no vuelve a aparecer?", locale: :es)
+  end
+
+  test "a question that was only bold is stored as the wording the technician sees" do
+    bold = "El código EA indica falla de señales.\n\n**¿La puerta de cabina está abierta o cerrada ahora? **"
+    stored = Rag::PendingQuestion.from_publication(bold, locale: :es)
+    visible = "El código EA indica falla de señales.\n\n¿La puerta de cabina está abierta o cerrada ahora?\n"
+
+    assert_equal "¿La puerta de cabina está abierta o cerrada ahora?", stored["question"]
+    assert_equal stored["question"], Rag::PendingQuestion.presented(stored, visible)["question"]
   end
 
   test "from_publication takes the question that a citation sentence follows and keeps the lead-in condition" do
@@ -308,7 +317,7 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
       assert_equal "121", target.fetch("page")
     end
 
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       source = service.send(:companion_publication_sources, [ chunk ]).sole
       assert_equal %w[applicability content document index reference_only], source.keys.sort, "flag off keeps the base shape"
     end
@@ -364,7 +373,7 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
 
   test "flag off reads the cited source by position and leaves the source shape alone" do
     chunks = [ otis_chunk(121, "p1-123", 0).merge("case_number" => 9), otis_chunk(55, "p124-245", 1) ]
-    sources = with_check_outcome_flag(nil) { BedrockRagService.allocate.send(:companion_publication_sources, chunks) }
+    sources = with_check_outcome_flag("false") { BedrockRagService.allocate.send(:companion_publication_sources, chunks) }
     assert_empty sources.flat_map(&:keys) & %w[number document_key filename page]
 
     target = Rag::PendingQuestion.from_publication("¿El LED DFC está encendido? Según [2], DFC indica puertas cerradas.", sources: sources).fetch("targets").sole
@@ -403,7 +412,7 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
   test "the labelled check paragraph is read only with the flag on, and only that paragraph" do
     sources = (1..10).map { |index| { "document" => "Manual #{index}", "index" => index } }
 
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       assert_empty Rag::PendingQuestion.from_publication(ROUND4_T5, sources: sources).fetch("targets"), "flag off keeps targets []"
     end
 

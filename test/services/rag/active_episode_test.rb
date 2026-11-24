@@ -249,6 +249,25 @@ class Rag::ActiveEpisodeTest < ActiveSupport::TestCase
     ], texts
   end
 
+  test "case 112 keeps the distinct finding when the turn fills the observation cap" do
+    capture = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/case112_t5_observations.json").read)
+    before = capture.fetch("episode_before")
+    now = Time.iso8601(before.fetch("updated_at"))
+    episode = Rag::ActiveEpisode.parse(before, now: now)
+    finding = episode.observations.fetch(3).dup
+    reading = episode.observations.fetch(8).dup
+    capture.dig("observations", "added").each do |text|
+      episode.append_observation!(text, correlation_id: capture.fetch("correlation_id"))
+    end
+
+    saved = Rag::ActiveEpisode.parse(episode.to_h, now: now).observations
+    assert_equal Rag::ActiveEpisode::MAX_STORED_OBSERVATIONS, saved.size
+    assert_includes saved, finding
+    assert_includes saved, reading
+    assert_includes saved.pluck("text"), before.dig("goal", "text")
+    assert_empty capture.dig("observations", "added") - saved.pluck("text")
+  end
+
   test "the observation that originated the goal survives the store cap" do
     episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: NOW)
     episode.assign_goal!("la puerta 1 no termina de cerrar el imán no magnetiza", correlation_id: "seed")

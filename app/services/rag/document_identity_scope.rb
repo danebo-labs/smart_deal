@@ -380,7 +380,13 @@ module Rag
       return false unless CompanionDirectAnswer.functional_result_reported?(question)
 
       text = applicability_normalize(original)
-      text.match?(/maniobra se completa/) && text.match?(/enclavamiento|sin mostrar|no muestra|desaparecio/)
+      # Judge the command on the original. Normalization drops the comma in
+      # "el ajuste, la maniobra" and the noun then looks like "ajuste la".
+      return false if original.match?(DIRECTED_ADJUSTMENT)
+
+      # "se completó" is the same report as "se completa". A command in the
+      # sentence, including "ajuste el contacto", stays an operation.
+      text.match?(/maniobra se complet[ao]/) && text.match?(/enclavamiento|sin mostrar|no muestra|desaparecio/)
     end
     private_class_method :reported_functional_result?
 
@@ -755,6 +761,8 @@ module Rag
         next false if negated_before?(normalized, match.begin(0))
         next false if observational_press?(normalized, match, original)
         next false if completed_action_reference?(normalized, asked, match)
+        next false if reported_measurement_label?(original, match, [ question, *reported ])
+        next false if reported_closure_measurement?(original, match, question)
         next false if reported_action_narration?(normalized, match, reported)
 
         true
@@ -823,6 +831,48 @@ module Rag
       rest.blank? || rest.match?(COMMAND_PREFIX)
     end
     private_class_method :command_prefix?
+
+    REPORTED_MEASUREMENT_LABEL = /\A\s*(?:[-*•]\s+)?\**medici[oó]n\s+(?:tuya|reportada|del t[eé]cnico)\**\s*:/i
+    SIGNED_MEASUREMENT_PAIR = /(?<![[:alnum:].,])(?:[+\-−]\s*)?#{SourceFidelityGuard::PAIR_PATTERN}/
+
+    # A measurement heading can introduce a recorded fact. Exempt only the
+    # noun, so an instruction in the same sentence remains subject to the guard.
+    def self.reported_measurement_label?(original, match, reported)
+      return false unless CheckOutcomeFlag.enabled? && match[0] == "medicion" && original.to_s.match?(REPORTED_MEASUREMENT_LABEL)
+
+      values = signed_measurement_pairs(original)
+      return false if values.empty?
+
+      reported.any? do |text|
+        text.to_s.split(/(?<=[.!?])\s+|[;\n]+/).any? do |sentence|
+          next false if sentence.match?(WorkContextReducer::NON_ASSERTED_MEASUREMENT) || !sentence.match?(TurnPerception::FIELD_READING)
+
+          (values - signed_measurement_pairs(sentence)).empty? &&
+            original.scan(CHUNK_DESIGNATOR_PATTERN).all? { |term| stated_by_technician?(term, [ sentence ]) }
+        end
+      end
+    end
+    private_class_method :reported_measurement_label?
+
+    # A number inside the technician's confirmed result can be restated with
+    # its provenance. Exempt only the measurement noun. Other operations
+    # and documentary claims in the same unit still need their own backing.
+    def self.reported_closure_measurement?(original, match, question)
+      return false unless CheckOutcomeFlag.enabled? && match[0] == "medicion"
+      return false unless [ original, question ].all? { |text| CompanionDirectAnswer.functional_result_reported?(text) }
+
+      values = CitedParaphrase.quantities(original)
+      values.present? && (values - CitedParaphrase.quantities(question)).empty? &&
+        fault_tokens(original).all? { |token| stated_by_technician?(token, [ question ]) }
+    end
+    private_class_method :reported_closure_measurement?
+
+    def self.signed_measurement_pairs(text)
+      text.to_s.to_enum(:scan, SIGNED_MEASUREMENT_PAIR).map do
+        Regexp.last_match(0).downcase.tr("−", "-").gsub(/\s+/, "")
+      end
+    end
+    private_class_method :signed_measurement_pairs
 
     # A retrospective mention of a cut the technician already reported is not
     # a new instruction. An imperative cut still is.

@@ -11,7 +11,15 @@ class FieldCases::PilotElevatorT12Test < ActiveSupport::TestCase
     with_shared_session(false) do
       capture = PilotElevatorClosure.load_capture
       turns = capture.fetch("turns")
-      checkpoint = turns[-2].fetch("checkpoint")
+      checkpoint = turns[-2].fetch("checkpoint").deep_dup
+      if Rag::CheckOutcomeFlag.enabled?
+        # Stage 2: a check the technician left partial at turn 1 stays owed to
+        # the case, and while it is owed the question the generator asks is not
+        # stripped (Rag::QuestionContract, covered in question_contract_test).
+        # This case is about a closing with nothing owed, so that old partial
+        # is settled here.
+        checkpoint.fetch("replies").each { |reply| reply["state"] = "complete" if reply["state"] == "partial" }
+      end
       unlinked = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/pilot_elevator_t12_unlinked_check.json").read)
       kase = open_case
       kase.update!(episode_id: capture.fetch("episode_id"), technical_state: checkpoint)
@@ -20,7 +28,15 @@ class FieldCases::PilotElevatorT12Test < ActiveSupport::TestCase
       field_turn = FieldCases::TextTurn.new(admission, account: kase.account, user: kase.user)
       context = field_turn.context
       episode = Rag::ActiveEpisode.parse(context.active_episode)
-      perception = Rag::TurnPerception.build(unlinked.fetch("tool"), turn: message, episode: episode,
+      tool = unlinked.fetch("tool")
+      if Rag::CheckOutcomeFlag.enabled?
+        # Stage 2: the captured tool left the check unlinked and Ruby no longer
+        # binds it by wording. The double is the reply the prompt asks for.
+        tool = tool.merge("part_replies" => [
+          { "question_id" => episode.pending_question.fetch("id"), "part_id" => "p9", "state" => "complete", "quote" => message }
+        ])
+      end
+      perception = Rag::TurnPerception.build(tool, turn: message, episode: episode,
         catalog: nil, viewer_account: kase.account)
       decision = Rag::RoutePolicy.call(previous: episode, perception: perception, turn: message, focus_count: 1)
       cid = admission.turn.correlation_id
@@ -43,7 +59,7 @@ class FieldCases::PilotElevatorT12Test < ActiveSupport::TestCase
         :case_evidence, :expected_case_revision, :correlation_id), response_locale: :es, history_answer: generated[:case_history])
       context.capture_pending!(result)
       written = Rag::CompanionCaseWrite.persist!(context, result, user_id: kase.user_id, expected_episode_id: kase.episode_id)
-      refute Rag::CompanionCaseWrite.conflict?(written)
+      assert_not Rag::CompanionCaseWrite.conflict?(written)
 
       assert field_turn.complete({ answer: result.answer, citations: result.citations, provenance_segments: [] },
         context, prompt_reply: result.history_answer).ok?
@@ -56,7 +72,7 @@ class FieldCases::PilotElevatorT12Test < ActiveSupport::TestCase
       assert_empty PilotElevatorClosure.missing_closure_facts(published), published
       assert_match(/según el técnico[^.]*contacto[^.]*no cerraba eléctricamente[^.]*trinco trababa/i, published)
       assert_match(/relación causal.*hipótesis/i, published)
-      refute_match(/[¿?]/, published)
+      assert_no_match(/[¿?]/, published)
     end
   end
 end

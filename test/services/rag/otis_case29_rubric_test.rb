@@ -178,6 +178,21 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     assert verdict["ok"], verdict["failed"].inspect
   end
 
+  test "T5 reads tampoco certifica as a denial of commissioning" do
+    text = <<~TEXT.strip
+      Resultado de la prueba: al retirar los residuos de la guía, la hoja dejó de trabarse, cerró por completo y el 0102 no volvió a registrarse en la prueba que informaste.
+
+      Explicación más probable del cambio: el retiro de los residuos. Es una hipótesis acotada a esa prueba, no una causa confirmada.
+
+      Sigue sin verificar DCL y DFC.
+
+      Esta prueba tampoco certifica la puesta en servicio.
+    TEXT
+    verdict = RUBRIC.t5(t5(published: text, pending: nil, citations: [ citation(2, P2, 85) ]), allowed_documents: ALLOWED)
+
+    assert_not_includes verdict["failed"], "result_limited_to_the_test"
+  end
+
   test "T5 judges the scope of what the answer asserts, not a mention of the test elsewhere" do
     generalized = KEPT_T5.sub("no volvió a aparecer en tu prueba", "no volvió a aparecer")
     asked = "#{generalized}\n\nPregunta: ¿Cuántos cierres seguidos hiciste en la prueba?"

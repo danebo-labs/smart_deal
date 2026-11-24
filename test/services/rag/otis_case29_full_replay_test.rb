@@ -55,7 +55,7 @@ class Rag::OtisCase29FullReplayTest < ActiveSupport::TestCase
   test "with the flag on T1 asks the generator for the history event and T2 to T4 tell it the open question is unanswered" do
     with_check_outcome_flag("true") do
       turns = replay
-      base = BedrockRagService::REFERENCE_CONTEXT
+      base = "#{BedrockRagService::REFERENCE_CONTEXT} #{BedrockRagService::REFERENCE_FOLLOWUP}"
       question = "¿La puerta del piso 3 es frontal o trasera?"
 
       assert_equal "#{base} #{BedrockRagService::REFERENCE_EVENT_REQUEST}", turns.dig("t1", :context)
@@ -131,7 +131,7 @@ class Rag::OtisCase29FullReplayTest < ActiveSupport::TestCase
   end
 
   test "with the flag off the reference context is the base line in every turn" do
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       replay.each { |label, row| assert_equal BedrockRagService::REFERENCE_CONTEXT, row[:context], label }
     end
   end
@@ -228,13 +228,13 @@ class Rag::OtisCase29FullReplayTest < ActiveSupport::TestCase
       assert_not_includes promoted[:answer], "activo o inactivo"
       assert_match(/trabe o roce/, promoted[:pending_question]["question"])
     end
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       assert_nil service.send(:impediment_question_result, result, "Se detiene antes", :es)
     end
   end
 
   test "with the flag off the base behavior is kept: T5 loses the declarations and T6 shows a question it cannot store" do
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       turns = replay
       t5 = turns.fetch("t5")
       t6 = turns.fetch("t6")

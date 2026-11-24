@@ -120,8 +120,12 @@ module Rag
     PUBLICATION_LABEL = /\A(?:\*\*#{LABEL_WORDS}:\*\*|\*\*#{LABEL_WORDS}\*\*:|#{LABEL_WORDS}:)\s*/i
     # A citation or a closing quote right before "¿" also ends the sentence.
     SENTENCE_BREAK = /(?<=[.!?？])\s+(?=[¿¡A-ZÁÉÍÓÚÑ"«(\[*])|(?<=[\]»])\s+(?=¿)/
+    # The label that opens the question, with the qualifier it may carry,
+    # at the end of what precedes it.
+    LABEL_TAIL = /(?:\*\*)?#{LABEL_WORDS}(?::\*\*|\*\*:|:)[ \t]*\z/i
     QUESTION_END = /[?？]\z/
     MAX_QUESTION_CHARS = 240
+    MIN_IMPERATIVE_CHARS = 8
 
     # The one writer of the pending documented question. The text is the last
     # interrogative line of the published answer, with the condition that
@@ -137,12 +141,48 @@ module Rag
       question = publication_question(line)
       return nil if question.blank?
 
+      coerce_stored("type" => "documented_context", "question" => question, "targets" => targets_for(body, line, sources))
+    end
+
+    # The sources a check line stands on: the ones cited in its paragraph, or
+    # in the labelled check paragraph right above it when it cites none.
+    def targets_for(body, line, sources)
       blocks = body.split(/\n{2,}/)
       position = blocks.index { |block| block.include?(line) }
       paragraph = position ? blocks[position].to_s : ""
       targets = cited_targets(paragraph, sources)
       targets = cited_targets(labeled_check_block(blocks, position), sources) if targets.empty? && paragraph.scan(/\[\d+\]/).empty?
-      coerce_stored("type" => "documented_context", "question" => question, "targets" => targets)
+      targets
+    end
+
+    # Stage 2, flag on. The line the output contract reads as the check: the
+    # last interrogative line, else a last line that carries the fixed label
+    # and an instruction without "?" (guion 26 T4: «Comprobación: repite la
+    # maniobra…»). The imperative is never stored as a pending question.
+    def check_line(body, locale)
+      last_question_line(body, locale) || labelled_imperative_line(body, locale)
+    end
+
+    def labelled_imperative_line(body, locale)
+      lines = body.to_s.lines.map(&:strip).reject(&:empty?)
+      skipped = trailing_notice_lines(locale)
+      lines.pop while lines.last && skipped.include?(lines.last.squish)
+      line = lines.last
+      return nil unless line&.match?(PUBLICATION_LABEL) && line.sub(PUBLICATION_LABEL, "").strip.length >= MIN_IMPERATIVE_CHARS
+
+      line
+    end
+
+    # Takes the fragment out of the text, with the label and the blanks it
+    # leaves. The caller decides when the result would be empty.
+    def without_question(text, fragment)
+      at = text.rindex(fragment)
+      return text if at.nil?
+
+      before = text[...at].sub(LABEL_TAIL, "").rstrip
+      after = text[(at + fragment.length)..].to_s
+      joined = after.start_with?("\n") || after.empty? ? "#{before}#{after}" : "#{before} #{after.lstrip}"
+      joined.gsub(/\n{3,}/, "\n\n").strip
     end
 
     CHECK_LABEL_BLOCK = /\A(?:\*\*)?#{LABEL_WORDS}(?:\s*\([^)\n]{1,40}\))?(?:\*\*)?:/i
@@ -165,7 +205,7 @@ module Rag
     end
 
     def last_question_line(body, locale)
-      lines = body.lines.map(&:strip).reject(&:empty?)
+      lines = body.lines.map { |line| unwrap_bold_line(line.strip) }.reject(&:empty?)
       skipped = trailing_notice_lines(locale)
       lines.pop while lines.last && skipped.include?(lines.last.squish)
       lines.reverse_each do |candidate|
@@ -175,6 +215,12 @@ module Rag
         return trimmed if trimmed
       end
       nil
+    end
+
+    # A line that is only bold is published without the asterisks. Unwrap it
+    # before the question is read, including a space before the closing mark.
+    def unwrap_bold_line(line)
+      line.to_s.sub(/\A\*\*([^*\n]+)\*\*\s*\z/, '\1').strip
     end
 
     # "¿…? Según [21], DFC «…»." The sentences after the question only back it
@@ -196,6 +242,13 @@ module Rag
       Rag::CheckOutcomeFlag.enabled?
     end
 
+    # The publisher drops a line that is only bold before the technician sees
+    # it. The stored question is that visible wording, so the next turn can
+    # match the reply to the question that was actually shown.
+    def visible_question(text)
+      text.sub(/\A\*\*([^*\n]+)\*\*\z/, '\1').strip
+    end
+
     def publication_question(line)
       sentences = line.sub(/\A(?:[-•]|\*(?=\s))\s+/, "").split(SENTENCE_BREAK)
       tail = []
@@ -208,7 +261,7 @@ module Rag
 
       full = tail.map(&:strip).join(" ")
       [ full, tail.last.strip ].each do |candidate|
-        text = candidate.sub(PUBLICATION_LABEL, "").strip
+        text = visible_question(candidate.sub(PUBLICATION_LABEL, "").strip)
         return text if text.present? && text.length <= MAX_QUESTION_CHARS
       end
       nil
@@ -381,6 +434,6 @@ module Rag
       }.uniq
     end
     private_class_method :referent_move?, :unknown_referent?, :declared_referent_spans,
-      :last_question_line, :publication_question, :cited_targets
+      :last_question_line, :cited_targets
   end
 end

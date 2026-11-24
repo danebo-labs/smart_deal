@@ -148,7 +148,10 @@ module Rag
             maxItems: MAX_TURN_OBSERVATIONS,
             items: { type: "string", maxLength: ActiveEpisode::MAX_OBSERVATION_CHARS }
           },
-          pending_resolution: { type: %w[string null] },
+          pending_resolution: {
+            type: %w[string null],
+            enum: [ *RESOLUTIONS, nil ]
+          },
           clarification_target: { type: %w[string null] },
           new_work_evidence: { type: %w[string null], maxLength: ActiveEpisode::MAX_OBSERVATION_CHARS },
           checks: {
@@ -177,12 +180,19 @@ module Rag
                 part_id: { type: %w[string null] },
                 state: { type: "string", enum: AnswerContract::STATES },
                 quote: { type: "string", maxLength: ActiveEpisode::MAX_OBSERVATION_CHARS },
-                supersedes: { type: %w[array null] }
-              }
+                supersedes: { type: %w[array null], items: { type: "string" } }
+              }.merge(part_reply_missing_property)
             }
           }
         }
       }
+    end
+
+    # Stage 2, flag on. The interpreter may say in its own words what the part
+    # still asks. Optional, read by Ruby for the trace only: it is never stored
+    # and never reaches the generator block.
+    def self.part_reply_missing_property
+      CheckOutcomeFlag.enabled? ? { missing: { type: "string", maxLength: MAX_MISSING_CHARS } } : {}
     end
 
     # Same rejections coerce_tool applied before rewriting slot_hint.
@@ -274,6 +284,7 @@ module Rag
     # when that is the sole structural defect. Any other defect stays.
     PART_REPLY_KEYS = %w[question_id part_id state quote supersedes].freeze
     MAX_PART_REPLIES = 4
+    MAX_MISSING_CHARS = 160
 
     # An extra root key stays a structural defect, except a null one, a
     # scalar on a schema key ("pending_resolution_hint"), and any scalar
@@ -339,7 +350,8 @@ module Rag
       return nil unless item.is_a?(Hash)
 
       item = item.deep_stringify_keys
-      return nil if (item.keys - PART_REPLY_KEYS).any?
+      allowed = CheckOutcomeFlag.enabled? ? PART_REPLY_KEYS + [ "missing" ] : PART_REPLY_KEYS
+      return nil if (item.keys - allowed).any?
       return nil unless item["question_id"].is_a?(String)
       return nil unless item.key?("part_id")
       return nil unless item["part_id"].nil? || item["part_id"].is_a?(String)
@@ -354,7 +366,16 @@ module Rag
       return nil unless supersedes.nil? || supersedes.is_a?(Array)
       return nil if supersedes.is_a?(Array) && supersedes.any? { |id| !id.is_a?(String) }
 
-      item
+      clean_missing(item)
+    end
+
+    # A missing that is not a short string says nothing Ruby can read. The
+    # reply itself stays valid.
+    def self.clean_missing(item)
+      return item unless item.key?("missing")
+
+      text = item["missing"].is_a?(String) ? item["missing"].squish.first(MAX_MISSING_CHARS) : nil
+      text.present? ? item.merge("missing" => text) : item.except("missing")
     end
 
     def self.checks_failure(data)
@@ -409,7 +430,9 @@ module Rag
 
       assertions = literal_assertions(data["assertions"])
       observations = literal_observations(data["observations"])
-      if data["move"].in?(%w[report answer_pending follow_up]) && (reading = stated_temperature)
+      # Stage 2: with the flag on the interpreter lists a measured reading as an
+      # observation (prompt), and Ruby no longer finds it by wording.
+      if !CheckOutcomeFlag.enabled? && data["move"].in?(%w[report answer_pending follow_up]) && (reading = stated_temperature)
         unless ObservationText.covered_by?(observations.join(" "), reading)
           observations.unshift(reading)
         end
@@ -429,22 +452,37 @@ module Rag
       checks = literal_checks(data["checks"])
       checks = recover_stated_not_done(checks) if CheckOutcomeFlag.enabled?
       replies = prepared.is_a?(Hash) ? Array(prepared["part_replies"]) : []
-      if @part_replies_field == "empty" && data["move"] == "answer_pending" &&
+      if !CheckOutcomeFlag.enabled? && @part_replies_field == "empty" && data["move"] == "answer_pending" &&
           data["pending_resolution"] == "value" && AnswerContract.active?(@episode) &&
           documented_context_pending? && (reply = CompoundCheckReply.recover(@episode, @turn, checks: checks, observations: observations))
         replies = [ reply ]
         @part_replies_field = "present"
         note_rule("bind_compound_check", reply["part_id"], "literal_results_cover_question")
       end
-      if CheckOutcomeFlag.enabled? && replies.empty? && data["move"] == "answer_pending" &&
-          (reply = self.class.opened_functional_reply(@turn, episode: @episode))
-        replies = [ reply ]
-        @part_replies_field = "present"
-        note_rule("bind_functional_open", reply["part_id"], "reported_reading_and_fault")
+      if CheckOutcomeFlag.enabled? && data["move"] == "answer_pending" && replies.empty?
+        if (reply = reported_state_reply)
+          replies = [ reply ]
+          @part_replies_field = "present"
+          note_rule("bind_reported_state", reply["part_id"], "literal_inspection_and_state")
+        elsif (reply = omitted_compound_fault_reply)
+          replies = [ reply ]
+          @part_replies_field = "present"
+          note_rule("bind_compound_fault_result", reply["part_id"], "literal_coverage_of_omitted_reply")
+        elsif (reply = self.class.opened_functional_reply(@turn, episode: @episode))
+          replies = [ reply ]
+          @part_replies_field = "present"
+          note_rule("bind_functional_open", reply["part_id"], "reported_reading_and_fault")
+        end
       end
       replies = anchor_functional_quotes(replies) if CheckOutcomeFlag.enabled? && data["move"] == "answer_pending"
-      replies = complete_literal_reply(replies) if data["move"] == "answer_pending"
-      replies = complete_functional_result(replies) if CheckOutcomeFlag.enabled? && data["move"] == "answer_pending"
+      replies = complete_literal_reply(replies) if !CheckOutcomeFlag.enabled? && data["move"] == "answer_pending"
+      if CheckOutcomeFlag.enabled? && data["move"] == "answer_pending"
+        replies = complete_functional_result(replies)
+        replies = complete_compound_fault_result(replies)
+      end
+      replies = release_unmatched_choice(replies) if CheckOutcomeFlag.enabled?
+      replies = complete_stated_alternative(replies) if CheckOutcomeFlag.enabled?
+      replies = hold_open_outcome(replies) if CheckOutcomeFlag.enabled?
       observations = absorb_quote_observations(observations, replies)
       observations = cap_observations(observations)
       @correction = ObservationCorrection.resolve(
@@ -540,6 +578,247 @@ module Rag
       [ reply.merge("state" => "complete") ]
     end
 
+    # A choice asks for one of its states. A quote that names the same
+    # component and states none of those states is a new observation, not a
+    # partial answer. Live 20261121T030711Z: "no termina de cerrar" was stored
+    # as a partial of "está abierta, o algún trinco queda sin cerrar".
+    STATE_WORD = /\b\p{L}*(?:iert|ad|id)[oa]s?\b/i
+    # A bare yes or no answers the choice. "no termina de cerrar" starts with
+    # "no" and is a different fact. Live 20261121T193402Z kept that quote as a
+    # partial of "abierta o no cierra", so the motion question was never asked.
+    BARE_ANSWER = /\A(?:s[ií]|no lo s[eé]|no s[eé]|no)\s*[.!]?\z/i
+
+    def release_unmatched_choice(replies)
+      pending = @episode.respond_to?(:pending_question) ? @episode.pending_question : nil
+      return replies unless pending.is_a?(Hash)
+
+      parts = Array(pending["parts"])
+      kept = replies.reject do |reply|
+        next false unless reply.is_a?(Hash) && reply["state"].in?(%w[partial complete])
+
+        part = parts.find { |item| item.is_a?(Hash) && item["id"] == reply["part_id"] }
+        asked = part.is_a?(Hash) ? part["text"].to_s : pending["question"].to_s
+        next false unless self.class.choice_left_unanswered?(asked, reply["quote"].to_s)
+
+        note_rule("release_unmatched_choice", reply["part_id"], "quote_states_no_offered_state")
+        true
+      end
+      @part_replies_field = kept.empty? ? "empty" : "present" if kept.size < replies.size
+      kept
+    end
+
+    # Live 20261121T165611Z, Thyssen T3. "No se mueve" is the second
+    # alternative of "se mueve y se detiene, o no se mueve". The interpreter
+    # stored it as partial and asked about the floor door. The chosen
+    # alternative completes the part.
+    def complete_stated_alternative(replies)
+      pending = @episode.respond_to?(:pending_question) ? @episode.pending_question : nil
+      return replies unless pending.is_a?(Hash)
+
+      parts = Array(pending["parts"])
+      replies.map do |reply|
+        next reply unless reply.is_a?(Hash) && reply["state"] == "partial"
+
+        part = parts.find { |item| item.is_a?(Hash) && item["id"] == reply["part_id"] }
+        asked = part.is_a?(Hash) ? part["text"].to_s : pending["question"].to_s
+        quote = reply["quote"].to_s
+        # Live 20261121T175210Z, Otis T4. "Se detiene antes" is one side of a
+        # three-way question. Closing the whole part made the next question
+        # look like a new check, and the contract cut it.
+        chosen = self.class.stated_alternative?(asked, quote) && self.class.binary_choice?(asked)
+        next reply unless chosen || self.class.confirmed_first_occurrence?(asked, quote)
+
+        note_rule("complete_stated_alternative", reply["part_id"], "quote_states_one_alternative")
+        reply.except("missing").merge("state" => "complete")
+      end
+    end
+
+    # Live 20261121T180106Z, Otis T4. The interpreter marked "se detiene antes"
+    # complete on a question that also asked what blocks the leaf. One side
+    # does not close the others, so the next question is still that check.
+    def hold_open_outcome(replies)
+      pending = @episode.respond_to?(:pending_question) ? @episode.pending_question : nil
+      return replies unless pending.is_a?(Hash)
+
+      parts = Array(pending["parts"])
+      replies.map do |reply|
+        next reply unless reply.is_a?(Hash) && reply["state"] == "complete"
+
+        part = parts.find { |item| item.is_a?(Hash) && item["id"] == reply["part_id"] }
+        asked = part.is_a?(Hash) ? part["text"].to_s : pending["question"].to_s
+        sides = self.class.outcome_sides(asked)
+        next reply unless sides.size > 2
+        next reply unless self.class.matched_outcomes(sides, reply["quote"].to_s).size == 1
+
+        note_rule("hold_open_outcome", reply["part_id"], "quote_states_one_of_several_outcomes")
+        reply.merge("state" => "partial")
+      end
+    end
+
+    # Fermator T2. "Si fue solo la primera vez" answers a question about the
+    # later maneuver. It does not close a question that already asks both
+    # "solo la primera" and what the next maneuver does.
+    def self.confirmed_first_occurrence?(asked, quote)
+      words = choice_words(quote)
+      return false unless words.include?("solo") && words.include?("primera")
+
+      asked_words = choice_words(asked)
+      return false unless asked_words.intersect?(%w[siguiente siguientes posterior velocidad])
+      return false if asked_words.include?("solo") && asked_words.include?("primera")
+
+      true
+    end
+
+    # "cabina o de piso está abierta, o el trinco queda sin cerrar" is two
+    # alternatives: the first "o" joins the doors that share "está abierta".
+    # "llega al cierre o se detiene antes, o ves algo" is three: each piece
+    # has its own predicate.
+    def self.binary_choice?(asked)
+      outcome_sides(asked).size == 2
+    end
+
+    def self.outcome_sides(asked)
+      sides = []
+      asked.to_s.split(/\s+o\s+/i).each do |side|
+        if sides.any? && !predicate_side?(sides.last)
+          sides[-1] = "#{sides[-1]} o #{side}"
+        else
+          sides << side
+        end
+      end
+      sides
+    end
+
+    def self.predicate_side?(side)
+      choice_words(side).any? { |word|
+        word.match?(/(?:iert|ad|id)[oa]s?\z/) ||
+          word.match?(/\A(?:est(?:a|an|oy|as|amos|ais)|qued\w*|lleg\w*|deti\w*|deten\w*|muev\w*|ves|ve|veo|hay|abr\w*|cierr\w*|trab\w*|roz\w*|obstru\w*)\z/)
+      }
+    end
+
+    def self.matched_outcomes(sides, quote)
+      Array(sides).select { |side| side_stated?(side, quote) }
+    end
+
+    def self.side_stated?(side, quote)
+      quote_words = choice_words(quote)
+      side_words = choice_words(side)
+      return false if quote_words.empty? || side_words.empty?
+
+      shared = 0
+      quote_words.reverse.zip(side_words.reverse) { |one, other| break if one != other; shared += 1 }
+      shared >= 2 || (shared == quote_words.size && side_words == quote_words)
+    end
+
+    def self.stated_alternative?(asked, quote)
+      quote_words = choice_words(quote)
+      return false if quote_words.empty? || quote_words.join.length < 3
+
+      sides = asked.to_s.split(/\s+o\s+/i).map { |side| choice_words(side) }.select(&:any?)
+      return false if sides.size < 2
+
+      sides.any? do |side|
+        shared = 0
+        quote_words.reverse.zip(side.reverse) { |one, other| break if one != other; shared += 1 }
+        shared >= 2 || (shared == quote_words.size && side == quote_words)
+      end
+    end
+
+    def self.choice_words(text)
+      I18n.transliterate(text.to_s).downcase.gsub(/[^\p{Alnum}\s]/, " ").gsub(/\s+/, " ").strip.split
+    end
+
+    DIRECT_STATE = /(?:no )?(?:se )?(?:cierr(?:a|an|o)|cerr(?:aba|aban|aron|o)|abr(?:e|en|ia|ian|io|ieron))\b/
+    STATE_INSPECTION = /\b(?:revise|comprobe|verifique|probe|observe|vi|confirme) (?:el|la|los|las) (?<target>[\p{L}\d ]+?) (?:y|que) (?<state>#{DIRECT_STATE}(?: \p{L}+mente)?)(?=[,.;!]|\z)/
+    STATE_OBSERVATION_QUESTION = /\b(?:observaste|observo|viste|vio|comprobaste|comprobo|verificaste|verifico) en (?:el|la|los|las) (?<target>.+)/
+
+    # A missed reply can be bound when the technician explicitly names the
+    # inspected subject and states its open/closed behavior. An adjustment
+    # alone or the later outcome of the full system does not establish it.
+    def reported_state_reply
+      pending = @episode.pending_question
+      return unless AnswerContract.active?(@episode) && pending.is_a?(Hash)
+
+      parts = AnswerContract.open_parts(@episode)
+      part = parts.first if parts.one?
+      return unless part && part["role"] == "main" && self.class.paired_states?(self.class.offered_states(part["text"]))
+
+      question = self.class.choice_words(part["text"].split(":", 2).first).join(" ")
+      target = question[STATE_OBSERVATION_QUESTION, :target]&.split(/\b(?:con|cuando|durante|mientras|estaba|esta)\b/, 2)&.first
+      return if target.blank?
+
+      words = target.split
+      states = @turn.split(/(?<=[.!?])\s+|\n/).filter_map do |observation|
+        folded = I18n.transliterate(observation).downcase
+        next if folded.match?(/[?¿]|\b(?:no|nunca)\s+(?:lo\s+)?(?:revise|comprobe|verifique|probe|observe|vi|confirme)\b/)
+
+        inspection = STATE_INSPECTION.match(folded)
+        next unless inspection
+
+        inspected = inspection[:target].split
+        next unless words.length == inspected.length && words.zip(inspected).all? { |one, other|
+          one == other || (one.length >= 5 && other.length >= 5 && one.first(4) == other.first(4))
+        }
+
+        quote = observation[inspection.begin(:state)...inspection.end(:state)]
+        quote if self.class.locate(quote, @turn)["status"] == "located"
+      end.uniq
+      return unless states.one?
+
+      { "question_id" => pending.fetch("id"), "part_id" => part.fetch("id"), "state" => "complete", "quote" => states.first }
+    end
+
+    def self.paired_states?(states)
+      states.size == 2 && STATE_OPPOSITE[states.first] == states.last
+    end
+
+    def self.choice_left_unanswered?(asked, quote)
+      return false if stated_alternative?(asked, quote)
+
+      states = offered_states(asked)
+      return false if states.empty?
+      # "pieza trabada" is the impediment, not a door state. Releasing it
+      # dropped the misalignment and asked about motion again.
+      # Live 20261121T192431Z.
+      return false unless states.all? { |word| STATE_OPPOSITE.key?(word) }
+      return false if quote.match?(BARE_ANSWER)
+
+      normalized = I18n.transliterate(quote.to_s).downcase
+      return false if states.any? { |word| state_mentioned?(normalized, word) }
+
+      # A direct predicate can report the state through the component's
+      # operation. Apply this to paired states, without treating a failure to
+      # finish a motion as evidence of a position in a different choice.
+      !(paired_states?(states) && normalized.match?(/\A#{DIRECT_STATE}(?!\s+(?:por completo|del todo))/))
+    end
+
+    # The last word of each side. A participle mentioned in passing
+    # ("indicador encendido es el de marcha") is not that word. A time clause
+    # after the state ("abierta cuando aparece EA") does not hide it. Open
+    # and closed answer each other.
+    STATE_OPPOSITE = {
+      "abierta" => "cerrada", "abiertas" => "cerradas",
+      "abierto" => "cerrado", "abiertos" => "cerrados",
+      "cerrada" => "abierta", "cerradas" => "abiertas",
+      "cerrado" => "abierto", "cerrados" => "abiertos"
+    }.freeze
+
+    def self.offered_states(asked)
+      text = asked.to_s
+      return [] unless text.match?(/\so\s/i)
+
+      sides = text.split(/\s+o\s+/i)
+      sides.filter_map { |side|
+        clause = side.split(/\s+(?:cuando|donde|mientras|durante|en este momento|ahora mismo|ahora)\b/i, 2).first
+        word = choice_words(clause).last
+        word if word.present? && !word.start_with?("estado") && word.match?(STATE_WORD)
+      }.uniq
+    end
+
+    def self.state_mentioned?(normalized, word)
+      [ word, STATE_OPPOSITE[word] ].compact.any? { |term| normalized.match?(/\b#{Regexp.escape(term)}\b/) }
+    end
+
     # Live 20261121T003218Z, Thyssen T12. The message already says the maneuver
     # completed and the fault stayed away. The interpreter quoted only the
     # first clause and left the part partial, so the check never settled.
@@ -553,8 +832,189 @@ module Rag
       promoted
     end
 
-    # Live 20261121T003707Z, Thyssen T11. The interpreter answered the pending
-    # check and stored the reading, but sent no part_replies, so p8 stayed open.
+    # A check can be answered in full even when the fault is still present.
+    # Promote only when the literal quote independently covers every requested
+    # operation and the state of the same fault code.
+    FAULT_RESULT = /\b(?:sigue|continua|persiste|desaparec\p{L}*|se borr\p{L}*|dej\p{L}* de|ya no|no volvi\p{L}* a|vuelv\p{L}* a)\b/
+    FAULT_OUTCOME_QUESTION = /\bque (?:pas[ao]|ocurre|ocurrio|sucede|sucedio) con\b/
+    DISPLAY_OUTCOME_QUESTION = /\bque (?:muestra|marca|indica)\b.*\b(?:display|pantalla|indicador)\b/
+    STATE_OUTCOME_QUESTION = /\A(?:el )?estado (?:del|de la|de los|de las) (?<subject>\p{L}+)\b/
+    PRIOR_STATE_QUESTION = /\Acon (?:el|la|los|las) (?<subject>\p{L}+)(?: \p{L}+){0,4} (?:abiert|cerrad)[oa]s?\z/
+    MECHANISM_OUTCOME_QUESTION = /\Acomo qued(?:a|o|aron) (?:el|la|los|las) (?<subject>\p{L}+)\b/
+    REPORTED_POSITION = /(?:#{DIRECT_STATE}|qued(?:a|o|aron) (?:abiert|cerrad)[oa]s?)\b/
+    OPERATION_RESULT = /(?:enganch(?:a|o|aron|an)|trab(?:a|o|aron|an)|funcion(?:a|o|aban|an)|#{REPORTED_POSITION})\b/
+    QUALIFIED_FAULT_RESULT = /\b(?:al|tras|despues|durante|cuando|hasta|luego|en)\b/
+    DEFERRED_CHECK = /\b(?:siguientes?|proxim[oa]s?|varios?|varias?|repetid\p{L}*)\b/
+    CORRECTED_CONDITION = /\b(?:despues de|tras|luego de|una vez|al) (?:corrig|correg|ajust|repar|aline)\p{L}*\b/
+    UNCERTAIN_RESULT = /\b(?:si|puede|podria|parece|no se|no sabemos|tal vez|quizas|creo|cree|creemos|creia|supongo|supone)\b/
+
+    def complete_compound_fault_result(replies)
+      pending = @episode.pending_question
+      return replies unless pending.is_a?(Hash) && replies.any? { |reply| reply["state"] == "partial" }
+
+      code = active_fault_pattern
+      return replies unless code
+      replies.map do |reply|
+        next reply unless reply["state"] == "partial" && reply["question_id"] == pending["id"]
+        part = Array(pending["parts"]).find { |item| item["id"] == reply["part_id"] }
+        next reply unless part && compound_fault_coverage(part["text"], reply["quote"], code) == "complete"
+
+        note_rule("bind_compound_fault_result", reply["part_id"], "operation_and_fault_outcomes_reported")
+        reply.except("missing").merge("state" => "complete")
+      end
+    end
+
+    def active_fault_pattern
+      fault = FollowupQueryRewriter.normalize_label(@episode.fact("fault_code")&.dig("value"))
+      /\b#{Regexp.escape(fault)}\b/ if fault.present?
+    end
+
+    # The interpreter can report the literals and still omit their binding.
+    # Recover only for one open main part, and only with a uniquely located
+    # statement whose clauses answer that published part.
+    def omitted_compound_fault_reply
+      return unless AnswerContract.active?(@episode) && documented_context_pending?
+
+      parts = AnswerContract.open_parts(@episode)
+      part = parts.first if parts.one?
+      code = active_fault_pattern
+      return unless part && part["role"] == "main" && code
+      return unless FollowupQueryRewriter.normalize_label(part["text"]).match?(CORRECTED_CONDITION)
+
+      candidates = @turn.split(/(?<=[.!?])\s+|\n+/).filter_map do |sentence|
+        quote = sentence.strip.sub(/[.!]\z/, "")
+        coverage = compound_fault_coverage(part["text"], quote, code)
+        [ quote, coverage ] if coverage
+      end
+      return unless candidates.one?
+
+      quote, state = candidates.first
+      { "question_id" => @episode.pending_question.fetch("id"), "part_id" => part.fetch("id"), "state" => state, "quote" => quote }
+    end
+
+    def compound_fault_coverage(asked, quoted, code)
+      return false unless self.class.locate(quoted, @turn)["status"] == "located"
+      return false if quoted.match?(/[?¿]/)
+
+      question = asked.to_s.delete_prefix("¿")
+      return if FollowupQueryRewriter.normalize_label(question).match?(DEFERRED_CHECK)
+
+      prefix = question[/\A(?:tras|despu[eé]s de|luego de|una vez|cuando|al)\b[^,]+,\s*/i].to_s
+      clauses = FollowupQueryRewriter.normalize_label(question.delete_prefix(prefix)).split(/\s+[ye]\s+/)
+      # In a conditional question the bare "how did it turn out" introduces
+      # the explicit mechanism outcome that immediately follows it.
+      if FollowupQueryRewriter.normalize_label(prefix).match?(/\b(?:corrig|correg|ajust|repar|aline)\p{L}*\b/) &&
+          clauses.first == "como quedo" && clauses.second.to_s.match?(/\A#{OPERATION_RESULT}/)
+        clauses.shift
+      end
+      display = clauses.find { |clause| clause.match?(DISPLAY_OUTCOME_QUESTION) }
+      fault_question = display || clauses.find { |clause|
+        clause.match?(code) && (clause.match?(FAULT_RESULT) || clause.match?(FAULT_OUTCOME_QUESTION))
+      }
+      return false if fault_question.nil? || fault_question.match?(QUALIFIED_FAULT_RESULT)
+
+      clauses.delete_at(clauses.index(fault_question))
+      return false if clauses.empty?
+
+      report = FollowupQueryRewriter.normalize_label(quoted)
+      return if report.match?(UNCERTAIN_RESULT)
+
+      operation, _, tail = report.rpartition(/\s+(?:pero|y|e)\s+/)
+      fault_report = tail.match?(code) ? tail : report
+      fault_reported = fault_report.match?(code) && fault_report.match?(FAULT_RESULT) &&
+        (!display || fault_report.match?(/\b(?:display|pantalla|indicador)\b/))
+      operation = report unless fault_reported
+      outcomes = clauses.map { |clause| operation_outcome_reported?(clause, operation) }
+      return "complete" if fault_reported && outcomes.all?
+      "partial" if fault_reported || outcomes.any?
+    end
+
+    def operation_outcome_reported?(clause, operation)
+      state = STATE_OUTCOME_QUESTION.match(clause) || PRIOR_STATE_QUESTION.match(clause)
+      if state
+        subject = Regexp.escape(state[:subject])
+        return operation.match?(/(?:\A|\b(?:el|la|los|las) )#{subject} (?:ya |ahora )?#{REPORTED_POSITION}/)
+      end
+
+      if (outcome = MECHANISM_OUTCOME_QUESTION.match(clause))
+        subject = Regexp.escape(outcome[:subject])
+        return true if operation.match?(/\b#{subject} (?:ya |ahora )?#{OPERATION_RESULT}/)
+
+        # The earlier observation relates the part to its failed function.
+        # An explicit report of that same function can now answer how it works.
+        functions = operation.scan(/\b#{OPERATION_RESULT}/).map(&:strip)
+        return @episode.observations.any? do |row|
+          previous = FollowupQueryRewriter.normalize_label(row["text"])
+          previous.match?(/\b#{subject}\b/) && functions.any? { |verb| previous.match?(/\bno #{Regexp.escape(verb)}\b/) }
+        end
+      end
+
+      if (during = clause.match(/\A(?<result>#{OPERATION_RESULT}) al cerrar (?<subject>(?:el|la|los|las) \p{L}+)\z/))
+        subject = Regexp.escape(during[:subject])
+        result = Regexp.escape(during[:result])
+        return operation.match?(/\b#{subject} (?:ya |ahora )?cierr(?:a|an|o) (?:y|e) #{result}\b/)
+      end
+
+      # "el trinco engancha ahora" asks for that part's result. The report can
+      # name the part, or name the component the stored failure already ties
+      # to it: "la puerta cierra y engancha" after "el trinco de esa puerta
+      # no engancha". A different instance has no definite article in common
+      # with that observation, so it does not answer the part.
+      if (named = clause.match(/\A(?:el|la|los|las) (?<subject>\p{L}+) (?:ya |ahora )?(?<result>#{OPERATION_RESULT})/))
+        return named_result_reported?(named[:subject], named[:result], operation)
+      end
+
+      # "qué pasó con el código y la puerta" leaves the door as a bare noun.
+      # The stored open state and "la puerta cierra" answer it. A different
+      # door has no definite article on that noun.
+      if (bare = clause.match(/\A(?:el|la|los|las) (?<subject>\p{L}+)(?: de \p{L}+){0,2}\z/))
+        return true if bare_subject_state_reported?(bare[:subject], operation)
+      end
+
+      predicate = clause.sub(/\s+(?:bien|correctamente)\z/, "")
+      operation.match?(/\b#{Regexp.escape(predicate)}\b/)
+    end
+
+    def bare_subject_state_reported?(subject, operation)
+      noun = Regexp.escape(subject)
+      return false unless operation.match?(/\b(?:el|la|los|las) #{noun}\b/)
+
+      @episode.observations.any? do |row|
+        previous = FollowupQueryRewriter.normalize_label(row["text"])
+        next false unless previous.match?(/\b#{noun}\b/)
+
+        STATE_OPPOSITE.any? do |from, to|
+          next false unless previous.match?(/\b#{Regexp.escape(from)}\b/)
+
+          operation.match?(/\b#{Regexp.escape(to)}\b/) || opposite_motion?(operation, to)
+        end
+      end
+    end
+
+    def opposite_motion?(operation, state)
+      if state.start_with?("cerrad")
+        operation.match?(/(?<!no )\bcierr(?:a|an|o)\b/)
+      elsif state.start_with?("abiert")
+        operation.match?(/(?<!no )\babr(?:e|en|io|ieron)\b/)
+      else
+        false
+      end
+    end
+
+    def named_result_reported?(subject, result, operation)
+      subject_re = Regexp.escape(subject)
+      result_re = Regexp.escape(result)
+      return true if operation.match?(/\b#{subject_re} (?:ya |ahora )?#{result_re}\b/)
+      return false unless operation.match?(/\b#{result_re}\b/)
+
+      nouns = operation.scan(/\b(?:el|la|los|las) (\p{L}+)\b/).flatten
+      nouns.any? && @episode.observations.any? do |row|
+        previous = FollowupQueryRewriter.normalize_label(row["text"])
+        previous.match?(/\b#{subject_re}\b/) && previous.match?(/\bno #{result_re}\b/) &&
+          nouns.any? { |noun| previous.match?(/\b#{Regexp.escape(noun)}\b/) }
+      end
+    end
+
     def self.opened_functional_reply(turn, episode:)
       return unless CompanionDirectAnswer.functional_check_opened?(turn)
       return unless AnswerContract.active?(episode)
@@ -564,7 +1024,7 @@ module Rag
       pending = episode.pending_question
       return unless part && part["role"] == "main" && pending.is_a?(Hash) && pending["id"].present?
 
-      quote = turn.to_s[/\bEA\s+desapareci[oó]\b/i]
+      quote = turn.to_s.split(/[,.;]|\s+y\s+/).map(&:strip).find { |clause| clause.match?(CompanionDirectAnswer.singleton_class::FAULT_GONE) }
       return unless quote && locate(quote, turn)["status"] == "located"
 
       {
@@ -1753,6 +2213,10 @@ module Rag
         if AnswerContract.active?(@episode) && @part_replies_field == "present"
           return AnswerContract.open_reply_proposed?(@episode, @turn, replies)
         end
+
+        # Stage 2: on a contract episode with the flag on, only a part_reply
+        # settles a part. A wording match is not an answer.
+        return false if AnswerContract.active?(@episode) && CheckOutcomeFlag.enabled?
 
         return resolution == "value" && WorkContextReducer.open_reply?(@episode.pending_question, @turn)
       end

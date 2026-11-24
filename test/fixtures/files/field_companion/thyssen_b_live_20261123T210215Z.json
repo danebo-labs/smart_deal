@@ -1,0 +1,356 @@
+{
+  "t1": {
+    "at": "2026-11-23T18:02:56-03:00",
+    "episode_before": {},
+    "label": "Thyssen T1",
+    "message": "Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+    "correlation_id": "query:12d1f676-82d8-4da2-8cf7-cfadbca7cfca",
+    "tool": {
+      "move": "report",
+      "assertions": [
+        {
+          "span": "Thyssen Universal",
+          "act": "assert",
+          "slot_hint": "manufacturer"
+        },
+        {
+          "span": "MCINV4",
+          "act": "assert",
+          "slot_hint": "controller"
+        },
+        {
+          "span": "EA",
+          "act": "assert",
+          "slot_hint": "fault_code"
+        }
+      ],
+      "observations": [
+        "El ascensor quedó detenido",
+        "la puerta de piso quedó abierta"
+      ],
+      "pending_resolution": null,
+      "clarification_target": null,
+      "checks": []
+    },
+    "raw_draft": "El código **EA** es una falla de señales. Según [1], puede venir de varias líneas: «Revisar conexão destas linhas». El código solo no indica cuál falla.\n\nComo la puerta quedó abierta, la fuente da una rama específica: «Quando falha de P28 - porta aberta - revisar linha dos trincos» [1]. Esto es una hipótesis: el síntoma coincide con P28, pero aún no está confirmado que sea la línea que falla.\n\nPor ahora, la comprobación que corresponde es la línea de los trincos de la puerta de piso.\n\n<seguimiento origen=\"terreno\">¿Qué observó en la línea de los trincos de esa puerta de piso, como conexión o contactos, y en qué estado estaba?</seguimiento>",
+    "live": {
+      "static": {
+        "photo_turns": [],
+        "photo": "absent",
+        "visible_text": []
+      }
+    },
+    "sources": [
+      {
+        "n": 1,
+        "text": "[DOCUMENT: THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SEARCH_ALIASES: códigos de falha MCINV4, E0 E1 E2 fase IGBT, E3 fase entrada fusíveis, E4 CHINV contatora, E5 E6 sub sobre tensão IGBT, EA falha sinais BKF S0S P28, EC segurança poço cabina T2+, ED erro operação teclado]\n\nS10 — TROUBLESHOOTING\n\n23 Códigos de falhas da MCINV4\n\nTabela completa de códigos de erro da controladora MCINV4 (FrequenceDyne Universal), com falha detectada, localização e solução:\n\n| Código Erro | Falha Detectada | Onde acontece | Solução |\n|---|---|---|---|\n| E0 | Falha na fase EU | Na fase U7 | 1- testar unidade IGBT; 2- cabos do motor em curto |\n| E1 | Falha na fase EV | Na fase V7 | 1- testar unidade IGBT; 2- cabos do motor em curto |\n| E2 | Falha na fase EW | Na fase W7 | 1- testar unidade IGBT; 2- cabos do motor em curto |\n| E3 | Falha na fase IN | Nas fases de entrada | 1- testar as fases R, S, T; 2- ver fusíveis ultra-rápidos |\n| E4 | Falha de carga | Contatora \"CHINV\" não liga | 1- verificar circuito da CHINV |\n| E5 | Falha de sub-tensão | Tensão do link da unidade IGBT | 1- tensão de entrada (R, S, T) abaixo da tolerância permitida; 2- IGBT de frenagem sempre ligado = trocar unidade IGBT |\n| E6 | Falha de sobre tensão | Tensão no link da unidade IGBT | 1- Tensão de entrada (R, S, T) acima da tolerância permitida; 2- IGBT de frenagem sempre desligado – trocar unidade IGBT |\n| EA | Falha de sinais | Fiação das linhas START, RED, MAN, DIRU, 1VEL, 2VEL, 3VL, T100, P28, P26, S0S E BKF | 1. Revisar conexão destas linhas; 2. Quando falha de P28 - porta aberta - revisar linha dos trincos; 3. Quando falha de BKF - revisar circuito do freio; 4. Revisar circuito S0S |\n| EC | Falha na segurança de poço, cabina ou casa de máquina | Falta tensão na linha T2+ | 1. Revisar toda fiação e contatos entre as linhas A1+K e T2+ |\n| ED | Erro de operação | Desliga o rele Seg. em qualquer estado de movimento | 1. Teclado conectado durante ajuste de algum parâmetro ou dentro de qualquer MENU e com o elevador em movimento = desconectar teclado |\n| EE | Falha na segurança do QC | Falta tensão na linha A1+K | 1. Revisar toda fiação e componentes entre as linhas T2+ e A1+K (FC, TD1) |\n| EF | Falha de sub ou sobre velocidade | Elevador para por velocidade acima ou abaixo da nominal | ENCODER não esta fixado ou alinhado corretamente no eixo do motor |\n\nRevisor: João Carlos Sá — Aprovador: Claudia Bothona",
+        "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p24_1.txt",
+        "page": 24.0,
+        "document_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf",
+        "title": "THYSSEN (Manual de Maniobra Universal con MCINV4)"
+      }
+    ]
+  },
+  "t2": {
+    "at": "2026-11-23T18:03:21-03:00",
+    "episode_before": {},
+    "label": "Thyssen T2",
+    "message": "El trinco de esa puerta está desalineado y no engancha",
+    "correlation_id": "query:940e24cb-7e88-4503-8edd-f0dbf5609da8",
+    "tool": {
+      "move": "answer_pending",
+      "assertions": [
+        {
+          "span": "El trinco de esa puerta está desalineado y no engancha",
+          "act": "mention",
+          "slot_hint": null
+        }
+      ],
+      "observations": [
+        "El trinco de esa puerta está desalineado y no engancha"
+      ],
+      "pending_resolution": "\"value\"",
+      "clarification_target": null,
+      "checks": [],
+      "part_replies": [
+        {
+          "question_id": "q1",
+          "part_id": "p1",
+          "state": "partial",
+          "quote": "El trinco de esa puerta está desalineado y no engancha",
+          "missing": "conexión o contactos de la línea de los trincos"
+        }
+      ]
+    },
+    "raw_draft": "Lo que observó, el trinco desalineado que no engancha, es un dato suyo. Su relación con el EA sigue abierta.\n\nLa fuente vincula P28 con esta rama: «Quando falha de P28 - porta aberta - revisar linha dos trincos» [1]. Para el contacto de engate, la tabla de motor de operador dice: «Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada» [4]. Es una referencia condicional. No confirma que aplique a su instalación.\n\nComo la alineación del trinco aún no está corregida, el siguiente paso depende de ese resultado.\n\n<seguimiento origen=\"terreno\">Cuando corrija la desalineación del trinco, ¿cómo quedó el enganche y el display sigue marcando EA con la puerta abierta?</seguimiento>",
+    "live": {
+      "static": {
+        "photo_turns": [],
+        "photo": "absent",
+        "visible_text": []
+      }
+    },
+    "sources": [
+      {
+        "n": 1,
+        "text": "[DOCUMENT: THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SEARCH_ALIASES: códigos de falha MCINV4, E0 E1 E2 fase IGBT, E3 fase entrada fusíveis, E4 CHINV contatora, E5 E6 sub sobre tensão IGBT, EA falha sinais BKF S0S P28, EC segurança poço cabina T2+, ED erro operação teclado]\n\nS10 — TROUBLESHOOTING\n\n23 Códigos de falhas da MCINV4\n\nTabela completa de códigos de erro da controladora MCINV4 (FrequenceDyne Universal), com falha detectada, localização e solução:\n\n| Código Erro | Falha Detectada | Onde acontece | Solução |\n|---|---|---|---|\n| E0 | Falha na fase EU | Na fase U7 | 1- testar unidade IGBT; 2- cabos do motor em curto |\n| E1 | Falha na fase EV | Na fase V7 | 1- testar unidade IGBT; 2- cabos do motor em curto |\n| E2 | Falha na fase EW | Na fase W7 | 1- testar unidade IGBT; 2- cabos do motor em curto |\n| E3 | Falha na fase IN | Nas fases de entrada | 1- testar as fases R, S, T; 2- ver fusíveis ultra-rápidos |\n| E4 | Falha de carga | Contatora \"CHINV\" não liga | 1- verificar circuito da CHINV |\n| E5 | Falha de sub-tensão | Tensão do link da unidade IGBT | 1- tensão de entrada (R, S, T) abaixo da tolerância permitida; 2- IGBT de frenagem sempre ligado = trocar unidade IGBT |\n| E6 | Falha de sobre tensão | Tensão no link da unidade IGBT | 1- Tensão de entrada (R, S, T) acima da tolerância permitida; 2- IGBT de frenagem sempre desligado – trocar unidade IGBT |\n| EA | Falha de sinais | Fiação das linhas START, RED, MAN, DIRU, 1VEL, 2VEL, 3VL, T100, P28, P26, S0S E BKF | 1. Revisar conexão destas linhas; 2. Quando falha de P28 - porta aberta - revisar linha dos trincos; 3. Quando falha de BKF - revisar circuito do freio; 4. Revisar circuito S0S |\n| EC | Falha na segurança de poço, cabina ou casa de máquina | Falta tensão na linha T2+ | 1. Revisar toda fiação e contatos entre as linhas A1+K e T2+ |\n| ED | Erro de operação | Desliga o rele Seg. em qualquer estado de movimento | 1. Teclado conectado durante ajuste de algum parâmetro ou dentro de qualquer MENU e com o elevador em movimento = desconectar teclado |\n| EE | Falha na segurança do QC | Falta tensão na linha A1+K | 1. Revisar toda fiação e componentes entre as linhas T2+ e A1+K (FC, TD1) |\n| EF | Falha de sub ou sobre velocidade | Elevador para por velocidade acima ou abaixo da nominal | ENCODER não esta fixado ou alinhado corretamente no eixo do motor |\n\nRevisor: João Carlos Sá — Aprovador: Claudia Bothona",
+        "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p24_1.txt",
+        "page": 24.0,
+        "document_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf",
+        "title": "THYSSEN (Manual de Maniobra Universal con MCINV4)"
+      },
+      {
+        "n": 4,
+        "text": "[DOCUMENT: THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SEARCH_ALIASES: Sinais de Porta, motor de operador, RA-46 P19 abrindo, RA-47 P20 fechando, RA-50 P24 confirmação, RA-51 P26 portas pavimento, RA-52 P27 porta cabina, RA-53 P28 trinco]\n\nS6 — ELECTRICAL: Sinais de Porta quando com Motor de Operador (Seção 11.6)\n\nTabela de sinais de porta para o controlador MCINV4 quando equipado com motor de operador (página 9 de 26, documento 3Z.0006.GY):\n\n| SINAL | FUNÇÃO |\n|-|-|\n| RA-46 / P19 = +110 Vcc | Ponto de alimentação da redução magnética do operador quando porta está abrindo |\n| RA-47 / P20 = +110 Vcc | Ponto de alimentação da redução magnética do operador quando a porta está fechando |\n| RA-50 / P24 = +110 Vcc | Ponto para ligar contato de confirmação de porta aberta ou fechada |\n| RA-51 / P26 = +110 Vcc | Ponto para ligar sinal do circuito série dos contatos das portas de pavimento confirmando porta fechada tipo eixo vertical |\n| RA-52 / P27 = +110 Vcc | Ponto para ligar sinal do contato da porta de cabina confirmando porta fechada |\n| RA-53 / P28 = +110 Vcc | Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada |\n| P28K / +24 Vcc | Sinal de porta fechada, gerada pelo módulo INTERV3F para MCINV4 |\n| RA-68 / RD – 220/380 Vca | FASE \"RD\" — FASES DE ACIONAMENTO DO MOTOR com os seguintes filtros para o operador: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154 |\n| RA-69 / SD – 220/380 Vca | FASE \"SD\" — FASES DE ACIONAMENTO DO MOTOR com os seguintes filtros para o operador: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154 |\n| RA-70 / TD – 220/380 Vca | FASE \"TD\" — FASES DE ACIONAMENTO DO MOTOR com os seguintes filtros para o operador: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154 |\n\nNota: Os filtros do operador de porta referenciados são: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154.",
+        "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p9_3.txt",
+        "page": 9.0,
+        "document_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf",
+        "title": "THYSSEN (Manual de Maniobra Universal con MCINV4)"
+      }
+    ]
+  },
+  "t3": {
+    "at": "2026-11-23T18:03:45-03:00",
+    "episode_before": {},
+    "label": "Thyssen T3",
+    "message": "Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA",
+    "correlation_id": "query:3d4af9c9-4b8f-46e5-bfcb-af2a82bc293c",
+    "tool": {
+      "move": "answer_pending",
+      "assertions": [
+        {
+          "span": "EA",
+          "act": "mention",
+          "slot_hint": null
+        }
+      ],
+      "observations": [
+        "Alineé el trinco",
+        "ahora la puerta cierra y engancha",
+        "el display sigue marcando EA"
+      ],
+      "pending_resolution": "value",
+      "clarification_target": null,
+      "checks": [
+        {
+          "subject": "Alineé el trinco",
+          "status": "done",
+          "result": "ahora la puerta cierra y engancha, pero el display sigue marcando EA"
+        }
+      ],
+      "part_replies": [
+        {
+          "question_id": "q2",
+          "part_id": "p2",
+          "state": "complete",
+          "quote": "ahora la puerta cierra y engancha, pero el display sigue marcando EA"
+        }
+      ]
+    },
+    "raw_draft": "El trinco ya quedó alineado: la puerta cierra y engancha, pero el display sigue marcando EA. Con eso, la intervención cubre solo el trinco y el EA no quedó resuelto.\n\nEl trinco desalineado es una observación suya. Su relación con el EA sigue sin confirmar. La fuente vincula P28 con esa rama: «Quando falha de P28 - porta aberta - revisar linha dos trincos» [1]. Ese mismo P28 corresponde a la señal del contacto de engate del trinco [4].\n\nComo el EA persiste, la hipótesis del trinco queda sin confirmar y quedan pendientes las demás líneas de esa falla [1]. Para decidir el siguiente paso necesito saber cómo quedó la línea de esa señal.\n\n<seguimiento origen=\"terreno\">¿Qué observó en la línea de la señal del contacto de engate del trinco después de alinearlo?</seguimiento>",
+    "live": {
+      "static": {
+        "photo_turns": [],
+        "photo": "absent",
+        "visible_text": []
+      }
+    },
+    "sources": [
+      {
+        "n": 1,
+        "text": "[DOCUMENT: THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SEARCH_ALIASES: códigos de falha MCINV4, E0 E1 E2 fase IGBT, E3 fase entrada fusíveis, E4 CHINV contatora, E5 E6 sub sobre tensão IGBT, EA falha sinais BKF S0S P28, EC segurança poço cabina T2+, ED erro operação teclado]\n\nS10 — TROUBLESHOOTING\n\n23 Códigos de falhas da MCINV4\n\nTabela completa de códigos de erro da controladora MCINV4 (FrequenceDyne Universal), com falha detectada, localização e solução:\n\n| Código Erro | Falha Detectada | Onde acontece | Solução |\n|---|---|---|---|\n| E0 | Falha na fase EU | Na fase U7 | 1- testar unidade IGBT; 2- cabos do motor em curto |\n| E1 | Falha na fase EV | Na fase V7 | 1- testar unidade IGBT; 2- cabos do motor em curto |\n| E2 | Falha na fase EW | Na fase W7 | 1- testar unidade IGBT; 2- cabos do motor em curto |\n| E3 | Falha na fase IN | Nas fases de entrada | 1- testar as fases R, S, T; 2- ver fusíveis ultra-rápidos |\n| E4 | Falha de carga | Contatora \"CHINV\" não liga | 1- verificar circuito da CHINV |\n| E5 | Falha de sub-tensão | Tensão do link da unidade IGBT | 1- tensão de entrada (R, S, T) abaixo da tolerância permitida; 2- IGBT de frenagem sempre ligado = trocar unidade IGBT |\n| E6 | Falha de sobre tensão | Tensão no link da unidade IGBT | 1- Tensão de entrada (R, S, T) acima da tolerância permitida; 2- IGBT de frenagem sempre desligado – trocar unidade IGBT |\n| EA | Falha de sinais | Fiação das linhas START, RED, MAN, DIRU, 1VEL, 2VEL, 3VL, T100, P28, P26, S0S E BKF | 1. Revisar conexão destas linhas; 2. Quando falha de P28 - porta aberta - revisar linha dos trincos; 3. Quando falha de BKF - revisar circuito do freio; 4. Revisar circuito S0S |\n| EC | Falha na segurança de poço, cabina ou casa de máquina | Falta tensão na linha T2+ | 1. Revisar toda fiação e contatos entre as linhas A1+K e T2+ |\n| ED | Erro de operação | Desliga o rele Seg. em qualquer estado de movimento | 1. Teclado conectado durante ajuste de algum parâmetro ou dentro de qualquer MENU e com o elevador em movimento = desconectar teclado |\n| EE | Falha na segurança do QC | Falta tensão na linha A1+K | 1. Revisar toda fiação e componentes entre as linhas T2+ e A1+K (FC, TD1) |\n| EF | Falha de sub ou sobre velocidade | Elevador para por velocidade acima ou abaixo da nominal | ENCODER não esta fixado ou alinhado corretamente no eixo do motor |\n\nRevisor: João Carlos Sá — Aprovador: Claudia Bothona",
+        "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p24_1.txt",
+        "page": 24.0,
+        "document_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf",
+        "title": "THYSSEN (Manual de Maniobra Universal con MCINV4)"
+      },
+      {
+        "n": 4,
+        "text": "[DOCUMENT: THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SEARCH_ALIASES: Sinais de Porta, motor de operador, RA-46 P19 abrindo, RA-47 P20 fechando, RA-50 P24 confirmação, RA-51 P26 portas pavimento, RA-52 P27 porta cabina, RA-53 P28 trinco]\n\nS6 — ELECTRICAL: Sinais de Porta quando com Motor de Operador (Seção 11.6)\n\nTabela de sinais de porta para o controlador MCINV4 quando equipado com motor de operador (página 9 de 26, documento 3Z.0006.GY):\n\n| SINAL | FUNÇÃO |\n|-|-|\n| RA-46 / P19 = +110 Vcc | Ponto de alimentação da redução magnética do operador quando porta está abrindo |\n| RA-47 / P20 = +110 Vcc | Ponto de alimentação da redução magnética do operador quando a porta está fechando |\n| RA-50 / P24 = +110 Vcc | Ponto para ligar contato de confirmação de porta aberta ou fechada |\n| RA-51 / P26 = +110 Vcc | Ponto para ligar sinal do circuito série dos contatos das portas de pavimento confirmando porta fechada tipo eixo vertical |\n| RA-52 / P27 = +110 Vcc | Ponto para ligar sinal do contato da porta de cabina confirmando porta fechada |\n| RA-53 / P28 = +110 Vcc | Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada |\n| P28K / +24 Vcc | Sinal de porta fechada, gerada pelo módulo INTERV3F para MCINV4 |\n| RA-68 / RD – 220/380 Vca | FASE \"RD\" — FASES DE ACIONAMENTO DO MOTOR com os seguintes filtros para o operador: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154 |\n| RA-69 / SD – 220/380 Vca | FASE \"SD\" — FASES DE ACIONAMENTO DO MOTOR com os seguintes filtros para o operador: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154 |\n| RA-70 / TD – 220/380 Vca | FASE \"TD\" — FASES DE ACIONAMENTO DO MOTOR com os seguintes filtros para o operador: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154 |\n\nNota: Os filtros do operador de porta referenciados são: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154.",
+        "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p9_3.txt",
+        "page": 9.0,
+        "document_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf",
+        "title": "THYSSEN (Manual de Maniobra Universal con MCINV4)"
+      }
+    ]
+  },
+  "t4": {
+    "at": "2026-11-23T18:04:00-03:00",
+    "episode_before": {},
+    "label": "Thyssen T4",
+    "message": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-. Te adjunto la foto del esquema",
+    "correlation_id": "photo:8a8e84c7-0e2a-4e8a-aa21-49a6c0a2d373",
+    "tool": {
+      "move": "answer_pending",
+      "assertions": [
+        {
+          "span": "RA-53/P28",
+          "act": "mention",
+          "slot_hint": null
+        },
+        {
+          "span": "RA-94/A-",
+          "act": "mention",
+          "slot_hint": null
+        }
+      ],
+      "observations": [
+        "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-"
+      ],
+      "pending_resolution": "value",
+      "clarification_target": null,
+      "part_replies": [
+        {
+          "question_id": "q3",
+          "part_id": "p3",
+          "state": "partial",
+          "quote": "medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+          "missing": "qué observó en la línea de la señal del contacto de engate después de alinearlo; la medición es de otro punto"
+        }
+      ]
+    },
+    "raw_draft": "Con la puerta cerrada y trabada, midió 0 Vcc en RA-53/P28 respecto de RA-94/A-.\n\nSegún [4], RA-53/P28 está previsto como salida de +110 Vcc para el contacto de engate del trinco: «Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada» [4]. Es una referencia condicional. No confirma cómo está su equipo.\n\nEn [5], RA-94/A- aparece como el punto de referencia de 0 V de las tensiones de alimentación [5].\n\nLa foto muestra un esquema de disposición de conectores de comando, con rótulos como PV-1, MO-1, RIB1, ND1 y MANUT. No muestra RA-53, P28 ni RA-94, y no permite relacionarla con la falla.\n\nLo que falta es el estado del contacto de engate del trinco, que es quien entrega esa señal. Su lectura de 0 Vcc no lo explica todavía.\n\n<seguimiento origen=\"terreno\">¿Qué observó en el contacto de engate del trinco de esa puerta con la puerta cerrada y trabada?</seguimiento>",
+    "live": {
+      "static": {
+        "photo_turns": [
+          {
+            "sequence": 4,
+            "correlation_id": "photo:8a8e84c7-0e2a-4e8a-aa21-49a6c0a2d373",
+            "sha256": "db42165ba1559b2a4d4ed9dd04abcd94f0c8d2c2103bbb3c4d194b3bd5fc91e9"
+          }
+        ],
+        "photo": "loaded",
+        "visible_text": [
+          "PV-1",
+          "PV-2",
+          "PV-3",
+          "MO-1",
+          "MO6",
+          "MO-2",
+          "MO-5",
+          "RIB1",
+          "RIB2",
+          "ND1",
+          "ND2",
+          "ND3",
+          "MANUT"
+        ]
+      }
+    },
+    "sources": [
+      {
+        "n": 4,
+        "text": "[DOCUMENT: THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SEARCH_ALIASES: Sinais de Porta, motor de operador, RA-46 P19 abrindo, RA-47 P20 fechando, RA-50 P24 confirmação, RA-51 P26 portas pavimento, RA-52 P27 porta cabina, RA-53 P28 trinco]\n\nS6 — ELECTRICAL: Sinais de Porta quando com Motor de Operador (Seção 11.6)\n\nTabela de sinais de porta para o controlador MCINV4 quando equipado com motor de operador (página 9 de 26, documento 3Z.0006.GY):\n\n| SINAL | FUNÇÃO |\n|-|-|\n| RA-46 / P19 = +110 Vcc | Ponto de alimentação da redução magnética do operador quando porta está abrindo |\n| RA-47 / P20 = +110 Vcc | Ponto de alimentação da redução magnética do operador quando a porta está fechando |\n| RA-50 / P24 = +110 Vcc | Ponto para ligar contato de confirmação de porta aberta ou fechada |\n| RA-51 / P26 = +110 Vcc | Ponto para ligar sinal do circuito série dos contatos das portas de pavimento confirmando porta fechada tipo eixo vertical |\n| RA-52 / P27 = +110 Vcc | Ponto para ligar sinal do contato da porta de cabina confirmando porta fechada |\n| RA-53 / P28 = +110 Vcc | Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada |\n| P28K / +24 Vcc | Sinal de porta fechada, gerada pelo módulo INTERV3F para MCINV4 |\n| RA-68 / RD – 220/380 Vca | FASE \"RD\" — FASES DE ACIONAMENTO DO MOTOR com os seguintes filtros para o operador: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154 |\n| RA-69 / SD – 220/380 Vca | FASE \"SD\" — FASES DE ACIONAMENTO DO MOTOR com os seguintes filtros para o operador: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154 |\n| RA-70 / TD – 220/380 Vca | FASE \"TD\" — FASES DE ACIONAMENTO DO MOTOR com os seguintes filtros para o operador: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154 |\n\nNota: Os filtros do operador de porta referenciados são: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154.",
+        "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p9_3.txt",
+        "page": 9.0,
+        "document_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf",
+        "title": "THYSSEN (Manual de Maniobra Universal con MCINV4)"
+      },
+      {
+        "n": 5,
+        "text": "[DOCUMENT: THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SEARCH_ALIASES: bobina freio tração, MACB, inversor de porta, RA-73 B10, RA-74 B20, L72, L61, RA-92 L60]\n\nS6 — ELECTRICAL\n\n11.7 Sinais da bobina do freio da máquina de tração e alimentação do inversor para a cabina\n\n| SINAL | FUNÇÃO |\n|---|---|\n| L72 | Alimentação do módulo MACB sempre em 220 Vca (OBS.2) |\n| L61 | Alimentação do módulo MACB sempre em 220 Vca (OBS.2) |\n| RA-73/ B10 | Ponto para ligar bobina do freio da maquina de tração (MACB) |\n| RA-74/ B20 | Ponto para ligar bobina do freio da maquina de tração (MACB) |\n| RA-92/ L60 (220Vca) | Alimentação do Inversor de Porta (OBS.3) |\n| RA-93/ L70 (220Vca) | Alimentação do Inversor de Porta (OBS.3) |\n\nObs.2: módulo MACB alimentado por 220 Vca, para acionamento do freio Padrão ThyssenKrupp, Sûr, e outras marcas dentro das características de acionamento entre 60, 90, 110 e 135, configurar os Jump's no próprio módulo e acrescentar o filtro conforme tabela abaixo:\n\n| Máquina | Peça | Código | Qtd |\n|---|---|---|---|\n| EM-25/ 33/ 62/ 71 | 27139.1 | X08.012.346 | 1 peça para cada bobina |\n| EM-81 | 27354.2 | X08.012.351 | 1 peça para cada bobina |\n\nObs.3: esta alimentação esta disponível na régua de bornes para futura utilização.\n\n11.8 Porta Manual (Pantográfica)\n\n| SINAIS | FUNÇÃO |\n|---|---|\n| RA-95/ L50 e RA-96/ RC1 | Pontos para ligar rampa magnética sinal 110 Vca. |\n\n11.9 Pontos de Chamadas e auto-iluminado\n\n| SINAIS | FUNÇÃO |\n|---|---|\n| RB-1 a RB-8 e RC-1 a RC-8 e RD-1 a RD-8 = 24 Vcc | Entrada do sinal de chamada e saída do sinal de auto-ilumina da cabina, de 2 a 24 Paradas. |\n| RB-17 a RB-24 e RC-17 a RC-24 e RD-17 a RD-24 = 24 Vcc | Entrada do sinal de chamada de descida e saída do sinal de auto iluminado dos pavimentos, de 2 a 24 Paradas. |\n| RB-9 a RB-16 e RC-9 a RC-16 = 24 Vcc | Entrada do sinal de chamada de subida e saída do sinal de auto iluminado dos pavimentos, de 2 a 16 Paradas. |\n\n11.10 Pontos para ligar o circuito de tensões variadas\n\n| SINAIS | FUNÇÃO |\n|---|---|\n| RA-87/ RM2 = +110Vcc | Ponto para ligar alimentação da redução magnética do operador de porta. |\n| RA-98/ T4+ = +24 Vcc | Ponto para ligar tensão de alimentação na botoeira de cabina. |\n| RA-99/ T5+ = +24 Vcc | Ponto para ligar tensão de alimentação nas botoeiras de pavimento. |\n| RA-27/ A2+ = +110Vcc | Ponto para ligar alimentação dos circuitos de segurança e sinalizadores de poço. |\n| RA-94/ A- = 0 VOLT | Ponto para ligar referencia das tensões de alimentação. |\n| RA-64 E RA-65/ RX = 110 ou 220 Vca | Ponto para ligar uma das linhas de alimentação de tensão corrente alternada (Iluminação). |\n| RA-66 E RA-67/ SX = 110 ou 220 Vca | Ponto para ligar uma das linhas de alimentação de tensão corrente alternada (Iluminação). |\n| RA-29/ A3+ = 110 Vcc | Ponto para ligar alimentação do painel de manutenção. |\n| RA-30/ A4+ = 110 Vcc | Ponto para ligar alimentação do circuito de trinco e palhetas das portas de pavimento. |",
+        "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p10_1.txt",
+        "page": 10.0,
+        "document_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf",
+        "title": "THYSSEN (Manual de Maniobra Universal con MCINV4)"
+      }
+    ]
+  },
+  "t5": {
+    "at": "2026-11-23T18:04:50-03:00",
+    "episode_before": {},
+    "label": "Thyssen T5",
+    "message": "Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció",
+    "correlation_id": "query:85ae8643-f9a4-4132-83e8-8fad282ee5d3",
+    "tool": {
+      "move": "answer_pending",
+      "assertions": [
+        {
+          "span": "contacto de enganche del trinco",
+          "act": "mention",
+          "slot_hint": null
+        },
+        {
+          "span": "P28 volvió a +110 Vcc",
+          "act": "assert",
+          "slot_hint": null
+        },
+        {
+          "span": "EA desapareció",
+          "act": "assert",
+          "slot_hint": "fault_code"
+        }
+      ],
+      "observations": [
+        "no cerraba eléctricamente",
+        "lo ajusté",
+        "P28 volvió a +110 Vcc",
+        "la maniobra se completa",
+        "EA desapareció"
+      ],
+      "pending_resolution": "value",
+      "clarification_target": null,
+      "checks": [
+        {
+          "subject": "Con la puerta cerrada y trabada",
+          "status": "done",
+          "result": "P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció"
+        }
+      ],
+      "part_replies": [
+        {
+          "question_id": "q4",
+          "part_id": "p4",
+          "state": "complete",
+          "quote": "no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc"
+        }
+      ]
+    },
+    "raw_draft": "Lo que usted encontró: con la puerta cerrada y trabada, el contacto de enganche del trinco no cerraba eléctricamente. Lo ajustó y P28 volvió a +110 Vcc. La fuente indica que ese punto es la señal del contacto de engate: «Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada» [4]. Es una referencia condicional y no confirma su instalación.\n\nLa intervención más probable del cambio es el ajuste del contacto de enganche. No es causa confirmada. Usted no detalló cómo lo ajustó.\n\nResultado de esa prueba, solo para esa maniobra: con la puerta cerrada y trabada, P28 quedó en +110 Vcc (medición reportada por usted, no verificada por mí), la maniobra se completó y EA desapareció. La fuente vincula EA con P28 y con la línea de trincos: «Quando falha de P28 - porta aberta - revisar linha dos trincos» [1]. Esa relación explica la rama que se revisó, pero no la confirma como única causa.\n\nQueda sin verificar:\n- Cómo se ajustó el contacto y si el ajuste se mantiene.\n- Si el resultado se repite en otros ciclos de apertura y cierre.\n- Que el ascensor quede operativo; esta prueba no certifica la puesta en servicio.\n\nLa foto muestra un esquema de disposición de conectores de comando con rótulos de bloques (PV-1, MO-1, RIB1, etc.). No muestra P28 ni RA-53, así que no la uso para esta conclusión.",
+    "live": {
+      "static": {
+        "photo_turns": [
+          {
+            "sequence": 4,
+            "correlation_id": "photo:8a8e84c7-0e2a-4e8a-aa21-49a6c0a2d373",
+            "sha256": "db42165ba1559b2a4d4ed9dd04abcd94f0c8d2c2103bbb3c4d194b3bd5fc91e9"
+          }
+        ],
+        "photo": "loaded",
+        "visible_text": [
+          "PV-1",
+          "PV-2",
+          "PV-3",
+          "MO-1",
+          "MO6",
+          "MO-2",
+          "MO-5",
+          "RIB1",
+          "RIB2",
+          "ND1",
+          "ND2",
+          "ND3",
+          "MANUT"
+        ]
+      }
+    },
+    "sources": [
+      {
+        "n": 1,
+        "text": "[DOCUMENT: THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SEARCH_ALIASES: códigos de falha MCINV4, E0 E1 E2 fase IGBT, E3 fase entrada fusíveis, E4 CHINV contatora, E5 E6 sub sobre tensão IGBT, EA falha sinais BKF S0S P28, EC segurança poço cabina T2+, ED erro operação teclado]\n\nS10 — TROUBLESHOOTING\n\n23 Códigos de falhas da MCINV4\n\nTabela completa de códigos de erro da controladora MCINV4 (FrequenceDyne Universal), com falha detectada, localização e solução:\n\n| Código Erro | Falha Detectada | Onde acontece | Solução |\n|---|---|---|---|\n| E0 | Falha na fase EU | Na fase U7 | 1- testar unidade IGBT; 2- cabos do motor em curto |\n| E1 | Falha na fase EV | Na fase V7 | 1- testar unidade IGBT; 2- cabos do motor em curto |\n| E2 | Falha na fase EW | Na fase W7 | 1- testar unidade IGBT; 2- cabos do motor em curto |\n| E3 | Falha na fase IN | Nas fases de entrada | 1- testar as fases R, S, T; 2- ver fusíveis ultra-rápidos |\n| E4 | Falha de carga | Contatora \"CHINV\" não liga | 1- verificar circuito da CHINV |\n| E5 | Falha de sub-tensão | Tensão do link da unidade IGBT | 1- tensão de entrada (R, S, T) abaixo da tolerância permitida; 2- IGBT de frenagem sempre ligado = trocar unidade IGBT |\n| E6 | Falha de sobre tensão | Tensão no link da unidade IGBT | 1- Tensão de entrada (R, S, T) acima da tolerância permitida; 2- IGBT de frenagem sempre desligado – trocar unidade IGBT |\n| EA | Falha de sinais | Fiação das linhas START, RED, MAN, DIRU, 1VEL, 2VEL, 3VL, T100, P28, P26, S0S E BKF | 1. Revisar conexão destas linhas; 2. Quando falha de P28 - porta aberta - revisar linha dos trincos; 3. Quando falha de BKF - revisar circuito do freio; 4. Revisar circuito S0S |\n| EC | Falha na segurança de poço, cabina ou casa de máquina | Falta tensão na linha T2+ | 1. Revisar toda fiação e contatos entre as linhas A1+K e T2+ |\n| ED | Erro de operação | Desliga o rele Seg. em qualquer estado de movimento | 1. Teclado conectado durante ajuste de algum parâmetro ou dentro de qualquer MENU e com o elevador em movimento = desconectar teclado |\n| EE | Falha na segurança do QC | Falta tensão na linha A1+K | 1. Revisar toda fiação e componentes entre as linhas T2+ e A1+K (FC, TD1) |\n| EF | Falha de sub ou sobre velocidade | Elevador para por velocidade acima ou abaixo da nominal | ENCODER não esta fixado ou alinhado corretamente no eixo do motor |\n\nRevisor: João Carlos Sá — Aprovador: Claudia Bothona",
+        "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p24_1.txt",
+        "page": 24.0,
+        "document_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf",
+        "title": "THYSSEN (Manual de Maniobra Universal con MCINV4)"
+      },
+      {
+        "n": 4,
+        "text": "[DOCUMENT: THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf]\n[SEARCH_ALIASES: Sinais de Porta, motor de operador, RA-46 P19 abrindo, RA-47 P20 fechando, RA-50 P24 confirmação, RA-51 P26 portas pavimento, RA-52 P27 porta cabina, RA-53 P28 trinco]\n\nS6 — ELECTRICAL: Sinais de Porta quando com Motor de Operador (Seção 11.6)\n\nTabela de sinais de porta para o controlador MCINV4 quando equipado com motor de operador (página 9 de 26, documento 3Z.0006.GY):\n\n| SINAL | FUNÇÃO |\n|-|-|\n| RA-46 / P19 = +110 Vcc | Ponto de alimentação da redução magnética do operador quando porta está abrindo |\n| RA-47 / P20 = +110 Vcc | Ponto de alimentação da redução magnética do operador quando a porta está fechando |\n| RA-50 / P24 = +110 Vcc | Ponto para ligar contato de confirmação de porta aberta ou fechada |\n| RA-51 / P26 = +110 Vcc | Ponto para ligar sinal do circuito série dos contatos das portas de pavimento confirmando porta fechada tipo eixo vertical |\n| RA-52 / P27 = +110 Vcc | Ponto para ligar sinal do contato da porta de cabina confirmando porta fechada |\n| RA-53 / P28 = +110 Vcc | Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada |\n| P28K / +24 Vcc | Sinal de porta fechada, gerada pelo módulo INTERV3F para MCINV4 |\n| RA-68 / RD – 220/380 Vca | FASE \"RD\" — FASES DE ACIONAMENTO DO MOTOR com os seguintes filtros para o operador: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154 |\n| RA-69 / SD – 220/380 Vca | FASE \"SD\" — FASES DE ACIONAMENTO DO MOTOR com os seguintes filtros para o operador: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154 |\n| RA-70 / TD – 220/380 Vca | FASE \"TD\" — FASES DE ACIONAMENTO DO MOTOR com os seguintes filtros para o operador: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154 |\n\nNota: Os filtros do operador de porta referenciados são: 3Z.0591.GG.1, 3Z.0591.GF.1 e 3 peças X08.014.154.",
+        "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p9_3.txt",
+        "page": 9.0,
+        "document_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf",
+        "title": "THYSSEN (Manual de Maniobra Universal con MCINV4)"
+      }
+    ]
+  }
+}

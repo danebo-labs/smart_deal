@@ -169,10 +169,16 @@ module Rag
       end
       if projection["target_visible"] == false
         lines << "The diagnostic target is not visible in this photo. Use the legible labels as observations only."
+      elsif projection["target_visible"].nil? && projection["component"].present?
+        lines << "The reading did not confirm that what the technician reported is visible in this photo. Say what the photo shows and keep it apart from that report."
       end
       lines << "Condition: #{projection['condition']}" if show_identity && projection["condition"].present?
       lines << "Read from the active episode photo. Not stated by the technician."
-      lines << "Relevance to the current fault is unconfirmed. Use these details only for visual follow-up." unless relevant?
+      if !relevant? && projection["target_visible"].nil? && projection["component"].present?
+        lines << "Relevance to the current fault is unconfirmed. Name what the photo shows before the next check. Do not use its labels as the fault."
+      elsif !relevant?
+        lines << "Relevance to the current fault is unconfirmed. Use these details only for visual follow-up."
+      end
       lines.join("\n")
     end
 

@@ -17,9 +17,32 @@ module Rag
         output_cap: [ requested, OUTPUT_CAP ].min
       )
       body = translated.fetch("body")
+      if CheckOutcomeFlag.enabled?
+        tool = body.fetch("tools").sole
+        tool["strict"] = true
+        tool["input_schema"] = strict_schema(tool.fetch("input_schema"))
+      end
       body["output_config"] = { "effort" => TurnInterpreter::EFFORT }
       body
     end
+
+    # The Messages grammar does not support length bounds. Keep their guidance
+    # in the request and leave the limits enforced by Ruby perception.
+    def self.strict_schema(schema)
+      result = schema.except(:maxItems, :maxLength)
+      result[:description] = "At most #{schema[:maxItems]} items." if schema[:maxItems]
+      result[:description] = "At most #{schema[:maxLength]} characters." if schema[:maxLength]
+      # A union type beside an enum is rejected: every enum member has to match
+      # one declared type, and null plus string is not one type. The enum,
+      # including null, is the constraint. Live refusal 20261124T122918Z.
+      result.delete(:type) if result[:enum] && result[:type].is_a?(Array)
+      result[:items] = strict_schema(schema[:items]) if schema[:items]
+      if schema[:properties]
+        result[:properties] = schema[:properties].transform_values { |property| strict_schema(property) }
+      end
+      result
+    end
+    private_class_method :strict_schema
 
     def self.inference_max_tokens(params)
       inference = params[:inference_config] || params["inference_config"] || {}

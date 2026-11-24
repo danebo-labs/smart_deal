@@ -47,6 +47,11 @@ class Rag::CompanionTurnPublicationTest < ActiveSupport::TestCase
     alone = publish("Con KP-VS en 3,0 ya está en el mínimo que indica el manual.", [ source(chunk) ], technician_texts: technician)
 
     assert bound.accepted?, bound.reasons.inspect
+    boundary = publish(
+      "EA es «Falha de sinais» [1].\n\nReferencia condicional, pendiente de confirmar que el manual corresponde a su equipo:\n\n¿La puerta está abierta ahora mismo?",
+      [ source("Falha de sinais") ]
+    )
+    assert boundary.accepted?, boundary.reasons.inspect
     assert_equal [ "R3" ], rules(foreign)
     assert_includes rules(alone), "R3"
   end

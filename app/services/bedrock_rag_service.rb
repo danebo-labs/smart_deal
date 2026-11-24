@@ -495,6 +495,8 @@ class BedrockRagService
     @companion_direct_stop_reason = nil
     @companion_direct_turn = false
     @companion_direct_sources = nil
+    @companion_followup = nil
+    @companion_followup_field = false
     @companion_case_before = nil
     @companion_case_revision = nil
     @companion_case_episode_id = nil
@@ -1255,7 +1257,8 @@ class BedrockRagService
 
   REFERENCE_CONTEXT = "Describe solo lo que documenta la fuente para la función consultada. Un documento seleccionado no identifica la instalación. Presenta la configuración y sus señales como una referencia condicional hasta que se confirmen. No indiques una maniobra, medición ni conexión, ni preguntes de nuevo por el rótulo."
   REFERENCE_EVENT_REQUEST = "El técnico reporta un síntoma y no aporta ningún evento ni código. Si el equipo los registra (historial de eventos, códigos en la consola), pide primero ese evento o una lectura equivalente, antes de preguntar por una variante del manual."
-  REFERENCE_OPEN_QUESTION = "Tu pregunta anterior sigue sin respuesta: «%<question>s». Este turno no la contesta. Avanza con lo nuevo que trae (el dato del técnico o la foto). Repite esa pregunta solo si su respuesta cambia la siguiente comprobación respaldada, y di en la misma frase por qué."
+  REFERENCE_OPEN_QUESTION = "Tu pregunta anterior sigue sin respuesta: «%<question>s». Este turno no la contesta. Avanza con lo nuevo que trae (el dato del técnico o la foto). Repite esa pregunta solo si su respuesta cambia la siguiente comprobación respaldada, y explica por qué en la prosa antes del campo de seguimiento. El campo contiene solo la pregunta."
+  REFERENCE_PARTIAL_QUESTION = "La pregunta anterior recibió una respuesta parcial en este turno. Usa el hallazgo para elegir la comprobación. Si el hallazgo es un impedimento y todavía falta el resultado de la corrección, pide ese resultado y el del síntoma bajo la misma condición futura. Prioriza ese resultado sobre preguntar por el estado anterior o por otro componente."
   # Live 20261120T230037Z, Otis T4. The technician had just said where the
   # leaf stops. The open-question line only said "advance", and the draft
   # asked the distance to the closed position again. The stop is already
@@ -1265,24 +1268,32 @@ class BedrockRagService
   # observation, so the check block never appeared, and the open-question
   # line let the model repeat front or rear. The photo is the new datum.
   REFERENCE_GUIDE_NEXT = "La foto de la guía es el dato nuevo y prevalece sobre repetir la pregunta anterior. No pidas ejecutar ajustes mecánicos ni un procedimiento de un operador que no está confirmado. La pregunta pide si la hoja llega al cierre o se detiene antes, o si algo en la guía la traba, roza u obstruye."
+  # Flag on: the follow-up field is published under the same reference
+  # limits as the prose (Rag::FollowupQuestion drops an operation there).
+  REFERENCE_FOLLOWUP = "Eso vale también para la línea de seguimiento: no pide una maniobra, medición ni conexión nueva. Si el técnico trae una lectura nueva, puedes preguntar qué observó en el componente que la explica, siempre que esa observación siga faltando."
 
   # The context line of a reference answer. With the check-outcome flag the
   # generator also learns what the episode shows it still lacks: the event
   # when the case opened with a symptom only, or that its own published
   # question is still open, which the case block never states. Flag off, the
   # line is the base one.
-  def reference_context_text(declaration, active, documented_question:, raw_question:, correlation_id:)
-    [ declaration, REFERENCE_CONTEXT, reference_progress_note(
-      active, documented_question: documented_question, raw_question: raw_question, correlation_id: correlation_id
+  def reference_context_text(declaration, active, documented_question:, raw_question:, correlation_id:, session: nil)
+    [ declaration, REFERENCE_CONTEXT, (REFERENCE_FOLLOWUP if Rag::CheckOutcomeFlag.enabled?), reference_progress_note(
+      active, documented_question: documented_question, raw_question: raw_question, correlation_id: correlation_id, session: session
     ) ].compact.join(" ")
   end
 
-  def reference_progress_note(active, documented_question:, raw_question:, correlation_id:)
+  def reference_progress_note(active, documented_question:, raw_question:, correlation_id:, session:)
     return nil unless Rag::CheckOutcomeFlag.enabled? && active&.episode_id.present?
 
     parts = []
     if documented_question.present?
-      parts << format(REFERENCE_OPEN_QUESTION, question: documented_question) if documented_question_open?(active)
+      outcome = Rag::CheckOutcome.current(episode: active, session: session, correlation_id: correlation_id)
+      if outcome.active.any? { |part| part.state == "partial" }
+        parts << REFERENCE_PARTIAL_QUESTION
+      elsif documented_question_open?(active)
+        parts << format(REFERENCE_OPEN_QUESTION, question: documented_question)
+      end
     elsif event_missing?(active, raw_question, correlation_id)
       parts << REFERENCE_EVENT_REQUEST
     end
@@ -1458,6 +1469,8 @@ class BedrockRagService
   def direct_reference_result(question:, raw_question:, chunks:, retrieval:, response_locale:, episode:,
                               conv_session:, scope_uris:, correlation_id:, attribution:, incompatible: false, photo_evidence: nil)
     locale = effective_response_locale(question, response_locale: response_locale)
+    @companion_followup = nil
+    @companion_followup_field = false
     active = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
     controller = active&.fact("controller")
     resolved = controller&.dig("status")
@@ -1486,7 +1499,7 @@ class BedrockRagService
       end
       context = reference_context_text(
         declaration, active, documented_question: documented_question,
-        raw_question: raw_question, correlation_id: correlation_id
+        raw_question: raw_question, correlation_id: correlation_id, session: conv_session
       )
       prepared = Rag::CompanionDirectAnswer.prepare(
         raw_question: raw_question, chunks: chunks, episode: episode, session: conv_session,
@@ -1499,13 +1512,15 @@ class BedrockRagService
         response_locale: response_locale, retrieval: retrieval, stop_reason: @companion_direct_stop_reason,
         technician_texts: companion_technician_texts(conv_session, episode, raw_question), manufacturer: nil,
         correlation_id: correlation_id, reference_pending: pending, reference_mode: true,
-        reference_confirmed: confirmed, episode: episode, parameter_review: prepared.parameter_review
+        reference_confirmed: confirmed, episode: episode, parameter_review: prepared.parameter_review,
+        conv_session: conv_session
       )
-      suppress_repeated_cycle!(result, raw_question)
+      # A decided follow-up is already the published question and the pending.
+      # The prose rewrites below are for drafts that ask in the text.
+      restore_functional_check!(result, raw_question, locale) unless @companion_followup_field
       keep_functional_close!(result, raw_question)
-      restore_functional_check!(result, raw_question, locale)
       if result[:route_outcome] == :answered
-        promoted = impediment_question_result(result, raw_question, locale)
+        promoted = impediment_question_result(result, raw_question, locale) unless @companion_followup_field
         result = promoted if promoted
         return attach_generation_trace!(result, prepared.user, raw_turn: raw_question, sent_question: question, truncated: prepared.omitted.any?)
       end
@@ -1577,10 +1592,19 @@ class BedrockRagService
     else
       I18n.t(Array(scope_uris).any? ? "rag.focus_evidence_insufficient" : "rag.open_evidence_insufficient", locale: locale)
     end
-    question = shown_question.presence || pending&.dig("question")
+    # A decided field clarification needs no citation, so it outlives the
+    # draft. A manual one leaned on the sources this fallback no longer shows.
+    decided = @companion_followup if @companion_followup&.valid? && @companion_followup.origin == "terreno"
+    question = Rag::FollowupQuestion.line(decided) || shown_question.presence || pending&.dig("question")
+    text = [ answer, question ].compact.join("\n\n")
+    pending = if decided
+      Rag::FollowupQuestion.pending(text, decided, sources: @companion_direct_sources, locale: locale)
+    else
+      shown_question.present? ? nil : pending
+    end
     {
-      answer: [ answer, question ].compact.join("\n\n"),
-      pending_question: shown_question.present? ? nil : pending, citations: [], retrieved_citations: [], doc_refs: [],
+      answer: text,
+      pending_question: pending, citations: [], retrieved_citations: [], doc_refs: [],
       retrieval_trace: retrieval[:retrieval_trace], model_invoked: model_invoked,
       generation_mode: "direct_reference", route_outcome: :abstained,
       evidence_gap: incompatible ? "incompatible" : plate ? "plate_mismatch" : withheld ? "withheld" : "insufficient"
@@ -2470,7 +2494,8 @@ class BedrockRagService
         stop_reason: stop_reason,
         technician_texts: technician_texts,
         manufacturer: manufacturer,
-        correlation_id: correlation_id, episode: episode, parameter_review: parameter_review
+        correlation_id: correlation_id, episode: episode, parameter_review: parameter_review,
+        conv_session: conv_session
       )
     end
 
@@ -2536,10 +2561,32 @@ class BedrockRagService
   def finish_companion_turn_generation(question:, raw_answer:, chunks:, response_locale:, retrieval:,
                                        stop_reason:, technician_texts:, manufacturer:, correlation_id: nil,
                                        reference_pending: nil, reference_mode: false, reference_confirmed: false,
-                                       episode: nil, parameter_review: nil)
+                                       episode: nil, parameter_review: nil, conv_session: nil)
     locale = effective_response_locale(question, response_locale: response_locale)
     extracted = extract_doc_refs(raw_answer.to_s)[:clean_answer]
     sources = companion_publication_sources(chunks)
+    if @companion_direct_turn && Rag::CheckOutcomeFlag.enabled?
+      field = Rag::FollowupQuestion.extract(extracted)
+      outcome = Rag::CheckOutcome.current(episode: episode, session: conv_session, correlation_id: correlation_id) if episode && !parameter_review
+    end
+    structured_followup = field.present? || outcome&.followup_parts.present?
+    @companion_followup_field = structured_followup
+    @companion_followup = nil
+    if field
+      extracted = field.body
+      unless parameter_review
+        @companion_followup = Rag::FollowupQuestion.decide(
+          field, sources: sources, technician_texts: [ question, *technician_texts ], episode: episode, outcome: outcome,
+          unconfirmed_reference: reference_mode && !reference_confirmed
+        )
+      end
+    elsif structured_followup
+      extracted, dropped = Rag::FollowupQuestion.without_questions(extracted)
+      if dropped.any?
+        Rag::ValidationCapture.record("companion_followup", "accepted" => false, "reason" => "unbound_followup_part",
+                                      "dropped_body_questions" => dropped)
+      end
+    end
     if parameter_review&.kind == :reading_requested
       held = Rag::UnconfirmedProcedure.hold(text: extracted, sources: sources, technician_texts: technician_texts)
       if held
@@ -2548,13 +2595,9 @@ class BedrockRagService
       end
     end
     if @companion_direct_turn && !parameter_review
-      extracted = Rag::CompanionDirectAnswer.err14_followup(
-        extracted, turn: question, technician_texts: technician_texts, sources: sources, locale: locale
-      )
-    end
-    if @companion_direct_turn && !reference_mode && !parameter_review
-      extracted = Rag::CompoundCheckReply.without_redundant_followup(
-        extracted, episode: episode, turn: question, correlation_id: correlation_id, locale: locale
+      extracted = legacy_followup_rules(
+        extracted, turn: question, technician_texts: technician_texts, sources: sources, locale: locale,
+        episode: episode, correlation_id: correlation_id, reference_mode: reference_mode
       )
     end
     if @companion_direct_turn && !parameter_review && Rag::CheckOutcomeFlag.enabled?
@@ -2643,6 +2686,12 @@ class BedrockRagService
     record_companion_publication(publication, stop_reason)
     accepted = publication.accepted?
     answer_text = accepted ? guarded : Rag::CompanionTurnPublication.abstain_message(locale)
+    if accepted && !parameter_review && !structured_followup
+      answer_text = apply_question_contract(
+        answer_text, sources: sources, episode: episode, conv_session: conv_session,
+        correlation_id: correlation_id, locale: locale
+      )
+    end
     passages = if @companion_direct_turn
       if sequence
         { sequence.number => [ sequence.excerpt ] }
@@ -2667,8 +2716,11 @@ class BedrockRagService
       companion_reason: accepted ? nil : "companion_contract_invalid",
       companion_publication: publication.to_h,
       document_identity: Thread.current[:document_identity_scope],
-      pending_question: (parameter_review&.pending if accepted) || companion_turn_pending(accepted, answer_text, locale)
+      pending_question: (parameter_review&.pending if accepted) || (companion_turn_pending(accepted, answer_text, locale) unless structured_followup)
     }
+    if field && accepted && !reference_mode && !parameter_review
+      publish_followup!(result, sources: sources, locale: locale, citations: citations, question: question, passages: passages)
+    end
     # The abstain line replaced the draft. The event request still needs the
     # draft when the only rejection is an uncited state word (20261120T230532Z).
     result[:recoverable_answer] = guarded if reference_mode && !accepted && citation_gap_only?(result)
@@ -2677,11 +2729,14 @@ class BedrockRagService
         filter_unconfirmed_reference!(result, citations: citations, passages: passages, chunks: chunks,
           question: question, locale: locale, technician_texts: technician_texts)
       end
-      if result[:applicability_violation] || result[:citations].empty?
+      if result[:applicability_violation] || (result[:citations].empty? && !@companion_followup&.valid?)
         result[:route_outcome] = :abstained
       else
         notice = I18n.t("rag.controller_reference_boundary", locale: locale)
         if parameter_review
+          result[:answer] = [ result[:answer], notice ].join("\n\n")
+        elsif structured_followup
+          publish_followup!(result, sources: sources, locale: locale, citations: citations, question: question, passages: passages)
           result[:answer] = [ result[:answer], notice ].join("\n\n")
         elsif result[:answer].to_s.include?("?")
           result[:answer] = [ result[:answer], notice ].join("\n\n")
@@ -2702,9 +2757,54 @@ class BedrockRagService
         end
       end
     end
+    if @companion_direct_turn && accepted && !parameter_review && !@companion_followup&.valid?
+      suppress_repeated_cycle!(result, question)
+    end
     capture_cited_sources(result[:citations])
     attach_direct_case!(result, chunks, correlation_id)
     result
+  end
+
+  # The decided follow-up is appended to the published text and the pending is
+  # read from that same line. A field Ruby dropped leaves the turn without a
+  # question and without a pending.
+  def publish_followup!(result, sources:, locale:, citations:, question:, passages:)
+    decision = @companion_followup
+    result[:answer] = Rag::FollowupQuestion.publish(result[:answer], decision)
+    result[:pending_question] = Rag::FollowupQuestion.pending(result[:answer], decision, sources: sources, locale: locale)
+    return unless decision&.valid? && decision.origin == "manual"
+
+    result[:citations] = @citation_processor.build_numbered_references(citations, result[:answer], question: question, passages: passages)
+  end
+
+  # FIELD_CHECK_OUTCOME=false only. Two lexical rewrites of the generated
+  # follow-up that the output contract (Rag::QuestionContract) and the
+  # interpreter's part_replies replaced. Flag on: the text as it came.
+  def legacy_followup_rules(text, turn:, technician_texts:, sources:, locale:, episode:, correlation_id:, reference_mode:)
+    return text if Rag::CheckOutcomeFlag.enabled?
+
+    text = Rag::CompanionDirectAnswer.err14_followup(
+      text, turn: turn, technician_texts: technician_texts, sources: sources, locale: locale
+    )
+    return text if reference_mode
+
+    Rag::CompoundCheckReply.without_redundant_followup(
+      text, episode: episode, turn: turn, correlation_id: correlation_id, locale: locale
+    )
+  end
+
+  # Stage 2, flag on. One question, and after this turn closed the active
+  # check with nothing owed, only a question that cites a source. The pending
+  # writer reads the text this returns. Flag off: the text as it came.
+  def apply_question_contract(text, sources:, episode:, conv_session:, correlation_id:, locale:)
+    return text unless Rag::CheckOutcomeFlag.enabled? && @companion_direct_turn
+
+    closes_clean = if episode
+      Rag::CheckOutcome.current(episode: episode, session: conv_session, correlation_id: correlation_id).closes_clean?
+    else
+      false
+    end
+    Rag::QuestionContract.call(text, closes_clean: closes_clean, sources: sources, locale: locale).text
   end
 
   # Completes a cited conditional line before the citation guard, and replaces
@@ -2842,12 +2942,22 @@ class BedrockRagService
       result[:citations] = @citation_processor.build_numbered_references(citations, filtered.text, question: question, passages: passages)
       kind = :procedure_application if result[:citations].empty?
     end
-    return if kind.nil?
+    # Live 20261121T174338Z. The filter dropped the sentence that held the
+    # quote. after_guards then abstained the question that was still there.
+    # A quote the filter removed is no longer part of the published contract.
+    if kind.nil?
+      retain_quotes_still_present!(result) if filtered.removed.any?
+      return
+    end
     # Live 20261121T004419Z. The close restated the maneuver the technician
     # had just reported. Removing that sentence emptied the citations, and
     # the whole answer was replaced by the identity line plus the check again.
+    # A follow-up Ruby already decided is appended after this filter, so the
+    # turn still has what it asks when the cited sentence goes.
     if kind == :procedure_application && !filtered.identity &&
-        Rag::CheckOutcomeFlag.enabled? && Rag::CompanionDirectAnswer.functional_result_reported?(question)
+        Rag::CheckOutcomeFlag.enabled? &&
+        (Rag::CompanionDirectAnswer.functional_result_reported?(question) || @companion_followup&.valid?)
+      retain_quotes_still_present!(result)
       return
     end
 
@@ -2855,6 +2965,17 @@ class BedrockRagService
     result[:citations] = []
     result[:applicability_violation] = kind
     Rag::DocumentIdentityScope.log_applicability_violation(kind)
+  end
+
+  def retain_quotes_still_present!(result)
+    publication = result[:companion_publication]
+    return unless publication.is_a?(Hash)
+
+    text = result[:answer].to_s
+    publication["quotes"] = Array(publication["quotes"]).select { |quote|
+      body = quote.is_a?(Hash) ? quote["text"] : quote
+      text.include?(body.to_s)
+    }
   end
 
   def withhold_unconfirmed_identity!(result, raw_answer:, chunks:, question:, response_locale:, check_raw: true)

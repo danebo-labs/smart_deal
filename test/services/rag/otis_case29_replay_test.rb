@@ -25,7 +25,7 @@ class Rag::OtisCase29ReplayTest < ActiveSupport::TestCase
   end
 
   test "T5 with the flag off is the base publication: the reported result is still filtered" do
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       result = publish("t5")
 
       assert_not_includes result[:answer], "Tras retirar los residuos de la guía"
@@ -59,7 +59,7 @@ class Rag::OtisCase29ReplayTest < ActiveSupport::TestCase
   end
 
   test "T6 with the flag off keeps the base behavior: the question is published" do
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       result = publish("t6")
 
       assert_includes result[:answer], "¿DCL aparece activo en la consola?"
@@ -156,7 +156,7 @@ class Rag::OtisCase29ReplayTest < ActiveSupport::TestCase
 
     FileUtils.mkdir_p(directory)
     File.write(File.join(directory, "#{label}.json"), JSON.pretty_generate(
-      "label" => label, "flag" => ENV["FIELD_CHECK_OUTCOME"].presence || "off", "published" => result[:answer],
+      "label" => label, "flag" => (Rag::CheckOutcomeFlag.enabled? ? "on" : "off"), "published" => result[:answer],
       "pending_from_publication" => result[:pending_question],
       "reloaded" => reloaded && {
         "pending_question" => reloaded.pending_question, "observations" => reloaded.observations,

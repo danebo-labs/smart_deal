@@ -60,6 +60,22 @@ module Rag
       A check is a verification the technician states as done or not done. It is not an observation. subject is a literal substring of the turn. status is done or not_done. result is the outcome the technician states for that verification, copied literally from the turn, or null; that outcome stays the result even when it also reads as an observation. Omit checks when the turn states no verification. Do not turn an observation into a check.
     PROMPT
 
+    # Stage 2, flag on. Coverage of a published part is judged by meaning, by
+    # the interpreter, so Ruby no longer rescues a part by its wording. Appended
+    # to PROMPT only with FIELD_CHECK_OUTCOME on; PROMPT and its hash do not
+    # change. Nothing here names a brand, a model or a component.
+    PART_REPLY_GUIDANCE = <<~GUIDANCE.freeze
+      Coverage of a part is judged by meaning, not by wording. A slice that states what the part asks in other words is complete. A slice that settles one clause of the part and necessarily implies the rest is complete: "only the first time" answers a part that asks "only the first time, and the next one is normal". A slice that settles one clause and leaves another unstated is partial. An unfavorable result settles its clause: "it closes, but the code is still shown" answers both "does it close" and "does the code clear", so it is complete, and quote keeps the unfavorable result. A negation that names two things ("not X nor Y") covers both. A condition stated once for the whole part applies to each of its clauses. When the part offers alternatives, a slice that picks one by its name or by what it describes answers the part. Stating one alternative completes the part: the alternative that was not stated is not still missing. A slice that names the same component but states a different fact does not pick an alternative: "the door does not finish closing" does not answer "was it open or closed". That slice is an observation and has no part_reply. A slice about another maneuver, another component, or another moment than the one the part asks about does not answer it: it is an observation with no part_reply. A value the technician measured, with its unit, is an observation copied together with that unit. An affirmation with nothing else, when the part asks for more than one thing, is partial.
+      For a yes/no clause, a stated negative answers the question just as a stated positive does. Contradictory means the technician gave incompatible readings of the same clause, not that the answer differs from the positive wording of the question. Before choosing partial, identify a clause with no result at all. If the reply says the mechanism works but the display still shows the fault, the fault result is stated.
+      When pending.questions names a documented check, bind the result to part_replies and leave pending_resolution null. That field serves pending.slot only. Send only schema fields and omit unused optional fields. For a compound part, count the stated outcome for each request, including a persistent fault, a named code still shown on a display, and the same mechanism's reported current state. A stated code answers what the display shows without any further display detail. When a prior state is mentioned as part of the question, a stated transition to the opposite state answers it. “Now it closes” reports what became of the opening, even if the code stays. For an open/closed check, “the contact did not close” reports the prior electrical state. If you choose answer_pending on a documented check, bind each direct answer to its part even if the turn goes on to describe an intervention and its outcome. Keep partial only if some requested result is still unstated.
+      missing is optional. Send it only with partial, unknown, or contradictory: a few words of your own that name what the part still asks and the slice did not state. Omit it with complete. It is not a quote and is not shown to the technician.
+    GUIDANCE
+
+    # The system text of one interpreter call.
+    def self.system_prompt
+      CheckOutcomeFlag.enabled? ? "#{PROMPT}\n#{PART_REPLY_GUIDANCE}" : PROMPT
+    end
+
     Result = Data.define(
       :perception, :fallback, :status, :latency_ms, :input_tokens, :output_tokens, :model_id,
       :error_class, :error_reason, :stage
@@ -132,7 +148,7 @@ module Rag
     def converse_params
       {
         model_id: MODEL_ID,
-        system: [ { text: PROMPT } ],
+        system: [ { text: self.class.system_prompt } ],
         messages: [
           { role: "user", content: [ { text: JSON.generate("turn" => @turn, "work_context" => work_context) } ] }
         ],
@@ -259,6 +275,7 @@ module Rag
       raw = extract_tool_input(response.output&.message&.content)
       record_interpreter_raw(raw)
       stop_reason = response.respond_to?(:stop_reason) ? response.stop_reason.to_s : ""
+      # The raw envelope is retained for tracing. A cutoff never becomes perception.
       if stop_reason == "max_tokens" || raw.nil?
         return Result.new(
           perception: nil,

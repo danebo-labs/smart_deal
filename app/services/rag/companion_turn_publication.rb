@@ -266,6 +266,10 @@ module Rag
           next if question_only?(fragment)
           next if not_loaded_notice?(fragment)
           next if label_with_cited_list?(text, fragment)
+          # Live 20261121T194133Z. The prompt asks for a conditional boundary.
+          # That sentence names the manual and cites nothing, so R3 replaced
+          # a cited fault and its door question with the plate fallback.
+          next if conditional_boundary?(fragment)
           next unless attributes_source?(fragment, name)
           next if comparison && BoundComparison.call(sentence: fragment, **comparison)
 
@@ -277,6 +281,11 @@ module Rag
       # also states what the manual says still does. The fragment splitter
       # drops the closing mark, so a labeled question keeps its opening mark
       # inside the sentence.
+      def conditional_boundary?(fragment)
+        text = fragment.to_s
+        text.match?(/referencia condicional/i) && text.match?(/pendiente de confirmar|hasta que se confirm/i)
+      end
+
       def question_only?(fragment)
         body = fragment.to_s.strip
         asked = body.start_with?("¿") || body.end_with?("?") || body.include?("¿")

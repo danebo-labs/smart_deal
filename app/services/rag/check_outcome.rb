@@ -29,7 +29,11 @@ module Rag
       "La pregunta pide si la hoja llega al cierre o se detiene antes, o si algo en la guía la traba, roza u obstruye."
 
     Part = Data.define(:question_id, :part_id, :text, :state_before, :state, :settled_this_turn, :quote, :reply_id)
-    Closed = Data.define(:question_id, :part_id, :state, :question, :quote, :correlation_id, :cut, :reply_id)
+    Closed = Data.define(:question_id, :part_id, :state, :question, :quote, :correlation_id, :cut, :reply_id) do
+      def ref
+        "#{question_id}.#{part_id}"
+      end
+    end
     Unverified = Data.define(:kind, :text, :correlation_id, :turn)
 
     attr_reader :correlation_id, :move, :perception_move, :active, :closed, :unverified, :open_parts,
@@ -77,6 +81,14 @@ module Rag
       active.any?
     end
 
+    # Stage 2 output contract. This turn settled the active check and the
+    # case owes no earlier check: the next question has to cite its own
+    # source (Rag::QuestionContract). When something is still owed, the
+    # question the generator asks is that check, not a new one.
+    def closes_clean?
+      settled_this_turn? && !leaves_checks_open?
+    end
+
     # A check the technician answered only in part is still owed to the case.
     # It is open when this turn's reply left it partial, or when this turn
     # settled the active check and an earlier one was never completed. Once
@@ -88,6 +100,41 @@ module Rag
       settled_this_turn? && unverified.empty? && closed.any? { |row| row.state == "partial" }
     end
 
+    # Only a reconstructed partial can ground an obligation after the active
+    # check settles. The current question may be complete while this one is owed.
+    def followup_parts
+      return [] unless settled_this_turn? && unverified.empty?
+
+      closed.select { |row| row.state == "partial" && row.question.present? && row.quote.present? }
+    end
+
+    # A switch needs a new recorded observation outside the result that settled
+    # the active check. A different manual branch alone is not case evidence.
+    def followup_branch_evidence
+      observations = Array(@episode.observations)
+      past, current = observations.partition { |row| row["correlation_id"].to_s != correlation_id }
+      accounted_for = past.pluck("text").compact + active.filter_map { |part| part.quote if part.settled_this_turn }
+      current.pluck("text").compact_blank.uniq.reject do |text|
+        accounted_for.any? { |known| known.include?(text) }
+      end
+    end
+
+    # Delivered next to the current turn even if history loses its older lines.
+    def followup_context
+      parts = followup_parts
+      return if parts.empty?
+
+      evidence = followup_branch_evidence
+      lines = [ "Partes anteriores aún pendientes para el seguimiento:" ]
+      parts.each { |row| lines << closed_line(row) }
+      lines << "Pide el resultado que falta de una parte pendiente. El resultado de la activa no contesta automáticamente la parte anterior."
+      if evidence.any?
+        lines << "Observaciones nuevas que podrían justificar un cambio si vuelven irrelevante ese dato:"
+        evidence.each { |text| lines << "- «#{text}»" }
+      end
+      lines.join("\n")
+    end
+
     def move_divergence?
       perception_move.present? && (perception_move == "answer_pending") != answered_this_turn?
     end
@@ -97,7 +144,7 @@ module Rag
     end
 
     def to_trace
-      {
+      trace = {
         "correlation_id" => correlation_id,
         "move" => move,
         "perception_move" => perception_move,
@@ -119,6 +166,8 @@ module Rag
         "stored" => Array(@report["stored"]),
         "refused" => Array(@report["refused"])
       }
+      trace["missing"] = @report["missing"] if @report["missing"].present?
+      trace
     end
 
     # The block. Each line stands alone so the case budget can omit one whole.
@@ -315,7 +364,8 @@ module Rag
       head = "- #{row.question_id}.#{row.part_id}"
       head += " «#{row.question}»" if row.question.present?
       words = row.quote.present? ? " («#{row.quote}»)" : ""
-      "#{head}: #{row.state} (#{row.reply_id})#{words}.#{row.cut}"
+      missing = " Queda pendiente el dato que esa respuesta no aporta." if row.state == "partial"
+      "#{head}: #{row.state} (#{row.reply_id})#{words}.#{row.cut}#{missing}"
     end
 
     # A check the technician said this turn they did not get to. What they

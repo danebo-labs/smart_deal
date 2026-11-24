@@ -186,9 +186,19 @@ module Rag
           report["refused"] << refusal(raw, reason)
         else
           report["stored"] << episode.replies.last["id"]
+          note_missing(report, episode.replies.last["id"], raw)
         end
       end
       report
+    end
+
+    # What the interpreter said the part still asks. Trace only: the stored
+    # reply and the episode budget do not carry it.
+    def note_missing(report, reply_id, raw)
+      text = raw["missing"] if raw.is_a?(Hash)
+      return unless text.is_a?(String) && text.present?
+
+      (report["missing"] ||= {})[reply_id] = text
     end
 
     def reconstruct(reply, session)
@@ -519,7 +529,7 @@ module Rag
 
       " Texto almacenado truncado en el historial, no es el mensaje íntegro."
     end
-    private_class_method :store_one!, :store_declared!, :current_span, :spans_overlap?,
+    private_class_method :note_missing, :store_one!, :store_declared!, :current_span, :spans_overlap?,
       :restore_declared, :span_for, :supersedes_ids, :reply_block, :refusal,
       :state_of, :reply_targets, :fits?, :allocate_id!
   end

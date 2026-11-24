@@ -70,7 +70,7 @@ class Rag::OtisCase29Replay2Test < ActiveSupport::TestCase
   end
 
   test "with the flag off the base behavior is kept: the question with its reason is not stored and q3 stays" do
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       turns = replay
 
       assert_not_equal Q4, turns.dig("t4", :reloaded).pending_question&.dig("question")

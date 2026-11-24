@@ -63,6 +63,38 @@ class Rag::CitedParaphraseTest < ActiveSupport::TestCase
     assert publication.accepted?, publication.reasons.inspect
   end
 
+  test "the full signal list of the fault row stays cited, and one signal named as the origin does not" do
+    full = "Según la tabla, puede originarse en las líneas START, RED, MAN, DIRU, 1VEL, 2VEL, 3VL, T100, P28, P26, S0S o BKF [1]."
+    one = "Según la tabla, puede originarse en P28 [1]."
+    kept, = published(full, ROW)
+    dropped, = published(one, ROW)
+
+    assert_empty kept.removed
+    assert_includes kept.text, "S0S o BKF"
+    assert_equal [ "unbacked_citation" ], dropped.removed.pluck("reason")
+    assert_not_includes dropped.text, "P28"
+  end
+
+  test "a fault translation before a colon keeps its citation when the tail is not the row" do
+    text = "**EA** es una **falla de señales**: el controlador detecta un problema en las líneas START, RED, MAN, DIRU, 1VEL, 2VEL, 3VL, T100, P28, P26, S0S y BKF [1]."
+    result, = published(text, ROW)
+
+    assert_includes result.text, "falla de señales"
+    assert_includes result.text, "[1]"
+    assert_not_includes result.text, "el controlador detecta"
+  end
+
+  test "a fault translation keeps its citation when the same sentence adds a scope the row does not name" do
+    text = "El código **EA** indica falla de señales en las líneas de control, entre ellas P28 y BKF [1]."
+    result, guarded, publication = published(text, ROW)
+
+    assert_equal "El código **EA** indica falla de señales [1].", result.text
+    assert_equal [ "en las líneas de control, entre ellas P28 y BKF" ], result.removed.pluck("sentence")
+    assert_includes guarded, "falla de señales"
+    assert_not_includes guarded, "líneas de control"
+    assert publication.accepted?, publication.reasons.inspect
+  end
+
   test "naming one conditional branch as the cause of every code is removed" do
     result, guarded, = published("#{TRANSLATION} #{CONFIRMED}", ROW)
 

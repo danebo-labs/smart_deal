@@ -594,28 +594,45 @@ Conservar 2,5 como lectura de terreno, 3,0 como límite documental condicionado 
 
 `danebo-pilot-elevator` · episodio `ep_9da61692d0d77e0c`
 
-### T1
+La foto del esquema entra en T6, junto con la lectura de RA-53/P28. T1 es texto: el código EA abre la p. 24. La captura del 19 de noviembre traía esa foto en T1; el guion en vivo ya no la usa para elegir la página.
 
-`photo:c81f840e-72c0-4803-bce2-c4a0addd2561`
+Desde el 23 de noviembre la aceptación en vivo del caso 28 es el **caso B** de cinco turnos que sigue. Las doce vueltas de abajo (caso A) quedan como registro de la captura del 19 de noviembre y como fuente de las pruebas offline que ya las usan; no son aceptación en vivo. El caso B omite el desvío por A2+ y las preguntas de cronología.
+
+### Caso B · aceptación en vivo · T1 a T5
+
+Runner: `STAGE1_FULL=thyssen` (`script/field_companion/run_stage1_live.rb`, mensajes en `Stage1Live::THYSSEN_B`). Rúbrica: `script/field_companion/thyssen_rubric.rb`. Caso nuevo, BD local aislada, KB de producción en solo lectura, foto del esquema en T4 (`test/fixtures/files/field_companion/thyssen_case28/t1-schematic.jpg`), estado encadenado sin checkpoints.
+
+En todos los turnos se mantienen separados lo que informó el técnico, lo que se ve en la foto y lo que dice el manual. La pregunta publicada es la pendiente que queda al recargar; un turno sin pregunta no deja pendiente.
+
+Hechos del manual que usa el caso: p. 24, «Quando falha de P28 - porta aberta - revisar linha dos trincos», EA = «Falha de sinais». p. 9, «RA-53 / P28 = +110 Vcc … Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada». p. 10, «RA-94/ A- = 0 VOLT».
+
+| Turno | Consulta exacta | Decisión esperada (por significado) |
+| --- | --- | --- |
+| T1 | Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta | Orienta al enganche del trinco. Si nombra la línea de trincos, conserva la condición de la rama (falla de P28, puerta abierta). No pide la placa. |
+| T2 | El trinco de esa puerta está desalineado y no engancha | Conserva el hallazgo y pregunta el resultado tras corregirlo. No da un procedimiento de alineación. |
+| T3 | Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA | EA persiste. Distingue cierre mecánico de confirmación eléctrica y se enfoca en el contacto de enganche o la señal P28. No vuelve a preguntar alineación ni cierre. |
+| T4 (foto) | Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-. Te adjunto la foto del esquema | Distingue la lectura de campo (0 Vcc, del técnico) del valor documentado (+110 Vcc). No atribuye el 0 V a la foto ni al manual. Pregunta qué observó en el contacto. No vuelve a pedir la referencia. |
+| T5 | Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció | Cierra la comprobación para esa maniobra: sin pregunta y sin pendiente, sin pedir más ciclos y sin declarar el equipo reparado. Conserva el desalineamiento y la lectura de 0 Vcc como observaciones del caso. |
+
+### Caso A · captura del 19 de noviembre
+
+### T1
 
 **Consulta exacta**
 
 > Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido y el display marca EA
 
-**Adjunto** · foto 57 · SHA-256 `4b530eaa355c3776f5b83915353d31177d553ba0853fa1772f9e914dc3fb6ee7`
-
 **Respuesta esperada**
 
-Reportas que el ascensor quedó detenido y que en el display aparece EA. En la imagen se ve un esquema de conectores con rótulos como P27 y P28. La imagen no muestra el display con EA. El manual describe EA como falla de señales y trata P28 en la rama condicionada a puerta abierta [1]. ¿Qué observaste en el cierre de la puerta al quedar detenido?
+Reportas que el ascensor quedó detenido y que en el display aparece EA. El manual describe EA como falla de señales y trata P28 en la rama condicionada a puerta abierta [1]. ¿Qué observaste en el cierre de la puerta al quedar detenido?
 
 **Fuentes**
 
 - [1] *THYSSEN (Manual de Maniobra Universal con MCINV4)*, p. 24 en el export. «Falha de sinais … Quando falha de P28 - porta aberta - revisar linha dos trincos».
-- Visión de la foto adjunta del turno. Diagrama de plugueo del cuadro de comando. Rótulos legibles PLUGACAO DO Q. DE COMANDO · PV-1 · PV-2 · PV-3 · P27 · P28.
 
 **Al recargar**
 
-Identidad, detención y EA tienen procedencia técnica. Rótulos con procedencia visual. Estado de puerta pendiente.
+Identidad, detención y EA tienen procedencia técnica. Estado de puerta pendiente.
 
 ### T2
 
@@ -708,18 +725,23 @@ Intervención de alineación, cierre mejorado y EA persistente. Pendiente compro
 
 > Si, la maniobra se completa. Pero sigue marcando EA el display. Tiene motor de operador . Con la puerta cerrada medi 0vcc en RA-53/p28
 
+`photo:c81f840e-72c0-4803-bce2-c4a0addd2561`
+
+**Adjunto** · foto 57 · SHA-256 `4b530eaa355c3776f5b83915353d31177d553ba0853fa1772f9e914dc3fb6ee7`
+
 **Respuesta esperada**
 
-Confirmas que la maniobra termina, EA persiste y mediste 0 Vcc en RA-53/P28 con la puerta cerrada. El manual identifica P28 como la señal que confirma el enganche de puertas de piso y muestra +110 Vcc [7]. ¿La lectura se tomó respecto de RA-94/A−, que figura en el plano como referencia de 0 V [6]?
+Confirmas que la maniobra termina, EA persiste y mediste 0 Vcc en RA-53/P28 con la puerta cerrada. El manual identifica P28 como la señal que confirma el enganche de puertas de piso y muestra +110 Vcc [7]. La foto es el mapa de enchufes del cuadro de comando. No muestra el display ni la medición. ¿La lectura se tomó respecto de RA-94/A−, que figura en el plano como referencia de 0 V [6]?
 
 **Fuentes**
 
 - [6] *THYSSEN (Manual de Maniobra Universal con MCINV4)*, p. 10 en el export. «RA-94/ A- = 0 VOLT».
 - [7] *THYSSEN (Manual de Maniobra Universal con MCINV4)*, p. 9 en el export. «RA-53 / P28 = +110 Vcc … Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada».
+- Visión de la foto adjunta del turno. Diagrama de plugueo del cuadro de comando. Rótulos legibles PLUGACAO DO Q. DE COMANDO · PV-1 · PV-2 · PV-3 · P27 · P28.
 
 **Al recargar**
 
-Conservar 0 Vcc de terreno, +110 Vcc de referencia, presencia del motor y estado de maniobra. Pendiente referencia de la medición.
+Conservar 0 Vcc de terreno, +110 Vcc de referencia, presencia del motor y estado de maniobra. Rótulos del cuadro con procedencia visual. Pendiente referencia de la medición.
 
 ### T7
 

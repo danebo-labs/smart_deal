@@ -7,6 +7,28 @@ class Rag::WorkContextReducerTest < ActiveSupport::TestCase
     @now = Time.zone.parse("2026-10-06 15:00:00 UTC")
   end
 
+  test "a degraded turn only keeps an asserted measurement from the admitted text" do
+    episode = open_episode
+    assert_empty episode.observations
+    [
+      "¿Medí 12 Vcc?",
+      "No medí 12 Vcc.",
+      "Si medí 12 Vcc, pudo fallar el cable.",
+      "Medí el circuito y el manual indica 12 Vcc."
+    ].each do |text|
+      Rag::WorkContextReducer.retain_reported_measurement!(
+        episode: episode, turn: text, correlation_id: "photo:excluded", now: @now)
+    end
+    assert_empty episode.observations
+
+    Rag::WorkContextReducer.retain_reported_measurement!(
+      episode: episode, turn: "Medimos en la entrada -2,5 mA. Adjuntamos la foto.",
+      correlation_id: "photo:reported", now: @now)
+    assert_equal [ { "text" => "Medimos en la entrada -2,5 mA", "correlation_id" => "photo:reported" } ], episode.observations
+    assert_empty episode.replies
+    assert_empty episode.identifiers
+  end
+
   test "a fault-code correction stores 18 and keeps 8 rejected" do
     episode = open_episode
     episode.write_fact!(
@@ -595,6 +617,78 @@ class Rag::WorkContextReducerTest < ActiveSupport::TestCase
     assert_nil reading["answers"]
     assert_equal "seed", reading["correlation_id"]
     assert_not_includes episode.observations.pluck("text"), "kp-cs es de 2,5"
+  end
+
+  test "the reducer writes no next-check note from the wording of a report" do
+    cases = [
+      [ nil, "El ascensor quedó detenido y el display marca EA", "new_work", [] ],
+      [ "¿Esa desalineación ya se corrigió con el procedimiento de la empresa?",
+        "Alineé el trinco y la puerta ahora cierra bien, pero sigo viendo EA en el display", "answer_pending", "complete" ],
+      [ "¿ves algún impedimento visible en el recorrido de la puerta?", "El trinco no engancha, se ve desalineado", "answer_pending", "partial" ],
+      [ "¿la puerta de cabina se mueve o no se mueve?", "No se mueve", "answer_pending", "complete" ]
+    ]
+    previous = ENV["FIELD_CHECK_OUTCOME"]
+    ENV["FIELD_CHECK_OUTCOME"] = "true"
+    cases.each do |question, turn, move, state|
+      episode = open_episode
+      replies = []
+      if question
+        episode.pending_question = {
+          "type" => "documented_context", "question" => question, "id" => "q1", "targets" => [],
+          "parts" => [ { "id" => "p1", "role" => "main", "text" => question } ]
+        }
+        Rag::AnswerContract.stamp!(episode)
+        replies = [ { "question_id" => "q1", "part_id" => "p1", "state" => state, "quote" => turn } ]
+      end
+      payload = {
+        "move" => move, "assertions" => [], "observations" => [ turn ],
+        "pending_resolution" => nil, "clarification_target" => nil, "part_replies" => replies
+      }
+      with_owner { settle(episode, payload, turn) }
+
+      assert_nil episode.next_check_note, turn
+    end
+  ensure
+    ENV["FIELD_CHECK_OUTCOME"] = previous
+  end
+
+  test "a fact that answers none of the offered states drops that question" do
+    question = "¿La puerta está abierta o cerrada?"
+    turn = "La puerta de cabina no termina de cerrar"
+    payload = {
+      "move" => "answer_pending", "assertions" => [], "observations" => [ turn ],
+      "pending_resolution" => "value", "clarification_target" => nil,
+      "part_replies" => [ {
+        "question_id" => "q1", "part_id" => "p1", "state" => "partial", "quote" => turn,
+        "missing" => "abierta o cerrada"
+      } ]
+    }
+    previous = ENV["FIELD_CHECK_OUTCOME"]
+    ENV["FIELD_CHECK_OUTCOME"] = "true"
+    episode = open_episode
+    episode.pending_question = {
+      "type" => "documented_context", "question" => question, "id" => "q1", "targets" => [],
+      "parts" => [ { "id" => "p1", "role" => "main", "text" => question } ]
+    }
+    Rag::AnswerContract.stamp!(episode)
+    with_owner { settle(episode, payload, turn) }
+
+    assert_nil episode.pending_question
+    assert_includes episode.observations.pluck("text"), turn
+    assert_match(/No repitas esa elección con otras palabras/, episode.next_check_note)
+    assert_no_match(/se mueve|abierta|cerrada/, episode.next_check_note)
+
+    ENV["FIELD_CHECK_OUTCOME"] = "false"
+    kept = open_episode
+    kept.pending_question = {
+      "type" => "documented_context", "question" => question, "id" => "q1", "targets" => [],
+      "parts" => [ { "id" => "p1", "role" => "main", "text" => question } ]
+    }
+    with_owner { settle(kept, payload, turn) }
+
+    assert_equal question, kept.pending_question["question"]
+  ensure
+    ENV["FIELD_CHECK_OUTCOME"] = previous
   end
 
   private

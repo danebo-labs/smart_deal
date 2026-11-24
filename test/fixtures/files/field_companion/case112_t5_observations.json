@@ -1,0 +1,77 @@
+{
+  "correlation_id": "query:8efcdaaa-84d1-4274-8d1e-58054da42e0b",
+  "observations": {
+    "added": [
+      "no cerraba eléctricamente",
+      "lo ajusté",
+      "Con la puerta cerrada y trabada P28 volvió a +110 Vcc",
+      "la maniobra se completa",
+      "EA desapareció"
+    ],
+    "removed": [
+      "El ascensor quedó detenido",
+      "el display marca EA",
+      "El trinco de esa puerta está desalineado y no engancha",
+      "no engancha"
+    ]
+  },
+  "episode_before": {
+    "v": 1,
+    "episode_id": "ep_3d01990257f3bf2e",
+    "status": "active",
+    "opened_at": "2026-11-23T17:15:36-03:00",
+    "updated_at": "2026-11-23T17:17:16-03:00",
+    "opened_by": "query:eeb75cc5-5a4a-4475-9050-9c37929094ff",
+    "goal": {
+      "text": "la puerta de piso quedó abierta",
+      "correlation_id": "query:eeb75cc5-5a4a-4475-9050-9c37929094ff",
+      "truncated": false
+    },
+    "observations": [
+      {
+        "text": "El ascensor quedó detenido",
+        "correlation_id": "query:eeb75cc5-5a4a-4475-9050-9c37929094ff"
+      },
+      {
+        "text": "el display marca EA",
+        "correlation_id": "query:eeb75cc5-5a4a-4475-9050-9c37929094ff"
+      },
+      {
+        "text": "la puerta de piso quedó abierta",
+        "correlation_id": "query:eeb75cc5-5a4a-4475-9050-9c37929094ff"
+      },
+      {
+        "text": "El trinco de esa puerta está desalineado y no engancha",
+        "correlation_id": "query:2d1879e7-d0b2-48cb-aa6f-8a92b991b4be"
+      },
+      {
+        "text": "no engancha",
+        "correlation_id": "query:2d1879e7-d0b2-48cb-aa6f-8a92b991b4be"
+      },
+      {
+        "text": "la puerta cierra y engancha",
+        "correlation_id": "query:c5fc8973-46b9-4eca-801a-3a61ae268919"
+      },
+      {
+        "text": "el display sigue marcando EA",
+        "correlation_id": "query:c5fc8973-46b9-4eca-801a-3a61ae268919"
+      },
+      {
+        "text": "ahora la puerta cierra y engancha, pero el display sigue marcando EA",
+        "correlation_id": "query:c5fc8973-46b9-4eca-801a-3a61ae268919"
+      },
+      {
+        "text": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+        "correlation_id": "photo:4334c6bc-7e44-4d15-b6da-8a720892049d"
+      },
+      {
+        "text": "medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+        "correlation_id": "photo:4334c6bc-7e44-4d15-b6da-8a720892049d"
+      },
+      {
+        "text": "RA-53",
+        "correlation_id": "photo:4334c6bc-7e44-4d15-b6da-8a720892049d"
+      }
+    ]
+  }
+}

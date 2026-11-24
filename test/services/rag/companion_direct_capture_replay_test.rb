@@ -42,6 +42,7 @@ class Rag::CompanionDirectCaptureReplayTest < ActiveSupport::TestCase
     assert_match(/preguntas en español[^.]+idioma original para la cita/i, text)
     assert_includes text, "Si usas «», copia al menos cuatro palabras del original tal como aparecen en esa fuente"
     assert_includes text, "Da los pasos de un procedimiento solo si consta que se cumple su condición documentada. Si falta confirmarla, cita la condición y omite los pasos."
+    assert_not_includes text, "se mueve al intentar la maniobra"
     assert_includes text, "limítala a lo que el técnico negó"
     assert_match(/distingue[^.]+técnico[^.]+foto[^.]+fuente[^.]+inferencia/i, text)
     assert_match(/acota el resultado a la maniobra informada/i, text)

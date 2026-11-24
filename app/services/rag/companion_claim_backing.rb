@@ -4,10 +4,8 @@ module Rag
   # Sentence-level filter for a companion-direct answer, before
   # CompanionTurnPublication. A sentence that cites [n] needs a literal quote
   # of that source, or a translation that keeps the same entities, scope, and
-  # conditions. Otherwise only that sentence is dropped. It never adds text.
-  # The only rewrite is the [n] of a sentence whose quotes are literal in
-  # exactly one other source of the turn, and that sentence passes every
-  # check again under the new [n].
+  # conditions. A detached nominal value can be rewritten from one verified
+  # table row. Every recovered claim passes the same checks before publication.
   class CompanionClaimBacking
     # A label such as «PasCom 24V» or «+» names a thing; it does not back
     # what the sentence says about it.
@@ -198,23 +196,110 @@ module Rag
       return line if line.strip.empty?
 
       prefix = line[LIST_PREFIX, 1].to_s
-      kept = sentences(line.delete_prefix(prefix)).filter_map { |sentence| kept_sentence(sentence) }
+      previous = nil
+      kept = sentences(line.delete_prefix(prefix)).filter_map do |sentence|
+        previous = kept_sentence(sentence, previous: previous)
+      end
       return nil if kept.empty?
 
       "#{prefix}#{kept.join(' ')}"
     end
 
-    def kept_sentence(sentence)
+    def kept_sentence(sentence, previous: nil)
       reason = drop_reason(sentence)
       return sentence if reason.nil?
 
       moved = reattributed(sentence) if reason == "unverified_quote"
       return moved if moved
-      if reason == "unbacked_citation" && (kept = salvage_report(sentence))
+      if reason == "unbacked_citation" &&
+          (kept = bind_table_quantity(sentence, previous) || faithful_prefix(sentence) || salvage_report(sentence))
         return kept
       end
 
       @removed << { "sentence" => sentence, "reason" => reason }
+      nil
+    end
+
+    NOMINAL_QUANTITY = /\A(?:el valor|la tensi[oó]n|el voltaje|la corriente|la presi[oó]n) nominal es #{CitedParaphrase::QUANTITY}\z/i
+
+    # A detached nominal value inherits no equipment identity. It can be
+    # rewritten as a documentary row if the preceding accepted quote and
+    # this value identify exactly one row in the same cited table.
+    def bind_table_quantity(sentence, previous)
+      return unless CheckOutcomeFlag.enabled? && previous
+
+      markers = sentence.scan(CITATION_PATTERN).flatten
+      return unless markers.one? && previous.scan(CITATION_PATTERN).flatten.uniq == markers
+
+      claim = sentence.gsub(CITATION_PATTERN, "").delete("*").strip.delete_suffix(".").strip
+      return unless claim.match?(NOMINAL_QUANTITY)
+
+      source = @sources[markers.first.to_i - 1]
+      return unless CompanionTurnPublication.citable_source?(source)
+
+      quotes = documentary_quotes(previous, QUOTE_PATTERN).map(&:first).select { |quote| backing?(quote) }
+      return if quotes.empty?
+
+      values = CitedParaphrase.quantities(claim)
+      rows = table_quantity_rows(source, quotes, values)
+      return unless rows.one?
+
+      caption, cell = rows.first
+      candidate = "La tabla «#{caption}» documenta «#{cell}» [#{markers.first}]."
+      return unless drop_reason(candidate).nil?
+
+      @removed << { "sentence" => sentence, "reason" => "rebound_table_quantity" }
+      candidate
+    end
+
+    def table_quantity_rows(source, quotes, values)
+      blocks = CompanionTurnPublication.content_of(source).split(/\n\s*\n/)
+      blocks.each_cons(2).flat_map do |caption, table|
+        scope = caption.squish.delete_suffix(":")
+        next [] unless table.start_with?("|") && scope.present? && scope.length <= 240 && scope.exclude?("[")
+
+        table.lines.filter_map do |row|
+          _, cell, description = row.split("|", 4).map(&:strip)
+          next unless cell && description && quotes.any? { |quote| description.include?(quote) }
+          next unless cell.include?("=") && CitedParaphrase.quantities(cell) == values
+
+          [ scope, cell ]
+        end
+      end
+    end
+
+    # Live 20261121T164531Z. «EA indica falla de señales en las líneas de
+    # control, entre ellas P28 y BKF» translates the fault row and then names
+    # a scope that row does not. The translation stays, with the same [n].
+    # The added scope is what leaves. A sentence that is unbacked from its
+    # first clause is unchanged: there is no shorter claim to keep.
+    def faithful_prefix(sentence)
+      marker = sentence[CITATION_PATTERN]
+      return nil unless marker && sentence.scan(CITATION_PATTERN).one?
+
+      body = sentence.gsub(CITATION_PATTERN, " ").gsub(/[[:space:]]+/, " ").strip
+      cuts = []
+      # Live 20261121T181728Z. The translation sat before a colon and the
+      # line list after it. The comma cut never saw it, so the fault name left
+      # with the list.
+      body.scan(/,\s+|\s+\ben\b\s+|:\s+/i) { cuts << Regexp.last_match.begin(0) }
+      return nil if cuts.empty?
+
+      cuts.reverse_each do |cut|
+        head = body[0...cut].strip
+        next if head.blank?
+
+        stop = sentence[/[.!?]\s*\z/].to_s.strip
+        # Bold around the translated words hides a claim the plain words back.
+        candidate = [ head, head.delete("*") ].uniq.find do |variant|
+          drop_reason("#{variant} #{marker}#{stop}").nil?
+        end
+        next unless candidate
+
+        discarded = body[cut..].strip.sub(/\s*[.!?]\s*\z/, "")
+        @removed << { "sentence" => discarded, "reason" => "unbacked_citation" }
+        return "#{candidate} #{marker}#{stop}"
+      end
       nil
     end
 

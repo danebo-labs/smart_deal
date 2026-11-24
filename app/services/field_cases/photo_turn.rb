@@ -120,7 +120,7 @@ module FieldCases
 
     def publish(answer:, citations:, provenance:, context:, visual_summary: nil, pending_question: nil)
       if context.respond_to?(:install_published_pending!)
-        context.install_published_pending!(pending_question, correlation_id: turn.correlation_id)
+        context.install_published_pending!(pending_question, correlation_id: turn.correlation_id, text: answer)
       end
       complete(
         { answer:, citations: Array(citations), provenance_segments: Array(provenance),

@@ -241,6 +241,28 @@ class Rag::AnswerSafetyProcessorTest < ActiveSupport::TestCase
     assert_equal answer, processor.call(answer, evidence: evidence)
   end
 
+  test "keeps a quoted source line that only denies a connection" do
+    quote = "Quando falha de P28 - porta aberta - revisar linha dos trincos"
+    answer = "Según [1], «#{quote}». Las fuentes no la conectan con la puerta de cabina. ¿la puerta se mueve o no se mueve?"
+    evidence = [ { content: quote } ]
+
+    assert_equal answer, processor.call(answer, evidence: evidence, require_cited_evidence: true)
+  end
+
+  test "keeps a fault translation whose line list includes a signal named like an LED" do
+    answer = '**EA** indica "Falha de sinais": fallo en las líneas START, RED, T100, P28 y BKF [1].'
+    evidence = [ { content: "| EA | Falha de sinais | START, RED, T100, P28 y BKF |" } ]
+
+    assert_equal answer, processor.call(answer, evidence: evidence)
+  end
+
+  test "a code list the evidence does not hold still needs support for the LED state" do
+    answer = "DL27, K3 y RUN indican que se enciende en fallo."
+    evidence = [ { content: "| K3 | relé de marcha | RUN |" } ]
+
+    assert_not_equal answer, processor.call(answer, evidence: evidence)
+  end
+
   test "still degrades an indica claim when it is paired with a state term and unsupported" do
     rendered = processor.call(
       "DL27 indica que se enciende en fallo.",

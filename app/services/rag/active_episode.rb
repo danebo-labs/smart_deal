@@ -30,7 +30,8 @@ module Rag
 
     attr_accessor :episode_id, :status, :opened_at, :updated_at, :opened_by,
                   :goal, :facts, :identifiers, :pending_fact, :pending_question, :active_photo, :conflicts,
-                  :observations, :checks, :rejected, :excerpts, :qc, :id_seq, :replies, :answer_report
+                  :observations, :checks, :rejected, :excerpts, :qc, :id_seq, :replies, :answer_report,
+                  :next_check_note
     attr_reader :reason
 
     def initialize
@@ -240,9 +241,25 @@ module Rag
 
     def observation_eviction_index
       goal_text = goal.is_a?(Hash) ? goal["text"].to_s : ""
-      observations.each_index.find { |index|
-        !ObservationText.covered_by?(goal_text, observations[index]["text"])
-      }
+      candidates = observations.each_index.reject do |index|
+        ObservationText.covered_by?(goal_text, observations[index]["text"])
+      end
+
+      # At capacity, keep the independent findings before fragments of the
+      # same report. Another turn or other answer metadata can give a
+      # similar phrase its own evidentiary value.
+      candidates.find { |index| covered_observation?(index) } || candidates.first
+    end
+
+    def covered_observation?(index)
+      row = observations.fetch(index)
+      return false if row["correlation_id"].blank?
+
+      observations.each_with_index.any? do |other, other_index|
+        other_index != index && other["correlation_id"] == row["correlation_id"] &&
+          other["answers"] == row["answers"] && other["text"].length > row["text"].length &&
+          ObservationText.covered_by?(other["text"], row["text"])
+      end
     end
 
     def clear_observations!

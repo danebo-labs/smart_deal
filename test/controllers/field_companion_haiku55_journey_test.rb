@@ -85,7 +85,15 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
   test "November 19 VF5 first opening and readjustment keep their conditions after reload" do
     document = revision_document(:guion2)
     page = load_turns(SCRIPTS.fetch("guion2").fetch("capture")).first.rows.find { |row| row["page"].to_i == 8 }
-    case_record, responses = replay_nov19_text(23, document, page.fetch("content"), page: 8)
+    # Flag on: the captured interpreter called "solo la primera vez" partial
+    # and Ruby no longer completes it by wording (stage 2). The double is the
+    # complete reply the guidance asks for.
+    complete_second = lambda do |row, index|
+      next nil unless Rag::CheckOutcomeFlag.enabled? && index == 1
+
+      row.fetch("tool").deep_dup.tap { |tool| tool["part_replies"].each { |reply| reply["state"] = "complete" } }
+    end
+    case_record, responses = replay_nov19_text(23, document, page.fetch("content"), page: 8, tool_for: complete_second)
 
     first = responses.first.fetch("answer")
     assert PilotNov19Rubric.claim?(first, FIRST_OPERATION, POWER_LOSS, ELECTRICAL_SUPPLY, SLOW), first
@@ -107,7 +115,16 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
   test "November 19 Err14 advances to the fan and keeps the reported temperature in the reloaded case" do
     document = revision_document(:monarch)
     source = november_19_turns(25).last.dig("capture", "source")
-    case_record, responses = replay_nov19_text(25, document, source.fetch("text"), page: 8)
+    # Flag on: the captured generator asked a maneuver question after Err14
+    # and err14_followup rewrote it to the fan (stage 2 retires that rule).
+    # The double is the draft that follows the case block and asks the fan.
+    fan = "¿El ventilador del controlador gira cuando el equipo está encendido?"
+    fan_question = lambda do |row, _index|
+      draft = row.dig("capture", "draft")
+      question = Rag::PendingQuestion.followup_line(draft, locale: :es) if Rag::CheckOutcomeFlag.enabled?
+      draft.sub(question, fan) if question&.match?(/act[uú]a el enclavamiento/i)
+    end
+    case_record, responses = replay_nov19_text(25, document, source.fetch("text"), page: 8, draft_for: fan_question)
 
     second = PilotNov19Rubric.field_text(responses[1].fetch("answer"))
     assert PilotNov19Rubric.claim?(second, TEMPERATURE, DOC_LIMIT, UNDOCUMENTED), second
@@ -1171,14 +1188,19 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
     [ body, cassette ]
   end
 
-  def replay_nov19_text(id, document, content, page:)
+  # tool_for and draft_for replace one captured model output with the output
+  # the stage 2 prompt asks for (nil keeps the capture). They stand for the
+  # interpreter and the generator when a rule that used to repair the capture
+  # by wording is off.
+  def replay_nov19_text(id, document, content, page:, tool_for: nil, draft_for: nil)
     kase = create_text_case
     post pinned_documents_path, params: { field_case_id: kase.fetch("id"), kb_document_id: document.id }, as: :json
     assert_response :ok
     responses = november_19_turns(id).map.with_index do |row, index|
       turn = TurnCapture.new(
         "question" => row.fetch("message"), "retrieve_query" => row.fetch("message"),
-        "tool_input" => row.fetch("tool"), "generator_text" => row.dig("capture", "draft"),
+        "tool_input" => tool_for&.call(row, index) || row.fetch("tool"),
+        "generator_text" => draft_for&.call(row, index) || row.dig("capture", "draft"),
         "rows" => [ { "content" => content, "uri" => document.canonical_uri, "original_source_uri" => document.canonical_uri,
           "document" => document.display_name, "page" => page, "score" => 0.9 } ]
       )
@@ -2423,7 +2445,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
     assert_equal({ type: "adaptive", display: "summarized" }, generator[:thinking])
     assert_nil generator[:output_config]
     assert_nil generator[:tools]
-    assert_equal Rag::CompanionDirectAnswer::SYSTEM_PROMPT, generator[:system]
+    assert_equal Rag::CompanionDirectAnswer.system_prompt, generator[:system]
   end
 
   def assert_cited(name, number, answer, body)

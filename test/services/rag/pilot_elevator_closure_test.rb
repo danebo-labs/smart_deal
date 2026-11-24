@@ -29,7 +29,7 @@ class Rag::PilotElevatorClosureTest < Minitest::Test
     answer = finish(turn.fetch("raw_answer"), turn)
     assert_equal :answered, answer[:route_outcome], answer[:companion_publication].inspect
     assert PilotNov19Rubric.claim?(answer[:answer], TEST_SCOPE, DONE, without: NEGATED_OUTCOME)
-    assert_no_match(/REQUIRES_FIELD_VERIFICATION|puentes (?:de instalación|provisorios)/i, answer[:answer])
+    assert_nil answer[:answer][/REQUIRES_FIELD_VERIFICATION|puentes (?:de instalación|provisorios)/i]
   end
 
 
@@ -75,6 +75,14 @@ class Rag::PilotElevatorClosureTest < Minitest::Test
 
     explicit = original.fetch("message").sub(" y el display", ". El display")
     episode = replay_perception(previous, original.merge("tool" => tool, "message" => explicit))
+    if Rag::CheckOutcomeFlag.enabled?
+      # Stage 2: Ruby no longer binds the clauses by wording. The captured
+      # tool sent no part_replies, and the part stays open. An interpreter
+      # that follows the prompt sends the reply, and that settles it.
+      assert_nil Rag::AnswerContract.part_state(episode, "p9")
+      reply = { "question_id" => previous.dig("pending_question", "id"), "part_id" => "p9", "state" => "complete", "quote" => explicit }
+      episode = replay_perception(previous, original.merge("tool" => tool.merge("part_replies" => [ reply ]), "message" => explicit))
+    end
     assert_equal "complete", Rag::AnswerContract.part_state(episode, "p9")
   end
 
@@ -94,7 +102,7 @@ class Rag::PilotElevatorClosureTest < Minitest::Test
     answer = finish("El técnico confirmó que la maniobra se completa. El manual dice «#{marker}» [1]. Esto aplica al motor.", turn)
     assert_equal :answered, answer[:route_outcome]
     assert PilotNov19Rubric.claim?(answer[:answer], TEST_SCOPE, DONE, without: NEGATED_OUTCOME)
-    assert_no_match(/REQUIRES_FIELD_VERIFICATION|aplica al motor/, answer[:answer])
+    assert_nil answer[:answer][/REQUIRES_FIELD_VERIFICATION|aplica al motor/]
     assert_empty answer.dig(:companion_publication, "quotes")
   end
 

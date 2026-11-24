@@ -82,14 +82,21 @@ module FieldCases
     # A photo answer is not written through record_assistant_turn!. Its
     # question becomes the pending the same way a text answer's does, so the
     # next turn is interpreted against the question the technician saw.
-    # install_pending! restores the episode when the budget refuses it.
-    def install_published_pending!(question, correlation_id:)
-      return unless Rag::CheckOutcomeFlag.enabled? && question.is_a?(Hash)
+    # install_pending! restores the episode when the budget refuses it. A
+    # photo answer that asks nothing settles the earlier pending by the same
+    # rule a text answer does, so a reload never waits on a question the
+    # publication no longer shows.
+    def install_published_pending!(question, correlation_id:, text: nil)
+      return unless Rag::CheckOutcomeFlag.enabled?
 
       episode = Rag::ActiveEpisode.parse(active_episode)
       return if episode.blank?
 
-      Rag::ActiveEpisodeTurn.install_pending!(episode, question, correlation_id)
+      if question.is_a?(Hash)
+        Rag::ActiveEpisodeTurn.install_pending!(episode, question, correlation_id)
+      else
+        Rag::ActiveEpisodeTurn.write_pending!(episode, text.to_s, correlation_id: correlation_id)
+      end
       update!(active_episode: episode.to_h)
     end
 

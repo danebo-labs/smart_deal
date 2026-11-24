@@ -1036,6 +1036,7 @@ class ConversationSessionTest < ActiveSupport::TestCase
     )
     context.instance_variable_set(:@case_opened_at, case_opened)
     context.instance_variable_set(:@case_episode_id, "ep-photo")
+    context.turn_next_check_note = "Pregunta si esa lectura se tomó respecto del punto de referencia de 0 V."
 
     travel_to(now) do
       captured = context.record_photo_assistant_context!(
@@ -1050,6 +1051,7 @@ class ConversationSessionTest < ActiveSupport::TestCase
       assert_instance_of FieldCases::TurnContext, snapshot
       assert_equal case_opened, snapshot.episode_history_cutoff(now)
       assert_equal [ question ], snapshot.episode_user_messages(now: now)
+      assert_equal context.turn_next_check_note, snapshot.turn_next_check_note
     end
   end
 

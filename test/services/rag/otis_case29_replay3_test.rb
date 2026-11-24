@@ -102,7 +102,7 @@ class Rag::OtisCase29Replay3Test < ActiveSupport::TestCase
   end
 
   test "flag off: the base fallback is kept" do
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       result, episode, turn = abstained_turn
 
       assert_nil event_request(result, episode, turn)

@@ -36,7 +36,7 @@ class ConversationSession < ApplicationRecord
   PHOTO_PENDING_SLOTS = %w[manufacturer model].freeze
 
   attr_accessor :turn_active_photo_context, :turn_causal, :context_truncated, :interpreter_input_chars,
-                :last_answer_report, :check_outcome
+                :last_answer_report, :check_outcome, :turn_next_check_note
 
   def self.media_type_for(document_or_uri)
     source = document_or_uri.respond_to?(:s3_key) ? document_or_uri.s3_key : document_or_uri
@@ -1036,6 +1036,10 @@ class ConversationSession < ApplicationRecord
   def photo_session_snapshot
     self.class.instantiate(attributes).tap do |snapshot|
       snapshot.copy_case_window_from(self) if snapshot.respond_to?(:copy_case_window_from)
+      # Live 20261121T191940Z. The photo answer is generated from this copy.
+      # The next-check note is written on the live turn and is not a column,
+      # so the copy was reaching the generator without it.
+      snapshot.turn_next_check_note = turn_next_check_note if snapshot.respond_to?(:turn_next_check_note=)
       snapshot.readonly!
     end
   end
@@ -1164,10 +1168,11 @@ class ConversationSession < ApplicationRecord
   end
 
   def apply_owner_perception!(turn, interpreted, correlation_id, user_id, now, locale, focus, photo_context, opened_episode: nil, answer_contract: Rag::AnswerContract::VERSION)
+    self.turn_next_check_note = nil
     perception = interpreted.perception
     if interpreted.status == "service_failure"
       self.turn_active_photo_context = nil
-      return apply_owner_service_failure!(turn, correlation_id, user_id, now)
+      return apply_owner_service_failure!(turn, correlation_id, user_id, now, error_reason: interpreted.error_reason)
     end
     if interpreted.fallback || perception.nil? || !perception.valid
       self.turn_active_photo_context = nil
@@ -1202,6 +1207,7 @@ class ConversationSession < ApplicationRecord
       episode: working, perception: perception, decision: decision,
       turn: turn, correlation_id: correlation_id, now: now
     )
+    self.turn_next_check_note = working.next_check_note
     remember_answer_report!(working.answer_report, correlation_id)
     payload = working.to_h
     if Rag::ActiveEpisode.budget_refused?(payload)
@@ -1265,8 +1271,9 @@ class ConversationSession < ApplicationRecord
   end
 
   # The interpreter never returned a perception. The user line is stored once.
-  # The episode is not filled with that line, and no retrieval query is built.
-  def apply_owner_service_failure!(turn, correlation_id, user_id, now)
+  # A truncated response cannot bind parts. Only the admitted text can supply
+  # a literal measurement for the existing episode.
+  def apply_owner_service_failure!(turn, correlation_id, user_id, now, error_reason:)
     stored = active_episode
     parsed = Rag::ActiveEpisode.parse(stored, now: now)
     episode = stale_episode?(parsed) ? Rag::ActiveEpisode.new : parsed
@@ -1277,19 +1284,25 @@ class ConversationSession < ApplicationRecord
       episode_id: episode.episode_id
     )
     note_owner_exit("service_failure", "interpreter_exhausted", correlation_id)
+    before_episode = episode.fork
+    if Rag::CheckOutcomeFlag.enabled? && error_reason == "max_tokens"
+      Rag::WorkContextReducer.retain_reported_measurement!(episode: episode, turn: turn, correlation_id: correlation_id, now: now)
+    end
+    fields_changed = Rag::ActiveEpisodeTurn.changed_fields(before_episode, episode)
+    Rag::EpisodeDelta.record(before_episode, episode, correlation_id: correlation_id) if fields_changed.any?
     state = episode.blank? ? stored : episode.to_h
     state = {} unless state.is_a?(Hash)
-    remember_turn_causal!(state, state)
+    remember_turn_causal!(fields_changed.empty? ? state : before_episode.to_h, state)
     result = Rag::ActiveEpisodeTurn::Result.new(
       decision: :continued,
       reason: "service_failure",
       state: state,
       composed: nil,
-      fields_changed: [],
+      fields_changed: fields_changed,
       understanding: nil
     )
     record_effective_query(turn, nil, nil, result)
-    persist_user_turn!(stored, result, turn, user_id, correlation_id, now, keep_episode: true)
+    persist_user_turn!(stored, result, turn, user_id, correlation_id, now, keep_episode: fields_changed.empty?)
     result
   end
 

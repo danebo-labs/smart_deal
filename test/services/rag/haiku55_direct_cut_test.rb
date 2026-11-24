@@ -27,6 +27,22 @@ class Rag::Haiku55DirectCutTest < ActiveSupport::TestCase
     assert_not_includes body.to_json, "sk-ant-"
   end
 
+  # Live 20261124T122918Z, every turn: Anthropic 400, "Enum value 'unknown'
+  # does not match declared type '['string', 'null']'". The first enum member
+  # is only the one the validator names. A nullable enum cannot also declare
+  # a union type.
+  test "a nullable enum keeps its values and does not declare a union type" do
+    with_check_outcome_flag("true") do
+      body = Rag::InterpreterAnthropicClient.body_for(perception_params)
+      schema = body.dig("tools", 0, "input_schema")
+      field = schema.dig(:properties, :pending_resolution)
+
+      assert_equal [ *Rag::TurnPerception::RESOLUTIONS, nil ], field[:enum]
+      assert_nil field[:type]
+      assert_empty union_enums(schema)
+    end
+  end
+
   test "a native tool use does not instantiate bedrock" do
     original = BedrockClient.method(:new)
     BedrockClient.define_singleton_method(:new) { |*| raise "bedrock instantiated" }
@@ -233,6 +249,33 @@ class Rag::Haiku55DirectCutTest < ActiveSupport::TestCase
   end
 
   private
+
+  def perception_params
+    {
+      model_id: Rag::TurnInterpreter::MODEL_ID,
+      system: [ { text: "prompt" } ],
+      messages: [ { role: "user", content: [ { text: "turno" } ] } ],
+      inference_config: { max_tokens: 1024 },
+      tool_config: {
+        tools: [ {
+          tool_spec: {
+            name: "turn_perception", description: "Classify",
+            input_schema: { json: Rag::TurnPerception.tool_schema }
+          }
+        } ],
+        tool_choice: { tool: { name: "turn_perception" } }
+      }
+    }
+  end
+
+  def union_enums(schema, found = [])
+    return found unless schema.is_a?(Hash)
+
+    found << schema[:enum] if schema[:enum] && schema[:type].is_a?(Array)
+    union_enums(schema[:items], found)
+    Array(schema[:properties]&.values).each { |property| union_enums(property, found) }
+    found
+  end
 
   def interpret(turn, client:)
     Rag::TurnInterpreter.call(

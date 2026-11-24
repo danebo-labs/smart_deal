@@ -86,6 +86,19 @@ class Rag::ActivePhotoContextTest < ActiveSupport::TestCase
     assert_nil context.generation_block
   end
 
+  test "an unconfirmed reading keeps the photo apart from what the technician reported" do
+    raw = observation(relevance: "uncertain", component: "Diagrama de conectores").merge("target_visible" => nil)
+    photo = create_photo(@account, raw)
+    context = Rag::ActivePhotoContext.resolve(episode: episode_with(photo.id), viewer_account: @account)
+
+    assert_nil context.to_prompt["target_visible"]
+    assert_includes context.generation_block, "Diagrama de conectores"
+    assert_includes context.generation_block, "did not confirm that what the technician reported is visible"
+    assert_includes context.generation_block, "Name what the photo shows before the next check"
+    assert_not_includes context.generation_block, "only for visual follow-up"
+    assert_not_includes context.generation_block, "diagnostic target is not visible"
+  end
+
   test "unknown values, the fingerprint, and the model id are omitted inside the byte cap" do
     photo = create_photo(@account, observation(
       relevance: "relevant",

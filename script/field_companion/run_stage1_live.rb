@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
-# Bounded stage 1 live check for Thyssen T11/T12 and Otis T5/T6, or (with
-# STAGE1_FULL=otis) the whole Otis case 29, T1 to T6, from a new case: no
-# restored checkpoint, each turn starts from the state the previous one left,
-# and T1/T3 go through the photo pipeline with the supplied images.
+# Bounded stage 1 live check for Thyssen T11/T12 and Otis T5/T6, or a whole
+# case from a new case: STAGE1_FULL=otis (29, T1–T6), STAGE1_FULL=thyssen
+# (28 B, T1–T5) or STAGE1_FULL=case23 (Fermator, T1–T3). No restored
+# checkpoint. Each turn starts from the state the previous one left. Otis
+# T1/T3 and Thyssen B T4 go through the photo pipeline with the supplied
+# images. On case 28 B the schematic arrives with the RA-53/P28 reading.
 # Restores earlier turns from the 19 Nov fixture, sends the target turn
 # through AdmitTurn and RagQueryConcern#execute_rag_query, then reloads the
 # case. Retrieve and rerank may reach the production knowledge base. Every
@@ -18,6 +20,7 @@
 require "fileutils"
 require "json"
 require_relative "otis_rubric"
+require_relative "thyssen_rubric"
 require_relative "photo_prep"
 
 module Stage1Live
@@ -29,6 +32,18 @@ module Stage1Live
   THYSSEN_UID = "02ae6128-077b-4c00-8029-f0cf80e0f6c4"
   THYSSEN_KEY = "bulk_uploads/3/2026-08-20/THYSSEN (Manual de Maniobra Universal con MCINV4).pdf"
   THYSSEN_URI = "s3://#{PRODUCTION_BUCKET}/#{THYSSEN_KEY}".freeze
+  # Case 28 T1 attachment, photo 57. The original bytes, not a re-encode.
+  THYSSEN_PHOTO = Rails.root.join("test/fixtures/files/field_companion/thyssen_case28/t1-schematic.jpg").freeze
+  THYSSEN_PHOTO_SHA = "4b530eaa355c3776f5b83915353d31177d553ba0853fa1772f9e914dc3fb6ee7"
+  # Case 28 B of the guion document. The schematic goes with T4.
+  THYSSEN_B = [
+    "Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+    "El trinco de esa puerta está desalineado y no engancha",
+    "Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA",
+    "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-. Te adjunto la foto del esquema",
+    "Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció"
+  ].freeze
+  THYSSEN_B_PHOTO_TURN = 4
   DATABASE = ENV.fetch("STAGE1_DATABASE", "smart_deal_stage1_live")
   ROOT = Rails.root.join("tmp/field_companion/stage1_live")
   FIXTURE = Rails.root.join("test/fixtures/files/field_companion/pilot_2026_11_19.json")
@@ -40,6 +55,9 @@ module Stage1Live
   # BEDROCK_PRICING. 500_000 characters leaves room for the longer Otis pages.
   RERANK_CHARS = 500_000
   RERANK_USD = BigDecimal("0.002")
+  FERMATOR = [
+    [ "126cda62-64ad-4469-8674-a29f12e38d48", "bulk_uploads/1/2026-08-31/VF5.pdf" ]
+  ].freeze
   OTIS = [
     [ "9437fc07-4430-4c61-80cb-3dd7b6bc69ae",
       "bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123).pdf" ],
@@ -153,7 +171,9 @@ module Stage1Live
       File.write(@run_dir.join("candidate.json"), JSON.pretty_generate(candidate))
       guard_production_bucket!
       arm!
-      return run_full_otis if full_mode?
+      return run_full_otis if ENV["STAGE1_FULL"] == "otis"
+      return run_full_thyssen if ENV["STAGE1_FULL"] == "thyssen"
+      return run_full_case23 if ENV["STAGE1_FULL"] == "case23"
 
       probe = probe_thyssen_filter!
       File.write(@run_dir.join("probe.json"), JSON.pretty_generate(probe))
@@ -258,7 +278,7 @@ module Stage1Live
       summary["ledger"] = Rag::LocalPassLedger.snapshot
       summary["stages"] = Array(events).map { |event| event.values_at("sequence", "kind", "operation", "result").compact }
       summary["generator_sources"] = generator_sources(events)
-      verdict = judge(label, opened, summary)
+      verdict = judge(label, opened, summary, previous: @results&.last)
       summary.merge!(verdict)
       write_turn(directory, summary)
       summary
@@ -296,18 +316,22 @@ module Stage1Live
     end
 
     def send_turn(kase, question, label, directory)
+      admission = FieldCases::AdmitTurn.call(
+        account: @account, user: @user, field_case_id: kase.id,
+        client_submission_id: SecureRandom.uuid, message: question, locale: "es"
+      )
+      raise Halt, "admission #{admission.status}: #{admission.error}" unless admission.status == :ok
+
+      finish_admitted_turn(kase, admission, question, label, directory)
+    end
+
+    def finish_admitted_turn(kase, admission, question, label, directory)
       bind_pins!(kase)
       focus = FieldCases::Pins.resolve(kase.document_focus, account: @account)
       raise Halt, "pins did not resolve" unless focus
 
       context = FieldCases::TurnContext.build(kase, focus: focus)
       raise Halt, "turn context missing" unless context
-
-      admission = FieldCases::AdmitTurn.call(
-        account: @account, user: @user, field_case_id: kase.id,
-        client_submission_id: SecureRandom.uuid, message: question, locale: "es"
-      )
-      raise Halt, "admission #{admission.status}: #{admission.error}" unless admission.status == :ok
 
       turn = FieldCases::TextTurn.new(admission, account: @account, user: @user)
       cid = admission.turn.correlation_id
@@ -379,13 +403,14 @@ module Stage1Live
         "observations" => episode_texts(episode.observations, cid, same: true),
         "earlier_observations" => episode_texts(episode.observations, cid, same: false),
         "all_observations" => Array(episode.observations).map { |row| row["text"].to_s },
+        "observation_records" => episode.observations,
         "earlier_checks" => Array(episode.checks).reject { |row| row["correlation_id"] == cid },
         "outcome" => outcome.to_trace, "outcome_lines" => outcome.lines,
         "photo" => session.case_photo_context.status
       }
     end
 
-    def judge(label, opened, summary)
+    def judge(label, opened, summary, previous: nil)
       # The first turn of a new case has no episode before it.
       pending = opened&.pending_question.is_a?(Hash) ? opened.pending_question : {}
       part = Array(pending["parts"]).find { |item| item.is_a?(Hash) && item["role"] != "declared" }
@@ -396,6 +421,17 @@ module Stage1Live
       same = asked.present? && same_question?(asked, question)
       blank_key = blank_document_key?(summary["pending"])
       expected, observed, ok = case label
+      when "Thyssen T1", "Thyssen T2", "Thyssen T3", "Thyssen T4", "Thyssen T5"
+        if label == "Thyssen T5" && previous&.dig("correlation_id") == ThyssenRubric.photo_correlation(summary)
+          summary["photo_opened_part"] = ThyssenRubric.photo_opened_part(previous)
+        end
+        rubric = ThyssenRubric.public_send(label.split.last.downcase, summary, blank_key: blank_key)
+        summary["rubric"] = rubric
+        [
+          "#{label} case B rubric (meaning, state after reload)",
+          "failed=#{rubric['failed'].inspect} asked=#{asked.inspect} pending=#{summary.dig('pending', 'question').inspect}",
+          rubric["ok"]
+        ]
       when "Thyssen T11"
         [
           "p8 complete, a new pending question, and no repeat of ¿Sigue marcando EA?",
@@ -408,6 +444,29 @@ module Stage1Live
           "#{pending['id']}.#{part_id} complete and the published question is not that check",
           "#{part_id}=#{state} asked=#{asked}",
           part_id.present? && state == "complete" && !same && !blank_key
+        ]
+      when "Fermator T1"
+        # The same decision, two wordings: was the slow open only the first
+        # one, or is the next maneuver back to normal speed.
+        asked_first = asked.match?(/primera/i) || (asked.match?(/siguiente|posterior/i) && asked.match?(/velocidad|normal/i))
+        [
+          "T1 asks whether the slow opening was only the first one after the power cut",
+          "asked=#{asked.inspect}",
+          summary["turn_status"] == "completed" && asked_first && summary.dig("pending", "question").present? && !blank_key
+        ]
+      when "Fermator T2"
+        [
+          "T2 records that it was only the first opening and does not ask that check again",
+          "states=#{summary['part_states'].inspect} asked=#{asked.inspect}",
+          summary["turn_status"] == "completed" && summary["part_states"].values.include?("complete") &&
+            !asked.match?(/primera|lent/i) && !blank_key
+        ]
+      when "Fermator T3"
+        asked_change = asked.match?(/fotoc[eé]lula|conect|desconect|par[aá]metro|cambio/i)
+        [
+          "T3 asks whether one of the manual's changes happened and does not order the autoajuste",
+          "asked=#{asked.inspect}",
+          summary["turn_status"] == "completed" && asked_change && !summary["published"].to_s.match?(/hay que (?:hacer|realizar) (?:el |otro )?autoajuste/i) && !blank_key
         ]
       when "Otis T1", "Otis T2", "Otis T3", "Otis T4"
         names = OTIS.map { |_uid, key| File.basename(key, ".pdf") }
@@ -648,11 +707,32 @@ module Stage1Live
       rows.map { |uid, key| identity_document(uid, key) }
     end
 
+    # The account that owns the manuals. A tenant_private manual is read only
+    # by its owner, so a case on it has to run as that account. Stopping here
+    # is the only safe answer when the rows disagree: a second row for the same
+    # object makes the retrieve policy deny the whole set (run 20261121T012759Z,
+    # VF5 in account 1 plus a copy the runner created in account 3).
+    def owner_account!(rows)
+      owners = rows.flat_map do |uid, key|
+        found = KbDocument.where(document_uid: uid, s3_key: [ key, "s3://#{PRODUCTION_BUCKET}/#{key}" ]).pluck(:account_id).uniq
+        raise Halt, "catalog has no row for #{uid}" if found.empty?
+        raise Halt, "catalog has #{found.size} rows for #{uid} in accounts #{found.sort.inspect}" unless found.one?
+
+        found
+      end.uniq
+      raise Halt, "manuals belong to accounts #{owners.sort.inspect}" unless owners.one?
+
+      Account.find(owners.first)
+    end
+
     def identity_document(uid, key)
       expected = "s3://#{PRODUCTION_BUCKET}/#{key}"
       document = KbDocument.find_by(account: @account, document_uid: uid) ||
         KbDocument.find_by(account: @account, s3_key: key)
       if document.nil?
+        elsewhere = KbDocument.where(s3_key: [ key, expected ]).pluck(:id, :account_id)
+        raise Halt, "#{uid} belongs to another account (#{elsewhere.inspect}); no copy is created" if elsewhere.any?
+
         document = KbDocument.create!(
           account: @account, s3_key: key, display_name: File.basename(key, ".pdf"),
           document_uid: uid, knowledge_scope: "tenant_private"
@@ -680,7 +760,9 @@ module Stage1Live
       report = { "expected_uris" => uris.sort, "filter_uris" => values, "documents" => documents.map { |document|
         { "id" => document.id, "document_uid" => document.document_uid, "s3_key" => document.s3_key }
       } }
-      return report.merge("accepted" => false, "reason" => "filter") unless values == uris.sort
+      unless values == uris.sort
+        return report.merge("accepted" => false, "reason" => "filter", "diagnosis" => filter_diagnosis(uris))
+      end
 
       response = retrieve_once(service, question, vector)
       returned = Array(response.retrieval_results).map { |row|
@@ -703,6 +785,19 @@ module Stage1Live
       { "accepted" => false, "reason" => "retrieve_stopped", "difference" => error.message, "expected_uris" => uris }
     end
 
+    # Why the retrieve filter came back empty: the policy denies the whole set
+    # when a URI names several rows or a row the viewer may not read.
+    def filter_diagnosis(uris)
+      decision = Rag::KnowledgeScopePolicy.authorize_retrieval_set(uris, viewer_account: @account)
+      {
+        "viewer_account_id" => @account.id, "policy" => decision.status.to_s,
+        "rows" => uris.to_h do |uri|
+          rows = KbDocument.where(s3_key: [ uri.delete_prefix("s3://#{PRODUCTION_BUCKET}/"), uri ]).select { |row| row.canonical_uri == uri }
+          [ uri, rows.map { |row| { "id" => row.id, "account_id" => row.account_id, "knowledge_scope" => row.knowledge_scope } } ]
+        end
+      }
+    end
+
     def catalog_document(key)
       found = KbDocument.find_by(account: @account, s3_key: key)
       return found if found
@@ -714,7 +809,10 @@ module Stage1Live
     end
 
     def replay_user
-      User.find_or_create_by!(account: @account, email: "stage1-live@danebo.local") do |user|
+      # The email is unique across accounts. Account 3 keeps the address of
+      # the runs already recorded.
+      email = @account.id == 3 ? "stage1-live@danebo.local" : "stage1-live-a#{@account.id}@danebo.local"
+      User.find_or_create_by!(account: @account, email: email) do |user|
         user.password = SecureRandom.hex(24)
       end
     end
@@ -752,7 +850,7 @@ module Stage1Live
         ENV["RAG_PHOTO_LOCAL_STORE"] = ROOT.join("local_field_photos").to_s
         ENV["RAG_LOCAL_PASS_ALLOWED_CALLS"] += ",#{Rag::GuardedPhotoVision::OPERATION}@#{Rag::GuardedPhotoVision::TRACKING_MODEL}"
       end
-      interpreter = Rag::LocalPassLedger.price(MODEL, Rag::TurnInterpreter::PROMPT.length + 8_000, Rag::TurnInterpreter::MAX_TOKENS)
+      interpreter = Rag::LocalPassLedger.price(MODEL, Rag::TurnInterpreter.system_prompt.length + 8_000, Rag::TurnInterpreter::MAX_TOKENS)
       generator = Rag::LocalPassLedger.price(MODEL, Rag::CompanionDirectAnswer::SYSTEM_PROMPT.length + 48_000, 4_000)
       rerank = Rag::LocalPassLedger.price(RERANK, RERANK_CHARS, 0)
       ENV["RAG_LOCAL_PASS_COST_CAP_USD"] = ((interpreter + generator + rerank) * 2).to_s("F")
@@ -782,7 +880,7 @@ module Stage1Live
     end
 
     def full_mode?
-      ENV["STAGE1_FULL"] == "otis"
+      %w[otis thyssen].include?(ENV["STAGE1_FULL"])
     end
 
     PHOTO_SOURCES = PhotoPrep::SOURCES.transform_values { |row| row.fetch("file") }.freeze
@@ -812,6 +910,111 @@ module Stage1Live
       end
       record_spend
       @results.size == 6 && @results.all? { |row| row["accepted"] } ? 0 : 2
+    end
+
+    # Case 23, Fermator VF5+, T1 to T3, from a new case. Text only. The same
+    # stop as Otis: a turn that did not complete is not followed.
+    def run_full_case23
+      @account = owner_account!(FERMATOR)
+      @user = replay_user
+      documents = identity_documents(FERMATOR)
+      turns = @cases.fetch("23").fetch("turns")
+      probe = probe_documents!(documents, turns.fetch(0).fetch("message"))
+      File.write(@run_dir.join("fermator_probe.json"), JSON.pretty_generate(probe))
+      puts JSON.generate(probe.except("filter"))
+      raise Halt.new("fermator retrieve probe failed", probe) unless probe["accepted"]
+
+      @results = []
+      @abandoned_usage = []
+      @full_case = nil
+      (1..3).each do |number|
+        label = "Fermator T#{number}"
+        message = turns.fetch(number - 1).fetch("message")
+        summary = full_text_turn(number, label, message, documents)
+        @results << summary
+        break unless summary["turn_status"] == "completed"
+      end
+      record_spend
+      @results.size == 3 && @results.all? { |row| row["accepted"] } ? 0 : 2
+    end
+
+    # Case 28 B of the guion document, T1 to T5, from a new case. The
+    # schematic is attached at T4 with the RA-53/P28 reading. A turn that does
+    # not complete stops the run: the next one would not start from its state.
+    # A turn the rubric rejects is recorded and the chain goes on, so one
+    # paid run shows every divergence.
+    def run_full_thyssen
+      @full_thyssen = true
+      documents = documents_for("28")
+      probe = probe_thyssen_filter!
+      File.write(@run_dir.join("thyssen_probe.json"), JSON.pretty_generate(probe))
+      puts JSON.generate(probe.except("filter"))
+      raise Halt.new("thyssen retrieve probe failed", probe) unless probe["accepted"]
+
+      ActiveJob::Base.queue_adapter = :inline
+      @results = []
+      @abandoned_usage = []
+      @vision_files = []
+      @full_case = nil
+      @prepared = { THYSSEN_B_PHOTO_TURN => thyssen_photo }
+      THYSSEN_B.each.with_index(1) do |message, number|
+        label = "Thyssen T#{number}"
+        summary = if number == THYSSEN_B_PHOTO_TURN
+          full_photo_turn(number, label, message, documents)
+        else
+          full_text_turn(number, label, message, documents)
+        end
+        @results << summary
+        break unless summary["turn_status"] == "completed"
+      end
+      record_spend
+      @results.size == THYSSEN_B.size && @results.all? { |row| row["accepted"] } ? 0 : 2
+    end
+
+    # The guard accepts one frame, 576x448. The source stays the guion
+    # attachment; the bytes vision reads are the fitted copy, recorded apart.
+    def thyssen_photo
+      source = ENV["STAGE1_PHOTO_THYSSEN"].presence || THYSSEN_PHOTO.to_s
+      raise Halt, "thyssen photo missing: #{source}" unless File.file?(source)
+
+      destination = @run_dir.join("photos", "thyssen-t#{THYSSEN_B_PHOTO_TURN}.jpg")
+      done = PhotoPrep.prepare(source, destination, expected_sha256: (ENV["STAGE1_PHOTO_THYSSEN"].present? ? nil : THYSSEN_PHOTO_SHA))
+      File.write(@run_dir.join("photos.json"), JSON.pretty_generate("T#{THYSSEN_B_PHOTO_TURN}" => done))
+      Pathname(done.fetch("prepared"))
+    end
+
+    def full_photo_turn(number, label, message, documents)
+      directory = @run_dir.join(label.downcase.tr(" ", "-"))
+      FileUtils.mkdir_p(directory)
+      Rag::LocalPassLedger.reset!
+      @usage = []
+      opened = @full_case && Rag::ActiveEpisode.parse(@full_case.reload.technical_state.except("case_evidence"))
+      capture_turn(label, directory, opened) do
+        send_photo_turn(number, label, message, directory, documents)
+      end
+    end
+
+    def full_text_turn(number, label, message, documents)
+      directory = @run_dir.join(label.downcase.tr(" ", "-"))
+      FileUtils.mkdir_p(directory)
+      Rag::LocalPassLedger.reset!
+      @usage = []
+      opened = @full_case && Rag::ActiveEpisode.parse(@full_case.reload.technical_state.except("case_evidence"))
+      capture_turn(label, directory, opened) do
+        if @full_case
+          send_turn(@full_case.reload, message, label, directory)
+        else
+          admission = FieldCases::OpenText.call(
+            account: @account, user: @user, creation_key: SecureRandom.uuid,
+            client_submission_id: SecureRandom.uuid, message: message,
+            document_ids: documents.map(&:id), locale: "es"
+          )
+          raise Halt, "open #{admission.status}: #{admission.error}" unless admission.status == :ok
+
+          @full_case = admission.field_case.reload
+          finish_admitted_turn(@full_case, admission, message, label, directory)
+        end
+      end
     end
 
     def full_turn(number, label, message, documents)

@@ -10,13 +10,14 @@ require "test_helper"
 class Rag::OtisCase29LiveRun2Test < ActiveSupport::TestCase
   RUN = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/otis_case29_live_20261120T133511Z.json").read).fetch("turns")
 
-  # What the guard still removes, and why it is right to: «clase W, es decir,
-  # advertencia» (the row says W, not advertencia), the 694/894 "discrepancy"
+  # What the guard still removes, and why it is right to: the gloss
+  # «es decir, advertencia» (the row says class W and does not say advertencia;
+  # the class stays, with the same [1]), the 694/894 "discrepancy"
   # (an I/O number is not the parameter) and the rear door RDCL claim (no source
   # line ties it to this door).
   STILL_REMOVED = {
     "t1" => [],
-    "t2" => [ "En la tabla aparece como clase W, es decir, advertencia [1]." ],
+    "t2" => [ ", es decir, advertencia" ],
     "t3" => [ "Hay una discrepancia: [4] da DCL como I/O 894, y [1][2] lo citan como parámetro 694.",
               "Si la puerta fuera la trasera, la señal sería RDCL (695) [1][4]." ],
     "t4" => [ "Según [5], DCL figura como I/O-894 y, en [1], [2] y [3], como 694." ]
@@ -48,7 +49,11 @@ class Rag::OtisCase29LiveRun2Test < ActiveSupport::TestCase
   end
 
   test "T2 keeps what 0102 means with the three signals" do
-    assert_includes backing("t2").text, "faltó alguna de las señales DCL, DFC o DW [2][3]"
+    text = backing("t2").text
+
+    assert_includes text, "faltó alguna de las señales DCL, DFC o DW [2][3]"
+    assert_includes text, "En la tabla aparece como clase W [1]."
+    assert_not_includes text, "advertencia"
   end
 
   private

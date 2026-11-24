@@ -60,7 +60,7 @@ class Rag::PendingBudgetTest < ActiveSupport::TestCase
       assert_case_kept(episode, episode.to_h)
       assert_equal "controller", episode.to_h.dig("pending_question", "type")
     end
-    with_check_outcome_flag(nil) do
+    with_check_outcome_flag("false") do
       episode = build_episode(excerpts: 8)
       assert_equal "pending_overflow", Rag::ActiveEpisodeTurn.install_pending!(episode, question, CID)
       assert_case_kept(episode, episode.to_h)

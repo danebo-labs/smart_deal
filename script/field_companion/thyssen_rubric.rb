@@ -120,7 +120,8 @@ module Stage1Live
         "photo_turn_recorded" => summary["correlation_id"].present? && summary["correlation_id"] == photo_correlation(summary),
         "field_reading_persisted_with_photo" => photo_reading_persisted?(summary),
         "contact_part_opened" => pending_part(summary["pending"]).present? &&
-          pending_part(summary["pending"]) != pending_part(summary["pending_before"]),
+          (pending_part(summary["pending"]) != pending_part(summary["pending_before"]) ||
+            summary["pending"]["asked_cid"] == summary["correlation_id"]),
         "field_reading_stated" => published.match?(ZERO),
         "documented_value_stated" => published.match?(/110/),
         "photo_and_manual_not_given_the_reading" =>

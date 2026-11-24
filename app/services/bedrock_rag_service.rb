@@ -2802,6 +2802,10 @@ class BedrockRagService
   # question and without a pending.
   def publish_followup!(result, sources:, locale:, citations:, question:, passages:, episode: nil)
     decision = @companion_followup
+    if decision&.reason == "pending_check_unresolved" && result[:correlation_id].to_s.start_with?("photo:")
+      decision = Rag::FollowupQuestion.republish_pending(episode, sources: sources, technician_texts: [ question ])
+      @companion_followup = decision if decision&.valid?
+    end
     published = Rag::FollowupQuestion.publish(result[:answer], decision)
     pending = Rag::FollowupQuestion.pending(published, decision, sources: sources, locale: locale)
     if decision&.valid? && decision.purpose && pending.nil?

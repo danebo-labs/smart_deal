@@ -70,6 +70,14 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   end
 
   test "the diagnostic contract follows the original Thyssen B messages through a reloaded photo case" do
+    run_diagnostic_thyssen
+  end
+
+  test "case 118 photo republishes the contact question and T5 settles that same part" do
+    run_diagnostic_thyssen(photo_continuation: true)
+  end
+
+  def run_diagnostic_thyssen(photo_continuation: false)
     ENV["FIELD_CHECK_OUTCOME"] = "true"
     manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
     chunks = JSON.parse(Rails.root.join("test/fixtures/field_companion/thyssen_ea_t4/chunks.json").read).fetch("rows")
@@ -80,8 +88,21 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     previous = nil
 
     Stage1Live::THYSSEN_B.zip(diagnostic_thyssen_steps).each.with_index(1) do |(message, (diagnosis, quote, draft)), number|
+      if photo_continuation && number == 3
+        draft = draft.sub("¿Qué observaste sobre la confirmación eléctrica del cierre?", "¿El contacto de enganche quedó cerrado o abierto según lo que observaste?")
+      elsif photo_continuation && number == 4
+        quote = nil
+        draft = draft.sub(" finalidad=\"diagnostic\"", "")
+      end
       tool = diagnostic_thyssen_tool(message, number, diagnosis, quote, previous)
-      cassette = Cassette.new(rows, @account.id, manual.canonical_uri, answer: draft, tool: tool)
+      tools = if [ 2, 5 ].include?(number)
+        stale = tool.merge("diagnosis" => diagnosis.merge("status" => "persists", "symptom" => "la puerta de piso quedó abierta"))
+        stale = stale.except("part_replies") if number == 2
+        [ stale, tool ]
+      else
+        tool
+      end
+      cassette = Cassette.new(rows, @account.id, manual.canonical_uri, answer: draft, tool: tools)
       result = with_providers(cassette, image: photo_bytes) do
         if number == 4
           run_photo(manual, cassette, question: message, case_id: kase.id, image: photo_bytes)
@@ -90,7 +111,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
         end
       end
       assert_equal "completed", result[:status], "T#{number}: #{result.inspect}"
-      assert_equal 1, result[:calls].fetch("interpreter")
+      assert_equal([ 2, 5 ].include?(number) ? 2 : 1, result[:calls].fetch("interpreter"))
       assert_equal 1, result[:calls].fetch("generator")
       assert_equal 1536, cassette.interpreter_payload.fetch(:max_tokens)
       assert_includes cassette.interpreter_payload.fetch(:tools).sole.dig(:input_schema, :required), "diagnosis"
@@ -104,6 +125,10 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
         assert_equal quote, Rag::AnswerContract.reply_slice(reply, message)
       end
       if number < 5
+        if photo_continuation && number == 4
+          assert_equal previous["id"], episode.pending_question["id"]
+          assert_equal turn.correlation_id, episode.pending_question["asked_cid"]
+        end
         previous = episode.pending_question
         assert_equal "diagnostic", previous&.dig("purpose"), "T#{number}: #{published}"
         assert_equal previous["question"], Rag::PendingQuestion.from_publication(published, locale: :es)&.dig("question")
@@ -277,6 +302,9 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       return tool.merge("move" => "report", "assertions" => TOOL["assertions"].reject { |row| row["span"] == "FDN Universal" })
     end
 
+    if quote.nil?
+      return tool.merge("move" => "follow_up", "observations" => [ message.split(". Te adjunto").first ])
+    end
     tool["part_replies"] = [ { "question_id" => pending["id"], "part_id" => pending.fetch("parts").sole["id"], "state" => "complete", "quote" => quote } ]
     if number == 5
       tool["observations"] += [ "Con la puerta cerrada y trabada P28 volvió a +110 Vcc", "la maniobra se completa", "EA desapareció" ]
@@ -414,7 +442,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     private
 
     def tool_reply
-      content = [ { type: :tool_use, id: "tool-1", name: "turn_perception", input: @tool } ]
+      content = [ { type: :tool_use, id: "tool-1", name: "turn_perception", input: (@tool.is_a?(Array) ? @tool.shift : @tool) } ]
       message(@tool_stop, content)
     end
 

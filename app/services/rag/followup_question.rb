@@ -145,6 +145,21 @@ module Rag
       stored
     end
 
+    # A photo can add evidence without answering the active field question.
+    # Republish only that already asked question, keeping its identity.
+    def republish_pending(episode, sources:, technician_texts:)
+      question = episode&.pending_question
+      return unless question&.dig("purpose").present? && Array(question["targets"]).empty?
+
+      parts = AnswerContract.open_parts(episode)
+      return unless parts.one? && parts.sole["text"] == question["question"]
+
+      part = parts.sole
+      field = extract('<seguimiento origen="terreno">' + question["question"] + '</seguimiento>')
+      field = field.with(part: "#{question['id']}.#{part['id']}", datum: part["text"].squish)
+      decide(field, sources: sources, technician_texts: technician_texts, episode: episode, unconfirmed_reference: true)
+    end
+
     def pending_continuation(field, episode, pending)
       unresolved = AnswerContract.unresolved_diagnostic_checks(episode).select { |row| row["question_id"] == pending["id"] }
       return [] if unresolved.empty?

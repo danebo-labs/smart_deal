@@ -139,6 +139,21 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
     end
   end
 
+  test "a photo can republish the outstanding field question under its original ids" do
+    with_check_outcome_flag("true") do
+      question = "Con la puerta cerrada y enganchada, ¿el contacto de enganche del trinco quedó cerrado o abierto, según lo que observaste?"
+      ask(question, purpose: "unclassified")
+      message = "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-."
+      decision = Rag::FollowupQuestion.republish_pending(@episode, sources: [], technician_texts: [ message ])
+      assert decision.valid?, decision.reason
+      pending = Rag::FollowupQuestion.pending(decision.question, decision, sources: [], locale: :es)
+      assert_equal "q1", pending["id"]
+      assert_equal "p1", pending.fetch("parts").sole["id"]
+      assert_nil Rag::ActiveEpisodeTurn.install_pending!(@episode, pending, "photo:result")
+      assert_equal "photo:result", reload_episode.pending_question["asked_cid"]
+    end
+  end
+
   private
 
   def with_owner_mode

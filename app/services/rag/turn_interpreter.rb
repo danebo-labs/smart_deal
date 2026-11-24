@@ -297,17 +297,20 @@ module Rag
         )
       end
       stage = STAGE_PERCEPTION
-      perception = TurnPerception.build(
-        raw, turn: @turn, episode: @episode, catalog: @catalog, viewer_account: @viewer_account,
-        require_work_change_evidence: @session.is_a?(FieldCases::TurnContext)
-      )
+      perception = build_perception(raw)
+      if CheckOutcomeFlag.enabled? && @session.is_a?(FieldCases::TurnContext) && raw.is_a?(Hash) &&
+          raw.deep_stringify_keys.key?("diagnosis") && diagnostic_repair_needed?(raw.deep_stringify_keys, perception)
+        repaired, repair_usage = repair_diagnosis(client, params)
+        perception = repaired if repaired
+        latency_ms = elapsed_since(started)
+      end
       Result.new(
         perception: perception,
         fallback: !perception.valid,
         status: perception.valid ? "ok" : perception.invalid_reason,
         latency_ms: latency_ms,
-        input_tokens: usage_token(usage, :input_tokens),
-        output_tokens: usage_token(usage, :output_tokens),
+        input_tokens: usage_token(usage, :input_tokens).to_i + usage_token(repair_usage, :input_tokens).to_i,
+        output_tokens: usage_token(usage, :output_tokens).to_i + usage_token(repair_usage, :output_tokens).to_i,
         model_id: TRACKING_MODEL_ID,
         error_class: nil,
         error_reason: nil,
@@ -328,6 +331,42 @@ module Rag
         error_reason: reason,
         stage: stage
       )
+    end
+
+    def build_perception(raw)
+      TurnPerception.build(
+        raw, turn: @turn, episode: @episode, catalog: @catalog, viewer_account: @viewer_account,
+        require_work_change_evidence: @session.is_a?(FieldCases::TurnContext)
+      )
+    end
+
+    def diagnostic_repair_needed?(raw, perception)
+      perception.diagnosis.nil? ||
+        (raw["move"] == "answer_pending" && AnswerContract.open_parts(@episode).any? && perception.part_replies.empty?)
+    end
+
+    def repair_diagnosis(client, params)
+      retry_params = params.deep_dup
+      retry_params[:system].first[:text] += <<~TEXT
+
+        The previous tool output had invalid literal evidence or omitted the answer to a check it marked as answered. Reassess the same current turn once. Copy symptom and test ONLY from turn, never from work_context. When this turn does not report whether the original symptom continues, use undetermined and omit symptom and test. If the turn directly answers a published check, provide its exact ids, literal evidence and part_replies even if the technician also describes a repair. A negative report can select the negative alternative by implication. A downstream reading alone does not establish the physical state of the upstream component. Use follow_up when the turn adds related evidence but does not answer the check.
+      TEXT
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      ValidationCapture.record("diagnostic_repair", "reason" => "invalid_proposal_or_missing_reply")
+      record_interpreter_request(retry_params)
+      response = invoke_converse(client, retry_params)
+      usage = response.usage
+      track_paid_call(usage, elapsed_since(started))
+      record_interpreter_response(response)
+      replacement = extract_tool_input(response.output&.message&.content)
+      record_interpreter_raw(replacement)
+      return [ nil, usage ] if replacement.nil? || (response.respond_to?(:stop_reason) && response.stop_reason.to_s == "max_tokens")
+
+      candidate = build_perception(replacement)
+      [ (candidate if candidate.valid && candidate.diagnosis), usage ]
+    rescue StandardError => error
+      record_interpreter_failure(error, failure_reason(error), STAGE_CONVERSE, result: "diagnostic_repair_failed")
+      [ nil, nil ]
     end
 
     # Each converse is one physical attempt. The SDK client does not add

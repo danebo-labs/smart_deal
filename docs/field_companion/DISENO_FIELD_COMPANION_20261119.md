@@ -359,6 +359,14 @@ La prueba integrada usa `Stage1Live::THYSSEN_B`, el archivo original de T4 verif
 
 Para la revisión posterior, el runner existente acepta `STAGE1_FULL=thyssen`, `STAGE1_FULL=otis` y `STAGE1_FULL=case23`. El recorrido Thyssen debe mostrar el objetivo contextual en el resumen y conservar los ids entre la pregunta publicada y las respuestas de T3 y T5. Revisar por turno `diagnostic`, `diagnostic_followup`, `outcome`, `published.txt` y `reloaded_state.json`. Si una prueba falla, localizar el primer evento divergente antes de ajustar el siguiente turno. Esta revisión queda pendiente de una autorización nueva.
 
+### Caso 118 · Reparación offline
+
+La corrida `20261124T170022Z` dio 2/5. En T2 y T5, `interpreter_raw` 6 atribuyó al turno un síntoma del historial y la percepción 7 rechazó el diagnóstico. T2 también omitió el vínculo con el pendiente. T5 entró a la interpretación histórica y perdió una respuesta negativa válida por significado. El intérprete contextual pide evidencia del mensaje corriente y permite una única reparación si el diagnóstico es inválido o se declara respondida una parte y se omite su vínculo. Conserva los límites y registra la llamada adicional.
+
+T4 sí entregó una lectura, pero esa lectura no determina por sí sola el estado físico del contacto. El seguimiento 44 se rechazó por falta de vínculo. Si la foto añade evidencia y queda una sola pregunta de terreno vigente, la publicación puede volver a mostrar esa pregunta validada con los mismos identificadores. T4 aporta la correlación de publicación. T5 asienta la respuesta a esa misma parte. La rúbrica exige publicación y recarga en el turno de foto, tanto para una parte nueva como para una reformulación vinculada.
+
+Se añadieron pruebas offline de recuperación en T2 y T5 con salidas simuladas y de continuidad real de texto, foto y recarga para ambos recorridos de T4. La generación nueva queda para una sola corrida con el runner.
+
 ## 8. Prompt para ejecutar la etapa autorizada
 
 > Implementa la etapa autorizada del rediseño de Danebo Field Companion. Lee primero `docs/field_companion/DISENO_FIELD_COMPANION_20261119.md` en el HEAD de trabajo, el registro de cierre de las etapas previas y las instrucciones del repositorio. Identifica el SHA real de partida y contrasta el diseño con el código actual. Si el código ya resuelve un punto, reutiliza la solución y actualiza la etapa con evidencia.

@@ -18,18 +18,21 @@ module Rag
     SYSTEM_PROMPT = SYSTEM_PROMPT_PATH.read.freeze
     # Stage 2, FIELD_CHECK_OUTCOME on. The follow-up question leaves the prose
     # and comes back as one field Ruby validates (Rag::FollowupQuestion).
-    FOLLOWUP_CONTRACT = <<~TEXT.strip
+    FOLLOWUP_FORMAT = <<~TEXT.strip
       Pregunta de seguimiento. No escribas preguntas dentro del texto. Si hace falta preguntar, termina con una sola línea en una de estas dos formas:
       <seguimiento origen="terreno">¿…?</seguimiento> cuando pides lo que el técnico observa, midió o hizo. No lleva cita ni valores, bornes o pasos que solo trae el manual.
       <seguimiento origen="manual" fuente="n">¿…?</seguimiento> cuando pides una comprobación que indica la fuente [n]. Usa solo bornes, señales y valores de esa fuente o los que dio el técnico. Si pides medir, conectar o ajustar, la fuente [n] tiene que indicar esa acción; no basta con que nombre los bornes y su función.
       El campo contiene solo la pregunta y acaba en «?». Integra cualquier condición dentro de la pregunta. No añadas una instrucción, una segunda petición ni un «si todavía no» después del cierre.
+    TEXT
+    LEGACY_FOLLOWUP_RULES = <<~TEXT.strip
       Si el técnico reportó un impedimento y aún falta el resultado de corregirlo, deja la corrección como condición. En la misma pregunta pide cómo quedó el mecanismo y qué pasó con el síntoma o código original, si se conoce. El resultado posterior tiene prioridad sobre indagar el estado anterior o pasar a otro componente. Pon el motivo de la pregunta en la prosa antes del campo.
       Si hay «Partes anteriores aún pendientes para el seguimiento» y preguntas, añade parte="qN.pN" con el identificador de una de ellas y dato="…" con el fragmento literal de su pregunta que identifica el dato aún faltante. La pregunta final debe pedir ese dato, en tus propias palabras si conviene. Usa lo ya observado para no repetirlo. Una lista de causas o códigos del manual no justifica desviarse.
       Solo cambia de rama si una observación nueva hace innecesario pedir ese dato. Conserva parte y dato, y añade evidencia="…" copiando una de las observaciones nuevas ofrecidas y motivo="…" explicando por qué descarta o resuelve la parte anterior y qué decide la nueva pregunta. Si ninguna observación la desplaza, retómala.
       No preguntes lo que el técnico ya informó ni lo que declaró no verificado. Si cierras la comprobación y nada cambia la orientación, no escribas esa línea.
     TEXT
+    FOLLOWUP_CONTRACT = "#{FOLLOWUP_FORMAT}\n#{LEGACY_FOLLOWUP_RULES}".freeze
     DIAGNOSTIC_FOLLOWUP = <<~TEXT.freeze
-      Usa el estado y el objetivo de diagnóstico de este turno junto con las observaciones y fuentes. El objetivo orienta la pregunta, sin aportar por sí solo hechos ni permiso para actuar. Diferencia el resultado de la comprobación del estado de la avería. Si hace falta preguntar, marca finalidad="diagnostic" para una pregunta diagnóstica que pueda perder pertinencia y finalidad="safety" para una comprobación obligatoria de seguridad. Si la pregunta activa sigue abierta, el servidor conserva su texto e identificadores. Una pregunta distinta requiere que la comprobación activa ya esté respondida o retirada en el estado. Si consta respondida o retirada, formula únicamente el nuevo objetivo, sin copiar vínculos anteriores. En una apertura pregunta por un solo hallazgo pertinente. Separa el estado observable de un componente del estado eléctrico de un contacto diferente. Después de una intervención, el resultado del mecanismo y el del síntoma pueden formar una comprobación conjunta. Si citas una condición o valor de una tabla, enuncia el punto y conserva la condición de la fila en esa misma afirmación.
+      Usa el estado y el objetivo de diagnóstico de este turno junto con las observaciones y fuentes. El objetivo orienta la pregunta, sin aportar por sí solo hechos ni permiso para actuar. Diferencia el resultado de la comprobación del estado de la avería. Si hace falta preguntar, marca finalidad="diagnostic" para una pregunta diagnóstica que pueda perder pertinencia y finalidad="safety" para una comprobación obligatoria de seguridad. Si la pregunta activa sigue abierta, el servidor conserva su texto e identificadores. Una pregunta distinta requiere que la comprobación activa ya esté respondida o retirada en el estado. Si consta respondida o retirada, formula únicamente el nuevo objetivo, sin copiar vínculos anteriores. En una apertura pregunta por un solo hallazgo pertinente. Separa el estado observable de un componente del estado eléctrico de un contacto diferente. Si el técnico reportó un impedimento, la siguiente pregunta puede pedir cómo quedó el mecanismo y qué pasó con el síntoma después de corregirlo. Mantén la intervención como condición hasta que el técnico confirme que ocurrió. Una vez informado el resultado, avanza al dato causal que falta. Si citas una condición o valor de una tabla, enuncia el punto y conserva la condición de la fila en esa misma afirmación.
     TEXT
     PHOTO_READING_FOLLOWUP = <<~TEXT.strip
       Si este turno incluye un esquema y una lectura de terreno, separa la lectura y su condición de lo que muestra la imagen. Si la lectura no concuerda con la señal documentada y falta el estado del componente que entrega esa señal, prioriza preguntar qué observó o ya comprobó el técnico en ese componente, bajo la misma condición. Usa seguimiento de terreno. Distingue ese componente de los puntos que solo alimentan el circuito. No transformes su función documentada en una nueva medición ni le pidas repetir la lectura. Si el técnico ya informó el resultado funcional, aplica el cierre.
@@ -145,7 +148,7 @@ module Rag
         current = current_text(raw_question, merged, technician_turn, context: context, outcome: outcome,
                                note: note, photo_followup: photo_followup, diagnosis: diagnosis, episode: diagnostic_episode)
         messages = converse_messages(history, current)
-        system = system_prompt
+        system = system_prompt(contextual: diagnosis.present?)
         Prepared.new(
           params: params(system, messages),
           system: system,
@@ -200,8 +203,11 @@ module Rag
         updated
       end
 
-      def system_prompt
-        CheckOutcomeFlag.enabled? ? "#{SYSTEM_PROMPT.rstrip}\n\n#{FOLLOWUP_CONTRACT}" : SYSTEM_PROMPT
+      def system_prompt(contextual: false)
+        return SYSTEM_PROMPT unless CheckOutcomeFlag.enabled?
+
+        followup = contextual ? "#{FOLLOWUP_FORMAT}\n#{DIAGNOSTIC_FOLLOWUP.strip}" : FOLLOWUP_CONTRACT
+        "#{SYSTEM_PROMPT.rstrip}\n\n#{followup}"
       end
 
       def provider
@@ -367,7 +373,6 @@ module Rag
           note,
           (referral_note(technician_turn, outcome: outcome) unless diagnosis),
           (intervention_note(technician_turn, outcome, raw_question) unless diagnosis),
-          (DIAGNOSTIC_FOLLOWUP if diagnosis),
           diagnosis&.prompt(episode),
           photo_followup,
           outcome&.followup_context,

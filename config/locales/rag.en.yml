@@ -44,6 +44,7 @@ en:
     service_unavailable: "The service is not available for this question."
     generation_failed: "I could not generate this turn's orientation. The retrieved evidence is still available."
     companion_contract_invalid: "I could not prepare a reliable orientation for this turn; the case is kept."
+    next_step_missing: "The open check still needs an answer."
     diagnostic_reported_result: "In this test, you reported %{result}."
     case_write_conflict: "Another turn of this case was saved first. This answer was not published, so the sources already cited stay as they are. You can send the message again."
     unconfirmed_reference_withheld: "This equipment identity is not confirmed. %{references} That material is not applied as this job's procedure. Read the manufacturer and model on the controller cabinet nameplate and share them."

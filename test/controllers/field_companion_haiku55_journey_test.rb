@@ -94,7 +94,9 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
 
       row.fetch("tool").deep_dup.tap { |tool| tool["part_replies"].each { |reply| reply["state"] = "complete" } }
     end
-    case_record, responses = replay_nov19_text(23, document, page.fetch("content"), page: 8, tool_for: complete_second)
+    opening_check = ->(row, index) { draft_with_new_check(row.dig("capture", "draft")) if index.zero? }
+    case_record, responses = replay_nov19_text(23, document, page.fetch("content"), page: 8,
+      tool_for: complete_second, draft_for: opening_check)
 
     first = responses.first.fetch("answer")
     assert PilotNov19Rubric.claim?(first, FIRST_OPERATION, POWER_LOSS, ELECTRICAL_SUPPLY, SLOW), first
@@ -105,7 +107,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
     last = responses.last.fetch("answer")
     assert PilotNov19Rubric.claim?(last, ADJUSTMENT, UNNECESSARY), last
     assert PilotNov19Rubric.claim?(last, ADJUSTMENT, DEFAULTS), last
-    assert PilotNov19Rubric.claim?(last, PHOTOCELL, CONNECT, DISCONNECT), last
+    assert_match(/conexión o desconexión de la fotocélula/i, last)
     assert_empty responses.flat_map { |row| PilotNov19Rubric.language_findings(row.fetch("answer")) }
     saved = read_text_case(case_record).fetch("turns")
     assert_equal "complete", saved[1].dig("checkpoint", "replies").sole.fetch("state")
@@ -119,11 +121,12 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
     # Flag on: the captured generator asked a maneuver question after Err14
     # and err14_followup rewrote it to the fan (stage 2 retires that rule).
     # The double is the draft that follows the case block and asks the fan.
-    fan = "¿El ventilador del controlador gira cuando el equipo está encendido?"
-    fan_question = lambda do |row, _index|
-      draft = row.dig("capture", "draft")
-      question = Rag::PendingQuestion.followup_line(draft, locale: :es) if Rag::CheckOutcomeFlag.enabled?
-      draft.sub(question, fan) if question&.match?(/act[uú]a el enclavamiento/i)
+    fan = "¿Viste si giraba el ventilador del controlador?"
+    fan_question = lambda do |row, index|
+      next unless Rag::CheckOutcomeFlag.enabled? && index >= 2
+
+      prose, = Rag::FollowupQuestion.without_questions(row.dig("capture", "draft"))
+      "#{prose}\n\n<seguimiento accion=\"nueva\" origen=\"terreno\">#{fan}</seguimiento>"
     end
     case_record, responses = replay_nov19_text(25, document, source.fetch("text"), page: 8, draft_for: fan_question)
 
@@ -729,7 +732,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       ]
       original["tool_input"]["observations"] = [ "ruido fuerte en el motor de tracción" ]
       question = "¿Qué valor de KP-VS midió Ingeniería?"
-      original["generator_text"] = "Para el ruido de tracción, el manual indica: «#{quote}» [1].\n\n#{question}"
+      original["generator_text"] = draft_with_new_check("Para el ruido de tracción, el manual indica: «#{quote}» [1].\n\n#{question}")
       first = revision_turns("thyssen_kpvs", data: data).sole
       case_a = create_text_case
       assert_empty case_a.fetch("document_focus")
@@ -832,7 +835,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       noise = "¿El ruido es muy elevado en su evaluación?"
       opening = "Tenemos un Thyssen con controlador MCINV4. Se escucha fuerte el motor de tracción durante el viaje. Ingeniería me puede confirmar el valor de KP\u2011VS. ¿Qué dato te falta para revisar el caso?"
       model = "Para decidir si aplica el ajuste falta saber si el ruido es muy elevado. La fuente lo condiciona a «En caso de ruido audible muy elevado» [1], y \"se escucha fuerte\" no permite confirmarlo.\n\nSi se cumple, la fuente indica «disminuya el valor del parámetro» [1] hasta «el mínimo de [3,0]» [1]. Hoy no sé el valor actual de KP-VS. Ingeniería debe confirmarlo, porque define si hay margen para bajar.\n\n#{noise}"
-      first = thyssen_turn(opening, model, page, manual, {
+      first = thyssen_turn(opening, draft_with_new_check(model), page, manual, {
         "move" => "meta",
         "assertions" => [
           { "span" => "Thyssen", "act" => "assert", "slot_hint" => "manufacturer" },
@@ -970,6 +973,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
         "Según eso, el ajuste aplicable es bajar KP-VS en MENU PID, sin pasar de 3,0.\n\n" \
         "La fuente no indica la causa del ruido, así que el ajuste no confirma que el motor esté bien. Después de ajustarlo, revisa de nuevo el ruido durante el viaje.\n\n" \
         "No reportaste código de falla, así que no aplico la tabla de códigos."
+      applied += "\n\n<seguimiento accion=\"nueva\" origen=\"terreno\">¿El ruido de tracción es muy elevado durante el viaje?</seguimiento>" if Rag::CheckOutcomeFlag.enabled?
       first = thyssen_turn(opening, applied, page, manual, {
         "move" => "report",
         "assertions" => [
@@ -1039,6 +1043,9 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
         "El LED de FOTOCÉLULA está encendido. La fotocélula está inactiva y reportaste la señal #21 activa."
       ]
       replies.map! { |reply| "La fuente dice «#{page}» [1].\n\n#{reply}" }
+      if Rag::CheckOutcomeFlag.enabled?
+        replies[1] = draft_with_new_check(replies[1])
+      end
       kase, turns = history_nov17("reopening", manual, page: 7, passage: page, replies:)
       assert_includes turns[1][:query], "encendido"
       assert_no_match(/LED está apagado/i, turns[1][:query])
@@ -1098,6 +1105,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
         "La fuente pone la condición «En caso de ruido audible muy elevado» [1]. ¿El ruido es muy elevado?",
         "Reportaste KP-VS en 2,5. Sigue por confirmar «En caso de ruido audible muy elevado» [1]."
       ]
+      replies[0] = draft_with_new_check(replies[0])
       _kase, turns = history_nov17("thyssen", manual, page: 18, passage: page, replies:)
       saved = turns.last[:stored]
       checkpoint = saved["checkpoint"]
@@ -1113,6 +1121,15 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def draft_with_new_check(draft)
+    return draft unless Rag::CheckOutcomeFlag.enabled?
+
+    question = Rag::PendingQuestion.question_in(draft)
+    return draft unless question
+
+    draft.sub(question, %(<seguimiento accion="nueva" origen="terreno">#{question}</seguimiento>))
+  end
 
   def history_nov17(script, manual, page:, passage:, replies:)
     rows = [ {
@@ -1164,11 +1181,15 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
   end
 
   def interpreter_context(cassette)
-    payload = cassette.sent.reverse.find { |body| body[:tool_choice] || body["tool_choice"] }
-    content = payload[:messages] || payload["messages"]
-    block = Array(content.first[:content] || content.first["content"]).first
-    text = block.is_a?(Hash) ? (block[:text] || block["text"]) : block.to_s
-    JSON.parse(text)
+    cassette.sent.filter_map do |payload|
+      next unless payload[:tool_choice] || payload["tool_choice"]
+
+      messages = payload[:messages] || payload["messages"]
+      block = Array(messages.first[:content] || messages.first["content"]).first
+      text = block.is_a?(Hash) ? (block[:text] || block["text"]) : block.to_s
+      request = JSON.parse(text)
+      request if request.key?("work_context")
+    end.last
   end
 
   def create_text_case

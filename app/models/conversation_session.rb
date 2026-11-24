@@ -217,6 +217,13 @@ class ConversationSession < ApplicationRecord
           conversation_session_id: id
         }
       )
+      if next_step && result.reason
+        conflict_result = case_write_conflict(
+          status: "case_conflict", expected_episode_id: expected, current_episode_id: current_id,
+          expected_revision: expected_case_revision, current_revision: case_column_revision, correlation_id:
+        )
+        next
+      end
       remember_turn_causal!(stored_episode, result.state)
       persist_user_turn!(stored_episode, result, content, user_id, correlation_id, now)
     end
@@ -225,7 +232,7 @@ class ConversationSession < ApplicationRecord
   end
 
   # History stays truncated. pending_fact is calculated from the full reply.
-  def record_assistant_turn!(content, user_id:, correlation_id:, pending_question: nil, expected_episode_id: nil, writer: "assistant", focus_ids: nil, prompt_reply: nil, case_evidence: nil, outcome: nil, expected_case_revision: nil)
+  def record_assistant_turn!(content, user_id:, correlation_id:, pending_question: nil, expected_episode_id: nil, writer: "assistant", focus_ids: nil, prompt_reply: nil, case_evidence: nil, outcome: nil, expected_case_revision: nil, next_step: nil)
     if writer == "photo_assistant" && archived_photo_reply?(correlation_id, content)
       return :applied
     end
@@ -327,7 +334,7 @@ class ConversationSession < ApplicationRecord
         text: content.to_s,
         now: Time.current,
         correlation_id: correlation_id,
-        pending_question: pending_question
+        pending_question:, next_step:
       )
       remember_turn_causal!(stored_episode, result.state)
       history = conversation_history.last(MAX_HISTORY - 1)
@@ -1258,8 +1265,7 @@ class ConversationSession < ApplicationRecord
     if perception.diagnosis && !perception.move.in?(%w[meta unclear])
       remember_diagnostic_turn(correlation_id, perception.diagnosis)
       Rag::ValidationCapture.record("diagnostic_turn", perception.diagnosis.to_trace.merge(
-        "closes_in_scope" => perception.diagnosis.closes?(working),
-        "unresolved" => Rag::AnswerContract.unresolved_diagnostic_checks(working).map { |row| row.except("text") }
+        "required" => Rag::AnswerContract.required_checks(working).map { |row| row.except("text") }
       ))
     end
     record_check_outcome!(working, perception, correlation_id)

@@ -588,7 +588,7 @@ module Rag
 
           reply["sp"] = spans
         end
-        if item["src"] == "photo"
+        if item["src"] == "photo" && state != "deferred"
           next unless reply.key?("a") && state.in?(%w[complete partial])
 
           reply["src"] = "photo"
@@ -603,6 +603,29 @@ module Rag
           next unless reply["purpose"] == "diagnostic" && reason.present? && reason.length <= TurnPerception::MAX_MISSING_CHARS && reply.key?("a")
 
           reply["why"] = reason
+        end
+        if state == "deferred"
+          why = item["why"]
+          next unless reply["purpose"] == "diagnostic" && reply["asked_cid"] && why.is_a?(String) && why.present? &&
+            why.length <= PendingQuestion::MAX_WHY_CHARS
+
+          case item["src"]
+          when "manual"
+            next unless item["doc"].is_a?(String) && item["doc"].present? && item["doc"].length <= 240 &&
+              item["page"].is_a?(String) && item["page"].present? && item["page"].length <= 12
+
+            reply.merge!(item.slice("doc", "page"))
+          when "technician", "photo"
+            next unless reply.key?("a") && reply["b"] > reply["a"]
+            if item["src"] == "photo"
+              next unless item["photo_cid"].is_a?(String) && item["photo_cid"].length.between?(1, 100)
+
+              reply["photo_cid"] = item["photo_cid"]
+            end
+          else
+            next
+          end
+          reply.merge!(item.slice("src", "why"))
         end
         targets = Array(item["t"]).filter_map { |row| PendingQuestion.documented_target(row) }.first(2)
         reply["t"] = targets if targets.any?

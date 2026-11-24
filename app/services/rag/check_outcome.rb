@@ -45,7 +45,7 @@ module Rag
     Unverified = Data.define(:kind, :text, :correlation_id, :turn)
 
     attr_reader :correlation_id, :move, :perception_move, :active, :closed, :unverified, :open_parts,
-                :missing_references
+                :missing_references, :required, :deferred
 
     # The outcome stored on the session this turn, else the one the episode
     # and the correlation give. Both are the same reading.
@@ -76,6 +76,8 @@ module Rag
       @closed = []
       @unverified = []
       @open_parts = []
+      @required = []
+      @deferred = []
       @missing_references = []
       compute if AnswerContract.active?(@episode)
       @move = derive_move
@@ -147,8 +149,23 @@ module Rag
       perception_move.present? && (perception_move == "answer_pending") != answered_this_turn?
     end
 
+    def turn_number
+      turn_of(correlation_id)
+    end
+
+    def symptom_context(diagnosis)
+      return unless diagnosis
+
+      [
+        "Estado del síntoma original en este turno: #{diagnosis.status}.",
+        ("Resultado declarado: «#{diagnosis.symptom}»." if diagnosis.symptom),
+        ("Prueba declarada: «#{diagnosis.test}»." if diagnosis.test),
+        ("Objetivo de la revisión: #{diagnosis.objective}. Contrástalo con las fuentes." if diagnosis.objective)
+      ].compact.join("\n")
+    end
+
     def empty?
-      active.empty? && closed.empty? && unverified.empty?
+      active.empty? && closed.empty? && unverified.empty? && required.empty? && deferred.empty?
     end
 
     def to_trace
@@ -174,6 +191,11 @@ module Rag
         "stored" => Array(@report["stored"]),
         "refused" => Array(@report["refused"])
       }
+      if contextual?
+        trace["required"] = required
+        trace["deferred"] = deferred
+        trace["turn"] = turn_number
+      end
       retirements = Array(@episode&.replies).select { |reply| reply["state"] == "obsolete" && reply["cid"] == correlation_id }
       trace["retirements"] = retirements.map { |reply| reply.slice("q", "p", "id", "why", "of") } if retirements.any?
       trace["missing"] = @report["missing"] if @report["missing"].present?
@@ -185,6 +207,22 @@ module Rag
       return [] if @conflicts.blank? && empty?
 
       out = [ HEADING ]
+      out << "Turno #{turn_number} del caso." if contextual? && turn_number
+      if required.any?
+        out << "Comprobaciones requeridas. Si repites una, explica qué dato falta:"
+        required.each do |row|
+          ref = "#{row['question_id']}.#{row['part_id']}"
+          prefix = @episode.pending_question&.dig("id") == row["question_id"] ? ACTIVE_PREFIX : "-"
+          head = "#{prefix} #{ref} (#{row['purpose'] == 'safety' ? 'seguridad' : 'diagnóstico'})"
+          head += " «#{row['text']}»" if row["text"]
+          head += " Motivo de la pregunta: #{row['why']}." if row["why"]
+          out << head
+        end
+      end
+      deferred.each do |row|
+        question = " «#{row['text']}»" if row["text"]
+        out << "- #{row['q']}.#{row['p']}#{question}: aplazada por Danebo. #{row['why']}"
+      end
       active.each { |part| out << active_line(part) }
       if closed.any?
         out << "Comprobaciones anteriores (el texto se reconstruye del historial):"
@@ -215,9 +253,26 @@ module Rag
 
     private
 
+    def contextual?
+      CheckOutcomeFlag.enabled? && @session.is_a?(FieldCases::TurnContext)
+    end
+
     def compute
       question = @episode.pending_question.is_a?(Hash) ? @episode.pending_question : {}
       replies = Array(@episode.replies).select { |reply| reply.is_a?(Hash) }
+      if contextual?
+        @required = AnswerContract.required_checks(@episode).map do |row|
+          text = row["text"] || history_question("id" => row["part_id"], "cid" => row["reply_cid"], "asked_cid" => row["asked_cid"])
+          if question["id"] == row["question_id"]
+            row = row.merge("why" => question["why"], "asked_cid" => row["asked_cid"] || prior_publication_cid(text))
+          end
+          row.merge("text" => text).compact
+        end
+        @deferred = replies.select { |reply| reply["state"] == "deferred" }.map do |reply|
+          reply.merge("text" => history_question(reply)).compact
+        end
+      end
+      replies = replies.reject { |reply| reply["state"] == "deferred" }
       mine = @correlation_id.empty? ? [] : replies.select { |reply| reply["cid"] == @correlation_id }
       mine_ids = mine.pluck("id")
       @open_parts = AnswerContract.open_parts(@episode).pluck("id")
@@ -275,14 +330,28 @@ module Rag
     # The assistant message just before the technician's reply is the one
     # that put the check in front of them.
     def history_question(reply)
-      question = if reply["asked_cid"].present? && @session.respond_to?(:case_turn_reference)
-        reference = @session.case_turn_reference(reply["asked_cid"])
-        PendingQuestion.question_in(reference[:published]) if reference&.dig(:published).present?
+      asked = reply["asked_cid"]
+      question = if asked.present?
+        message = Array(@session.conversation_history).reverse.find do |row|
+          row["role"] == "assistant" && row["correlation_id"] == asked
+        end if @session.respond_to?(:conversation_history)
+        publication = SessionContextBuilder.companion_message_text(message) if message
+        publication ||= @session.case_turn_reference(asked)&.dig(:published) if @session.respond_to?(:case_turn_reference)
+        PendingQuestion.question_in(publication) if publication.present?
       else
         question_from_history(reply) || question_from_case(reply)
       end
       note_missing(reply, "question_text") if question.nil?
       question
+    end
+
+    def prior_publication_cid(question)
+      return unless question && @session.respond_to?(:conversation_history)
+
+      publication = Array(@session.conversation_history).reverse.find do |row|
+        row["role"] == "assistant" && PendingQuestion.question_in(SessionContextBuilder.companion_message_text(row)) == question
+      end
+      publication&.dig("correlation_id")
     end
 
     def question_from_history(reply)
@@ -346,6 +415,8 @@ module Rag
 
     def turn_of(correlation_id)
       return nil if correlation_id.blank?
+
+      return @session.case_turn_number(correlation_id) if contextual? && @session.case_id
 
       @user_messages ||= SessionContextBuilder.companion_episode_user_messages(@session)
       index = @user_messages.index { |message| message["correlation_id"].to_s == correlation_id.to_s }

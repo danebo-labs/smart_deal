@@ -71,12 +71,12 @@ module Rag
     end
 
     # pending_fact from the assistant reply, using the full text before truncation.
-    def self.apply_assistant(state:, text:, now: Time.current, correlation_id: nil, pending_question: nil)
+    def self.apply_assistant(state:, text:, now: Time.current, correlation_id: nil, pending_question: nil, next_step: nil)
       episode = coerce_episode(state, now)
       return skipped_result(episode) if episode.blank?
 
       before = episode.fork
-      reason = write_pending!(episode, text.to_s, correlation_id: correlation_id, pending_question: pending_question)
+      reason = write_pending!(episode, text.to_s, correlation_id:, pending_question:, next_step:)
       episode.touch!(now)
       Result.new(
         decision: :assistant,
@@ -99,21 +99,14 @@ module Rag
       Result.new(decision: :skipped, reason: episode.reason, state: episode.to_h, composed: nil, fields_changed: [], understanding: nil)
     end
 
-    def self.write_pending!(episode, text, correlation_id:, pending_question: nil)
+    def self.write_pending!(episode, text, correlation_id:, pending_question: nil, next_step: nil)
+      return apply_next_step!(episode, next_step, correlation_id) if next_step
+
       question = PendingQuestion.coerce_stored(pending_question)
       return install_pending!(episode, question, correlation_id) if question
       if HaikuQueryAnalysisFlag.owner?
-        # Stage 1: a pending already answered in full must not outlive a
-        # publication that asks nothing, or a reload would wait on it again.
-        # Nor must one nobody answered, when this turn's test report moved the
-        # case on and the publication no longer shows it.
-        contextual = episode.pending_question&.dig("purpose").present?
-        resolved = if contextual
-          AnswerContract.unresolved_diagnostic_checks(episode).none? { |row| row["question_id"] == episode.pending_question["id"] }
-        else
-          AnswerContract.completed_pending?(episode) || superseded_pending?(episode, text, correlation_id)
-        end
-        if CheckOutcomeFlag.enabled? && resolved
+        if CheckOutcomeFlag.enabled? && episode.pending_question&.dig("purpose").nil? &&
+            (AnswerContract.completed_pending?(episode) || superseded_pending?(episode, text, correlation_id))
           episode.clear_pending!
         end
         return nil
@@ -152,16 +145,33 @@ module Rag
       Array(episode.checks).any? { |row| row.is_a?(Hash) && row["correlation_id"] == cid }
     end
 
-    def self.install_pending!(episode, question, correlation_id)
-      previous_question = episode.pending_question
-      protected_pending = CheckOutcomeFlag.enabled? && previous_question&.dig("purpose").present? &&
-        AnswerContract.unresolved_diagnostic_checks(episode).any? { |row| row["question_id"] == previous_question["id"] }
-      return "pending_check_unresolved" if protected_pending && question.values_at("id", "question") != previous_question.values_at("id", "question")
+    def self.apply_next_step!(episode, decision, correlation_id)
+      unless decision.pending
+        episode.clear_pending!
+        return
+      end
 
-      # Stage 1. The question repeats a datum the technician declared
-      # unverified, and the case gave no new reason to ask it. It is not stored.
-      if CheckOutcomeFlag.enabled? && DeclaredUnverified.repeated_question?(question["question"], episode)
-        episode.clear_pending! unless protected_pending
+      working = episode.fork
+      if decision.deferral
+        error = AnswerContract.defer!(working, decision.deferral, correlation_id)
+        return error if error
+      end
+      error = install_pending!(working, decision.pending.deep_dup, correlation_id, decided: true)
+      return error if error
+      return "id_limit" if decision.action == :new && AnswerContract.active?(working) &&
+        working.pending_question&.dig("parts").blank?
+
+      episode.pending_question = working.pending_question
+      episode.pending_fact = working.pending_fact
+      episode.id_seq = working.id_seq
+      episode.replies = working.replies
+      nil
+    end
+
+    def self.install_pending!(episode, question, correlation_id, decided: false)
+      previous_question = episode.pending_question
+      if !decided && CheckOutcomeFlag.enabled? && DeclaredUnverified.repeated_question?(question["question"], episode)
+        episode.clear_pending!
         ValidationCapture.record("companion_declared_unverified", "question" => question["question"], "stage" => "persistence") if ValidationCapture.active?
         return "pending_declared_unverified"
       end

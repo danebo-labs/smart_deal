@@ -26,7 +26,7 @@ module RagQueryConcern
                          # (currently only Rag::StructuredEvidenceRoute); nil elsewhere,
                          # meaning the caller must fall back to the text-based heuristic.
                          :route_outcome,
-                         :pending_question,
+                         :pending_question, :next_step,
                          :semantic_analysis_ms, :state_ms,                          :retrieve_ms, :generation_ms, :rag_ms,
                          :effective_question,
                          :turn_understanding,
@@ -473,7 +473,13 @@ module RagQueryConcern
     end
     route_outcome = attached.route_outcome if attached.respond_to?(:route_outcome) && attached.route_outcome
     companion_reason = attached.companion_reason if attached.respond_to?(:companion_reason) && attached.companion_reason
-    pending_question = companion_published_pending(pending_question, attached, conv_session) if result[:companion_turn]
+    next_step = result[:next_step]
+    if next_step && next_step.pending && attached.presented.to_s.exclude?(next_step.pending.fetch("question"))
+      restored = [ attached.presented, next_step.line ].compact_blank.join("\n\n")
+      attached.presented = restored
+      attached.history = [ attached.history, next_step.line ].compact_blank.join("\n\n")
+    end
+    pending_question = companion_published_pending(pending_question, attached, conv_session) if result[:companion_turn] && !next_step
 
     RagResult.new(
       success?:            true,
@@ -501,6 +507,7 @@ module RagQueryConcern
       companion_reason:         companion_reason,
       companion_publication:    result[:companion_publication],
       pending_question:         pending_question,
+      next_step:                next_step,
       retrieve_ms:              result[:retrieve_ms],
       generation_ms:            result[:generation_ms],
       rag_ms:                   result[:rag_ms],

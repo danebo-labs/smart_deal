@@ -44,6 +44,7 @@ es:
     service_unavailable: "El servicio no está disponible para esta consulta."
     generation_failed: "No pude generar la orientación de este turno. La evidencia recuperada sigue disponible."
     companion_contract_invalid: "No pude preparar una orientación fiable para este turno; el caso se conserva."
+    next_step_missing: "Sigue faltando el dato de la comprobación abierta."
     diagnostic_reported_result: "En esta prueba, el técnico indicó %{result}."
     case_write_conflict: "Otro turno de este caso se guardó antes. Esta respuesta no se publicó, para no cambiar las fuentes ya citadas. Puedes volver a enviar el mensaje."
     unconfirmed_reference_withheld: "La identidad de este equipo no está confirmada. %{references} Ese material no se aplica como procedimiento de este trabajo. Lee el fabricante y el modelo en la placa del cuadro o del controlador y compártelos."

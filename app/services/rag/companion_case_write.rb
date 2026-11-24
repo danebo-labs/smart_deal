@@ -22,6 +22,7 @@ module Rag
           focus_ids: focus_ids.nil? ? session.focus_document_ids : focus_ids,
           prompt_reply: result.respond_to?(:history_answer) ? result.history_answer : nil
         }
+        kwargs[:next_step] = result.next_step if result.respond_to?(:next_step) && result.next_step
         if result.respond_to?(:case_outcome) && result.case_outcome.present?
           kwargs[:case_evidence] = result.case_evidence
           kwargs[:outcome] = result.case_outcome

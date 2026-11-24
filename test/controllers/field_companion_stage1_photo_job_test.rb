@@ -104,7 +104,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
         draft = draft.sub("¿Qué observaste sobre la confirmación eléctrica del cierre?", "¿El contacto de enganche quedó cerrado o abierto según lo que observaste?")
       elsif photo_continuation && number == 4
         quote = nil
-        draft = draft.sub(" finalidad=\"diagnostic\"", "")
+        draft = draft.sub('accion="nueva"', 'accion="repetir"')
       end
       tool = diagnostic_thyssen_tool(message, number, diagnosis, quote, previous)
       tools = case number
@@ -284,6 +284,21 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     assert_equal [ "¿El trinco engancha con la puerta cerrada?" ], comparable(counts["off"]["text"][:pending])["targets"].pluck("item")
   end
 
+  test "a photo without a question publishes and retains the open check without generator calls" do
+    ENV["FIELD_CHECK_OUTCOME"] = "true"
+    manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
+    cassette = Cassette.new(photo_manual_row, @account.id, manual.canonical_uri)
+    text = with_providers(cassette) { run_text(manual, cassette) }
+    kase = FieldCase.find(text.fetch(:body).fetch("field_case_id"))
+    photo = with_providers(cassette) { run_photo(manual, cassette, question: "", case_id: kase.id) }
+
+    assert_equal "completed", photo[:status]
+    assert_equal({ "vision" => 1 }, photo[:calls])
+    assert_equal text[:pending].values_at("id", "parts"), photo[:pending].values_at("id", "parts")
+    assert_equal Rag::PendingQuestion.question_in(photo[:answer]), photo[:pending].fetch("question")
+    assert_equal kase.field_turns.order(:sequence).last.correlation_id, photo[:pending].fetch("asked_cid")
+  end
+
   test "captured console and guide keep their own photo evidence across the Otis turns" do
     ENV["FIELD_CHECK_OUTCOME"] = "true"
     captures = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/otis_case29_live_20261120T121417Z.json").read).fetch("turns")
@@ -376,7 +391,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     question = "¿Qué rótulo aparece junto al indicador?"
     opening = Cassette.new(photo_manual_row, @account.id, manual.canonical_uri,
       tool: TOOL.merge("diagnosis" => { "status" => "undetermined" }),
-      answer: "Reportaste que el display marca EA.\n\n<seguimiento origen=\"terreno\" finalidad=\"diagnostic\">#{question}</seguimiento>")
+      answer: "Reportaste que el display marca EA.\n\n<seguimiento accion=\"nueva\" origen=\"terreno\" finalidad=\"diagnostico\">#{question}</seguimiento>")
     first = with_providers(opening) { run_text(manual, opening) }
     kase = FieldCase.find(first[:body].fetch("field_case_id"))
     pending = first.fetch(:pending)
@@ -430,7 +445,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     %w[true false].each do |visible|
       ENV["SHOW_RAG_SOURCES"] = visible
       kept = Cassette.new(row, @account.id, manual.canonical_uri,
-        answer: "#{body}\n\n<seguimiento origen=\"manual\" fuente=\"p9\">#{question}</seguimiento>")
+        answer: "#{body}\n\n<seguimiento accion=\"nueva\" origen=\"manual\" fuente=\"p9\">#{question}</seguimiento>")
       photo = with_providers(kept) { run_photo(manual, kept) }
 
       assert_equal "completed", photo[:status], photo.inspect
@@ -440,7 +455,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       assert_equal visible == "true", photo[:answer].match?(/\[\d+\]/), photo[:answer]
 
       dropped = Cassette.new(row, @account.id, manual.canonical_uri,
-        answer: "#{body}\n\n<seguimiento origen=\"manual\" fuente=\"p9\">#{measurement}</seguimiento>")
+        answer: "#{body}\n\n<seguimiento accion=\"nueva\" origen=\"manual\" fuente=\"p9\">#{measurement}</seguimiento>")
       refused = with_providers(dropped) { run_photo(manual, dropped) }
 
       assert_equal "completed", refused[:status], refused.inspect
@@ -467,7 +482,9 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     cutoff.fetch("observations") << "Lectura inventada de 99 Vcc"
     contact = data.fetch("t4_question")
     photo_provider = replay.call(tool: cutoff, tool_stop: "max_tokens",
-      answer: "El técnico midió 0 Vcc. La fuente indica «#{QUOTE}» [p9].\n\n<seguimiento origen=\"terreno\">#{contact}</seguimiento>")
+      answer: "El técnico midió 0 Vcc. La fuente indica «#{QUOTE}» [p9].\n\n" \
+        "<seguimiento accion=\"nueva\" origen=\"terreno\" aplaza=\"#{previous['id']}.#{previous['parts'].sole['id']}\" " \
+        "motivo=\"La lectura dirige la revisión a la señal del contacto [p9].\">#{contact}</seguimiento>")
     photo = with_providers(photo_provider) { run_photo(manual, photo_provider, question: data.fetch("t4_message"), case_id: kase.id) }
 
     assert_equal "completed", photo[:status], photo.inspect
@@ -478,7 +495,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     reading = { "text" => "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
                 "correlation_id" => photo_turn.correlation_id }
     assert_includes state.fetch("observations"), reading
-    assert_empty Array(state["replies"])
+    assert_equal [ "deferred" ], state.fetch("replies").pluck("state")
     assert_not_includes state.to_json, "99 Vcc"
     assert_not_includes state.fetch("identifiers", []).pluck("value"), "RA-53/P28"
 
@@ -516,17 +533,17 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   def diagnostic_thyssen_steps
     [
       [ { "status" => "undetermined", "objective" => "estado del enganche del trinco" }, nil,
-        "Para puerta abierta, la fuente dice «Quando falha de P28 - porta aberta - revisar linha dos trincos» [p24].\n\n<seguimiento origen=\"terreno\" finalidad=\"diagnostic\">¿Qué observaste en el trinco de esa puerta?</seguimiento>" ],
+        "Para puerta abierta, la fuente dice «Quando falha de P28 - porta aberta - revisar linha dos trincos» [p24].\n\n<seguimiento accion=\"nueva\" origen=\"terreno\" finalidad=\"diagnostico\">¿Qué observaste en el trinco de esa puerta?</seguimiento>" ],
       [ { "status" => "undetermined", "objective" => "enganche y estado del display después de intervenir" }, "está desalineado y no engancha",
-        "Reportaste que el trinco está desalineado y no engancha.\n\n<seguimiento origen=\"terreno\" finalidad=\"diagnostic\">Una vez corregido el trinco según el procedimiento autorizado de la empresa, ¿cómo quedó el enganche y qué pasó con el EA y la puerta abierta?</seguimiento>" ],
+        "Reportaste que el trinco está desalineado y no engancha.\n\n<seguimiento accion=\"nueva\" origen=\"terreno\" finalidad=\"diagnostico\">Una vez corregido el trinco según el procedimiento autorizado de la empresa, ¿cómo quedó el enganche y qué pasó con el EA y la puerta abierta?</seguimiento>" ],
       [ { "status" => "persists", "symptom" => "el display sigue marcando EA", "objective" => "confirmación eléctrica del cierre",
           "search" => "función de la señal eléctrica de enganche" }, "ahora la puerta cierra y engancha, pero el display sigue marcando EA",
-        "La puerta ya cierra y engancha, pero EA sigue. P28 figura como «#{QUOTE}» [p9].\n\n<seguimiento origen=\"terreno\" finalidad=\"diagnostic\">¿Qué observaste sobre la confirmación eléctrica del cierre?</seguimiento>" ],
+        "La puerta ya cierra y engancha, pero EA sigue. P28 figura como «#{QUOTE}» [p9].\n\n<seguimiento accion=\"nueva\" origen=\"terreno\" finalidad=\"diagnostico\">¿Qué observaste sobre la confirmación eléctrica del cierre?</seguimiento>" ],
       [ { "status" => "undetermined", "objective" => "estado eléctrico del contacto cuando la puerta está cerrada y trabada" },
         "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
-        "Tu lectura fue 0 Vcc en RA-53/P28 respecto de RA-94/A-. La fuente documenta RA-53/P28 con +110 Vcc para «#{QUOTE}» [p9].\n\n<seguimiento origen=\"terreno\" finalidad=\"diagnostic\">¿Qué observaste en el contacto de enganche con la puerta cerrada y trabada?</seguimiento>" ],
+        "Tu lectura fue 0 Vcc en RA-53/P28 respecto de RA-94/A-. La fuente documenta RA-53/P28 con +110 Vcc para «#{QUOTE}» [p9].\n\n<seguimiento accion=\"nueva\" origen=\"terreno\" finalidad=\"diagnostico\">¿Qué observaste en el contacto de enganche con la puerta cerrada y trabada?</seguimiento>" ],
       [ { "status" => "cleared_in_test", "symptom" => "EA desapareció", "test" => "la maniobra se completa" }, "no cerraba eléctricamente, lo ajusté",
-        "El contacto no cerraba eléctricamente. Lo ajustaste y P28 volvió a +110 Vcc. Es compatible con lo que observaste en el contacto.\n\n<seguimiento origen=\"terreno\" finalidad=\"diagnostic\">¿Puedes repetir la maniobra?</seguimiento>" ]
+        "El contacto no cerraba eléctricamente. Lo ajustaste y P28 volvió a +110 Vcc. Es compatible con lo que observaste en el contacto.\n\n<seguimiento accion=\"cerrar\"></seguimiento>" ]
     ]
   end
 
@@ -659,8 +676,12 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
 
       prompt = Array(payload[:messages]).flat_map { |message| Array(message[:content]).map { |block| block[:text].to_s } }.join
       @generator_prompt = prompt
-      text_reply(@answer.gsub(/\bp(\d+)\b/) do
-        page = Regexp.last_match(1)
+      answer = @answer
+      if answer == ANSWER && Rag::CheckOutcomeFlag.enabled?
+        answer = answer.sub(/¿[^?]+\?\z/) { |question| %(<seguimiento accion="nueva" origen="terreno">#{question}</seguimiento>) }
+      end
+      text_reply(answer.gsub(/(?<=\[)p(\d+)(?=\])|(?<=fuente=")p(\d+)(?=")/) do
+        page = Regexp.last_match(1) || Regexp.last_match(2)
         prompt[/^\[(\d+)\] [^\n]+, página #{page}(?:\D|$)/, 1] || "1"
       end)
     end

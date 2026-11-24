@@ -74,6 +74,13 @@ module Rag
       nil
     end
 
+    def purpose_for_followup(value)
+      case value
+      when "seguridad", "safety" then "safety"
+      when "diagnostico", "diagnostic", "unclassified", nil then "diagnostic"
+      end
+    end
+
     def documented_context(raw, untargeted: false)
       text = raw["question"].to_s.squish.first(240)
       return nil if text.blank?

@@ -59,7 +59,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
   end
 
   # The published artifacts were captured with the contextual path enabled.
-  test "Otis T2 vetoes the new question and republishes DOS" do
+  test "Otis T2 without an accepted deferral repeats DOS and explains what is missing" do
     with_contextual_replay do
       turn, before, published, reloaded, events = replay(121, "t2")
       candidate = Rag::FollowupQuestion.extract(turn.fetch("raw_draft")).question
@@ -67,7 +67,8 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
 
       assert_not_equal old_question, candidate
       veto = events.find { |row| row["kind"] == "companion_followup" && row["question"] == candidate }
-      assert_equal [ false, "pending_check_unresolved" ], veto.values_at("accepted", "reason")
+      assert_equal [ false, "invalid_action", "repeat" ], veto.values_at("accepted", "reason", "action")
+      assert_includes published, I18n.t("rag.next_step_missing", locale: :es)
       assert_equal old_question, turn.dig("live", "asked_again")
       assert_equal old_question, Rag::PendingQuestion.question_in(published)
       assert_equal before.pending_question.values_at("id", "question"), reloaded.pending_question.values_at("id", "question")
@@ -75,15 +76,59 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
     end
   end
 
-  test "Otis T5 publishes with no question and reloads the earlier DOS pending" do
+  test "Otis T5 repeats the published DOS pending with the same identifiers" do
     with_contextual_replay do
       turn, before, published, reloaded, events = replay(121, "t5")
 
-      assert_nil Rag::PendingQuestion.question_in(published)
+      assert_equal before.pending_question.fetch("question"), Rag::PendingQuestion.question_in(published)
       assert_nil turn.dig("live", "asked_again")
-      assert_equal before.pending_question, reloaded.pending_question
-      assert_equal turn.dig("live", "pending"), reloaded.pending_question
+      assert_equal before.pending_question.except("asked_cid"), reloaded.pending_question.except("asked_cid")
+      assert_equal turn.fetch("correlation_id"), reloaded.pending_question.fetch("asked_cid")
       assert_equal false, review_decision(events).fetch("applied")
+    end
+  end
+
+  test "Otis T2 defers DOS with a numbered source and T3 projects the decision separately" do
+    with_contextual_replay do
+      original = CAPTURES.fetch(121).fetch("t2").fetch("raw_draft")
+      draft = original.sub('<seguimiento ', '<seguimiento accion="nueva" aplaza="q1.p1" motivo="El estado de cierre distingue la rama pertinente [1]." motivo_pregunta="Distingue qué señal de cierre falta." ')
+      turn, before, published, reloaded, events = replay(121, "t2", draft: draft)
+      row = reloaded.replies.find { |reply| reply["state"] == "deferred" }
+
+      assert row, events.select { |event| event["kind"] == "companion_followup" }.inspect
+      assert_equal %w[q1 p1 manual 22], row.values_at("q", "p", "src", "page")
+      assert_equal turn.fetch("sources").first.fetch("document_uri"), row.fetch("doc")
+      assert_equal [ turn.fetch("correlation_id"), before.pending_question["asked_cid"] ], row.values_at("cid", "asked_cid")
+      assert_includes row.fetch("why"), "[1]"
+      assert_includes published, "DCL, DFC o DW"
+      assert_equal Rag::PendingQuestion.question_in(published), reloaded.pending_question.fetch("question")
+      assert_equal "Distingue qué señal de cierre falta.", reloaded.pending_question.fetch("why")
+      assert_equal %w[q2 p2], [ reloaded.pending_question["id"], reloaded.pending_question.dig("parts", 0, "id") ]
+
+      t3 = CAPTURES.fetch(121).fetch("t3")
+      travel_to(Time.iso8601(t3.fetch("at"))) do
+        session = FieldCases::TurnContext.new(active_episode: reloaded.to_h, conversation_history: [])
+        prior_question = before.pending_question.fetch("question")
+        session.define_singleton_method(:case_turn_reference) do |cid|
+          { published: prior_question } if cid == row["asked_cid"]
+        end
+        prepared = Rag::CompanionDirectAnswer.prepare(
+          raw_question: t3.fetch("message"), chunks: chunks(t3), episode: reloaded,
+          session: session, correlation_id: t3.fetch("correlation_id")
+        )
+        assert_match(/DOS.*aplazada por Danebo/, prepared.user)
+        assert_match(/DCL.*Motivo de la pregunta/, prepared.user)
+        assert_not_includes prepared.user, "indispensable"
+        assert_not_includes prepared.user, "Declarado por el técnico como no verificado"
+        assert_includes prepared.system, 'accion="repetir|nueva|cerrar"'
+      end
+
+      _last, _before, final_text, final_state = replay(121, "t6", prior: reloaded)
+      bytes = JSON.generate(final_state.to_h).bytesize
+      assert_operator bytes, :<=, 4096
+      assert_equal 1, final_state.replies.count { |item| item["state"] == "deferred" }
+      assert_nil Rag::PendingQuestion.question_in(final_text)
+      assert_nil final_state.pending_question
     end
   end
 
@@ -132,8 +177,26 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
       assert_nil Rag::PendingQuestion.question_in(turn.fetch("raw_draft"))
       assert_equal question, turn.dig("live", "asked_again")
       assert_equal question, Rag::PendingQuestion.question_in(published)
+      assert_includes published, I18n.t("rag.next_step_missing", locale: :es)
       assert_equal before.pending_question.values_at("id", "question"), reloaded.pending_question.values_at("id", "question")
       assert_equal turn.fetch("correlation_id"), reloaded.pending_question.fetch("asked_cid")
+    end
+  end
+
+  test "Thyssen 122 T5 closes with no question after q3 is recorded" do
+    with_contextual_replay do
+      output = lambda do |request|
+        numbered = NumberedInterpreterFixture.adapt(CAPTURES.fetch(122).fetch("t5").fetch("tool"), request)
+        spans = request.dig("work_context", "spans")
+        numbered.merge("move" => "answer_pending", "symptom" => cleared(spans),
+          "replies" => [ reply("p3", "complete", spans, "no cerraba eléctricamente") ])
+      end
+      draft = CAPTURES.fetch(122).fetch("t5").fetch("raw_draft") + "\n" + '<seguimiento accion="cerrar"></seguimiento>'
+      _turn, _before, published, reloaded, events = replay(122, "t5", outputs: [ output ], draft: draft)
+      assert_equal "complete", Rag::AnswerContract.part_state(reloaded, "p3")
+      assert_nil Rag::PendingQuestion.question_in(published)
+      assert_nil reloaded.pending_question
+      assert_equal [ true, "close" ], events.find { |row| row["kind"] == "companion_followup" }.values_at("accepted", "action")
     end
   end
 
@@ -265,7 +328,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
     spans.find { |span| span["source"] == "technician" && span["text"] == text }.fetch("index")
   end
 
-  def replay(case_id, label, outputs: nil)
+  def replay(case_id, label, outputs: nil, draft: nil, prior: nil)
     turn = CAPTURES.fetch(case_id).fetch(label)
     now = Time.iso8601(turn.fetch("at"))
     correlation_id = turn.fetch("correlation_id")
@@ -273,6 +336,11 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
     travel_to(now) do
       before = Rag::ActiveEpisode.parse(turn.fetch("episode_before"), now: now)
       episode = before.fork
+      if prior
+        episode.replies = prior.replies.deep_dup
+        episode.id_seq = prior.id_seq.deep_dup
+        episode.pending_question = prior.pending_question.deep_dup
+      end
       client, perception, session, interpretation = interpret(turn, episode, outputs: outputs)
       route = Rag::RoutePolicy.call(previous: episode, perception: perception, turn: message, focus_count: 1)
       Rag::WorkContextReducer.apply!(
@@ -281,10 +349,10 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
       session.send(:remember_diagnostic_turn, correlation_id, perception.diagnosis)
 
       result = nil
-      publication = Rag::ValidationCapture.capture { result = publish(turn, episode, session) }
+      publication = Rag::ValidationCapture.capture { result = publish(turn, episode, session, draft: draft) }
       published = result.fetch(:answer)
       stored = Rag::ActiveEpisodeTurn.apply_assistant(
-        state: episode, text: published, correlation_id: correlation_id, pending_question: result[:pending_question], now: now
+        state: episode, text: published, correlation_id: correlation_id, pending_question: result[:pending_question], next_step: result[:next_step], now: now
       ).state
       reloaded = Rag::ActiveEpisode.parse(JSON.parse(JSON.generate(stored)), now: now)
       [ turn, before, published, reloaded, interpretation + publication, client, perception ]
@@ -305,7 +373,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
     [ client, result.perception, session, events ]
   end
 
-  def publish(turn, episode, session)
+  def publish(turn, episode, session, draft: nil)
     service = BedrockRagService.allocate
     service.instance_variable_set(:@companion_direct_turn, true)
     service.instance_variable_set(:@citation_processor, Bedrock::CitationProcessor.new)
@@ -316,7 +384,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
       documented_question: recorded_pending, incompatible: false, conv_session: session, locale: :es
     )
     service.send(
-      :finish_companion_turn_generation, question: message, raw_answer: turn.fetch("raw_draft"),
+      :finish_companion_turn_generation, question: message, raw_answer: draft || turn.fetch("raw_draft"),
       chunks: chunks(turn), response_locale: :es, retrieval: {}, stop_reason: turn.fetch("stop_reason"),
       technician_texts: service.send(:companion_technician_texts, session, episode, message),
       manufacturer: nil, correlation_id: turn.fetch("correlation_id"), reference_pending: reference_pending,

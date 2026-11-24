@@ -67,8 +67,8 @@ module Rag
       \b(?:pulse|pulsar|pressione|pressionar|press|reset(?:ar|e)?|rearm(?:ar|e))\b
     /x
 
-    Field = Data.define(:body, :origin, :numbers, :question, :dropped_body_questions, :part, :datum, :evidence, :reason_for_switch, :purpose, :why)
-    Decision = Struct.new(:question, :origin, :numbers, :reason, :purpose, :continuation, :why, keyword_init: true) do
+    Field = Data.define(:body, :origin, :numbers, :question, :dropped_body_questions, :part, :datum, :evidence, :reason_for_switch, :purpose, :why, :action, :defer, :well_formed)
+    Decision = Struct.new(:question, :origin, :numbers, :reason, keyword_init: true) do
       def valid?
         reason.nil?
       end
@@ -92,7 +92,9 @@ module Rag
       Field.new(body: body, origin: origin, numbers: numbers, question: question.presence, dropped_body_questions: dropped,
                 part: attribute(attributes, "parte"), datum: attribute(attributes, "dato"),
                 evidence: attribute(attributes, "evidencia"), reason_for_switch: attribute(attributes, "motivo"),
-                purpose: attribute(attributes, "finalidad"), why: attribute(attributes, "motivo_pregunta"))
+                purpose: attribute(attributes, "finalidad"), why: attribute(attributes, "motivo_pregunta"),
+                action: attribute(attributes, "accion"), defer: attribute(attributes, "aplaza"),
+                well_formed: matches.one? && last[0].match?(%r{</seguimiento>\z}i) && last.post_match.blank?)
     end
 
     def attribute(attributes, name)
@@ -102,16 +104,10 @@ module Rag
     # sources: the numbered list the answer was generated from.
     # technician_texts: the technician's words in this case, current turn first.
     # unconfirmed_reference: a reference answer whose identity is not confirmed.
-    def decide(field, sources:, technician_texts:, episode: nil, outcome: nil, unconfirmed_reference: false, diagnosis: nil)
+    def decide(field, sources:, technician_texts:, episode: nil, outcome: nil, unconfirmed_reference: false)
       reason = rejection(field, sources, Array(technician_texts).map(&:to_s), episode, outcome, unconfirmed_reference)
-      purpose = (PendingQuestion::PURPOSES.include?(field.purpose) ? field.purpose : "unclassified") if diagnosis
-      reason ||= "diagnosis_complete_in_test" if diagnosis&.closes?(episode) && purpose != "safety"
-      pending = episode&.pending_question
-      continuation, continuity_error = pending_continuation(field, episode, pending) if pending&.dig("purpose")
-      reason ||= continuity_error
       origin = field.numbers.any? ? "manual" : field.origin
-      decision = Decision.new(question: field.question, origin: origin, numbers: field.numbers, reason: reason,
-                              purpose: purpose, continuation: continuation, why: (field.why if diagnosis))
+      decision = Decision.new(question: field.question, origin: origin, numbers: field.numbers, reason: reason)
       record(field, decision)
       decision
     end
@@ -137,44 +133,10 @@ module Rag
       stored = PendingQuestion.from_publication(line(decision), sources: sources, locale: locale)
       return unless stored && text.to_s.include?(stored["question"])
 
-      if decision.continuation
-        question, part = decision.continuation
-        parts = question.fetch("parts").map { |row| row == part ? row.merge("text" => stored["question"]) : row }
-        stored["why"] = question["why"] if CheckOutcomeFlag.enabled? && question["why"]
-        return stored.merge("id" => question["id"], "parts" => parts, "purpose" => question["purpose"])
-      end
-      stored["purpose"] = decision.purpose if decision.purpose
-      stored["why"] = decision.why.squish.first(PendingQuestion::MAX_WHY_CHARS) if CheckOutcomeFlag.enabled? && decision.why.present?
       stored
     end
 
-    # Additional evidence can leave the published check open. Reuse its
-    # exact wording and identity. A different check needs a ledger transition.
-    def republish_pending(episode, sources:, technician_texts:)
-      question = episode&.pending_question
-      return unless question&.dig("purpose").present? && Array(question["targets"]).empty?
-
-      parts = AnswerContract.open_parts(episode)
-      return unless parts.one? && parts.sole["text"] == question["question"]
-
-      field = extract('<seguimiento origen="terreno">' + question["question"] + '</seguimiento>')
-      return unless field
-
-      decide(field, sources: sources, technician_texts: technician_texts, episode: episode, unconfirmed_reference: true)
-    end
-
-    def pending_continuation(field, episode, pending)
-      unresolved = AnswerContract.unresolved_diagnostic_checks(episode).select { |row| row["question_id"] == pending["id"] }
-      return [] if unresolved.empty?
-
-      part = unresolved.first
-      stable = unresolved.one? && field.question == pending["question"] && part["text"] == pending["question"]
-      return [ nil, "pending_check_unresolved" ] unless stable
-
-      [ [ pending, pending.fetch("parts").find { |row| row["id"] == part["part_id"] } ], nil ]
-    end
-
-    def rejection(field, sources, texts, episode, outcome, unconfirmed_reference = false)
+    def rejection(field, sources, texts, episode, outcome, unconfirmed_reference = false, check_continuity: true)
       question = field.question.to_s
       return "empty" if question.blank?
       return "not_one_question" unless question.count("?？") == 1 && question.match?(PendingQuestion::QUESTION_END)
@@ -190,7 +152,7 @@ module Rag
 
       return "already_answered" if already_answered?(question, texts.first.to_s, outcome)
 
-      continuity_rejection(field, texts.first.to_s, outcome)
+      continuity_rejection(field, texts.first.to_s, outcome) if check_continuity
     end
 
     # Part and datum are references, not similarity checks on the generated
@@ -336,11 +298,14 @@ module Rag
     def without_questions(text)
       dropped = []
       blocks = text.to_s.split(/\n{2,}/).filter_map do |block|
-        kept = block.split(PendingQuestion::SENTENCE_BREAK).reject do |sentence|
+        sentences = block.split(PendingQuestion::SENTENCE_BREAK)
+        kept = sentences.reject do |sentence|
           asks = sentence.match?(/¿[^¿?？]*[?？]/) || sentence.strip.match?(/[?？]\z/)
           dropped << sentence.strip if asks
           asks
         end
+        next block.strip.presence if kept.size == sentences.size
+
         kept.join(" ").sub(PendingQuestion::LABEL_TAIL, "").strip.presence
       end
       [ blocks.join("\n\n"), dropped ]
@@ -353,7 +318,6 @@ module Rag
         "companion_followup",
         "origin" => field.origin, "numbers" => field.numbers, "question" => field.question,
         "accepted" => decision.valid?, "reason" => decision.reason,
-        "purpose" => decision.purpose,
         "dropped_body_questions" => field.dropped_body_questions, "part" => field.part, "datum" => field.datum,
         "branch_evidence" => field.evidence, "branch_reason" => field.reason_for_switch
       )

@@ -105,13 +105,13 @@ class Rag::TurnSpansTest < ActiveSupport::TestCase
   test "published reasons survive reload and appear in open checks" do
     with_check_outcome_flag("true") do
       why = "Separar el indicador principal del auxiliar"
-      field = Rag::FollowupQuestion.extract(%(<seguimiento origen="terreno" finalidad="diagnostic" motivo_pregunta="#{why}">¿Qué rótulo se distingue?</seguimiento>))
-      diagnosis = Rag::DiagnosticTurn.new("undetermined", nil, nil, nil, nil)
-      decision = Rag::FollowupQuestion.decide(field, sources: [], technician_texts: [], diagnosis: diagnosis)
-      assert decision.valid?
-      pending = Rag::FollowupQuestion.pending(decision.question, decision, sources: [], locale: :es)
-      episode = open_episode(decision.question)
-      episode.pending_question.merge!(pending)
+      field = Rag::FollowupQuestion.extract(%(<seguimiento accion="nueva" origen="terreno" motivo_pregunta="#{why}">¿Qué rótulo se distingue?</seguimiento>))
+      episode = Rag::ActiveEpisode.open(correlation_id: "query:initial", now: Time.current)
+      decision = Rag::NextStep.new(episode:, outcome: nil, diagnosis: nil, sources: [], technician_texts: [],
+        photo_context: nil, correlation_id: "query:initial", locale: :es).call(field)
+      assert_equal :new, decision.action
+      assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(episode, decision, "query:initial")
+
       reloaded = Rag::ActiveEpisode.parse(episode.to_h)
       assert_equal why, Rag::AnswerContract.open_checks(reloaded).sole.fetch("why")
     end

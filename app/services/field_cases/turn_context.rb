@@ -84,10 +84,13 @@ module FieldCases
       capture_photo_turn_context(:applied, question:, accepted_observation:, correlation_id:)
     end
 
-    def technician_turn_number
+    def case_turn_number(correlation_id)
       return unless case_id
 
-      FieldTurn.where(field_case_id: case_id, status: "completed").count + 1
+      @case_turn_numbers ||= FieldTurn.where(field_case_id: case_id).pluck(:correlation_id, :sequence).to_h
+      return @case_turn_numbers.values.max.to_i + 1 if correlation_id.blank?
+
+      @case_turn_numbers[correlation_id.to_s]
     end
 
     def technical_state
@@ -126,18 +129,17 @@ module FieldCases
     # photo answer that asks nothing settles the earlier pending by the same
     # rule a text answer does, so a reload never waits on a question the
     # publication no longer shows.
-    def install_published_pending!(question, correlation_id:, text: nil)
+    def install_published_pending!(question, correlation_id:, text: nil, next_step: nil)
       return unless Rag::CheckOutcomeFlag.enabled?
 
       episode = Rag::ActiveEpisode.parse(active_episode)
       return if episode.blank?
 
-      if question.is_a?(Hash)
-        Rag::ActiveEpisodeTurn.install_pending!(episode, question, correlation_id)
-      else
-        Rag::ActiveEpisodeTurn.write_pending!(episode, text.to_s, correlation_id: correlation_id)
-      end
+      error = Rag::ActiveEpisodeTurn.write_pending!(episode, text.to_s, correlation_id:, pending_question: question, next_step:)
+      return error if next_step && error
+
       update!(active_episode: episode.to_h)
+      nil
     end
 
     def case_opened_at

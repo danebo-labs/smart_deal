@@ -2,7 +2,7 @@
 
 Origen: 19 de noviembre de 2026. Plan vigente revisado el 24 de noviembre de 2026.
 
-Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Paso 0 aceptado offline. Paso 1 aceptado offline.**
+Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Paso 0 aceptado offline. Paso 1 aceptado offline. Paso 2 aceptado offline.**
 
 Cómo leer este documento:
 
@@ -16,7 +16,7 @@ Cómo leer este documento:
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
 | F3 | La foto entra al caso con procedencia | Implementada. Foto aceptada en vivo; continuidad bloqueada |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0 y 1 aceptados offline. Pasos 2–8 pendientes.** |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–2 aceptados offline. Pasos 3–8 pendientes.** |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -475,6 +475,23 @@ Con dobles, Thyssen 120 T5 asienta q3 como `complete` y reconstruye la evidencia
 | Paso 1 y caracterización e instrumentación del Paso 0 | `false` | 16 | 275 | 0 | 0 | 0 |
 
 Semilla `4143`, PostgreSQL local aislado y dobles con salida de red IP bloqueada. RuboCop revisó los 21 archivos Ruby sin infracciones. Quedaron pendientes la validación en vivo, el Minitest completo y la auditoría fotográfica optativa que requiere `AUDIT_THYSSEN_PHOTO_PATH`.
+
+### Paso 2 · Estado y decisión única · 24-nov-2026
+
+El commit «Field Companion: centraliza la decisión del Paso 2» contiene este registro. Se validó el árbol de código y pruebas `33aace958f963bac5f7c47b352a8323ded8aebf5`.
+
+Otis 121 T2 aplaza DOS con una fuente citable y publica la comprobación de DCL que queda guardada. El borrador capturado repite DOS y explica que falta el dato. T3 proyecta el aplazamiento como decisión de Danebo. T5 repite la pregunta guardada y T6 conserva la guarda de sujeto del Paso 1. El episodio de T6 con el aplazamiento ocupa 4015 de 4096 bytes. Thyssen 122 T5 cierra con q3 asentada y repite q3 si sigue requerida. Los contraejemplos cubren seguridad, respaldo, motivo, cierre prematuro y doble aplazamiento. Se verificaron la recarga en texto y foto, la foto sin consulta y el ordinal de un caso de seis turnos de texto con un solo `pluck` memoizado.
+
+| Ejecución | `FIELD_CHECK_OUTCOME` | Pruebas | Aserciones | Fallos | Errores | Omisiones |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Batería acumulada, lista del Paso 0 | `true` | 630 | 8392 | 0 | 0 | 1 |
+| Batería acumulada, lista del Paso 0 | `false` | 630 | 8390 | 0 | 0 | 1 |
+| Pruebas nuevas y replays dirigidos de los pasos 0–2 | `true` | 25 | 372 | 0 | 0 | 0 |
+| Pruebas nuevas y replays dirigidos de los pasos 0–2 | `false` | 25 | 368 | 0 | 0 | 0 |
+| Contrato, episodio y fallos del intérprete | `true` | 186 | 1379 | 0 | 0 | 0 |
+| Contrato, episodio y fallos del intérprete | `false` | 186 | 1379 | 0 | 0 | 0 |
+
+Semilla `4143`, PostgreSQL aislado por socket y red IP bloqueada. Se usaron dobles para modelos y AWS. RuboCop revisó 25 archivos Ruby sin infracciones. Quedaron fuera el Minitest completo, la validación en vivo y la auditoría fotográfica optativa que requiere `AUDIT_THYSSEN_PHOTO_PATH`.
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 

@@ -54,15 +54,10 @@ module Rag
       @test = test
       @objective = objective
       @search = search if objective || indexed
-      @indexed = indexed
     end
 
-    def without_symptom_evidence?
-      @indexed && status == "undetermined"
-    end
-
-    def closes?(episode)
-      status == "cleared_in_test" && objective.nil? && AnswerContract.unresolved_diagnostic_checks(episode).empty?
+    def cleared_in_test?
+      status == "cleared_in_test" && symptom.present? && test.present? && symptom != test
     end
 
     def to_trace
@@ -74,22 +69,6 @@ module Rag
 
       focused = [ text, search ].join("\n")
       focused.length <= FollowupQueryRewriter::MAX_COMPOSED_CHARS ? focused : text
-    end
-
-    def prompt(episode)
-      if closes?(episode)
-        return "El resultado del diagnóstico se limita a esta prueba reportada por el técnico. Conserva por separado lo que hizo, lo que funcionó y qué pasó con el síntoma. Cierra el intercambio sin otra pregunta. Conserva las condiciones y advertencias de seguridad aplicables."
-      end
-
-      lines = [ "Estado del síntoma original según la interpretación de este turno: #{status}." ]
-      lines << "Resultado declarado: «#{symptom}»." if symptom
-      lines << "Prueba declarada: «#{test}»." if test
-      lines << "Objetivo de diagnóstico propuesto: #{objective}. Contrástalo con las fuentes entregadas. Cuando la fuente solo explica la función de una señal, pide una observación del componente en lugar de indicar una medición." if objective
-      AnswerContract.unresolved_diagnostic_checks(episode).first(4).each do |row|
-        lines << "Comprobación pendiente #{row['question_id']}.#{row['part_id']}#{" (#{row['purpose']})" if row['purpose']}: #{row['text']}"
-      end
-      lines << "Si sigue pendiente una comprobación indispensable, pregunta por su dato faltante. Conserva las verificaciones de seguridad y usa el identificador de la parte si la retomas."
-      lines.join("\n")
     end
   end
 end

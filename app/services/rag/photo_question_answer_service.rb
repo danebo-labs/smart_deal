@@ -117,6 +117,7 @@ module Rag
         generation_prompt_chars: result.generation_prompt_chars,
         context_truncated: result.context_truncated,
         pending_question: result.pending_question,
+        next_step: result.next_step,
         history_answer: result.history_answer,
         route_outcome: result.route_outcome,
         case_outcome: result.case_outcome,

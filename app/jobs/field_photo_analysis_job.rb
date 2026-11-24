@@ -675,11 +675,16 @@ class FieldPhotoAnalysisJob < ApplicationJob
       return nil
     end
 
+    next_step = rag_answer&.dig(:next_step)
+    if rag_answer.nil? && contextual_case_photo?
+      next_step = photo_only_next_step(context)
+      answer = next_step.publish(answer, locale: @case_photo.turn.locale) if next_step
+    end
     citations = rag_answer&.dig(:citations) || []
     provenance = rag_answer&.dig(:provenance_segments) ||
       Rag::ProvenanceSegmenter.call(answer: answer, citations: citations, visual_observation: observation)
     saved = @case_photo.publish(answer:, citations:, provenance:, context:, visual_summary: summary,
-                                pending_question: rag_answer&.dig(:pending_question))
+                                pending_question: rag_answer&.dig(:pending_question), next_step: next_step)
     if saved.invalid?
       @case_photo.fail("invalid_photo_result")
       return nil
@@ -692,6 +697,16 @@ class FieldPhotoAnalysisJob < ApplicationJob
       effective_query: rag_answer&.dig(:effective_query) || @technician_text,
       **(rag_answer || {}).slice(:generation_mode, :generation_context, :generation_prompt_chars, :context_truncated)
     }
+  end
+
+  def photo_only_next_step(context)
+    episode = Rag::ActiveEpisode.parse(context.active_episode)
+    return unless Rag::AnswerContract.active?(episode)
+
+    turn = @case_photo.turn
+    outcome = Rag::CheckOutcome.current(episode:, session: context, correlation_id: turn.correlation_id)
+    Rag::NextStep.new(episode:, outcome:, diagnosis: nil, sources: [], technician_texts: [],
+      photo_context: nil, correlation_id: turn.correlation_id, locale: turn.locale).call(nil)
   end
 
   # Runs the text-RAG turn anchored to the just-analyzed photo. Isolated in

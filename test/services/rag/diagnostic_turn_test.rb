@@ -17,8 +17,8 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
       assert outcome.settled_this_turn?
       assert_equal "complete", Rag::AnswerContract.part_state(reload_episode, "p1")
       assert_equal "persists", perception.diagnosis.status
-      assert_not perception.diagnosis.closes?(@episode)
-      assert_includes perception.diagnosis.prompt(@episode), "origen del ruido restante"
+      assert_not perception.diagnosis.cleared_in_test?
+      assert_includes outcome.symptom_context(perception.diagnosis), "origen del ruido restante"
     end
   end
 
@@ -31,13 +31,21 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
       store(perception, report)
       reloaded = reload_episode
       assert_equal "unknown", Rag::AnswerContract.part_state(reloaded, "p1")
-      assert_not perception.diagnosis.closes?(reloaded)
-      assert_equal "safety", Rag::AnswerContract.unresolved_diagnostic_checks(reloaded).sole["purpose"]
+      assert_not Rag::NextStep.closable?(perception.diagnosis, Rag::AnswerContract.required_checks(reloaded))
+      assert_equal "safety", Rag::AnswerContract.required_checks(reloaded).sole["purpose"]
 
       with_owner_mode do
         state = Rag::ActiveEpisodeTurn.apply_assistant(state: reloaded, text: "La alarma se apagó durante esa prueba.", correlation_id: "query:result").state
         assert_equal "q1", state.dig("pending_question", "id")
       end
+
+      assert_equal "p1", Rag::AnswerContract.open_checks(reloaded).sole.fetch("part_id")
+      confirmed = "El resguardo detuvo el equipo al abrirlo."
+      report = Rag::AnswerContract.apply!(reloaded, turn: confirmed, correlation_id: "query:safety", field: "present", contract: true,
+        proposals: [ { "question_id" => "q1", "part_id" => "p1", "state" => "complete", "quote" => confirmed } ])
+      assert_empty report["refused"]
+      assert_equal "complete", Rag::AnswerContract.part_state(reloaded, "p1")
+      assert_empty Rag::AnswerContract.required_checks(reloaded)
     end
   end
 
@@ -61,10 +69,11 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
       assert_not outcome.answered_this_turn?
       assert_not outcome.settled_this_turn?
       assert_equal "La comparación previa ya no discrimina la causa observada", outcome.to_trace.fetch("retirements").sole["why"]
-      assert assessment.diagnosis.closes?(reloaded)
+      assert Rag::NextStep.closable?(assessment.diagnosis, Rag::AnswerContract.required_checks(reloaded))
 
       with_owner_mode do
-        state = Rag::ActiveEpisodeTurn.apply_assistant(state: reloaded, text: "El ciclo terminó y el golpe cesó en esa prueba.", correlation_id: "query:result").state
+        state = Rag::ActiveEpisodeTurn.apply_assistant(state: reloaded, text: "El ciclo terminó y el golpe cesó en esa prueba.", correlation_id: "query:result",
+          next_step: next_step(reloaded, assessment.diagnosis).call(nil)).state
         assert_nil state["pending_question"]
       end
     end
@@ -93,16 +102,12 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
       outcome = store(assessment, message)
       assert_equal "quote_not_literal", outcome.to_trace.fetch("refused").sole["reason"]
 
-      new_field = Rag::FollowupQuestion.extract('<seguimiento origen="terreno" finalidad="diagnostic">¿Qué mostraba la pantalla?</seguimiento>')
-      decision = Rag::FollowupQuestion.decide(new_field, sources: [], technician_texts: [ message ], episode: @episode, diagnosis: assessment.diagnosis)
-      assert_equal "pending_check_unresolved", decision.reason
-      assert_not decision.valid?
+      field = Rag::FollowupQuestion.extract('<seguimiento accion="nueva" origen="terreno" aplaza="q1.p1" motivo="«Se cerró la compuerta»">¿Qué mostraba la pantalla?</seguimiento>')
+      decision = next_step(@episode, assessment.diagnosis, message:).call(field)
+      assert_equal "unsupported_deferral", decision.reason
+      assert decision.repeat?
 
-      bound = Rag::FollowupQuestion.extract('<seguimiento origen="terreno" finalidad="diagnostic" parte="q1.p1" dato="punto quedó la compuerta">¿Dónde se detuvo la compuerta?</seguimiento>')
-      selected = Rag::FollowupQuestion.decide(bound, sources: [], technician_texts: [ message ], episode: @episode, diagnosis: assessment.diagnosis)
-      assert_equal "pending_check_unresolved", selected.reason
-      preserved = Rag::FollowupQuestion.republish_pending(@episode, sources: [], technician_texts: [ message ])
-      pending = Rag::FollowupQuestion.pending(preserved.question, preserved, sources: [], locale: :es)
+      pending = decision.pending
       assert_equal "q1", pending["id"]
       assert_equal "p1", pending.fetch("parts").sole["id"]
     end
@@ -113,7 +118,7 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
       message = "Ahora el aro corre. Todavía no anoté qué marcó el indicador."
       assert_not Rag::DiagnosticTurn.parse({ "status" => "cleared_in_test", "test" => "Ahora el aro corre", "symptom" => "El indicador se apagó" }, turn: message)
       diagnosis = Rag::DiagnosticTurn.parse({ "status" => "undetermined", "objective" => "lectura del indicador durante la prueba" }, turn: message)
-      assert_not diagnosis.closes?(@episode)
+      assert_not diagnosis.cleared_in_test?
       assert_nil diagnosis.search
       assert_equal "lectura del indicador durante la prueba", diagnosis.objective
     end
@@ -129,7 +134,7 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
       assessment.checks = [ { "subject" => "Revisé el contacto de enganche del trinco", "status" => "done", "result" => "no cerraba eléctricamente, lo ajusté" } ]
       outcome = store(assessment, message)
       assert_equal "partial", outcome.active.sole.state
-      assert_not assessment.diagnosis.closes?(@episode)
+      assert_not Rag::NextStep.closable?(assessment.diagnosis, Rag::AnswerContract.required_checks(@episode))
 
       with_owner_mode do
         published = "Durante la prueba se completó la maniobra y desapareció EA."
@@ -146,12 +151,12 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
       question = "Con la puerta cerrada y enganchada, ¿el contacto de enganche del trinco quedó cerrado o abierto, según lo que observaste?"
       ask(question, purpose: "unclassified")
       message = "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-."
-      decision = Rag::FollowupQuestion.republish_pending(@episode, sources: [], technician_texts: [ message ])
-      assert decision.valid?, decision.reason
-      pending = Rag::FollowupQuestion.pending(decision.question, decision, sources: [], locale: :es)
+      decision = next_step(@episode, nil, message:).call(nil)
+      assert decision.repeat?
+      pending = decision.pending
       assert_equal "q1", pending["id"]
       assert_equal "p1", pending.fetch("parts").sole["id"]
-      assert_nil Rag::ActiveEpisodeTurn.install_pending!(@episode, pending, "photo:result")
+      assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(@episode, decision, "photo:result")
       assert_equal "photo:result", reload_episode.pending_question["asked_cid"]
     end
   end
@@ -196,6 +201,11 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
   end
 
   private
+
+  def next_step(episode, diagnosis, message: "")
+    Rag::NextStep.new(episode:, diagnosis:, outcome: nil, sources: [], technician_texts: [ message ],
+      photo_context: nil, correlation_id: "query:result", locale: :es)
+  end
 
   def with_owner_mode
     previous = ENV["HAIKU_QUERY_ANALYSIS_MODE"]

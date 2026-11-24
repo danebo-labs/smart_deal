@@ -31,8 +31,12 @@ module Rag
       No preguntes lo que el técnico ya informó ni lo que declaró no verificado. Si cierras la comprobación y nada cambia la orientación, no escribas esa línea.
     TEXT
     FOLLOWUP_CONTRACT = "#{FOLLOWUP_FORMAT}\n#{LEGACY_FOLLOWUP_RULES}".freeze
-    DIAGNOSTIC_FOLLOWUP = <<~TEXT.freeze
-      Identifica el dato que falta usando el estado del síntoma, las observaciones y las fuentes. Si la revisión aportó un objetivo, contrástalo con esas fuentes. Diferencia el resultado de la comprobación del estado de la avería. Si hace falta preguntar, marca finalidad="diagnostic" para una pregunta diagnóstica que pueda perder pertinencia y finalidad="safety" para una comprobación obligatoria de seguridad. Añade motivo_pregunta="…" con hasta 160 caracteres que expliquen qué permitirá distinguir el dato solicitado. Si la pregunta activa sigue abierta, el servidor conserva su texto e identificadores. Una pregunta distinta requiere que la comprobación activa ya esté respondida o retirada en el estado. Si consta respondida o retirada, formula únicamente el nuevo objetivo, sin copiar vínculos anteriores. En una apertura pregunta por un solo hallazgo pertinente. Separa el estado observable de un componente del estado eléctrico de un contacto diferente. Si el técnico reportó un impedimento, la siguiente pregunta puede pedir cómo quedó el mecanismo y qué pasó con el síntoma después de corregirlo. Mantén la intervención como condición hasta que el técnico confirme que ocurrió. Una vez informado el resultado, avanza al dato causal que falta. Si citas una condición o valor de una tabla, enuncia el punto y conserva la condición de la fila en esa misma afirmación.
+    DIAGNOSTIC_FOLLOWUP = <<~TEXT.strip
+      Elige la comprobación que más ayuda a distinguir entre las causas que las fuentes asocian a este síntoma, con la evidencia del caso. Si la comprobación abierta ya no ayuda a distinguir, aplázala y di por qué, con una fuente o con lo que reportó el técnico. No repitas una pregunta por inercia.
+      Escribe la prosa sin preguntas y termina con una sola etiqueta:
+      <seguimiento accion="repetir|nueva|cerrar" origen="terreno|manual" fuente="n" finalidad="diagnostico|seguridad" aplaza="qN.pN" motivo="…">¿…?</seguimiento>
+      Para repetir explica en la prosa qué dato falta. Para cerrar deja la etiqueta vacía y limita el resultado a la prueba reportada por el técnico. Conserva las verificaciones de seguridad. Para una pregunta nueva con una comprobación aún requerida, añade el identificador en aplaza y un motivo de hasta 160 caracteres con una cita [n] o un fragmento literal entre «» del técnico o la foto. En la pregunta nueva usa motivo_pregunta="…" para explicar qué permitirá distinguir.
+      Una pregunta de terreno pide lo observado, medido o hecho por el técnico. Una pregunta de manual cita su fuente y usa solo datos de esa fuente o del técnico. Si pide medir, conectar o ajustar, la fuente debe indicar la acción. Separa el estado observable de un componente del estado eléctrico de otro. Mantén la corrección como condición hasta que el técnico confirme que ocurrió. Si citas una condición o valor de una tabla, enuncia el punto y la condición de la fila en la misma afirmación.
     TEXT
     PHOTO_READING_FOLLOWUP = <<~TEXT.strip
       Si este turno incluye un esquema y una lectura de terreno, separa la lectura y su condición de lo que muestra la imagen. Si la lectura no concuerda con la señal documentada y falta el estado del componente que entrega esa señal, prioriza preguntar qué observó o ya comprobó el técnico en ese componente, bajo la misma condición. Usa seguimiento de terreno. Distingue ese componente de los puntos que solo alimentan el circuito. No transformes su función documentada en una nueva medición ni le pidas repetir la lectura. Si el técnico ya informó el resultado funcional, aplica el cierre.
@@ -126,7 +130,8 @@ module Rag
         merged = CompanionCaseRecord.sources(session, episode_id, kept, scope_uris: scope_uris, viewer_account: viewer_account)
         allowed = scope_uris.nil? ? nil : merged.each_index.filter_map { |index| index + 1 unless CompanionCaseRecord.gap?(merged[index]) }
         turns = history_turns(session, correlation_id, episode, allowed_numbers: allowed)
-        technician_turn = session.technician_turn_number if CheckOutcomeFlag.enabled? && session.is_a?(FieldCases::TurnContext)
+        contextual = CheckOutcomeFlag.enabled? && session.is_a?(FieldCases::TurnContext)
+        technician_turn = session.case_turn_number(correlation_id) if contextual
         technician_turn ||= turns.count { |turn| turn[:role] == "user" } + 1
         referent = CompanionSequence.referent_context(raw_question, episode)
         case_context = if session.is_a?(FieldCases::TurnContext)
@@ -143,14 +148,13 @@ module Rag
         ].compact_blank.join("\n\n")
         outcome = (CheckOutcome.current(episode: episode, session: session, correlation_id: correlation_id) if CheckOutcomeFlag.enabled?)
         diagnosis = session.diagnostic_turn_for(correlation_id) if CheckOutcomeFlag.enabled? && session.respond_to?(:diagnostic_turn_for)
-        diagnostic_episode = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode) if diagnosis
         note = session.turn_next_check_note if session.respond_to?(:turn_next_check_note)
         note = episode.next_check_note if note.blank? && episode.respond_to?(:next_check_note)
         photo_followup = PHOTO_READING_FOLLOWUP if CheckOutcomeFlag.enabled? && correlation_id.to_s.start_with?("photo:") && photo_evidence.present?
         current = current_text(raw_question, merged, technician_turn, context: context, outcome: outcome,
-                               note: note, photo_followup: photo_followup, diagnosis: diagnosis, episode: diagnostic_episode)
+                               note: note, photo_followup: photo_followup, diagnosis: diagnosis, contextual: contextual)
         messages = converse_messages(history, current)
-        system = system_prompt(contextual: diagnosis.present?)
+        system = system_prompt(contextual: contextual)
         Prepared.new(
           params: params(system, messages),
           system: system,
@@ -208,7 +212,7 @@ module Rag
       def system_prompt(contextual: false)
         return SYSTEM_PROMPT unless CheckOutcomeFlag.enabled?
 
-        followup = contextual ? "#{FOLLOWUP_FORMAT}\n#{DIAGNOSTIC_FOLLOWUP.strip}" : FOLLOWUP_CONTRACT
+        followup = contextual ? DIAGNOSTIC_FOLLOWUP : FOLLOWUP_CONTRACT
         "#{SYSTEM_PROMPT.rstrip}\n\n#{followup}"
       end
 
@@ -368,16 +372,16 @@ module Rag
         fields
       end
 
-      def current_text(raw_question, chunks, technician_turn = 1, context: nil, outcome: nil, note: nil, photo_followup: nil, diagnosis: nil, episode: nil)
+      def current_text(raw_question, chunks, technician_turn = 1, context: nil, outcome: nil, note: nil, photo_followup: nil, diagnosis: nil, contextual: false)
         [
           "Mensaje de este turno:\n#{raw_question.to_s.strip}",
           context,
           note,
           (referral_note(technician_turn, outcome: outcome) unless diagnosis),
           (intervention_note(technician_turn, outcome, raw_question) unless diagnosis),
-          diagnosis&.prompt(episode),
+          outcome&.symptom_context(diagnosis),
           photo_followup,
-          outcome&.followup_context,
+          (outcome&.followup_context unless contextual),
           sources_block(chunks)
         ].compact_blank.join("\n\n")
       end

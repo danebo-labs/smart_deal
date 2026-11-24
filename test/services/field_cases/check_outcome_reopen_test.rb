@@ -46,10 +46,13 @@ class FieldCases::CheckOutcomeReopenTest < ActiveSupport::TestCase
   test "the reference is read once per correlation id and only for turns outside the window" do
     _kase, turns, context = reopen(published_first: "Revisa el circuito.\n\n#{QUESTION}")
     outcome = nil
-    queries = field_turn_queries { outcome = outcome_for(context, turns.last) }
+    queries = field_turn_queries do
+      outcome = outcome_for(context, turns.last)
+      outcome.lines
+    end
 
     assert_equal ANSWER, outcome.closed.find { |item| item.reply_id == "r1" }.quote
-    assert_operator queries, :<=, 2
+    assert_operator queries, :<=, 3 # Historical references plus the case ordinal lookup.
     assert_equal 0, field_turn_queries { outcome_for(context, turns.last).lines }
   end
 
@@ -89,6 +92,30 @@ class FieldCases::CheckOutcomeReopenTest < ActiveSupport::TestCase
 
     assert_nil row.question
     assert_nil row.quote
+  end
+
+  test "a six turn text case uses case ordinals with one memoized lookup" do
+    with_check_outcome_flag("true") do
+      kase, turns, = reopen(published_first: QUESTION)
+      admission = admit(kase, message: "Sexto mensaje de texto.")
+      assert admission.ok?, admission.error.inspect
+      context = FieldCases::TurnContext.build(kase.reload, focus: [])
+      state = Rag::ActiveEpisode.parse(context.active_episode)
+      state.checks = [ { "subject" => "Aún no revisé el indicador", "status" => "not_done", "correlation_id" => turns[1].correlation_id } ]
+
+      assert_equal 3, context.conversation_history.count { |message| message["role"] == "user" }
+      assert_equal [ "text" ], kase.field_turns.distinct.pluck(:kind)
+      lookups = []
+      counter = ->(*args) { lookups << args.last[:sql] if args.last[:sql].include?('"field_turns"."correlation_id", "field_turns"."sequence"') }
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+        outcome = Rag::CheckOutcome.new(episode: state, session: context, correlation_id: admission.turn.correlation_id)
+        assert_equal 6, outcome.turn_number
+        assert_equal 2, outcome.unverified.sole.turn
+        assert_equal 6, outcome.to_trace.fetch("turn")
+        assert_equal 1, context.case_turn_number(turns.first.correlation_id)
+      end
+      assert_equal 1, lookups.size
+    end
   end
 
   test "the photo snapshot carries the case id" do

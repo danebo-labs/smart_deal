@@ -168,7 +168,7 @@ class ThyssenEaMeasurementCaseTest < ActionDispatch::IntegrationTest
       turn(OBSERVATION, perception("follow_up", observations: [ "El trinco no engancha", "Se ve desalineado" ]),
         "Anotado: es tu observación. «#{EA_LINE}» [p24]. Luego comprueba si la puerta cierra, traba y EA persiste.",
         chunks.select { |row| row["page"] == 24 }),
-      turn(MEASUREMENT, T4_CAPTURED, PUBLISHED_T4, pack, rank_by_page: true),
+      turn(MEASUREMENT, T4_CAPTURED, supply_draft, pack, rank_by_page: true),
       turn(SUPPLY_QUESTION, EXPLANATION, SUPPLY_EXPLANATION, chunks.select { |row| row["page"] == 16 }, rank_by_page: true)
     ]
     cassette = Cassette.new(turns, viewer_id: @account.id, focus_uri: manual.canonical_uri)
@@ -220,6 +220,13 @@ class ThyssenEaMeasurementCaseTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def supply_draft
+    return PUBLISHED_T4 unless Rag::CheckOutcomeFlag.enabled?
+
+    PUBLISHED_T4.sub("¿Qué tensión lees en RA-30/A4+?",
+      '<seguimiento accion="nueva" origen="terreno">¿Qué lectura obtuviste en RA-30/A4+?</seguimiento>')
+  end
 
   def case_snapshot(kase)
     state = kase.reload.technical_state

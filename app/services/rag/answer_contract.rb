@@ -11,10 +11,10 @@ module Rag
   module AnswerContract
     VERSION = 1
     STATES = %w[complete partial unknown contradictory].freeze
-    CONTEXTUAL_STATES = [ *STATES, "obsolete" ].freeze
+    CONTEXTUAL_STATES = [ *STATES, "obsolete", "deferred" ].freeze
     ROLES = %w[main clarification declared].freeze
     DECLARED_LIMIT = 2
-    SETTLED = %w[complete unknown obsolete].freeze
+    SETTLED = %w[complete unknown obsolete deferred].freeze
     ID_LIMIT = 10_000
     MAX_REPLY_SPANS = 4
     DESIGNATOR = /(?<![[:alnum:]-])(?:[A-Z]{2,}|[A-Za-z]+-?\d[A-Za-z\d-]*)(?![[:alnum:]-])/
@@ -72,7 +72,7 @@ module Rag
     def open_checks(episode)
       question = episode.pending_question
       open_parts(episode).map do |part|
-        { "part_id" => part["id"], "text" => part["text"], "purpose" => question["purpose"], "why" => question["why"] }
+        { "part_id" => part["id"], "text" => part["text"], "purpose" => PendingQuestion.purpose_for_followup(question["purpose"]), "why" => question["why"] }
       end
     end
 
@@ -99,7 +99,9 @@ module Rag
 
     def open_part?(episode, question, part)
       return false unless part.is_a?(Hash)
-      return false if SETTLED.include?(part_state(episode, part["id"]))
+      state = part_state(episode, part["id"])
+      safety_unknown = CheckOutcomeFlag.enabled? && state == "unknown" && question["purpose"] == "safety"
+      return false if settled?(state) && !safety_unknown
 
       text = part["text"].to_s
       return false if text.blank?
@@ -158,7 +160,7 @@ module Rag
       SETTLED.include?(state)
     end
 
-    def unresolved_diagnostic_checks(episode)
+    def required_checks(episode)
       return [] unless active?(episode)
 
       question = episode.pending_question
@@ -166,9 +168,9 @@ module Rag
         next if part["role"] == "declared"
 
         state = part_state(episode, part["id"])
-        next if state.in?(%w[complete obsolete]) || (state == "unknown" && question["purpose"] != "safety")
+        next if state.in?(%w[complete obsolete deferred]) || (state == "unknown" && question["purpose"] != "safety")
 
-        { "question_id" => question["id"], "part_id" => part["id"], "purpose" => question["purpose"], "text" => part["text"] }.compact
+        { "question_id" => question["id"], "part_id" => part["id"], "purpose" => PendingQuestion.purpose_for_followup(question["purpose"]), "text" => part["text"], "asked_cid" => question["asked_cid"] }.compact
       end
       historical = episode.replies.pluck("p").uniq.filter_map do |part_id|
         current = current_replies(episode, part_id)
@@ -178,19 +180,33 @@ module Rag
         state = state_of(current)
         next unless state.in?(%w[partial contradictory]) || (state == "unknown" && row["purpose"] == "safety")
 
-        { "question_id" => row["q"], "part_id" => part_id, "purpose" => row["purpose"], "reply_cid" => row["cid"], "asked_cid" => row["asked_cid"] }.compact
+        { "question_id" => row["q"], "part_id" => part_id, "purpose" => PendingQuestion.purpose_for_followup(row["purpose"]), "reply_cid" => row["cid"], "asked_cid" => row["asked_cid"] }.compact
       end
       active + historical
     end
 
-    def diagnostic_obligations(episode, session)
-      unresolved_diagnostic_checks(episode).last(4).map do |row|
-        cid = row["asked_cid"] || row["reply_cid"]
-        reference = session.case_turn_reference(cid) if cid && session.respond_to?(:case_turn_reference)
-        publication = reference&.fetch(row["asked_cid"] ? :published : :prior_published, nil)
-        text = PendingQuestion.question_in(publication) if publication
-        row.except("reply_cid", "asked_cid").merge("text" => row["text"] || text).compact
-      end
+    def deferred?(episode, part_id)
+      episode.replies.any? { |reply| reply["p"] == part_id && reply["state"] == "deferred" }
+    end
+
+    # Called only when applying the selected next step. A deferral is a
+    # ledger transition, never a technician reply.
+    def defer!(episode, deferral, correlation_id)
+      qid, pid = deferral.values_at("question_id", "part_id")
+      return "already_deferred" if deferred?(episode, pid)
+
+      seq = episode.id_seq.merge("r" => episode.id_seq["r"] + 1)
+      return "id_limit" if seq["r"] >= ID_LIMIT
+
+      previous = current_replies(episode, pid).pluck("id")
+      reply = deferral.except("question_id", "part_id").merge(
+        "id" => "r#{seq['r']}", "q" => qid, "p" => pid, "state" => "deferred",
+        "cid" => correlation_id, "purpose" => "diagnostic"
+      )
+      reply["of"] = previous if previous.any?
+      episode.id_seq = seq
+      episode.replies += [ reply ]
+      nil
     end
 
     # except names reply ids to leave out. CheckOutcome uses it to read the
@@ -261,7 +277,7 @@ module Rag
     end
 
     def reconstruct(reply, session)
-      return nil unless reply.is_a?(Hash)
+      return nil unless reply.is_a?(Hash) && reply["state"] != "deferred"
 
       if reply["sp"]
         message = SessionContextBuilder.companion_message_for(session, reply["cid"]) if reply["sp"].any? { |source,| source == "technician" }
@@ -322,7 +338,9 @@ module Rag
     def context_lines(episode, session)
       return [] unless active?(episode)
 
-      lines = Array(episode.replies).map { |reply|
+      lines = Array(episode.replies).filter_map { |reply|
+        next if reply["state"] == "deferred"
+
         text = reconstruct(reply, session)
         cut = cut_note(session, reply)
         if text.nil?
@@ -434,8 +452,10 @@ module Rag
       blocked = reply_block(episode, pid, state, referenced)
       return blocked if blocked
       if question["purpose"] && state == "complete"
-        partials = current_replies(episode, pid).select { |row| row["state"] == "partial" }
-        referenced |= partials.pluck("id")
+        replaced = current_replies(episode, pid).select do |row|
+          row["state"] == "partial" || (CheckOutcomeFlag.enabled? && question["purpose"] == "safety" && row["state"] == "unknown")
+        end
+        referenced |= replaced.pluck("id")
       end
 
       seq = episode.id_seq.dup
@@ -471,7 +491,7 @@ module Rag
       qid = raw["question_id"]
       pid = raw["part_id"]
       current = current_replies(episode, pid)
-      check = unresolved_diagnostic_checks(episode).find { |row| row.values_at("question_id", "part_id") == [ qid, pid ] }
+      check = required_checks(episode).find { |row| row.values_at("question_id", "part_id") == [ qid, pid ] }
       return "not_retirable" unless check&.dig("purpose") == "diagnostic" && [ nil, "partial" ].include?(state_of(current))
 
       reason = raw["reason"].squish if raw["reason"].is_a?(String)
@@ -624,11 +644,14 @@ module Rag
       return "invalid_supersedes" if ids.any? && ids.any? { |id| current.none? { |reply| reply["id"] == id } }
 
       state_now = state_of(current)
+      return "settled" if deferred?(episode, part_id)
       if state_now == "contradictory" && state != "contradictory"
         conflicting = current.select { |reply| reply["state"] == "contradictory" }.pluck("id")
         return "invalid_supersedes" if (conflicting - ids).any?
       end
-      return "settled" if SETTLED.include?(state_now) && ids.empty? && state != "contradictory"
+      safety_unknown = CheckOutcomeFlag.enabled? && state_now == "unknown" &&
+        episode.pending_question&.dig("purpose") == "safety"
+      return "settled" if settled?(state_now) && !safety_unknown && ids.empty? && state != "contradictory"
 
       nil
     end
@@ -648,6 +671,7 @@ module Rag
 
     def state_of(current)
       return nil if current.empty?
+      return "deferred" if current.any? { |reply| reply["state"] == "deferred" }
       return "contradictory" if current.any? { |reply| reply["state"] == "contradictory" }
 
       current.last["state"]

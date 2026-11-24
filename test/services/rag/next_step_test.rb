@@ -1,0 +1,139 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+class Rag::NextStepTest < ActiveSupport::TestCase
+  QUESTION = "¿En qué posición quedó la válvula?"
+  NEW_QUESTION = "¿Qué mostró el indicador?"
+  MESSAGE = "La válvula vibró dos veces. Terminó la prueba. Cesó el ruido."
+  MANUAL = { "number" => 1, "document_key" => "manuales/equipo.pdf", "page" => "12", "content" => "Indicador de estado" }.freeze
+
+  setup do
+    @episode = Rag::ActiveEpisode.open(correlation_id: "query:open", now: Time.current)
+    install_question
+  end
+
+  test "repeating preserves the original wording and both identifiers" do
+    decision = select_step('accion="repetir" origen="terreno"', NEW_QUESTION)
+    assert decision.repeat?
+    assert_nil decision.reason
+    assert_equal QUESTION, decision.line
+    assert_nil apply(decision)
+    assert_equal [ "q1", "p1", QUESTION ], pending_identity
+    assert_empty @episode.replies
+  end
+
+  test "an unanswered safety check cannot be deferred or closed" do
+    @episode.pending_question["purpose"] = "safety"
+    defer = select_step('accion="nueva" origen="terreno" aplaza="q1.p1" motivo="La fuente distingue la causa [1]."', NEW_QUESTION)
+    assert_equal "cannot_defer_check", defer.reason
+    assert defer.repeat?
+
+    close = select_step('accion="cerrar"', nil, diagnosis: cleared)
+    assert_equal "closure_not_supported", close.reason
+    assert close.repeat?
+    assert_empty @episode.replies
+  end
+
+  test "an absent oversized or unbacked deferral and a close with an open check repeat" do
+    base = 'accion="nueva" origen="terreno" aplaza="q1.p1"'
+    [ base, "#{base} motivo=\"La fuente no existe [9].\"", "#{base} motivo=\"#{'a' * 160} [1]\"",
+      "#{base} motivo=\"Según [1].\"" ].each_with_index do |attributes, index|
+      sources = index == 3 ? [ MANUAL.merge("reference_only" => true) ] : [ MANUAL ]
+      decision = select_step(attributes, NEW_QUESTION, sources:)
+      assert_equal "unsupported_deferral", decision.reason
+      assert decision.repeat?
+      assert_equal QUESTION, decision.line
+    end
+    assert select_step('accion="cerrar"', nil, diagnosis: cleared).repeat?
+    assert_empty @episode.replies
+  end
+
+  test "a deferral records technician offsets and the same part can be deferred only once" do
+    attributes = 'accion="nueva" origen="terreno" aplaza="q1.p1" motivo="Prioriza la indicación tras «La válvula vibró dos veces»."'
+    decision = select_step(attributes, NEW_QUESTION)
+    old = @episode.pending_question.deep_dup
+
+    assert_nil apply(decision)
+    assert_equal [ "q2", "p2", NEW_QUESTION ], pending_identity
+    row = @episode.replies.sole
+    assert_equal %w[deferred technician q1 p1 query:result query:asked], row.values_at("state", "src", "q", "p", "cid", "asked_cid")
+    assert_equal "La válvula vibró dos veces", MESSAGE[row["a"]...row["b"]]
+    assert_equal row, Rag::ActiveEpisode.parse(@episode.to_h).replies.sole
+    assert_equal "already_deferred", apply(decision)
+    assert_equal [ row ], @episode.replies
+
+    @episode.pending_question = old
+    assert_empty Rag::AnswerContract.open_checks(@episode)
+    assert_equal :none, select_step(attributes, NEW_QUESTION).action
+    report = Rag::AnswerContract.apply!(@episode, turn: MESSAGE, correlation_id: "query:later", field: "present", contract: true,
+      proposals: [ { "question_id" => "q1", "part_id" => "p1", "state" => "complete", "quote" => MESSAGE, "supersedes" => [ row["id"] ] } ])
+    assert_empty report["stored"]
+  end
+
+  test "a deferral can point at a literal photo span" do
+    photo = Struct.new(:correlation_id, :text) do
+      def reply_span(fragment)
+        start = text.index(fragment)
+        { a: start, b: start + fragment.length } if start
+      end
+    end.new("photo:result", "El índice está en rojo.")
+    attributes = 'accion="nueva" origen="terreno" aplaza="q1.p1" motivo="La foto muestra «El índice está en rojo»."'
+    decision = select_step(attributes, NEW_QUESTION, photo:)
+    assert_nil apply(decision)
+
+    row = Rag::ActiveEpisode.parse(@episode.to_h).replies.sole
+    assert_equal [ "photo", "photo:result", 0, 22 ], row.values_at("src", "photo_cid", "a", "b")
+  end
+
+  test "a valid clear result can close only after the check is settled" do
+    @episode.replies = [ { "id" => "r1", "q" => "q1", "p" => "p1", "state" => "complete", "cid" => "query:result", "a" => 0, "b" => 25 } ]
+    assert_equal :none, select_step('accion="cerrar"', nil).action
+    assert_equal :close, select_step('accion="cerrar"', nil, diagnosis: cleared).action
+    assert_equal :close, select_step(nil, nil, diagnosis: cleared).action
+    assert_equal "closure_not_supported", select_step('accion="cerrar"', NEW_QUESTION, diagnosis: cleared).reason
+    assert_nil apply(select_step('accion="cerrar"', nil, diagnosis: cleared))
+    assert_nil @episode.pending_question
+    assert_equal "complete", @episode.replies.sole["state"]
+  end
+
+  test "a new question uses the guard for citable sources and defaults to diagnostic" do
+    @episode.clear_pending!
+    refused = select_step('accion="nueva" origen="manual" fuente="9"', NEW_QUESTION)
+    assert_equal "source_not_citable", refused.reason
+    assert_nil refused.pending
+
+    accepted = select_step('accion="nueva" origen="manual" fuente="1" motivo="Distingue el estado pendiente."', NEW_QUESTION)
+    assert_equal :new, accepted.action
+    assert_equal "diagnostic", accepted.pending.fetch("purpose")
+    assert_equal "Distingue el estado pendiente.", accepted.pending.fetch("why")
+    assert_equal "#{NEW_QUESTION} [1]", accepted.line
+  end
+
+  private
+
+  def select_step(attributes, text, diagnosis: nil, sources: [ MANUAL ], photo: nil)
+    field = Rag::FollowupQuestion.extract("<seguimiento #{attributes}>#{text}</seguimiento>") if attributes
+    Rag::NextStep.new(episode: @episode, outcome: nil, diagnosis:, sources:, technician_texts: [ MESSAGE ],
+      photo_context: photo, correlation_id: "query:result", locale: :es).call(field)
+  end
+
+  def install_question
+    @episode.pending_question = { "type" => "documented_context", "question" => QUESTION,
+      "targets" => [], "purpose" => "diagnostic", "why" => "Distingue la posición.", "asked_cid" => "query:asked" }
+    Rag::AnswerContract.stamp!(@episode)
+  end
+
+  def apply(decision)
+    with_check_outcome_flag("true") { Rag::ActiveEpisodeTurn.apply_next_step!(@episode, decision, "query:result") }
+  end
+
+  def cleared
+    Rag::DiagnosticTurn.parse({ "status" => "cleared_in_test", "symptom" => "Cesó el ruido", "test" => "Terminó la prueba" }, turn: MESSAGE)
+  end
+
+  def pending_identity
+    pending = @episode.pending_question
+    [ pending["id"], pending.dig("parts", 0, "id"), pending["question"] ]
+  end
+end

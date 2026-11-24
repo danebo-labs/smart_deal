@@ -2804,6 +2804,10 @@ class BedrockRagService
     decision = @companion_followup
     published = Rag::FollowupQuestion.publish(result[:answer], decision)
     pending = Rag::FollowupQuestion.pending(published, decision, sources: sources, locale: locale)
+    if decision&.valid? && decision.purpose && pending.nil?
+      Rag::ValidationCapture.record("diagnostic_followup_refused", "reason" => "pending_shape")
+      return
+    end
     if pending&.dig("purpose") && episode.present?
       reason = Rag::ActiveEpisodeTurn.install_pending!(episode.fork, pending.deep_dup, result[:correlation_id])
       if reason

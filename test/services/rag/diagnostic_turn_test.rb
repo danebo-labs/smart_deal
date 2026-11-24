@@ -70,6 +70,20 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
     end
   end
 
+  test "completing a contextual partial keeps its history without leaving the resolved datum open" do
+    with_check_outcome_flag("true") do
+      ask("¿Giró el eje y qué hizo el indicador?")
+      first = "El eje giró al primer intento."
+      store(interpret(first, { "status" => "undetermined" }, [ reply("partial", first, "missing" => "estado del indicador") ]), first, cid: "query:first")
+      next_report = "El indicador se quedó a oscuras."
+      outcome = store(interpret(next_report, { "status" => "undetermined" }, [ reply("complete", next_report) ]), next_report)
+      assert outcome.settled_this_turn?
+      assert_not outcome.leaves_checks_open?
+      assert_equal [ "r1" ], reload_episode.replies.last["of"]
+      assert_equal %w[partial complete], reload_episode.replies.pluck("state")
+    end
+  end
+
   test "an unobserved datum cannot retire a check or authorize a new branch" do
     with_check_outcome_flag("true") do
       ask("¿En qué punto quedó la compuerta?")

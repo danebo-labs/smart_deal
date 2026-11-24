@@ -361,6 +361,10 @@ module Rag
       referenced = supersedes_ids(raw)
       blocked = reply_block(episode, pid, state, referenced)
       return blocked if blocked
+      if question["purpose"] && state == "complete"
+        partials = current_replies(episode, pid).select { |row| row["state"] == "partial" }
+        referenced |= partials.pluck("id")
+      end
 
       seq = episode.id_seq.dup
       seq["r"] = seq["r"].to_i + 1

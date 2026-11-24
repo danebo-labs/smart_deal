@@ -2597,6 +2597,11 @@ class BedrockRagService
                                       "dropped_body_questions" => dropped)
       end
     end
+    if structured_followup && !parameter_review &&
+        (@companion_followup&.reason == "pending_check_unresolved" || (!field && diagnosis && !diagnosis.closes?(diagnostic_episode)))
+      preserved = Rag::FollowupQuestion.republish_pending(diagnostic_episode, sources: sources, technician_texts: [ question, *technician_texts ])
+      @companion_followup = preserved if preserved&.valid?
+    end
     if parameter_review&.kind == :reading_requested
       held = Rag::UnconfirmedProcedure.hold(text: extracted, sources: sources, technician_texts: technician_texts)
       if held
@@ -2728,7 +2733,7 @@ class BedrockRagService
       document_identity: Thread.current[:document_identity_scope],
       pending_question: (parameter_review&.pending if accepted) || (companion_turn_pending(accepted, answer_text, locale) unless structured_followup)
     }
-    if field && accepted && !reference_mode && !parameter_review
+    if structured_followup && accepted && !reference_mode && !parameter_review
       publish_followup!(result, sources: sources, locale: locale, citations: citations, question: question, passages: passages, episode: diagnostic_episode)
     end
     # The abstain line replaced the draft. The event request still needs the
@@ -2802,10 +2807,6 @@ class BedrockRagService
   # question and without a pending.
   def publish_followup!(result, sources:, locale:, citations:, question:, passages:, episode: nil)
     decision = @companion_followup
-    if decision&.reason == "pending_check_unresolved" && result[:correlation_id].to_s.start_with?("photo:")
-      decision = Rag::FollowupQuestion.republish_pending(episode, sources: sources, technician_texts: [ question ])
-      @companion_followup = decision if decision&.valid?
-    end
     published = Rag::FollowupQuestion.publish(result[:answer], decision)
     pending = Rag::FollowupQuestion.pending(published, decision, sources: sources, locale: locale)
     if decision&.valid? && decision.purpose && pending.nil?

@@ -156,7 +156,7 @@ module Rag
       previous_question = episode.pending_question
       protected_pending = CheckOutcomeFlag.enabled? && previous_question&.dig("purpose").present? &&
         AnswerContract.unresolved_diagnostic_checks(episode).any? { |row| row["question_id"] == previous_question["id"] }
-      return "pending_check_unresolved" if protected_pending && question["id"] != previous_question["id"]
+      return "pending_check_unresolved" if protected_pending && question.values_at("id", "question") != previous_question.values_at("id", "question")
 
       # Stage 1. The question repeats a datum the technician declared
       # unverified, and the case gave no new reason to ask it. It is not stored.

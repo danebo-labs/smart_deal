@@ -100,7 +100,9 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
 
       bound = Rag::FollowupQuestion.extract('<seguimiento origen="terreno" finalidad="diagnostic" parte="q1.p1" dato="punto quedó la compuerta">¿Dónde se detuvo la compuerta?</seguimiento>')
       selected = Rag::FollowupQuestion.decide(bound, sources: [], technician_texts: [ message ], episode: @episode, diagnosis: assessment.diagnosis)
-      pending = Rag::FollowupQuestion.pending(selected.question, selected, sources: [], locale: :es)
+      assert_equal "pending_check_unresolved", selected.reason
+      preserved = Rag::FollowupQuestion.republish_pending(@episode, sources: [], technician_texts: [ message ])
+      pending = Rag::FollowupQuestion.pending(preserved.question, preserved, sources: [], locale: :es)
       assert_equal "q1", pending["id"]
       assert_equal "p1", pending.fetch("parts").sole["id"]
     end
@@ -151,6 +153,45 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
       assert_equal "p1", pending.fetch("parts").sole["id"]
       assert_nil Rag::ActiveEpisodeTurn.install_pending!(@episode, pending, "photo:result")
       assert_equal "photo:result", reload_episode.pending_question["asked_cid"]
+    end
+  end
+
+  test "the secondary review refuses invented evidence and cannot retire a safety check" do
+    with_check_outcome_flag("true") do
+      ask("¿El resguardo vuelve a detener el equipo al abrirse?", purpose: "safety")
+      message = "La alarma se apagó al terminar la secuencia."
+      raw = { "move" => "report", "observations" => [ "La alarma se apagó", "la información solo aparece en el historial" ] }
+      review = Rag::DiagnosticReview.new(raw: raw, turn: message, episode: @episode)
+      assert_equal "La alarma se apagó", review.input(goal: nil, facts: {}).fetch("evidence")[0]
+      assert_nil review.apply("answer" => "complete", "answer_ref" => -1, "status" => "undetermined")
+      assert_nil review.apply("answer" => "unanswered", "status" => "cleared_in_test", "symptom_ref" => 0, "test_ref" => 99)
+      assert_nil review.apply("answer" => "obsolete", "answer_ref" => 0, "status" => "undetermined", "reason" => "Supuesto descarte")
+      unchanged = review.apply("answer" => "unanswered", "status" => "undetermined")
+      assert_empty unchanged["part_replies"]
+      assert_equal "q1", @episode.pending_question["id"]
+    end
+  end
+
+  test "case 119 retains the earlier finding when its actual photo state reaches capacity" do
+    with_check_outcome_flag("true") do
+      capture = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/thyssen_b_case119_inputs.json").read)
+      state = capture.fetch("t4_reloaded")
+      @episode = Rag::ActiveEpisode.parse(state, now: Time.iso8601(state.fetch("updated_at")))
+      message = "Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció"
+      raw = capture.fetch("t5_interpreter")
+      review = Rag::DiagnosticReview.new(raw: raw, turn: message, episode: @episode)
+      indexes = review.input(goal: nil, facts: {}).fetch("evidence").invert
+      reviewed = review.apply("answer" => "complete", "status" => "cleared_in_test",
+        "answer_ref" => indexes.fetch("no cerraba eléctricamente"),
+        "symptom_ref" => indexes.fetch("EA desapareció"), "test_ref" => indexes.fetch("la maniobra se completa"))
+      perception = Rag::TurnPerception.build(reviewed, turn: message, episode: @episode, catalog: nil, viewer_account: nil)
+      outcome = store(perception, message)
+      reloaded = reload_episode
+
+      assert outcome.settled_this_turn?
+      assert_equal "complete", Rag::AnswerContract.part_state(reloaded, "p1")
+      assert reloaded.observations.any? { |row| row["text"] == "El trinco de esa puerta está desalineado y no engancha" }
+      assert reloaded.observations.any? { |row| row["correlation_id"].start_with?("photo:") && row["text"].include?("0 Vcc") }
     end
   end
 

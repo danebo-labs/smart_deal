@@ -1,0 +1,209 @@
+{
+  "run": "20261124T174302Z",
+  "t1_question": "¿Qué observaste en el trinco de la puerta de piso abierta: en qué posición quedó y si el contacto de cerradura estaba cerrado o abierto?",
+  "t2_interpreter": {
+    "move": "answer_pending",
+    "assertions": [
+      {
+        "span": "trinco de esa puerta está desalineado",
+        "act": "mention",
+        "slot_hint": null
+      }
+    ],
+    "observations": [
+      "El trinco de esa puerta está desalineado y no engancha"
+    ],
+    "pending_resolution": "value",
+    "clarification_target": null,
+    "part_replies": [
+      {
+        "question_id": "q1",
+        "part_id": "p1",
+        "state": "partial",
+        "quote": "El trinco de esa puerta está desalineado y no engancha",
+        "missing": "si el contacto de cerradura estaba cerrado o abierto"
+      }
+    ],
+    "diagnosis": {
+      "status": "persists",
+      "symptom": "la puerta de piso quedó abierta",
+      "test": "inspección del trinco de la puerta de piso"
+    }
+  },
+  "t2_question": "Después de corregir la alineación del trinco, ¿cómo quedó el trinco al cerrar la puerta y qué muestra ahora el display (EA u otro código) y el estado de la puerta?",
+  "t5_interpreter": {
+    "move": "answer_pending",
+    "assertions": [
+      {
+        "span": "Thyssen Universal",
+        "act": "mention",
+        "slot_hint": null
+      },
+      {
+        "span": "EA",
+        "act": "mention",
+        "slot_hint": "fault_code"
+      }
+    ],
+    "observations": [
+      "no cerraba eléctricamente",
+      "lo ajusté",
+      "P28 volvió a +110 Vcc",
+      "la maniobra se completa",
+      "EA desapareció"
+    ],
+    "pending_resolution": "value",
+    "clarification_target": null,
+    "diagnosis": {
+      "status": "cleared_in_test",
+      "symptom": "el display marca EA",
+      "test": "Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció"
+    }
+  },
+  "t4_reloaded": {
+    "v": 1,
+    "episode_id": "ep_dc12598eaee7e3ef",
+    "status": "active",
+    "opened_at": "2026-11-24T14:43:25-03:00",
+    "updated_at": "2026-11-24T14:44:27-03:00",
+    "opened_by": "query:64add503-ec0b-4f2c-89e9-a9a6f21115dd",
+    "goal": {
+      "text": "la puerta de piso quedó abierta El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+      "correlation_id": "query:64add503-ec0b-4f2c-89e9-a9a6f21115dd",
+      "truncated": false
+    },
+    "facts": {
+      "fault_code": {
+        "status": "known",
+        "source": "user",
+        "correlation_id": "query:64add503-ec0b-4f2c-89e9-a9a6f21115dd",
+        "at": "2026-11-24T14:43:25-03:00",
+        "value": "EA"
+      }
+    },
+    "identifiers": [
+      {
+        "value": "Thyssen Universal",
+        "source": "user",
+        "correlation_id": "query:64add503-ec0b-4f2c-89e9-a9a6f21115dd"
+      },
+      {
+        "value": "MCINV4",
+        "source": "user",
+        "correlation_id": "query:64add503-ec0b-4f2c-89e9-a9a6f21115dd"
+      }
+    ],
+    "pending_question": {
+      "type": "documented_context",
+      "question": "¿Con la puerta cerrada y trabada, el contacto de engate del trinco de esa puerta estaba cerrado o abierto?",
+      "targets": [],
+      "purpose": "diagnostic",
+      "asked_cid": "photo:41a6ff6e-847d-4011-8e26-679f87d44afa",
+      "id": "q1",
+      "parts": [
+        {
+          "id": "p1",
+          "role": "main",
+          "text": "¿Con la puerta cerrada y trabada, el contacto de engate del trinco de esa puerta estaba cerrado o abierto?"
+        }
+      ]
+    },
+    "active_photo": {
+      "field_photo_id": 81,
+      "sha256": "db42165ba1559b2a4d4ed9dd04abcd94f0c8d2c2103bbb3c4d194b3bd5fc91e9",
+      "correlation_id": "photo:41a6ff6e-847d-4011-8e26-679f87d44afa"
+    },
+    "conflicts": [],
+    "observations": [
+      {
+        "text": "El ascensor quedó detenido",
+        "correlation_id": "query:64add503-ec0b-4f2c-89e9-a9a6f21115dd"
+      },
+      {
+        "text": "el display marca EA",
+        "correlation_id": "query:64add503-ec0b-4f2c-89e9-a9a6f21115dd"
+      },
+      {
+        "text": "la puerta de piso quedó abierta",
+        "correlation_id": "query:64add503-ec0b-4f2c-89e9-a9a6f21115dd"
+      },
+      {
+        "text": "El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+        "correlation_id": "query:64add503-ec0b-4f2c-89e9-a9a6f21115dd"
+      },
+      {
+        "text": "El trinco de esa puerta está desalineado y no engancha",
+        "correlation_id": "query:7fde8755-c4d2-4122-9665-4d0b09f876de"
+      },
+      {
+        "text": "la puerta cierra y engancha",
+        "correlation_id": "query:c0ee9c01-cf17-48a1-888c-e7ce48a708d7"
+      },
+      {
+        "text": "el display sigue marcando EA",
+        "correlation_id": "query:c0ee9c01-cf17-48a1-888c-e7ce48a708d7"
+      },
+      {
+        "text": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+        "correlation_id": "photo:41a6ff6e-847d-4011-8e26-679f87d44afa"
+      },
+      {
+        "text": "RA-53",
+        "correlation_id": "photo:41a6ff6e-847d-4011-8e26-679f87d44afa"
+      }
+    ],
+    "excerpts": [
+      {
+        "text": "Estoy revisando un equipo Thyssen Universal con MCINV4",
+        "cid": "query:64add503-ec0b-4f2c-89e9-a9a6f21115dd",
+        "a": 0,
+        "b": 54,
+        "source": "turn_excerpt"
+      },
+      {
+        "text": "Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA",
+        "cid": "query:c0ee9c01-cf17-48a1-888c-e7ce48a708d7",
+        "a": 0,
+        "b": 87,
+        "source": "turn_excerpt"
+      },
+      {
+        "text": "Te adjunto la foto del esquema",
+        "cid": "photo:41a6ff6e-847d-4011-8e26-679f87d44afa",
+        "a": 78,
+        "b": 108,
+        "source": "turn_excerpt"
+      }
+    ],
+    "qc": 1,
+    "id_seq": {
+      "q": 1,
+      "p": 1,
+      "r": 2
+    },
+    "replies": [
+      {
+        "id": "r1",
+        "q": "q1",
+        "p": "p1",
+        "state": "partial",
+        "cid": "query:7fde8755-c4d2-4122-9665-4d0b09f876de",
+        "a": 0,
+        "b": 54,
+        "purpose": "diagnostic",
+        "asked_cid": "query:64add503-ec0b-4f2c-89e9-a9a6f21115dd"
+      },
+      {
+        "id": "r2",
+        "q": "q1",
+        "p": "p1",
+        "state": "partial",
+        "cid": "query:c0ee9c01-cf17-48a1-888c-e7ce48a708d7",
+        "a": 25,
+        "b": 52,
+        "purpose": "diagnostic",
+        "asked_cid": "query:64add503-ec0b-4f2c-89e9-a9a6f21115dd"
+      }
+    ]
+  }
+}

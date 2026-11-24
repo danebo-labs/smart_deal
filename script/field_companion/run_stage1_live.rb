@@ -284,6 +284,10 @@ module Stage1Live
         followup = Array(events).reverse.find { |event| event["kind"] == "companion_followup" }
         summary["diagnostic_followup"] = followup&.slice("question", "purpose", "origin", "numbers", "accepted", "reason")
       end
+      reviews = Array(events).filter_map do |event|
+        event.slice("sequence", "stage", "output", "applied") if event["kind"] == "diagnostic_review"
+      end
+      summary["diagnostic_review"] = reviews if reviews.any?
       verdict = judge(label, opened, summary, previous: @results&.last)
       summary.merge!(verdict)
       write_turn(directory, summary)

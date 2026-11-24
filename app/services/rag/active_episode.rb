@@ -239,27 +239,38 @@ module Rag
       end
     end
 
-    def observation_eviction_index
+    def observation_eviction_index(rows = observations)
       goal_text = goal.is_a?(Hash) ? goal["text"].to_s : ""
-      candidates = observations.each_index.reject do |index|
-        ObservationText.covered_by?(goal_text, observations[index]["text"])
+      candidates = rows.each_index.reject do |index|
+        ObservationText.covered_by?(goal_text, rows[index]["text"])
       end
 
-      # At capacity, keep the independent findings before fragments of the
-      # same report. Another turn or other answer metadata can give a
-      # similar phrase its own evidentiary value.
-      candidates.find { |index| covered_observation?(index) } || candidates.first
+      # Prefer compacting fragments covered by another observation of the
+      # same turn, including the opening report in a contextual case.
+      if contextual_observations?
+        redundant = rows.each_index.find { |index| covered_observation?(index, rows) }
+        return redundant if redundant
+
+        linked = replies.filter_map { |reply| reply["cid"] if reply["purpose"] }.to_set
+        unlinked = candidates.find { |index| linked.exclude?(rows[index]["correlation_id"]) }
+        return unlinked if unlinked
+      end
+      candidates.find { |index| covered_observation?(index, rows) } || candidates.first
     end
 
-    def covered_observation?(index)
-      row = observations.fetch(index)
+    def covered_observation?(index, rows = observations)
+      row = rows.fetch(index)
       return false if row["correlation_id"].blank?
 
-      observations.each_with_index.any? do |other, other_index|
+      rows.each_with_index.any? do |other, other_index|
         other_index != index && other["correlation_id"] == row["correlation_id"] &&
           other["answers"] == row["answers"] && other["text"].length > row["text"].length &&
           ObservationText.covered_by?(other["text"], row["text"])
       end
+    end
+
+    def contextual_observations?
+      CheckOutcomeFlag.enabled? && (pending_question&.dig("purpose").present? || replies.any? { |reply| reply["purpose"] })
     end
 
     def clear_observations!
@@ -677,10 +688,13 @@ module Rag
         return if json_bytes(payload) <= MAX_BYTES
       end
 
-      observations = payload["observations"]
-      if observations.is_a?(Array)
-        observations.shift while observations.any? && json_bytes(payload) > MAX_BYTES
-        payload.delete("observations") if observations.empty?
+      stored_observations = payload["observations"]
+      if stored_observations.is_a?(Array)
+        while stored_observations.any? && json_bytes(payload) > MAX_BYTES
+          index = observation_eviction_index(stored_observations) if contextual_observations?
+          stored_observations.delete_at(index || 0)
+        end
+        payload.delete("observations") if stored_observations.empty?
         return if json_bytes(payload) <= MAX_BYTES
       end
 

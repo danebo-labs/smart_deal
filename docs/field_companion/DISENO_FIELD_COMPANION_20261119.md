@@ -367,6 +367,16 @@ T4 sí entregó una lectura, pero esa lectura no determina por sí sola el estad
 
 Se añadieron pruebas offline de recuperación en T2 y T5 con salidas simuladas y de continuidad real de texto, foto y recarga para ambos recorridos de T4. La generación nueva queda para una sola corrida con el runner.
 
+### Caso 119 · Autoridad única de las comprobaciones
+
+La corrida `20261124T174302Z` dio 2/5. En T2 la percepción 14 conservó un parcial válido de una pregunta compuesta sobre la condición inicial. El seguimiento 46 descartó el resultado posterior a la intervención porque el generador propuso una pregunta distinta sin una transición en el estado. T3 heredó aquella pregunta y T4 reescribió su alcance usando los mismos identificadores. En T5 las salidas 6 y 13 volvieron a usar síntomas del historial y omitieron la respuesta al contacto. Además, la ventana de observaciones perdió el hallazgo inicial aunque el ledger todavía lo referenciaba.
+
+El segundo intento genérico se sustituye por una revisión enfocada cuando la comprobación activa única queda sin resolver o el diagnóstico es inválido. Esa llamada usa un contrato pequeño de decisión y selecciona índices de fragmentos literales del mensaje actual. Rails aporta los identificadores de la comprobación y aplica las guardas del ledger. Un parcial puede conservar su cita y, si el dato anterior perdió pertinencia, quedar enlazado a un registro `obsolete` con causa. Una comprobación obligatoria o sin clasificar conserva su protección. El límite de la revisión es 640 tokens de salida y se admite una sola llamada adicional bajo el presupuesto existente.
+
+El escritor distingue continuar la pregunta vigente de abrir otra. Para continuar conserva texto e identificadores y registra el turno en que la publicó. Un cambio de pregunta requiere una transición previa en el ledger. La compactación de observaciones del caso prioriza los fragmentos cubiertos por el mismo mensaje y protege los hallazgos ligados a una comprobación.
+
+La prueba de caso 119 reutiliza la pregunta original de T1, la salida inicial de T2, la pregunta que antes se descartaba, la salida inicial de T5 y el estado recargado real de la foto para probar la retención. La prueba de integración usa la foto original, el publicador, la recarga y la rúbrica del runner. Las decisiones de la nueva revisión se simulan para verificar el contrato offline. La comprobación de esas decisiones con generación nueva sigue pendiente.
+
 ## 8. Prompt para ejecutar la etapa autorizada
 
 > Implementa la etapa autorizada del rediseño de Danebo Field Companion. Lee primero `docs/field_companion/DISENO_FIELD_COMPANION_20261119.md` en el HEAD de trabajo, el registro de cierre de las etapas previas y las instrucciones del repositorio. Identifica el SHA real de partida y contrasta el diseño con el código actual. Si el código ya resuelve un punto, reutiliza la solución y actualiza la etapa con evidencia.

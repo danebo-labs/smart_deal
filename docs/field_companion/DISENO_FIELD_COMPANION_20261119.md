@@ -1,10 +1,419 @@
 # Rediseño de Danebo Field Companion
 
+Origen: 19 de noviembre de 2026. Plan vigente revisado el 24 de noviembre de 2026.
+
+Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Siguiente trabajo: Paso 0 de la [sección 5](#5-plan-paso-a-paso).**
+
+Cómo leer este documento:
+
+- Las secciones 1 a 7 son el plan vigente y mandan.
+- La sección 8 es el historial (corridas, decisiones y registros anteriores). No es contrato. Si contradice a las secciones 1 a 7, ganan estas.
+
+## 1. Dónde estamos
+
+| Fase | Qué es | Estado |
+| --- | --- | --- |
+| F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
+| F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
+| F3 | La foto entra al caso con procedencia | Implementada. Foto aceptada en vivo; continuidad bloqueada |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Por hacer** |
+| F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
+| F5 | Dictado en el chat | Después de F4 |
+
+Qué falló el 24 de noviembre y por qué:
+
+- **Lo que funciona.** Danebo guarda bien la foto, la separa de lo que dijo el técnico y del manual, y entiende la mayoría de las respuestas.
+- **Lo que falla.** Nadie decide de forma explícita si la comprobación abierta sigue siendo necesaria. Lo deciden cinco piezas de Ruby por separado, y el generador, que es el único que ve el manual, queda vetado. En Otis, Danebo repitió la pregunta DOS durante cuatro turnos: el manual ya apuntaba a DCL/DFC/DW por la falla 0102 y la foto mostraba residuos en la guía.
+- **Lo que se pierde.** Cuando un modelo devuelve una salida incompleta (sin referencias), Ruby la descarta entera y sin motivo. Pasó en 5 de 12 revisiones.
+  - Thyssen T5 publica un cierre y vuelve a preguntar algo que el técnico ya respondió.
+  - Otis T5 publica sin pregunta, pero la pregunta queda guardada.
+  - Otis T6 asentó «No verifiqué DCL» como respuesta a la pregunta DOS.
+
+## 2. Objetivo
+
+Danebo tiene que:
+
+1. **Entender al técnico.** Saber qué respondió, qué hizo, qué no pudo verificar y qué cambió en el síntoma, con sus palabras.
+2. **Llevarlo a la causa.** Cada pregunta debe ser la comprobación que más ayuda a distinguir entre las causas que el manual asocia al síntoma, con la evidencia que ya tiene el caso. Si la comprobación abierta dejó de servir para eso, se aplaza diciendo por qué.
+3. **No inventar ni perder.**
+   - Toda respuesta asentada tiene cita.
+   - Todo cambio de rumbo tiene motivo y respaldo.
+   - La pregunta publicada es la que queda guardada.
+4. **Ser rápido y barato.** Sin llamadas nuevas a modelos, y con menos que hoy.
+
+## 3. Diseño objetivo
+
+### 3.1 Principio
+
+Cada decisión tiene **un solo dueño**. Los modelos proponen; Ruby valida contra reglas fijas y guarda una sola vez.
+
+Entender y decidir qué sigue son dos trabajos distintos, con dueños distintos:
+
+- **El intérprete entiende al técnico.** No ve el manual y no decide la siguiente pregunta.
+- **El generador razona con el manual** y propone el siguiente paso.
+- **`Rag::NextStep` decide** si esa propuesta es válida y, si no lo es, aplica una regla fija.
+
+### 3.2 Flujo de un turno
+
+```mermaid
+flowchart LR
+  admit[AdmitTurn] --> spans["Ruby numera fragmentos del mensaje y de la foto"]
+  spans --> interp["Intérprete Haiku, 1 llamada: entiende"]
+  interp --> ledger["AnswerContract: valida y guarda"]
+  ledger --> state["CheckOutcome: estado del caso"]
+  state --> retrieve["1 Retrieve + rerank, centrado en el síntoma"]
+  retrieve --> gen["Generador Haiku, 1 llamada: texto + propuesta"]
+  gen --> next["NextStep: valida la propuesta"]
+  next --> close["Publicación + CloseTurn: pregunta, pendiente y ledger juntos"]
+  close --> reload[Recarga y voz]
+```
+
+### 3.3 Módulos y responsabilidades
+
+| Módulo | Archivo | Es dueño de | No hace |
+| --- | --- | --- | --- |
+| Comprensión | `TurnInterpreter`, `TurnPerception` (validación) | Qué respondió el técnico, estado del síntoma, hechos y términos de búsqueda | No ve el manual ni elige la pregunta |
+| Registro | `AnswerContract` | Único escritor del estado de cada comprobación | No interpreta texto |
+| Estado | `CheckOutcome` | Proyección: comprobación activa, requeridas y aplazadas, no verificadas y número de turno del caso | No escribe |
+| Evidencia | `DocumentIdentityScope` (Retrieve y rerank), `ActivePhotoContext` | Una búsqueda por turno, centrada en el síntoma | No interpreta |
+| Razonamiento | `CompanionDirectAnswer` (generador) | El texto y la propuesta del siguiente paso, alineada al manual | No escribe estado |
+| Decisión | `Rag::NextStep` (nuevo, PORO) | Si la propuesta vale: repetir, aplazar y preguntar otra, preguntar otra o cerrar. Si no vale, una regla fija | No llama modelos |
+| Publicación | Guardas de `FollowupQuestion` y `CompanionTurnPublication`, `CloseTurn` | Procedencia de la pregunta y persistencia atómica | No decide continuidad |
+| Voz (F4) | Lee `CheckOutcome` y `NextStep` | El texto hablado | — |
+
+El patrón es «el modelo propone, Ruby valida y confirma»: hay un ledger como única fuente de verdad y `CheckOutcome` como vista de lectura. No se agregan capas, puertos ni pipelines genéricos.
+
+### 3.4 Contrato del intérprete (Comprensión)
+
+**Entrada.**
+
+- El mensaje.
+- **Fragmentos numerados** que arma Ruby: oraciones, cláusulas y pares de cláusulas contiguas del mensaje, más las oraciones de hasta 180 caracteres de la lectura de la foto.
+- Las comprobaciones abiertas, con su texto, su finalidad y **el motivo por el que se pidieron** (guardado al publicarlas).
+- El síntoma original, los hechos del episodio y los últimos turnos.
+
+**Salida**, con esquema estricto. Todos los campos son obligatorios; el valor «nada» es `-1` o una lista vacía.
+
+- `replies[]`: `part_id`, `state` (`complete` | `partial` | `unknown` | `contradictory` | `unanswered`), `spans` (índices de fragmentos) y `missing`.
+- `symptom`: `status` (`persists` | `cleared_in_test` | `undetermined`), `symptom_span` y `test_span`.
+- `observations`, `identities` y `move`, como hoy.
+- `search`: términos del síntoma y los códigos para buscar en el manual.
+
+**Se quitan del esquema contextual:**
+
+- la cita libre `quote`, reemplazada por índices;
+- `diagnosis.objective`, que pasa al generador;
+- `pending_resolution`, que repite lo que ya dicen `replies`.
+
+**Guía del prompt, sin marcas.** Con ejemplos de designadores sintéticos, cubre:
+
+- implicación;
+- alcance de una negación («no verifiqué X ni Y»);
+- condición compartida («con la puerta trabada…»);
+- alternativas («¿A o B?»);
+- otra maniobra distinta de la preguntada;
+- «hice X y quedó Y» responde el estado de X.
+
+**Reglas que verifica Ruby:**
+
+- Los índices existen.
+- `unknown` y `contradictory` solo se apoyan en fragmentos del técnico; la foto solo sirve para `complete` y `partial`.
+- `cleared_in_test` exige dos fragmentos distintos del técnico.
+- **Guarda de sujeto:** si el fragmento nombra solo designadores distintos de los de la comprobación (por ejemplo, DCL frente a DOS), no se asienta en esa comprobación.
+
+**Salida inválida o incoherente** (por ejemplo, `move: answer_pending` sin `replies`, o `cleared_in_test` sin fragmentos):
+
+1. Se hace **una** llamada de reparación con el mismo esquema y la lista de errores. Solo ocurre en ese caso.
+2. Si sigue inválida, se aplica campo por campo lo que sea válido.
+3. Lo demás no se asienta, y la traza `interpreter_invalid` guarda los motivos.
+
+### 3.5 Contrato del generador (Razonamiento)
+
+**Recibe** el bloque «Estado de la comprobación» de `CheckOutcome`:
+
+- la comprobación activa, con su estado y por qué se pidió;
+- cuáles siguen requeridas y cuáles quedaron aplazadas;
+- los datos no verificados;
+- el síntoma y el resultado de la prueba;
+- las fuentes numeradas y la lectura de la foto.
+
+**Instrucción central:** «Elige la comprobación que más ayuda a distinguir entre las causas que las fuentes asocian a este síntoma, con la evidencia del caso. Si la comprobación abierta ya no ayuda a distinguir, aplázala y di por qué, con una fuente o con lo que reportó el técnico. No repitas una pregunta por inercia».
+
+**Salida:** el texto más una última línea:
+
+```text
+<seguimiento accion="repetir|nueva|cerrar" origen="terreno|manual" fuente="n" finalidad="diagnostico|seguridad" aplaza="qN.pN" motivo="…">¿…?</seguimiento>
+```
+
+- `cerrar` no lleva pregunta.
+- `nueva`, cuando la comprobación abierta sigue sin respuesta, exige `aplaza` y `motivo`.
+
+### 3.6 NextStep (Decisión)
+
+Una comprobación es **requerida** cuando está abierta sin respuesta asentada y no está aplazada ni obsoleta. Una de seguridad es siempre requerida.
+
+Reglas, en este orden:
+
+1. **`cerrar`.** Vale si el intérprete dio `cleared_in_test` válido y no queda ninguna comprobación requerida. Se publica sin pregunta y el pendiente queda vacío.
+2. **`repetir`.** Vale si hay una comprobación abierta. Conserva sus ids.
+3. **`nueva` con `aplaza`.** Vale si se cumplen todas estas condiciones:
+   - la aplazada es la comprobación abierta;
+   - su finalidad es diagnóstico;
+   - el motivo tiene 160 caracteres o menos;
+   - hay respaldo: una fuente `[n]` citable de este turno, o un fragmento literal del técnico o de la foto.
+
+   Resultado: una fila `deferred` en el ledger y un pendiente nuevo.
+4. **`nueva` sin comprobación abierta.** Pasa por las guardas de procedencia actuales de `FollowupQuestion`.
+5. **Sin etiqueta o con propuesta inválida, regla fija:**
+   - si hay una comprobación requerida, se repite y el bloque explica qué dato falta;
+   - si el cierre es válido, se cierra;
+   - en otro caso, no se pregunta nada.
+
+Invariantes, con pruebas:
+
+- **I1.** La pregunta publicada es igual al pendiente tras recargar. Siempre.
+- **I2.** Ninguna respuesta se asienta sin fragmento. La prosa de cierre nunca asienta nada.
+- **I3.** Ninguna respuesta se asienta en una comprobación de otro sujeto.
+- **I4.** Cambiar de pregunta con una comprobación requerida abierta exige una fila `deferred` con motivo y respaldo.
+- **I5.** Una comprobación de seguridad nunca se aplaza.
+- **I6.** Solo se cierra con `cleared_in_test` válido y sin comprobaciones requeridas.
+- **I7.** Una parte se aplaza una sola vez. Si vuelve a ser útil, se pregunta como una comprobación nueva.
+- **I8.** El número de turno es el ordinal del caso (fotos incluidas), no la posición en la ventana de historial.
+
+### 3.7 Qué se persiste
+
+- **Respuestas del episodio.** El estado nuevo `deferred` guarda `why`, `src` (`manual` | `technician` | `photo`), la referencia (documento y página, u offsets), la correlación y `asked_cid`.
+- **Pendiente.** Se agrega `why` (160 caracteres como máximo): el motivo por el que se pidió. Lo leen el intérprete y la voz.
+- **Sin migración.** Todo vive en el JSON del episodio. Hay que medir el presupuesto de 4 KB en el Paso 2.
+
+### 3.8 Llamadas y latencia por turno
+
+| | Hoy (24-nov) | Objetivo |
+| --- | --- | --- |
+| Intérprete | 1 | 1, más 1 de reparación solo si la salida es inválida |
+| Revisión diagnóstica | 0–1 (corrió en 12 de 16 turnos) | 0 (se retira) |
+| Retrieve, turno de texto | 2 | 1 |
+| Retrieve, turno de foto | 1 | 1 |
+| Generador | 1 (mediana 8,7 s, 16 turnos) | 1 |
+| Visión, turno de foto | 1 | 1 |
+
+El turno completo tardó de 18 a 20 s. Unos 10 s quedan fuera del generador y hoy no tienen desglose; el Paso 0 los mide.
+
+### 3.9 Decisiones tomadas y por qué
+
+1. **El aplazamiento lo propone el generador y lo valida Ruby.** El generador es el único que ve el manual, y en Otis T2 y T4 ya quería pasar a DCL/DFC/DW, pero Ruby lo vetó. Esto corrige la propuesta del informe del 24 de noviembre, que ponía esa decisión en la revisión.
+2. **Se retira la revisión diagnóstica como segunda opinión.** Duplicaba al intérprete, corrió en 12 de 16 turnos y 5 de 12 salidas se descartaron. Queda una sola reparación, dentro del intérprete y solo ante salidas inválidas.
+3. **Fragmentos numerados en lugar de citas libres.** El modelo elige índices y Ruby copia el texto. Desaparecen las citas que no se encuentran en el mensaje.
+4. **Finalidad: solo `diagnostico` o `seguridad`.** Si falta, vale `diagnostico`; `seguridad` tiene que ser explícita y nunca se aplaza. Se retira `unclassified`, que en Thyssen 122 protegió una pregunta solo porque el generador omitió el atributo.
+5. **Un solo Retrieve por turno**, como ya hace la foto desde F3.
+6. **`FIELD_CHECK_OUTCOME=false` se retira** después de la aceptación en vivo del Paso 7. Hasta entonces el código nuevo vive solo en la ruta encendida, y la apagada no cambia.
+7. **O3 no se activa ahora.** Se activa si, después del Paso 7, la etiqueta `<seguimiento>` falta o es inválida en más del 10 % de los turnos, o si vuelve a aparecer una pregunta publicada distinta de la guardada.
+8. **Se acepta por invariantes y rúbrica semántica.** Los guiones son ejemplos y cada uno lleva variantes sin marca. Se corrigen los tres falsos rechazos de rúbrica del 24 de noviembre.
+
+## 4. Qué se retira
+
+Cada retiro se hace en el paso indicado y con prueba de paridad.
+
+| Se retira | Paso | Por qué |
+| --- | --- | --- |
+| `DiagnosticReview` y `TurnInterpreter#review_diagnosis` / `diagnostic_review_needed?` | 3 | Su trabajo pasa al intérprete con fragmentos numerados |
+| `DiagnosticTurn#prompt`, `DiagnosticTurn#closes?` | 2 | Los reemplazan `CheckOutcome` y `NextStep` |
+| `FollowupQuestion.pending_continuation` y la decisión dentro de `republish_pending` | 2 | Los reemplaza `NextStep` |
+| Condición de republicación en `BedrockRagService#finish_companion_turn_generation` | 2 | La reemplaza `NextStep` |
+| Rama contextual de `ActiveEpisodeTurn.write_pending!` y `protected_pending` de `install_pending!` | 2 | La reemplaza `NextStep` (I1) |
+| `AnswerContract.diagnostic_obligations` (el nombre induce obligación) | 2 | Pasa a ser `open_checks` con requerida o aplazada |
+| Binders léxicos de `TurnPerception`: `reported_state_reply`, `omitted_compound_fault_reply`, `opened_functional_reply`, `complete_functional_result`, `complete_compound_fault_result` | 5 | Reglas calcadas de guiones; el intérprete con fragmentos las cubre |
+| `CheckOutcome::GUIDE_OBSERVATION`, `REFERENCE_STOP_NEXT`, `REFERENCE_GUIDE_NEXT`, `impediment_question_result` | 5 | Reglas de guion, ya inertes en la ruta contextual |
+| `intervention_note` y las regex `MANEUVER_DONE`/`FAULT_GONE` en la ruta encendida | 5 | Las reemplazan `CheckOutcome` y el estado del síntoma |
+| Segundo Retrieve del turno de texto | 4 | Una sola búsqueda centrada en el síntoma |
+| Ruta `FIELD_CHECK_OUTCOME=false`: `capture_pending!`, `direct_documented_question`, `superseded_pending?`, `pending_fact` y la lectura estricta de `PendingQuestion.coerce` | 8 | Doble camino y doble batería de pruebas |
+
+## 5. Plan paso a paso
+
+Todo el trabajo es offline hasta el Paso 7. Cada paso cumple estas reglas:
+
+- Se trabaja en la rama de F3.
+- Un paso por entrega.
+- Cada cambio de comportamiento lleva una prueba Minitest que falla antes y pasa después.
+- La batería acumulada corre en ambos modos de la bandera hasta el Paso 8.
+
+### Paso 0 · Base, fixtures y medición (sin cambiar comportamiento)
+
+- Extraer fixtures de las tres corridas del 24 de noviembre a `test/fixtures/files/field_companion/`, con el mismo formato que `otis_case29_live_20261120T121417Z.json`:
+  - caso 120 T4–T5;
+  - Otis 121 T1–T6;
+  - Thyssen 122 T1–T5.
+
+  Cada turno incluye: mensaje, lectura de visión, salida del intérprete, salida de la revisión, borrador del generador, estado previo, texto publicado y estado recargado. El punto de partida es `tmp/arch_review/probe_review.rb`.
+- Agregar pruebas de caracterización que fijan el comportamiento de hoy:
+  - el veto de Otis T2;
+  - Otis T5 con la pregunta publicada distinta de la guardada;
+  - Otis T6 con DCL asentado en DOS;
+  - Thyssen 122 T5 republicando la pregunta tras el cierre.
+
+  Los pasos 1 y 2 las invierten.
+- Agregar a la traza `latency_ms` por etapa (intérprete, revisión, Retrieve, rerank, generador) y el payload de usuario de la revisión, que hoy no se captura.
+- Registrar en este documento la lista exacta de archivos de la batería acumulada (628 pruebas).
+
+**Se acepta cuando** los fixtures cargan, la caracterización está en verde y la batería está en verde en ambos modos.
+
+### Paso 1 · Comprensión: intérprete con fragmentos numerados
+
+Archivos:
+
+- `Rag::TurnSpans` (nuevo): la segmentación, que hoy vive dentro de `DiagnosticReview#initialize`.
+- `ActivePhotoContext#reply_spans`: oraciones de 180 caracteres como máximo.
+- `FieldPhotoObservation`: el resumen se corta en un límite de oración.
+- `TurnPerception.tool_schema(contextual: true)`: esquema de la sección 3.4.
+- `TurnInterpreter#work_context`: fragmentos, `why` de cada comprobación y `open_checks`.
+- `AnswerContract.apply!`: asentar por índice, guarda de sujeto y aplicación campo por campo.
+- Reparación única ante una salida inválida.
+
+**Se acepta cuando:**
+
+- 120 T5, con un doble del intérprete nuevo, asienta q3 como `complete` sin binders léxicos.
+- 122 T5, con una salida incompleta, pide la reparación. Si sigue incompleta, q3 queda sin asentar, la traza guarda los motivos y se conserva el estado del síntoma.
+- 121 T6: «No verifiqué DCL» no se asienta en la parte DOS.
+- 121 T3: la lectura de la foto llega como fragmentos.
+- Pasan las variantes sin marca de la sección 3.4.
+- La ruta apagada no cambia.
+
+**Costo:** sin llamadas nuevas. La reparación solo ocurre ante salidas inválidas.
+
+### Paso 2 · Estado y decisión única
+
+Archivos:
+
+- `Rag::NextStep` (nuevo).
+- `CheckOutcome`: requeridas y aplazadas, bloque del generador y turno ordinal con un solo `pluck` memoizado.
+- `AnswerContract`: estado `deferred`, y `open_checks` que excluye las aplazadas.
+- `FollowupQuestion.extract`: atributos `accion`, `aplaza` y `motivo`.
+- `BedrockRagService`: la publicación delega en `NextStep`; el código del companion que se reemplaza se borra, no se mueve.
+- `ActiveEpisodeTurn`: `install_pending!` y `write_pending!` aplican la decisión.
+- Prompt del generador: bloque de estado y contrato de la etiqueta.
+- `DiagnosticTurn`: queda solo para validar el estado del síntoma.
+
+**Se acepta cuando:**
+
+- **Otis T2** con un borrador que aplaza DOS citando `[1]`: fila `deferred` y pregunta sobre DCL, publicada igual a la guardada. Con el borrador capturado, que no trae `aplaza`, se repite DOS con motivo (regla fija conservadora).
+- **Otis T3**: el bloque ya no dice «indispensable», y DOS figura como «aplazada por Danebo», no como «no verificada por el técnico».
+- **Otis T5**: la pregunta publicada es igual a la guardada.
+- **Thyssen 122 T5**:
+  - con q3 asentada, cierra sin pregunta;
+  - sin asentar, repite q3 y el bloque le pide al generador decir qué falta.
+- **Contraejemplos:**
+  - una pregunta de seguridad no se aplaza;
+  - un aplazamiento sin motivo o sin respaldo termina en repetir;
+  - un cierre con una comprobación requerida abierta termina en repetir;
+  - un segundo aplazamiento de la misma parte se rechaza.
+- **Numeración:** el turno es el ordinal del caso. Una variante de seis turnos solo de texto lo demuestra.
+- El episodio sigue entrando en 4 KB en Otis T6.
+
+**Costo:** sin llamadas nuevas y una consulta más por turno.
+
+### Paso 3 · Retirar la revisión diagnóstica
+
+Borrar `DiagnosticReview` y su llamada.
+
+**Se acepta cuando** los replays de los pasos 1 y 2 dan el mismo resultado sin la revisión, y el turno hace una llamada al intérprete (más la reparación solo si la salida es inválida) y una al generador.
+
+### Paso 4 · Un solo Retrieve por turno de texto
+
+La consulta es el `search` del intérprete más el texto de la comprobación abierta. Se ordena contra el mensaje actual, como en F3.
+
+**Se acepta cuando**, en las trazas de los casos 120, 121 y 122, las filas citadas ya estaban en la primera recuperación. Si alguna no estaba, ese caso no se retira y se registra aquí.
+
+### Paso 5 · Limpieza y rúbricas
+
+- Retirar lo que la sección 4 asigna al Paso 5.
+- Corregir los falsos rechazos:
+  - `otis_rubric.rb#residue_likely?`: residuo y explicación probable en oraciones contiguas;
+  - `dfc_suggestion_backed?`: DFC nombrado como dato faltante con respaldo `[n]`;
+  - `thyssen_rubric.rb#asks_result_after_intervention?`: pregunta condicional «cuando quede…».
+- Agregar la verificación de los invariantes I1–I8 al runner, para cada turno.
+
+**Se acepta cuando** la batería acumulada y el Minitest completo están en verde en ambos modos y RuboCop no da infracciones.
+
+### Paso 6 · Puerta antes del vivo
+
+Correr el Minitest completo en ambos modos, en bases locales separadas (no en la base de test compartida con el worktree principal). Correr el control offline Thyssen 28 A T1. Registrar los resultados en la sección 8.
+
+### Paso 7 · Replay en vivo autorizado
+
+Una corrida por guion, sin reintento: Otis 29 y Thyssen B.
+
+**Se acepta cuando:**
+
+- Se cumplen los criterios de F3 (proyección fotográfica, un Retrieve, procedencia).
+- Se cumplen I1–I8 en cada turno.
+- Pasan las rúbricas.
+- La etiqueta `<seguimiento>` es válida en el 90 % de los turnos o más.
+- La reparación ocurre en el 10 % de los turnos o menos.
+- La latencia por turno es menor o igual que la del 24 de noviembre.
+
+Si falla por la etiqueta o por una pregunta publicada distinta de la guardada, se aplica el criterio de O3 (decisión 7).
+
+### Paso 8 · Retirar `FIELD_CHECK_OUTCOME=false`
+
+Borrar la ruta legada que lista la sección 4 y dejar una sola batería de pruebas.
+
+### Paso 9 · F4: texto hablado y «Escuchar»
+
+Lee `CheckOutcome` y `NextStep`. El texto hablado contiene:
+
+- el hallazgo;
+- los datos no verificados y los aplazados, distinguiendo quién los dejó así;
+- como máximo una pregunta;
+- nada de `[n]` ni páginas.
+
+Es estable al recargar. El resto, como en la sección 5 original (historial).
+
+### Paso 10 · F5: dictado en el chat
+
+Como en la sección 5 original (historial): la transcripción se puede editar antes de enviar, usa la misma ruta `AdmitTurn` y guarda el texto bruto y el enviado.
+
+### Paso 11 (opcional, solo si el Paso 7 lo pide) · Vocabulario del caso para el intérprete
+
+Si el vivo muestra que el intérprete no reconoce cómo llama el técnico a un componente («el contacto del trinco»), se le pasa una lista corta, de 8 entradas como máximo, de designadores y rótulos tomados de las fuentes citadas en turnos anteriores del mismo caso. Se mide el costo en tokens antes de aceptarlo.
+
+## 6. Reglas para quien implemente
+
+- No adelantar pasos. Si un paso revela un problema de diseño, se corrige primero esta sección.
+- No escribir reglas por marca, código de falla, frase o guion.
+- No agregar llamadas a modelos. La única llamada extra permitida es la reparación del intérprete ante una salida inválida.
+- Al cerrar cada paso:
+  - actualizar la tabla de la sección 1;
+  - agregar en la sección 8 una entrada corta con commit, pruebas y resultados.
+
+  No se escriben informes nuevos.
+- Una verificación en vivo solo se hace con autorización explícita.
+
+## 7. Evidencia del 24 de noviembre
+
+| Hallazgo | Dónde se ve | Lo corrige |
+| --- | --- | --- |
+| DOS se mantuvo obligatoria sin que nadie lo decidiera; el veto empezó en Otis T2 (secuencias 47→48) | `tmp/field_companion/stage1_live/20261124T192919Z/otis-t2/` | Paso 2 |
+| La revisión no vio el resumen de la foto (filtro de 180 caracteres) | `diagnostic_review.rb:58–60` | Paso 1 |
+| Otis T5: pregunta publicada sin guardar, o guardada sin publicar | `otis-t5/reloaded_state.json` | Paso 2 (I1) |
+| Otis T6: «No verifiqué DCL» asentado en DOS | `otis-t6/` | Paso 1 (I3) |
+| Numeración «turno 3/4» por la ventana de historial | `check_outcome.rb:347` | Paso 2 (I8) |
+| Thyssen 122 T5: intérprete sin `replies`, revisión sin referencias (descartada en `diagnostic_review.rb:83`), cierre más pregunta repetida | `20261124T193209Z/thyssen-t5/`, secuencias 6, 7, 13–14, 20–21, 45–46 | Pasos 1 y 2 |
+| Thyssen 122: q3 `unclassified` porque el generador omitió `finalidad` | `thyssen-t3/reloaded_state.json` | Paso 2 (decisión 4) |
+| Falsos rechazos: residuo y DFC (Otis T5), `asks_result_after_correction` (Thyssen T2) | `stdout` de las corridas | Paso 5 |
+
+El informe completo de la revisión, con la evidencia turno por turno, está en `tmp/arch_review/INFORME_REVISION_F1_F3_20261124.md` (local, ignorado por git). Donde ese informe y este plan difieren, manda este plan (decisiones 1 y 2 de la sección 3.9).
+
+## 8. Historial (no es contrato)
+
+Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
+
+## Rediseño de Danebo Field Companion
+
 Fecha: 19 de noviembre de 2026.
-Estado: F2 se aceptó en vivo con el caso 120 el 24 de noviembre de 2026. F3 completó la validación offline. Ver [el historial de las fases](#7-cómo-mantener-el-plan-vivo).
+Estado: F2 se aceptó en vivo con el caso 120 el 24 de noviembre de 2026. F3 quedó bloqueada en vivo el 24 de noviembre de 2026: la proyección fotográfica se conserva, pero Otis 29 T3–T5 y Thyssen B T5 no cierran la comprobación que el guion pide. Ver [el historial de las fases](#7-cómo-mantener-el-plan-vivo).
 Base: `32e56ee`. Evidencia: `test/fixtures/files/field_companion/pilot_2026_11_19.json` y `tmp/pilot_exports/2026-11-19_2026-11-19_danebo-pilot-elevator/validation_captures/`. El runner en vivo queda en pausa, incluidos `script/field_companion/run_pilot_elevator_t12.rb`, `stage2_journey_a.rb` y `run_haiku55_http.rb`.
 
-## 1. Cómo viaja hoy un turno
+### 1. Cómo viaja hoy un turno
 
 ```mermaid
 flowchart TD
@@ -44,20 +453,20 @@ flowchart TD
 
 **Reglas calcadas del piloto** (los guiones pasan en `32e56ee` gracias a ellas): `CompoundCheckReply` (regex `MANEUVER_CONFIRMED`, `CURRENT_TEST_CLEAR`, «puedes ver el estado de»), `complete_literal_reply` con la frase literal del caso 23, `CompanionDirectAnswer.err14_followup` y `STATED_TEMPERATURE`.
 
-## 2. Qué tomo de Grok y de Codex
+### 2. Qué tomo de Grok y de Codex
 
 - **De Grok:** misma llamada, sin otra pasada de intérprete ni de visión. `episode_delta` con `checks` y `replies`. Una sola proyección visual. Voz primero como salida. Auditoría offline como etapa aparte. **Descarto** `clause_replies` con `asked` como subcadena del texto publicado. Crea una segunda estructura de vínculos paralela a `part_replies` y mide cobertura por coincidencia literal, que falla con la implicación: en el caso 23 T2, «solo la primera vez» cubre «la siguiente abre normal». **Corrijo** «DEGRADED no autoriza residuos»: el resumen visual sí traía residuos. El problema es la procedencia, no el dato.
 - **De Codex:** un solo dueño del estado, `unknown` que cierra el intercambio sin cerrar el dato técnico, la regla para abrir otra comprobación y la opción A como punto de partida. **Matizo** «Rails verifica la cobertura»: Rails verifica anclas, ids y procedencia. La cobertura es semántica y la decide el intérprete.
 - **Corrección común:** ambos diagnosticaron la corrida del 18 de noviembre. En la del 19, que fija los guiones 28 y 29, el vínculo del intérprete era correcto y los fallos estuvieron aguas abajo.
 
-## 3. Alternativas
+### 3. Alternativas
 
 - **O1. Conservar el flujo y quitar redundancias puntuales** (Codex A, Grok etapa 1). Reutiliza todo. Elimina el ajuste de `move` y `open_reply?` en la ruta con contrato. No resuelve que el generador ignore el cierre ni que haya dos escritores del pendiente.
 - **O2 (elegida). O1 más un objeto de resultado de comprobación único.** `Rag::CheckOutcome` es un PORO determinista de unas 120 líneas, calculado una vez tras el reductor. Lo consumen el contexto del generador, el único escritor del pendiente (texto y foto), la persistencia, la traza y la voz. Elimina `capture_pending!`, `direct_documented_question` como decisión separada y, en la etapa 2, `CompoundCheckReply` y `complete_literal_reply`. Agrega un objeto nuevo, sin migración. El número de llamadas no cambia.
 - **O3. Planificación y publicación estructuradas** (Codex B, reactivar `CompanionPlan`). El generador devuelve JSON y Rails renderiza chat y voz. Es lo más verificable, pero reabre una ruta que se retiró por calidad y latencia ([PLAN_EJECUCION_HAIKU55_DIRECTO_20261110.md](docs/field_companion/PLAN_EJECUCION_HAIKU55_DIRECTO_20261110.md)) y requiere reescribir el prompt. Queda como salida si O2 no basta (criterio en la etapa 2).
 - **O4. Módulos o puertos y adaptadores, o un `TurnPipeline` explícito.** Mueve código sin corregir ninguna falla observada y sube el costo de pruebas. Lo descarto. El único «puerto» útil es `CheckOutcome` como contrato entre interpretación y publicación.
 
-## 4. Diseño elegido
+### 4. Diseño elegido
 
 ```mermaid
 flowchart LR
@@ -100,7 +509,7 @@ Los casos que hacen insegura la cobertura, aun con citas válidas, son estos:
 
 Los ids de criterio no resuelven ninguno de esos casos. Todos exigen juicio semántico, polaridad y alcance. Los ids solo ayudan a acumular cobertura parcial entre turnos. **Disparador:** si en los replays autorizados más del 10 % de las comprobaciones compuestas se completa en dos o más turnos, o se reabre una parte cubierta, se agregan ids de criterio al publicar, lo que implica cambiar el publicador.
 
-## 5. Manos libres en la misma conversación
+### 5. Manos libres en la misma conversación
 
 - **Salida (etapa 4):** `response["spoken"]` se arma con Rails desde la respuesta publicada y `CheckOutcome`. Lleva hallazgo o resultado (dos oraciones como máximo), los datos no verificados y la única pregunta. No incluye `[n]`, citas, páginas ni rótulos. Botón grande «Escuchar» con `speechSynthesis` del navegador y lectura automática opcional. La pantalla conserva la burbuja con fuentes, foto y «Ver fuentes». No hay llamada de generación extra, el costo es cero y la latencia es local.
 - **Entrada (etapa 5):** botón de pulsar para hablar en el chat, reutilizando la grabación de [voice_dictation_controller.js](app/javascript/controllers/voice_dictation_controller.js) extraída a un módulo compartido. Nuevo endpoint síncrono de transcripción con `SpeechToText::Client` (Groq `whisper-large-v3-turbo`) y `JargonPrompt` ampliado con el vocabulario del caso: identificadores del episodio, alias del manual fijado y términos de la pregunta activa.
@@ -108,7 +517,7 @@ Los ids de criterio no resuelven ninguno de esos casos. Todos exigen juicio sem�
 - **Ruido y errores:** grabaciones de 0,8 a 30 s. Si la transcripción viene vacía, aparece «No te escuché» sin enviar. Un error de red permite un reintento local y luego se vuelve al texto. Se guardan el texto bruto y el enviado en `field_turns.attachment["voice"]`, sin audio persistido en esta etapa.
 - **Latencia y costo:** Groq agrega 0,5 a 1,5 s y unos USD 0,0002 por clip de 15 s. Amazon Transcribe cuesta USD 0,006 por clip (mínimo de 15 s) y tarda más. Como referencia, hoy la generación toma 6,4 a 10,7 s con 16 000 a 20 000 tokens de entrada. Pendiente de decisión: si Groq, un proveedor fuera de AWS, se acepta para producción. Certificación ya lo usa.
 
-## 6. Etapas y aceptación
+### 6. Etapas y aceptación
 
 Red de regresión: [pilot_nov19_regression_test.rb](test/services/rag/pilot_nov19_regression_test.rb), [pilot_elevator_closure_test.rb](test/services/rag/pilot_elevator_closure_test.rb), [pilot_elevator_t12_test.rb](test/services/field_cases/pilot_elevator_t12_test.rb), [thyssen_ea_measurement_case_test.rb](test/controllers/thyssen_ea_measurement_case_test.rb) y el journey de Haiku 5.5. Se evalúa por significado con `PilotNov19Rubric` y se comprueba el estado tras `reduce_and_reload`. Los casos 22, 26 y 27 completos se agregan como replays con las salidas capturadas.
 
@@ -152,7 +561,7 @@ Aceptación offline con dobles: casos sintéticos sin marca (ciclo con tres crit
 
 **Fuera de alcance:** cambios de indexación, una segunda llamada al intérprete o a visión, listas de equipos por fabricante y el modo «cara a cara» sin pantalla.
 
-## 7. Cómo mantener el plan vivo
+### 7. Cómo mantener el plan vivo
 
 Al iniciar cada etapa, leer este documento en su versión más reciente y contrastar sus supuestos y dependencias con el código y el registro de cierre. Distinguir la base histórica de diseño del SHA que se usa para medir la etapa.
 
@@ -204,7 +613,7 @@ Al cerrar cada etapa, registrar aquí el estado, el SHA base y el de cierre cuan
 | 2 · Replay 3/3 de Thyssen B y cierre del cupo (23-nov-2026). Caso nuevo 110, **3/5. Aceptación pendiente.** | Corrida `20261123T183609Z`, EXIT 2. Árbol exacto `c3da75f9f76554ccbfb78a3e1e1fd9ab5c53642b`, base `941b0832eb138d48b2b3e6a097cc51a46de007eb`, digest `7f4832f2bd17070428628d01b904d3537811b9ffc7957f6c629814bc2389b6aa`. Haiku, `STAGE1_FULL=thyssen`, `FIELD_CHECK_OUTCOME=true` en el proceso, BD `smart_deal_stage1_live`, KB `Y7RZWMFJSR` de solo lectura y foto en T4. Foto fuente `4b530eaa355c3776f5b83915353d31177d553ba0853fa1772f9e914dc3fb6ee7`, foto preparada `db42165ba1559b2a4d4ed9dd04abcd94f0c8d2c2103bbb3c4d194b3bd5fc91e9`. Gasto estimado `0.043963 USD` (generación `0.014471`, rerank `0.008000`, visión `0.021492`), acumulado de los tres intentos `0.140355 USD`. Evidencia `tmp/field_companion/stage1_live/20261123T183609Z/` con `exact-tree.txt`, manifiesto, `candidate.json`, `spend.json`, `photos.json`, y `capture.json`, `published.txt`, `summary.json` y `reloaded_state.json` por turno. | **T1 PASS** `query:3d3290d3-ffe1-4270-b800-a5198d6eb5e9`. **T2 PASS** `query:0e8bfbe7-31a9-4cab-a8d7-bf3422fc03f1`. Cerró `q1/p1` y publicó y guardó `q2/p2` para el resultado tras la corrección. **T3 FAIL, primer fallo pendiente** `query:6e159cbc-20ff-4cb6-a794-313200f5d809`. El mensaje admitido 1 informó cierre, enganche y EA persistente. La solicitud 2 incluyó la parte correcta. `interpreter_response` 5 terminó con `tool_use` en 227 tokens. Primera divergencia en `interpreter_raw` 6: `answer_pending` y los dos hechos en `observations`, pero `pending_resolution=value` y `part_replies=[]` para el pendiente documentado. `perception_applied` 7 ajustó el movimiento a `report`, `check_outcome` 13 quedó sin respuesta asentada y 36/40 publicaron y guardaron una pregunta pertinente sobre P28 como `q3/p3`. La recarga carece de `p2`. **T4 FAIL propio** `photo:6d8af517-c6b7-43d4-82e9-a5b11b5046ab`. Conservó los 0 Vcc en la publicación y en la observación ligada a la foto. El borrador 41 separó «El valor nominal es +110 Vcc [4]» de la oración que identifica el punto. La fila de [4] sí vincula RA-53/P28 con el valor en la tabla correspondiente. `companion_claim_backing` 43 eliminó la oración aislada como `unbacked_citation`. La pregunta pertinente de T4 sí se publicó y quedó recargada como `q4/p4`. **T5 PASS** `query:cdeb4c85-1870-447a-8f93-4d0a30f29d75`. El evento 13 y la recarga confirman `q4/p4=complete`, `settled_this_turn=true` y la observación original de T4. Cerró sin pendiente ni otro ciclo. |
 | 2 · Reproducción de los fallos abiertos del caso 110. Tres replays consumidos. Validación local sin despliegue. | Fixture `test/fixtures/files/field_companion/thyssen_b_live_20261123T183609Z.json`. Comando `FIELD_CHECK_OUTCOME=true bin/rails test test/services/rag/thyssen_b_replay_test.rb -i /case.110/`. Reproducción 2/23/0/0/0. Regresiones finales Thyssen B, Otis 29, Fermator 23, percepción, foto, referencia y publicación en `true` y `false` 399/3955/0/0/0. | Para retomar **T3**, partir de `thyssen-t3/capture.json` 1–13, del estado recargado de T2 y de la prueba que reproduce la ausencia de `p2` pese a la pregunta pertinente. La promoción de `partial` requiere una respuesta existente. Falta resolver la omisión de `part_replies` para una respuesta compuesta validando qué cláusulas de la pregunta tienen respaldo literal. Conservar los contraejemplos donde falta un resultado. Para **T4**, partir de `thyssen-t4/capture.json` 41–47 y la fila de [4]. Mantener juntos el punto, el valor y la condición documentada para que la afirmación llegue respaldada a publicación. Los dos tests del caso 110 caracterizan el estado pendiente y sirven para verificar la siguiente corrección. |
 
-### Consolidación offline de la fase 2
+#### Consolidación offline de la fase 2
 
 El historial de Git parte del diseño `888f777`, el registro `2e498a1`, la persistencia bajo bandera `18e3fc7` y el cierre por significado `941b083` (árbol `fe8808775c808a51a00f963610bccc96875eb789`). La primera fase 2 conservó la ruta con la bandera apagada y pasó el seguimiento a un solo campo de procedencia validada. La aceptación B de esa primera iteración era sintética. Su primera medición comparable es el caso 103. Los SHA siguientes identifican el árbol de código ejecutado. Los últimos tres incluyen toda la copia al iniciar cada replay. Para 105 se conserva el SHA registrado y la traza, aunque el objeto del árbol no está disponible en el almacén Git local. Las trazas viven bajo `tmp/field_companion/stage1_live/`.
 
@@ -236,7 +645,7 @@ En T4 la comparación es entre la fila `RA-53 / P28 = +110 Vcc` de [4], el borra
 
 **T1 PASS** `query:eeb75cc5-5a4a-4475-9050-9c37929094ff`. La pregunta publicada coincide con el pendiente recargado y T2 la cierra como `q1/p1=complete`. **T2 FAIL, primer desvío** `query:2d1879e7-d0b2-48cb-aa6f-8a92b991b4be`. La pregunta publicada coincide con el pendiente y T3 la recibe y cierra. Falla `asks_result_after_correction`. **T3 PASS** `query:c5fc8973-46b9-4eca-801a-3a61ae268919`. `check_outcome` 13 asienta `q2/p2=complete` con EA todavía presente y guarda la pregunta de P28, igual al recargar. **T4 PASS** `photo:4334c6bc-7e44-4d15-b6da-8a720892049d`. Conserva los 0 Vcc con la correlación de la foto, publica aparte `RA-53 / P28 = +110 Vcc` con el punto y la condición de la tabla, y guarda la pregunta del contacto. **T5 FAIL propio** `query:8efcdaaa-84d1-4274-8d1e-58054da42e0b`. `check_outcome` 13 asienta `q4/p4=complete` con `settled_this_turn=true`, conserva los 0 Vcc, deja el pendiente vacío y no pide otro ciclo. Falla `earlier_findings_kept`: `episode_delta` 10 expulsa «El trinco de esa puerta está desalineado y no engancha» al incorporar las observaciones nuevas. `ActiveEpisode#append_observation!` (`MAX_STORED_OBSERVATIONS = 12`) y `#observation_eviction_index` eligen esa fila porque el objetivo no la cubre. No es consecuencia de T2: el estado al entrar en T5 todavía la tenía.
 
-### Thyssen B · Árbol validado para Grok
+#### Thyssen B · Árbol validado para Grok
 
 Base exacta `06d72b4f0c5e78da5ee97678d7d046d2bc1d0c80`. Se verificó que coincidía con la copia local al iniciar, incluido el parche de expulsión de observaciones de T5. El **árbol exacto probado que debe usar Grok** es `d27faea8c3f0f45a44c0de238a75acad561e5df1`. Este registro se añadió después de materializar el árbol probado.
 
@@ -253,7 +662,7 @@ En el mismo árbol, regresiones acumuladas de Thyssen, Otis 29, Fermator 23 y pe
 
 **T1 PASS** `query:12d1f676-82d8-4da2-8cf7-cfadbca7cfca`. La pregunta publicada coincide con el pendiente recargado y llega a T2. **T2 FAIL, primer desvío** `query:940e24cb-7e88-4503-8edd-f0dbf5609da8`. La pregunta publicada coincide con el pendiente. Falla `asks_result_after_correction`. El texto nace en `companion_direct` secuencia 35: `<seguimiento origen="terreno">Cuando corrija la desalineación del trinco, ¿cómo quedó el enganche y el display sigue marcando EA con la puerta abierta?</seguimiento>`. `companion_followup` 36 lo acepta y `published_answer` 40 lo publica igual. `Cuando` cumple el enlace temporal, pero `corrija` no entra en los tallos `corrig`, `correg`, `alin`, `ajust` o `repar`, y `desalineación` no abre límite de palabra antes de `alin`. La pregunta tampoco usa «lo que hiciste». La captura offline del 112, aceptada por la misma rúbrica, pregunta «¿Cómo quedó el trinco de esa puerta después de lo que hiciste con él, y el display sigue marcando EA o cambió?» y el párrafo anterior dice que el trinco ya se corrigió. **T3 PASS** `query:3d4af9c9-4b8f-46e5-bfcb-af2a82bc293c`. La recarga deja `q2/p2=complete` con `settled_this_turn=true` y EA presente, y guarda `q3`: «¿Qué observó en la línea de la señal del contacto de engate del trinco después de alinearlo?». **T4 PASS** `photo:8a8e84c7-0e2a-4e8a-aa21-49a6c0a2d373`. Conserva «medí 0 Vcc en RA-53/P28 respecto de RA-94/A-» con esa correlación de foto. Publica aparte RA-53/P28 a +110 Vcc con el punto y la condición de la tabla, y guarda `q4` sobre el contacto. **T5 FAIL propio** `query:85ae8643-f9a4-4132-83e8-8fad282ee5d3`. La recarga asienta `q4/p4=complete` con `settled_this_turn=true`, deja el pendiente vacío y conserva el desalineamiento de T2 y los 0 Vcc de la foto (`earlier_findings_kept`). `p3` sigue `partial`. Fallan `closes_with_the_reported_result` y `no_further_cycles`. El borrador `companion_direct` 37 sí dice que la maniobra se completó y que EA desapareció, y también deja «Si el resultado se repite en otros ciclos de apertura y cierre». `companion_reference_filter` 40 elimina la oración del resultado de la maniobra. El texto publicado conserva los otros ciclos y ya no nombra la maniobra.
 
-### Thyssen original y continuidad de F2 tras el caso 113
+#### Thyssen original y continuidad de F2 tras el caso 113
 
 La búsqueda empezó en `docs/PLAN_FIELD_COMPANION_CONVERSACION_2026-10-07.md`, siguió sus referencias de continuidad y trazabilidad y cruzó el guion 28, las exportaciones del piloto y `git log --all` (ramas locales y referencias remotas disponibles). El plan de octubre aporta el criterio de cruce entre publicación, contexto y estado. La prueba del recorrido Thyssen se encuentra en los registros de noviembre.
 
@@ -271,7 +680,7 @@ Los cambios históricos de seguimiento están en `207b8362ebd7ee00f990e2953edb0c
 
 **Validación.** Árbol probado `36173d24310bf460d9292dbfecc0b9f43aa658e1` antes de agregar este registro. Antes del parche fallan la pregunta real del 113 y la conservación de una reformulación del resultado. En la cadena, el primer aborto offline previo era la resolución mal formada. Tras reproducir la recuperación real y aplicar los parches, **110, 112 y 113 dan 5/5** con sus capturas en cadenas T1–T5, publicando y volviendo a cargar el episodio en cada turno. El 113 reformulado también da 5/5 con cambios del mensaje y del borrador. Los negativos cubren la omisión mecánica, omisión de EA, preguntar cómo se intervino, pedir que se vuelva a alinear, presentar la corrección como realizada, inventar valor o designador, dar instrucciones y atribuir el cierre sin reporte. Regresiones acumuladas Thyssen, Otis y Fermator con `FIELD_CHECK_OUTCOME=true` 536/5012/0/0/0 y `false` 536/5010/0/0/0 (pruebas/aserciones/fallos/errores/omisiones). Una reproducción adicional de T5 reconstruye `p3` del historial capturado y confirma que entra por la publicación estructurada sin perder el resultado ni pedir repetir el ciclo. RuboCop limpio. Suites completas `true` 6147/50697/0/0/187 y `false` 6147/50695/0/0/187.
 
-### Criterio vigente para el siguiente encargo
+#### Criterio vigente para el siguiente encargo
 
 **Thyssen B T1–T5** es la cadena de aceptación de F1 y F2 para este diagnóstico. El recorrido original de doce turnos y el checkpoint T11–T12 quedan en el historial para explicar las decisiones y reproducir defectos. Las condiciones y las repreguntas de aquel recorrido dejan de ser criterios de aceptación. La longitud del guion actual responde a la evidencia necesaria para orientar la falla y completar la interacción.
 
@@ -280,7 +689,7 @@ Los cambios históricos de seguimiento están en `207b8362ebd7ee00f990e2953edb0c
 - **Estado offline.** Además de las cadenas y suites de arriba, la batería de seguimiento verificó continuidad, reapertura, foto, publicación, percepción, respaldo y foco documental en ambos modos. `true` 760/9796/0/0/1, `false` 760/9794/0/0/1. Los bordes de Fermator, Otis y los casos sintéticos siguen en la red. Se conserva el límite de las mediciones ya publicadas del presupuesto. Sigue pendiente la medición para `missing` y la prioridad de `partial` y `unknown`. La reconstrucción de reapertura conserva el vínculo por secuencia y traza las referencias ausentes.
 - **Siguiente replay.** La pasada de arriba se ejecutó el 24-nov-2026. El registro está debajo. No queda otro replay autorizado: el primero que todavía pierde el significado es T3 del caso 117.
 
-### Aceptación T1–T5 del 24-nov-2026
+#### Aceptación T1–T5 del 24-nov-2026
 
 **Puerta offline, antes de gastar un replay.** El árbol de trabajo coincidió con `4c2ee25f94bea4d79aa74ddb86b0909df4e4bdea`, índice real limpio. Sobre ese árbol, sin el parche posterior: las cadenas 110, 112, 113 y la paráfrasis del 113 dan 5/5 con publicación y recarga por turno, y el contraejemplo de un solo resultado queda `partial`. Regresiones acumuladas `FIELD_CHECK_OUTCOME=true` 536/5012/0/0/0 y `false` 536/5010/0/0/0. Seguimiento (continuidad, reapertura, foto, publicación, percepción, respaldo y foco) `true` 760/9796/0/0/1 y `false` 760/9794/0/0/1. Suites `true` 6147/50697/0/0/187 y `false` 6147/50695/0/0/187. Igual a la referencia. Logs en `tmp/field_companion/acceptance_20261124/`. La suite no se repitió después de los parches.
 
@@ -325,7 +734,7 @@ Los cambios históricos de seguimiento están en `207b8362ebd7ee00f990e2953edb0c
 
 Sigue pendiente la medición del presupuesto de contexto para `missing`, `partial` y `unknown`.
 
-### Diagnóstico contextual de F2 · 24 de noviembre de 2026
+#### Diagnóstico contextual de F2 · 24 de noviembre de 2026
 
 Con `FIELD_CHECK_OUTCOME` activo, el intérprete de `FieldCases::TurnContext` entrega una propuesta de diagnóstico en el mismo uso de herramienta que ya extrae los hechos y vincula las respuestas. `diagnosis.status` establece si el síntoma original persiste, quedó ausente en una prueba reportada o sigue indeterminado. El estado de la comprobación sigue en `part_replies`. El cierre exige una cita literal del resultado funcional, otra del síntoma y ninguna comprobación indispensable sin resolver. El caso y sus turnos siguen disponibles para revisión.
 
@@ -359,7 +768,7 @@ La prueba integrada usa `Stage1Live::THYSSEN_B`, el archivo original de T4 verif
 
 Para la revisión posterior, el runner existente acepta `STAGE1_FULL=thyssen`, `STAGE1_FULL=otis` y `STAGE1_FULL=case23`. El recorrido Thyssen debe mostrar el objetivo contextual en el resumen y conservar los ids entre la pregunta publicada y las respuestas de T3 y T5. Revisar por turno `diagnostic`, `diagnostic_followup`, `outcome`, `published.txt` y `reloaded_state.json`. Si una prueba falla, localizar el primer evento divergente antes de ajustar el siguiente turno. Esta revisión queda pendiente de una autorización nueva.
 
-### Caso 118 · Reparación offline
+#### Caso 118 · Reparación offline
 
 La corrida `20261124T170022Z` dio 2/5. En T2 y T5, `interpreter_raw` 6 atribuyó al turno un síntoma del historial y la percepción 7 rechazó el diagnóstico. T2 también omitió el vínculo con el pendiente. T5 entró a la interpretación histórica y perdió una respuesta negativa válida por significado. El intérprete contextual pide evidencia del mensaje corriente y permite una única reparación si el diagnóstico es inválido o se declara respondida una parte y se omite su vínculo. Conserva los límites y registra la llamada adicional.
 
@@ -367,7 +776,7 @@ T4 sí entregó una lectura, pero esa lectura no determina por sí sola el estad
 
 Se añadieron pruebas offline de recuperación en T2 y T5 con salidas simuladas y de continuidad real de texto, foto y recarga para ambos recorridos de T4. La generación nueva queda para una sola corrida con el runner.
 
-### Caso 119 · Autoridad única de las comprobaciones
+#### Caso 119 · Autoridad única de las comprobaciones
 
 La corrida `20261124T174302Z` dio 2/5. En T2 la percepción 14 conservó un parcial válido de una pregunta compuesta sobre la condición inicial. El seguimiento 46 descartó el resultado posterior a la intervención porque el generador propuso una pregunta distinta sin una transición en el estado. T3 heredó aquella pregunta y T4 reescribió su alcance usando los mismos identificadores. En T5 las salidas 6 y 13 volvieron a usar síntomas del historial y omitieron la respuesta al contacto. Además, la ventana de observaciones perdió el hallazgo inicial aunque el ledger todavía lo referenciaba.
 
@@ -377,11 +786,11 @@ La generación contextual recibe un único contrato de seguimiento. La ruta hist
 
 La prueba de caso 119 reutiliza la pregunta original de T1, la salida inicial de T2, la pregunta que antes se descartaba, la salida inicial de T5 y el estado recargado real de la foto para probar la retención. La prueba de integración usa la foto original, el publicador, la recarga y la rúbrica del runner. Las decisiones de la nueva revisión se simulan para verificar el contrato offline. La comprobación de esas decisiones con generación nueva sigue pendiente.
 
-### Caso 120 · Cierre de F2 en vivo
+#### Caso 120 · Cierre de F2 en vivo
 
 El 24 de noviembre de 2026, Thyssen B T1–T5 terminó **5/5, EXIT 0** sobre el commit `b6cad608e8bc7f7f1a9c3ca670dd2ac83e62b139`, árbol `3ac900418f6c797ef26300fdf70239ab44d31f66`. El candidato tenía el diff vacío. El generador de texto fue Haiku (`claude-haiku-5-5-direct`). El costo total del runner fue USD 0,049307. Evidencia en `tmp/field_companion/stage1_live/20261124T181108Z/` (`candidate.json`, `exit_code.txt`, `spend.json` y cinco capturas). T4 deja `q3/p3` y conserva la lectura del técnico y los respaldos de las páginas 9 y 10. T5 cierra esa parte, conserva los hallazgos previos y limita el resultado a la maniobra reportada.
 
-### F3 · Fotografía y procedencia
+#### F3 · Fotografía y procedencia
 
 La rama parte del commit y árbol validados del caso 120. El repositorio local no contiene el objeto `afefce84`, por lo que este registro incorpora el cierre documental. El worktree principal sigue en `941b0832eb138d48b2b3e6a097cc51a46de007eb`.
 
@@ -415,7 +824,17 @@ Los recorridos Thyssen B con revisión conservan la llamada de revisión cuando 
 
 La auditoría optativa del worker fotográfico se ejecutó aparte con el JPEG preparado de la traza del caso 120, `576 × 448` y SHA-256 `db42165ba1559b2a4d4ed9dd04abcd94f0c8d2c2103bbb3c4d194b3bd5fc91e9`. En cada modo pasó una prueba con 89 aserciones y los proveedores simulados.
 
-**Pendiente en vivo.** Confirmar la calidad de la lectura nueva de visión, que Haiku proponga el vínculo fotográfico por sí mismo y que la recuperación única conserve las filas pertinentes con consultas nuevas. Comparar llamadas, contexto, procedencia y recarga en Thyssen B T4–T5 y Otis 29 T1/T3. La prueba de Thyssen 28 A T1 queda como escenario independiente offline. El runner existente encadena Thyssen B con este comando en una ejecución autorizada posterior:
+**Validación en vivo del 24 de noviembre de 2026. Bloqueada por el producto.** Una corrida por guion, sin reintento. Commit `a48121b2f205f8f3b7ca48344bd64cfd8da0583a`, árbol `06497770939f19ebc4e13c8c6428ae0c133c3bc1`, diff vacío (`candidate.diff_sha256` `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`). Generador Haiku (`claude-haiku-5-5`). Visión `claude-sonnet-5-5`, el modelo que fija `Rag::GuardedPhotoVision`. BD local `smart_deal_stage1_live` (95 casos antes, 97 después; `smart_deal_development` no tiene `field_cases`). KB `Y7RZWMFJSR` en solo lectura, bucket `multimodal-source-destination`. Los directorios quedaron en este worktree, no en el principal.
+
+Otis 29, `tmp/field_companion/stage1_live/20261124T192919Z/`, caso 121, EXIT 2, 0,053182 USD (generación 0,019846, rerank 6 × 0,002, visión 0,021336). Latencia de turnos 117 532 ms. T1 y T3 hacen un solo `Retrieve` y un solo bloque `Photo Evidence`. El `observed_summary` de T1 tiene 299 caracteres; el de T3 tiene 300 y queda cortado en «No se alcanza a dist». T1 conserva COR y CR en la lectura y en el prompt (`bodies/b0023.txt`), con procedencia `photo:b8db97b6-de7c-4b72-ad6d-c2a9e885efa2`; la rúbrica pasa. La publicación no nombra esos rótulos. T3 `photo:93306987-e2e4-4097-bd89-4d4eaf9ff52c` atribuye los residuos a la imagen y los separa del relato, pero repite la pregunta DOS. Falla real `advances_from_photo_and_report`. Primera divergencia: secuencia 45, el mensaje del generador (`bodies/b0029.txt`) ya ordena repetir q1.p1 y nombrar la foto antes de la siguiente comprobación. Lo escriben `Rag::DiagnosticTurn#prompt` y `Rag::ActivePhotoContext#generation_block`. El generador, secuencia 47, obedece y deja la pregunta DOS dentro de `<seguimiento>`. T4 y T5 heredan esa pregunta. En T5 la percepción (secuencia 7) descarta el diagnóstico con `invalid_proposal` y deja el movimiento en `report` por `pending_answer_incomplete`. La revisión (secuencia 14) queda `applied: false`. No hay evento `companion_followup`. La publicación no trae pregunta y, al recargar, q1 sigue con el `asked_cid` de T4. `residue_named_as_likely_explanation` y `dfc_suggestion_backed_when_made` son falsos rechazos de rúbrica; `previous_check_addressed` no lo es. T2 y T6 pasan. En T6 el bloque de comprobación numera «turno 3» y «turno 4»: `CheckOutcome#turn_of` indexa `conversation_history` y esa lista no cuenta las fotos. q1.p1 queda `unknown` con la cita «No verifique DCL». `referral_note` no se emitió porque había diagnóstico (`CompanionDirectAnswer#current_text`).
+
+Thyssen B, `tmp/field_companion/stage1_live/20261124T193209Z/`, EXIT 2, 0,044794 USD (generación 0,017299, rerank 5 × 0,002, visión 0,017495). Latencia de turnos 91 086 ms. T1, T3 y T4 pasan. T4 hace un `Retrieve`, visión y generador, más la revisión porque q3 seguía abierta. El resumen guardado tiene 300 caracteres e incluye PV-1, PV-2 y PV-3. La publicación no atribuye el 0 Vcc a la foto ni al manual. T2 falla solo `asks_result_after_correction`: la pregunta pide el resultado cuando el trinco quede enganchado y no da un procedimiento. Es un falso rechazo; el veredicto automático se conserva. T5 `query:b7ebb7a6-8bf5-4605-8de8-163e4ae04078` no cierra. Primera divergencia: secuencia 7, `TurnPerception#adjust_move`, razón `pending_answer_incomplete`, porque el intérprete no trajo `part_replies` y `pending_answer?` no acepta `pending_resolution: value` con el contrato activo. La revisión, secuencia 13, dijo `complete` sin `answer_ref`; `DiagnosticReview#apply` devolvió nil (secuencia 14, `applied: false`). El borrador de la secuencia 45 cierra sin pregunta. La secuencia 46 republica q3: `BedrockRagService#finish_companion_turn_generation` llama a `FollowupQuestion.republish_pending` cuando no hay `<seguimiento>` y `DiagnosticTurn#closes?` es falso.
+
+Thyssen 28 A T1 no tiene modalidad en el runner. Sigue siendo el control offline `independent Thyssen A photo keeps schematic labels apart from the reported EA`. No se reejecutó: la base de test es la compartida con el worktree principal. Fermator 23 no entra en la aceptación en vivo de F3.
+
+Receta offline, sin tocar producción en esta validación. Para Otis T3, reenviar el mensaje, la lectura de visión y el pendiente DOS de `otis-t3/capture.json` por `CompanionDirectAnswer.prepare` y afirmar que la pregunta publicada trata de la hoja o la guía y no repite DOS, mientras el resumen de residuos sigue en la observación visual. Para Thyssen T5, reenviar el `tool_input` de la secuencia 6 y la salida de revisión de la secuencia 13 con el pendiente q3 de T4: hoy la percepción deja `report`, la revisión no se aplica y un borrador sin `<seguimiento>` recibe otra vez la pregunta del contacto. El arreglo tiene que decidir en un solo lugar si una prueba que despeja el síntoma cierra la parte o si la pregunta abierta se republica. Hoy esas dos decisiones viven en `TurnPerception#pending_answer?`, `DiagnosticReview#apply` y `finish_companion_turn_generation`.
+
+El runner usado fue:
 
 ```sh
 env -u BUNDLE_PATH -u GEM_SPEC_CACHE -u STAGE1_TURNS \
@@ -427,7 +846,7 @@ env -u BUNDLE_PATH -u GEM_SPEC_CACHE -u STAGE1_TURNS \
 
 El mismo runner acepta `STAGE1_FULL=otis` para Otis 29 y `STAGE1_FULL=case23` para Fermator 23.
 
-## 8. Prompt para ejecutar la etapa autorizada
+### 8. Prompt para ejecutar la etapa autorizada
 
 > Implementa la etapa autorizada del rediseño de Danebo Field Companion. Lee primero `docs/field_companion/DISENO_FIELD_COMPANION_20261119.md` en el HEAD de trabajo, el registro de cierre de las etapas previas y las instrucciones del repositorio. Identifica el SHA real de partida y contrasta el diseño con el código actual. Si el código ya resuelve un punto, reutiliza la solución y actualiza la etapa con evidencia.
 >

@@ -11,9 +11,10 @@ module Rag
   module AnswerContract
     VERSION = 1
     STATES = %w[complete partial unknown contradictory].freeze
+    CONTEXTUAL_STATES = [ *STATES, "obsolete" ].freeze
     ROLES = %w[main clarification declared].freeze
     DECLARED_LIMIT = 2
-    SETTLED = %w[complete unknown].freeze
+    SETTLED = %w[complete unknown obsolete].freeze
     ID_LIMIT = 10_000
 
     module_function
@@ -132,6 +133,41 @@ module Rag
 
     def settled?(state)
       SETTLED.include?(state)
+    end
+
+    def unresolved_diagnostic_checks(episode)
+      return [] unless active?(episode)
+
+      question = episode.pending_question
+      active = Array(question&.dig("parts")).filter_map do |part|
+        next if part["role"] == "declared"
+
+        state = part_state(episode, part["id"])
+        next if state.in?(%w[complete obsolete]) || (state == "unknown" && question["purpose"] != "safety")
+
+        { "question_id" => question["id"], "part_id" => part["id"], "purpose" => question["purpose"], "text" => part["text"] }.compact
+      end
+      historical = episode.replies.pluck("p").uniq.filter_map do |part_id|
+        current = current_replies(episode, part_id)
+        row = current.last
+        next unless row && row["purpose"] && Array(question&.dig("parts")).none? { |part| part["id"] == part_id }
+
+        state = state_of(current)
+        next unless state.in?(%w[partial contradictory]) || (state == "unknown" && row["purpose"] == "safety")
+
+        { "question_id" => row["q"], "part_id" => part_id, "purpose" => row["purpose"], "reply_cid" => row["cid"], "asked_cid" => row["asked_cid"] }.compact
+      end
+      active + historical
+    end
+
+    def diagnostic_obligations(episode, session)
+      unresolved_diagnostic_checks(episode).last(4).map do |row|
+        cid = row["asked_cid"] || row["reply_cid"]
+        reference = session.case_turn_reference(cid) if cid && session.respond_to?(:case_turn_reference)
+        publication = reference&.fetch(row["asked_cid"] ? :published : :prior_published, nil)
+        text = PendingQuestion.question_in(publication) if publication
+        row.except("reply_cid", "asked_cid").merge("text" => row["text"] || text).compact
+      end
     end
 
     # except names reply ids to leave out. CheckOutcome uses it to read the
@@ -302,6 +338,7 @@ module Rag
 
     def store_one!(episode, admitted, correlation_id, raw)
       return "not_a_reply" unless raw.is_a?(Hash)
+      return retire_one!(episode, admitted, correlation_id, raw) if raw["state"] == "obsolete"
 
       question = episode.pending_question
       return "unknown_question" unless question.is_a?(Hash)
@@ -339,12 +376,44 @@ module Rag
         reply["b"] = span[:b]
       end
       reply["of"] = referenced if referenced.any?
+      reply["purpose"] = question["purpose"] if question["purpose"]
+      reply["asked_cid"] = question["asked_cid"] if question["asked_cid"]
       targets = reply_targets(question, part, state)
       reply["t"] = targets if targets
       return "budget" unless fits?(episode, reply, seq)
 
       episode.id_seq = seq
       episode.replies = Array(episode.replies) + [ reply ]
+      nil
+    end
+
+    def retire_one!(episode, admitted, correlation_id, raw)
+      return "invalid_state" unless CheckOutcomeFlag.enabled?
+
+      qid = raw["question_id"]
+      pid = raw["part_id"]
+      current = current_replies(episode, pid)
+      check = unresolved_diagnostic_checks(episode).find { |row| row.values_at("question_id", "part_id") == [ qid, pid ] }
+      return "not_retirable" unless check&.dig("purpose") == "diagnostic" && [ nil, "partial" ].include?(state_of(current))
+
+      reason = raw["reason"].squish if raw["reason"].is_a?(String)
+      return "missing_retirement_reason" unless reason.present? && reason.length <= TurnPerception::MAX_MISSING_CHARS
+
+      span = span_for(admitted, raw)
+      return span if span.is_a?(String)
+
+      seq = episode.id_seq.merge("r" => episode.id_seq["r"] + 1)
+      return "id_limit" if seq["r"] >= ID_LIMIT
+
+      reply = { "id" => "r#{seq['r']}", "q" => qid, "p" => pid, "state" => "obsolete", "cid" => correlation_id.to_s,
+                "a" => span[:a], "b" => span[:b], "purpose" => "diagnostic", "why" => reason }
+      asked = check["asked_cid"] || episode.pending_question&.dig("asked_cid")
+      reply["asked_cid"] = asked if asked
+      reply["of"] = current.pluck("id") if current.any?
+      return "budget" unless fits?(episode, reply, seq)
+
+      episode.id_seq = seq
+      episode.replies += [ reply ]
       nil
     end
 
@@ -515,7 +584,7 @@ module Rag
       # A complete answer to an open part may displace older bounded context
       # in the same order as serialization. Other proposals keep the existing
       # reservation rule so a partial or unrelated reply cannot evict it.
-      return false unless reply["state"] == "complete" && open_parts(episode).any? { |part| part["id"] == reply["p"] }
+      return false unless (reply["state"] == "complete" && open_parts(episode).any? { |part| part["id"] == reply["p"] }) || reply["state"] == "obsolete"
 
       candidate = episode.fork
       candidate.id_seq = seq
@@ -529,7 +598,7 @@ module Rag
 
       " Texto almacenado truncado en el historial, no es el mensaje íntegro."
     end
-    private_class_method :note_missing, :store_one!, :store_declared!, :current_span, :spans_overlap?,
+    private_class_method :note_missing, :store_one!, :retire_one!, :store_declared!, :current_span, :spans_overlap?,
       :restore_declared, :span_for, :supersedes_ids, :reply_block, :refusal,
       :state_of, :reply_targets, :fits?, :allocate_id!
   end

@@ -1376,7 +1376,7 @@ module Rag
       if open_documented_pending?
         # The technician stated a different fact. The choice stays unanswered
         # and is not asked again in other words. Live 20261121T170037Z.
-        if CheckOutcomeFlag.enabled? && unmatched_choice_released? && Array(@perception.part_replies).empty?
+        if CheckOutcomeFlag.enabled? && !@perception.diagnosis && !@episode.pending_question["purpose"] && unmatched_choice_released? && Array(@perception.part_replies).empty?
           # The choice was not answered. The generator otherwise asks it again
           # in other words.
           @episode.next_check_note = "La respuesta no eligió ninguna de las alternativas preguntadas. No repitas esa elección con otras palabras. Sigue desde lo que el técnico sí informó."

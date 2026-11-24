@@ -7,6 +7,7 @@ module Rag
     CONVERSATIONAL_TYPES = %w[work_relation referent correction_target].freeze
     MAX_CARRY = 2
     FACT_TYPES = %w[fault_code manufacturer model controller].freeze
+    PURPOSES = %w[diagnostic safety unclassified].freeze
     CHOICE_OPENING = %w[opening closing].freeze
     DOCUMENTED_REPLIES = {
       "si" => "yes",
@@ -83,6 +84,9 @@ module Rag
       return nil if targets.empty? && !(untargeted && raw["targets"].is_a?(Array))
 
       question = { "type" => "documented_context", "question" => text, "targets" => targets }
+      question["purpose"] = raw["purpose"] if PURPOSES.include?(raw["purpose"])
+      asked = raw["asked_cid"]
+      question["asked_cid"] = asked if question["purpose"] && asked.is_a?(String) && asked.length.between?(1, 100)
       id = raw["id"].to_s
       question["id"] = id if id.match?(/\Aq\d+\z/)
       parts = contract_parts(raw["parts"])

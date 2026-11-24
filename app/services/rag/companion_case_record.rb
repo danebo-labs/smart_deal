@@ -37,7 +37,7 @@ module Rag
       # quote itself stays out of Retrieve: a whole table row pulls in every
       # passage that lists the same terminals and crowds the evidence budget.
       def retrieval_text(session, raw_question, now: Time.current, correlation_id: nil, episode: nil, resumed_question: nil,
-                         photo_labels: nil, scope_uris: nil)
+                         photo_labels: nil, scope_uris: nil, diagnostic_terms: nil)
         ordered = ordered_turns(session, raw_question, now, correlation_id)
         return Retrieval.new(text: "", included: [], omitted: [], current_truncated: false) if ordered.empty?
 
@@ -53,6 +53,10 @@ module Rag
         end
         ordered.first["text"] = resumed_question if resumed_question.present?
         ordered = omit_rejected_context(ordered, episode)
+        if diagnostic_terms.present?
+          focused = [ ordered.first["text"], diagnostic_terms ].join(SEPARATOR)
+          ordered.first["text"] = focused if focused.length <= FollowupQueryRewriter::MAX_COMPOSED_CHARS
+        end
         reference = photo_reference(session, episode, photo_labels, scope_uris)
         result = compose_retrieval(ordered, reference)
         result.with(omitted: result.omitted + omitted_state)

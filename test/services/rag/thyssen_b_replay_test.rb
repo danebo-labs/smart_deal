@@ -485,7 +485,8 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
         assert_equal CONTACT_PARAPHRASE, episode.pending_question.fetch("question")
         assert_equal CONTACT_PARAPHRASE, Stage1Live.send(:asked_question, result[:answer])
         assert_equal "complete", Rag::AnswerContract.part_state(episode, "p2")
-        assert Stage1Live::ThyssenRubric.t3(summarize(turn, result, episode, nil), blank_key: false)["ok"]
+        opened = Rag::ActiveEpisode.parse(turn.fetch("episode_before"), now: now)
+        assert Stage1Live::ThyssenRubric.t3(summarize(turn, result, episode, opened), blank_key: false)["ok"]
 
         photo = SCOPE_CAPTURE.fetch("turns").fetch(1).deep_dup
         session.conversation_history << scope_message("user", photo, photo["message"])

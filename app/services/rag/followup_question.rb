@@ -67,8 +67,8 @@ module Rag
       \b(?:pulse|pulsar|pressione|pressionar|press|reset(?:ar|e)?|rearm(?:ar|e))\b
     /x
 
-    Field = Data.define(:body, :origin, :numbers, :question, :dropped_body_questions, :part, :datum, :evidence, :reason_for_switch)
-    Decision = Data.define(:question, :origin, :numbers, :reason) do
+    Field = Data.define(:body, :origin, :numbers, :question, :dropped_body_questions, :part, :datum, :evidence, :reason_for_switch, :purpose)
+    Decision = Struct.new(:question, :origin, :numbers, :reason, :purpose, :continuation, keyword_init: true) do
       def valid?
         reason.nil?
       end
@@ -91,7 +91,7 @@ module Rag
       body, dropped = without_questions(raw.gsub(TAG, "").gsub(STRAY_TAG, ""))
       Field.new(body: body, origin: origin, numbers: numbers, question: question.presence, dropped_body_questions: dropped,
                 part: attribute(attributes, "parte"), datum: attribute(attributes, "dato"),
-                evidence: attribute(attributes, "evidencia"), reason_for_switch: attribute(attributes, "motivo"))
+                evidence: attribute(attributes, "evidencia"), reason_for_switch: attribute(attributes, "motivo"), purpose: attribute(attributes, "finalidad"))
     end
 
     def attribute(attributes, name)
@@ -101,10 +101,16 @@ module Rag
     # sources: the numbered list the answer was generated from.
     # technician_texts: the technician's words in this case, current turn first.
     # unconfirmed_reference: a reference answer whose identity is not confirmed.
-    def decide(field, sources:, technician_texts:, episode: nil, outcome: nil, unconfirmed_reference: false)
+    def decide(field, sources:, technician_texts:, episode: nil, outcome: nil, unconfirmed_reference: false, diagnosis: nil)
       reason = rejection(field, sources, Array(technician_texts).map(&:to_s), episode, outcome, unconfirmed_reference)
+      purpose = (PendingQuestion::PURPOSES.include?(field.purpose) ? field.purpose : "unclassified") if diagnosis
+      reason ||= "diagnosis_complete_in_test" if diagnosis&.closes?(episode) && purpose != "safety"
+      pending = episode&.pending_question
+      continuation, continuity_error = pending_continuation(field, episode, pending) if pending&.dig("purpose")
+      reason ||= continuity_error
       origin = field.numbers.any? ? "manual" : field.origin
-      decision = Decision.new(question: field.question, origin: origin, numbers: field.numbers, reason: reason)
+      decision = Decision.new(question: field.question, origin: origin, numbers: field.numbers, reason: reason,
+                              purpose: purpose, continuation: continuation)
       record(field, decision)
       decision
     end
@@ -128,7 +134,25 @@ module Rag
       return nil unless decision&.valid?
 
       stored = PendingQuestion.from_publication(line(decision), sources: sources, locale: locale)
-      stored if stored && text.to_s.include?(stored["question"])
+      return unless stored && text.to_s.include?(stored["question"])
+
+      if decision.continuation
+        question, part = decision.continuation
+        parts = question.fetch("parts").map { |row| row == part ? row.merge("text" => stored["question"]) : row }
+        return stored.merge("id" => question["id"], "parts" => parts, "purpose" => question["purpose"])
+      end
+      stored["purpose"] = decision.purpose if decision.purpose
+      stored
+    end
+
+    def pending_continuation(field, episode, pending)
+      unresolved = AnswerContract.unresolved_diagnostic_checks(episode).select { |row| row["question_id"] == pending["id"] }
+      return [] if unresolved.empty?
+
+      part = unresolved.find { |row| field.part == "#{row['question_id']}.#{row['part_id']}" }
+      return [ nil, "pending_check_unresolved" ] unless part && field.datum.present? && part["text"].squish.include?(field.datum)
+
+      [ [ pending, pending.fetch("parts").find { |row| row["id"] == part["part_id"] } ], nil ]
     end
 
     def rejection(field, sources, texts, episode, outcome, unconfirmed_reference = false)
@@ -310,6 +334,7 @@ module Rag
         "companion_followup",
         "origin" => field.origin, "numbers" => field.numbers, "question" => field.question,
         "accepted" => decision.valid?, "reason" => decision.reason,
+        "purpose" => decision.purpose,
         "dropped_body_questions" => field.dropped_body_questions, "part" => field.part, "datum" => field.datum,
         "branch_evidence" => field.evidence, "branch_reason" => field.reason_for_switch
       )

@@ -107,7 +107,13 @@ module Rag
         # publication that asks nothing, or a reload would wait on it again.
         # Nor must one nobody answered, when this turn's test report moved the
         # case on and the publication no longer shows it.
-        if CheckOutcomeFlag.enabled? && (AnswerContract.completed_pending?(episode) || superseded_pending?(episode, text, correlation_id))
+        contextual = episode.pending_question&.dig("purpose").present?
+        resolved = if contextual
+          AnswerContract.unresolved_diagnostic_checks(episode).none? { |row| row["question_id"] == episode.pending_question["id"] }
+        else
+          AnswerContract.completed_pending?(episode) || superseded_pending?(episode, text, correlation_id)
+        end
+        if CheckOutcomeFlag.enabled? && resolved
           episode.clear_pending!
         end
         return nil
@@ -147,19 +153,26 @@ module Rag
     end
 
     def self.install_pending!(episode, question, correlation_id)
+      previous_question = episode.pending_question
+      protected_pending = CheckOutcomeFlag.enabled? && previous_question&.dig("purpose").present? &&
+        AnswerContract.unresolved_diagnostic_checks(episode).any? { |row| row["question_id"] == previous_question["id"] }
+      return "pending_check_unresolved" if protected_pending && question["id"] != previous_question["id"]
+
       # Stage 1. The question repeats a datum the technician declared
       # unverified, and the case gave no new reason to ask it. It is not stored.
       if CheckOutcomeFlag.enabled? && DeclaredUnverified.repeated_question?(question["question"], episode)
-        episode.clear_pending!
+        episode.clear_pending! unless protected_pending
         ValidationCapture.record("companion_declared_unverified", "question" => question["question"], "stage" => "persistence") if ValidationCapture.active?
         return "pending_declared_unverified"
       end
 
-      previous_question = episode.pending_question
       previous_fact = episode.pending_fact
       previous_qc = episode.qc
       previous_seq = episode.id_seq.deep_dup
       episode.clear_pending!
+      if question["purpose"] && correlation_id.present?
+        question = question.merge("asked_cid" => correlation_id.to_s)
+      end
       episode.pending_question = question
       AnswerContract.stamp!(episode) if question["type"] == "documented_context"
       if PendingQuestion::FACT_TYPES.include?(question["type"])

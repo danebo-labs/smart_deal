@@ -3,6 +3,11 @@
 require "test_helper"
 require "ostruct"
 
+module Stage1Live
+  NO_RUN = true unless const_defined?(:NO_RUN)
+end
+load Rails.root.join("script/field_companion/run_stage1_live.rb") unless Stage1Live.respond_to?(:judge, true)
+
 # Stage 1, offline. The photo job runs through vision, retrieval and the
 # direct generator with scripted providers. After reload, the pending is the
 # one a text turn stores for the same question and the same published answer.
@@ -62,6 +67,61 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   teardown do
     @env&.each { |key, value| value.nil? ? ENV.delete(key) : ENV[key] = value }
     @user&.update!(account: @previous_account) if @previous_account
+  end
+
+  test "the diagnostic contract follows the original Thyssen B messages through a reloaded photo case" do
+    ENV["FIELD_CHECK_OUTCOME"] = "true"
+    manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
+    chunks = JSON.parse(Rails.root.join("test/fixtures/field_companion/thyssen_ea_t4/chunks.json").read).fetch("rows")
+    rows = [ chunks.find { |row| row["page"] == 24 }, chunks.find { |row| row["page"] == 9 } ]
+    photo_bytes = Stage1Live::THYSSEN_PHOTO.binread
+    assert_equal Stage1Live::THYSSEN_PHOTO_SHA, Digest::SHA256.hexdigest(photo_bytes)
+    kase = nil
+    previous = nil
+
+    Stage1Live::THYSSEN_B.zip(diagnostic_thyssen_steps).each.with_index(1) do |(message, (diagnosis, quote, draft)), number|
+      tool = diagnostic_thyssen_tool(message, number, diagnosis, quote, previous)
+      cassette = Cassette.new(rows, @account.id, manual.canonical_uri, answer: draft, tool: tool)
+      result = with_providers(cassette, image: photo_bytes) do
+        if number == 4
+          run_photo(manual, cassette, question: message, case_id: kase.id, image: photo_bytes)
+        else
+          run_text(manual, cassette, question: message, case_id: kase&.id)
+        end
+      end
+      assert_equal "completed", result[:status], "T#{number}: #{result.inspect}"
+      assert_equal 1, result[:calls].fetch("interpreter")
+      assert_equal 1, result[:calls].fetch("generator")
+      assert_equal 1536, cassette.interpreter_payload.fetch(:max_tokens)
+      assert_includes cassette.interpreter_payload.fetch(:tools).sole.dig(:input_schema, :required), "diagnosis"
+      kase = FieldCase.find(result[:body].fetch("field_case_id"))
+      episode = Rag::ActiveEpisode.parse(kase.technical_state)
+      turn = kase.field_turns.find_by!(sequence: number)
+      published = turn.response.fetch("published_text")
+      if quote
+        reply = episode.replies.find { |row| row["cid"] == turn.correlation_id }
+        assert_equal [ previous["id"], previous.fetch("parts").sole["id"], "complete" ], reply.values_at("q", "p", "state")
+        assert_equal quote, Rag::AnswerContract.reply_slice(reply, message)
+      end
+      if number < 5
+        previous = episode.pending_question
+        assert_equal "diagnostic", previous&.dig("purpose"), "T#{number}: #{published}"
+        assert_equal previous["question"], Rag::PendingQuestion.from_publication(published, locale: :es)&.dig("question")
+      else
+        assert_nil episode.pending_question
+        assert_includes published, "la maniobra se completa"
+        assert_includes published, "EA desapareció"
+        assert_includes published, "+110 Vcc"
+        assert_no_match(/\?/, published)
+        assert episode.observations.any? { |row| row["text"].include?("desalineado") }
+        photo = kase.field_turns.find_by!(sequence: 4)
+        assert_equal Stage1Live::THYSSEN_PHOTO_SHA, photo.attachment.fetch("sha256")
+        assert episode.observations.any? { |row| row["correlation_id"] == photo.correlation_id && row["text"].include?("0 Vcc") }
+      end
+      assert_includes cassette.retrieval_queries.join(" "), diagnosis.fetch("search") if number == 3
+      assert_includes published, "0 Vcc" if number == 4
+      assert_includes published, "+110 Vcc" if number == 4
+    end
   end
 
   test "the photo job stores the same pending as the text turn and the flag adds no calls" do
@@ -193,6 +253,38 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
 
   private
 
+  def diagnostic_thyssen_steps
+    [
+      [ { "status" => "undetermined", "objective" => "estado del enganche del trinco" }, nil,
+        "Para puerta abierta, la fuente dice «Quando falha de P28 - porta aberta - revisar linha dos trincos» [p24].\n\n<seguimiento origen=\"terreno\" finalidad=\"diagnostic\">¿Qué observaste en el trinco de esa puerta?</seguimiento>" ],
+      [ { "status" => "undetermined", "objective" => "enganche y estado del display después de intervenir" }, "está desalineado y no engancha",
+        "Reportaste que el trinco está desalineado y no engancha.\n\n<seguimiento origen=\"terreno\" finalidad=\"diagnostic\">Una vez corregido el trinco según el procedimiento autorizado de la empresa, ¿cómo quedó el enganche y qué pasó con el EA y la puerta abierta?</seguimiento>" ],
+      [ { "status" => "persists", "symptom" => "el display sigue marcando EA", "objective" => "confirmación eléctrica del cierre",
+          "search" => "función de la señal eléctrica de enganche" }, "ahora la puerta cierra y engancha, pero el display sigue marcando EA",
+        "La puerta ya cierra y engancha, pero EA sigue. P28 figura como «#{QUOTE}» [p9].\n\n<seguimiento origen=\"terreno\" finalidad=\"diagnostic\">¿Qué observaste sobre la confirmación eléctrica del cierre?</seguimiento>" ],
+      [ { "status" => "undetermined", "objective" => "estado eléctrico del contacto cuando la puerta está cerrada y trabada" },
+        "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+        "Tu lectura fue 0 Vcc en RA-53/P28 respecto de RA-94/A-. La fuente documenta RA-53/P28 con +110 Vcc para «#{QUOTE}» [p9].\n\n<seguimiento origen=\"terreno\" finalidad=\"diagnostic\">¿Qué observaste en el contacto de enganche con la puerta cerrada y trabada?</seguimiento>" ],
+      [ { "status" => "cleared_in_test", "symptom" => "EA desapareció", "test" => "la maniobra se completa" }, "no cerraba eléctricamente, lo ajusté",
+        "El contacto no cerraba eléctricamente. Lo ajustaste y P28 volvió a +110 Vcc. Es compatible con lo que observaste en el contacto.\n\n<seguimiento origen=\"terreno\" finalidad=\"diagnostic\">¿Puedes repetir la maniobra?</seguimiento>" ]
+    ]
+  end
+
+  def diagnostic_thyssen_tool(message, number, diagnosis, quote, pending)
+    tool = TOOL.merge("move" => "answer_pending", "pending_resolution" => nil, "assertions" => [], "diagnosis" => diagnosis,
+      "observations" => [ quote || "El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta" ])
+    if number == 1
+      return tool.merge("move" => "report", "assertions" => TOOL["assertions"].reject { |row| row["span"] == "FDN Universal" })
+    end
+
+    tool["part_replies"] = [ { "question_id" => pending["id"], "part_id" => pending.fetch("parts").sole["id"], "state" => "complete", "quote" => quote } ]
+    if number == 5
+      tool["observations"] += [ "Con la puerta cerrada y trabada P28 volvió a +110 Vcc", "la maniobra se completa", "EA desapareció" ]
+    end
+    assert_includes message, quote
+    tool
+  end
+
   def case_params(manual, case_id)
     return { field_case_id: case_id } if case_id
 
@@ -210,11 +302,11 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     { status: turn.reload.status, pending: kase.reload.technical_state["pending_question"], calls: cassette.since, body: body }
   end
 
-  def run_photo(manual, cassette, question: QUESTION, case_id: nil)
+  def run_photo(manual, cassette, question: QUESTION, case_id: nil, image: "offline image")
     cassette.mark
     post rag_ask_path, params: {
       **case_params(manual, case_id), client_submission_id: SecureRandom.uuid, question: question,
-      image: { data: Base64.strict_encode64("offline image"), media_type: "image/jpeg", filename: "placa.jpg" }
+      image: { data: Base64.strict_encode64(image), media_type: "image/jpeg", filename: "placa.jpg" }
     }, as: :json
     body = response.parsed_body
     perform_enqueued_jobs(only: FieldPhotoAnalysisJob)
@@ -235,7 +327,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     }
   end
 
-  def with_providers(cassette)
+  def with_providers(cassette, image: "offline image")
     originals = {
       Anthropic::Client => Anthropic::Client.method(:new),
       Aws::BedrockAgentRuntime::Client => Aws::BedrockAgentRuntime::Client.method(:new),
@@ -244,11 +336,11 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     }
     storage = Object.new
     storage.define_singleton_method(:upload_binary) { |key, data, _type| key }
-    storage.define_singleton_method(:download) { |_key| "offline image" }
+    storage.define_singleton_method(:download) { |_key| image }
     Anthropic::Client.define_singleton_method(:new) { |*, **| cassette }
     Aws::BedrockAgentRuntime::Client.define_singleton_method(:new) { |*, **| cassette }
     S3DocumentsService.define_singleton_method(:new) { |*| storage }
-    ImageCompressionService.define_singleton_method(:compress_with_thumbnail) { |*, **| { binary: "offline image", media_type: "image/jpeg" } }
+    ImageCompressionService.define_singleton_method(:compress_with_thumbnail) { |*, **| { binary: image, media_type: "image/jpeg" } }
     yield
   ensure
     originals&.each do |klass, method|
@@ -257,8 +349,10 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   end
 
   class Cassette
+    attr_reader :interpreter_payload, :retrieval_queries
+
     def initialize(row, viewer_id, focus_uri, answer: ANSWER, tool: TOOL, tool_stop: "tool_use")
-      @row = row
+      @rows = row.is_a?(Array) ? row : [ row ]
       @viewer_id = viewer_id
       @focus_uri = focus_uri
       @answer = answer
@@ -266,6 +360,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       @tool_stop = tool_stop
       @ops = []
       @marks = [ 0 ]
+      @retrieval_queries = []
     end
 
     def messages
@@ -283,11 +378,16 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     def create(**payload)
       tools = payload[:tools] || payload["tools"] || payload[:tool_choice] || payload["tool_choice"]
       @ops << (tools ? "interpreter" : "generator")
-      return tool_reply if tools
+      if tools
+        @interpreter_payload = payload
+        return tool_reply
+      end
 
       prompt = Array(payload[:messages]).flat_map { |message| Array(message[:content]).map { |block| block[:text].to_s } }.join
-      number = prompt[/^\[(\d+)\] [^\n]+, página 9(?:\D|$)/, 1] || "1"
-      text_reply(@answer.gsub("p9", number))
+      text_reply(@answer.gsub(/\bp(\d+)\b/) do
+        page = Regexp.last_match(1)
+        prompt[/^\[(\d+)\] [^\n]+, página #{page}(?:\D|$)/, 1] || "1"
+      end)
     end
 
     def stream(**)
@@ -298,10 +398,11 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       Struct.new(:accumulated_message).new(message)
     end
 
-    def retrieve(_params)
+    def retrieve(params)
       @ops << "retrieve"
+      @retrieval_queries << params.dig(:retrieval_query, :text)
       Aws::BedrockAgentRuntime::Types::RetrieveResponse.new(
-        retrieval_results: [ Retrieved.new(@row, @viewer_id, @focus_uri) ]
+        retrieval_results: @rows.map { |row| Retrieved.new(row, @viewer_id, @focus_uri) }
       )
     end
 

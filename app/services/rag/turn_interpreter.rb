@@ -8,6 +8,7 @@ module Rag
     TRACKING_MODEL_ID = "claude-haiku-5-5-direct"
     TOOL_NAME = "turn_perception"
     MAX_TOKENS = 1024
+    CONTEXTUAL_MAX_TOKENS = 1536
     EFFORT = "high"
     # One initial converse plus retries from TransientBackoff. The SDK client
     # stays at one HTTP try. This class does not add a second retry loop.
@@ -72,8 +73,10 @@ module Rag
     GUIDANCE
 
     # The system text of one interpreter call.
-    def self.system_prompt
-      CheckOutcomeFlag.enabled? ? "#{PROMPT}\n#{PART_REPLY_GUIDANCE}" : PROMPT
+    def self.system_prompt(contextual: false)
+      return PROMPT unless CheckOutcomeFlag.enabled?
+
+      [ PROMPT, PART_REPLY_GUIDANCE, (DiagnosticTurn::GUIDANCE if contextual) ].compact.join("\n")
     end
 
     Result = Data.define(
@@ -135,31 +138,32 @@ module Rag
       @client || InterpreterAnthropicClient.new
     end
 
-    def self.max_output_tokens
+    def self.max_output_tokens(default: MAX_TOKENS)
       raw = ENV["INTERPRETER_MAX_TOKENS"].to_s.strip
-      return MAX_TOKENS if raw.empty?
+      return default if raw.empty?
 
       value = Integer(raw)
-      value.positive? ? value : MAX_TOKENS
+      value.positive? ? value : default
     rescue ArgumentError
-      MAX_TOKENS
+      default
     end
 
     def converse_params
+      contextual = CheckOutcomeFlag.enabled? && @session.is_a?(FieldCases::TurnContext)
       {
         model_id: MODEL_ID,
-        system: [ { text: self.class.system_prompt } ],
+        system: [ { text: self.class.system_prompt(contextual: contextual) } ],
         messages: [
           { role: "user", content: [ { text: JSON.generate("turn" => @turn, "work_context" => work_context) } ] }
         ],
-        inference_config: { temperature: 0, max_tokens: self.class.max_output_tokens },
+        inference_config: { temperature: 0, max_tokens: self.class.max_output_tokens(default: contextual ? CONTEXTUAL_MAX_TOKENS : MAX_TOKENS) },
         tool_config: {
           tools: [
             {
               tool_spec: {
                 name: TOOL_NAME,
-                description: "Classify one technician turn.",
-                input_schema: { json: TurnPerception.tool_schema }
+                description: contextual ? "Interpret a technician turn and propose the next diagnostic objective." : "Classify one technician turn.",
+                input_schema: { json: TurnPerception.tool_schema(contextual: contextual) }
               }
             }
           ],
@@ -180,6 +184,7 @@ module Rag
         "unindexed" => unindexed_texts,
         "rejected" => @episode.rejected.presence,
         "pending" => pending_payload,
+        "diagnostic_obligations" => (AnswerContract.diagnostic_obligations(@episode, @session).presence if CheckOutcomeFlag.enabled? && @session.is_a?(FieldCases::TurnContext)),
         "active_photo_context" => @active_photo_context&.to_prompt,
         "recent_turns" => recent_turns
       }.compact
@@ -239,6 +244,7 @@ module Rag
             asked = open_parts.find { |part| part["role"] == "main" } || open_parts.first
             payload["question"] = asked["text"]
             payload["questions"] = questions
+            payload["purpose"] = question["purpose"] if question["purpose"]
           end
           payload["corrections"] = corrections if corrections.any?
           payload["conflicts"] = conflicts if conflicts.any?

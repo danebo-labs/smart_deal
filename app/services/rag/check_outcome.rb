@@ -78,7 +78,7 @@ module Rag
     end
 
     def answered_this_turn?
-      active.any?
+      active.any? { |part| part.state != "obsolete" }
     end
 
     # Stage 2 output contract. This turn settled the active check and the
@@ -166,6 +166,8 @@ module Rag
         "stored" => Array(@report["stored"]),
         "refused" => Array(@report["refused"])
       }
+      retirements = Array(@episode&.replies).select { |reply| reply["state"] == "obsolete" && reply["cid"] == correlation_id }
+      trace["retirements"] = retirements.map { |reply| reply.slice("q", "p", "id", "why", "of") } if retirements.any?
       trace["missing"] = @report["missing"] if @report["missing"].present?
       trace
     end
@@ -223,7 +225,7 @@ module Rag
         @active << Part.new(
           question_id: reply["q"].to_s, part_id: pid, text: part&.dig("text") || history_question(reply),
           state_before: before, state: state,
-          settled_this_turn: AnswerContract.settled?(state) && !AnswerContract.settled?(before),
+          settled_this_turn: state != "obsolete" && AnswerContract.settled?(state) && !AnswerContract.settled?(before),
           quote: quote_of(reply), reply_id: reply["id"].to_s
         )
       end
@@ -261,7 +263,12 @@ module Rag
     # The assistant message just before the technician's reply is the one
     # that put the check in front of them.
     def history_question(reply)
-      question = question_from_history(reply) || question_from_case(reply)
+      question = if reply["asked_cid"].present? && @session.respond_to?(:case_turn_reference)
+        reference = @session.case_turn_reference(reply["asked_cid"])
+        PendingQuestion.question_in(reference[:published]) if reference&.dig(:published).present?
+      else
+        question_from_history(reply) || question_from_case(reply)
+      end
       note_missing(reply, "question_text") if question.nil?
       question
     end
@@ -355,6 +362,8 @@ module Rag
         "#{head}: respuesta parcial en este turno (#{part.reply_id}),#{words}. Falta completarla."
       when "contradictory"
         "#{head}: hay respuestas en conflicto (#{part.reply_id}),#{words}."
+      when "obsolete"
+        "#{head}: perdió pertinencia a partir de#{words}. No la pidas de nuevo."
       else
         "#{head}: #{part.state}."
       end

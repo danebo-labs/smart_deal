@@ -869,6 +869,8 @@ class BedrockRagService
     prompt = nil
     raw_answer = nil
     raw_turn = raw_question.presence || question
+    diagnosis = conv_session.diagnostic_turn_for(correlation_id) if Rag::CheckOutcomeFlag.enabled? && conv_session.respond_to?(:diagnostic_turn_for)
+    retrieve_question = diagnosis ? diagnosis.focus_query(question) : question
     reference_turn = Rag::UnknownIdentityPublication.reference_request?(raw_turn)
     guidance = nil
     focus_empty = false
@@ -901,7 +903,7 @@ class BedrockRagService
         vector = vector.merge(number_of_results: RagRetrievalProfile::COMPANION_PINNED_CANDIDATES.clamp(window, ContractualLimits::QUERY[:max_top_k]))
       end
       retrieval = retrieve_chunks(
-        question,
+        retrieve_question,
         entity_s3_uris: attempt_uris,
         entity_sources: entity_sources,
         force_entity_filter: force_entity_filter && index.zero? && attempt_uris.any?,
@@ -1285,6 +1287,7 @@ class BedrockRagService
 
   def reference_progress_note(active, documented_question:, raw_question:, correlation_id:, session:)
     return nil unless Rag::CheckOutcomeFlag.enabled? && active&.episode_id.present?
+    return nil if session.respond_to?(:diagnostic_turn_for) && session.diagnostic_turn_for(correlation_id)
 
     parts = []
     if documented_question.present?
@@ -1328,9 +1331,10 @@ class BedrockRagService
     result.merge(answer: text, pending_question: pending)
   end
 
-  def suppress_repeated_cycle!(result, raw_question)
+  def suppress_repeated_cycle!(result, raw_question, scoped_close: nil)
     return unless Rag::CheckOutcomeFlag.enabled? && result
-    return unless Rag::CompanionDirectAnswer.functional_result_reported?(raw_question)
+    repeats_completed_test = scoped_close.nil? ? Rag::CompanionDirectAnswer.functional_result_reported?(raw_question) : scoped_close
+    return unless repeats_completed_test
 
     cleaned = Rag::CompanionDirectAnswer.without_repeated_cycle(result[:answer])
     return if cleaned.nil?
@@ -1518,7 +1522,7 @@ class BedrockRagService
       # A decided follow-up is already the published question and the pending.
       # The prose rewrites below are for drafts that ask in the text.
       restore_functional_check!(result, raw_question, locale) unless @companion_followup_field
-      keep_functional_close!(result, raw_question)
+      keep_functional_close!(result, raw_question) unless conv_session.respond_to?(:diagnostic_turn_for) && conv_session.diagnostic_turn_for(correlation_id)
       if result[:route_outcome] == :answered
         promoted = impediment_question_result(result, raw_question, locale) unless @companion_followup_field
         result = promoted if promoted
@@ -1927,7 +1931,10 @@ class BedrockRagService
   end
 
   def direct_case_retrieve_question(question, raw_question:, conv_session:, correlation_id:, companion_focus:, episode: nil, scope_uris: nil)
-    return question unless companion_focus && companion_generation_direct? && conv_session
+    return question unless companion_generation_direct? && conv_session
+
+    diagnosis = conv_session.diagnostic_turn_for(correlation_id) if Rag::CheckOutcomeFlag.enabled? && conv_session.respond_to?(:diagnostic_turn_for)
+    return diagnosis ? diagnosis.focus_query(question) : question unless companion_focus
 
     retrieval = Rag::CompanionCaseRecord.retrieval_text(
       conv_session,
@@ -1935,7 +1942,8 @@ class BedrockRagService
       correlation_id: correlation_id, episode: episode,
       resumed_question: same_work_question(conv_session, raw_question, correlation_id),
       photo_labels: direct_case_photo_labels(conv_session, episode),
-      scope_uris: scope_uris
+      scope_uris: scope_uris,
+      diagnostic_terms: diagnosis&.search
     )
     effective = retrieval.text.presence || question.to_s
     @companion_case_retrieve_question = effective
@@ -2568,16 +2576,18 @@ class BedrockRagService
     if @companion_direct_turn && Rag::CheckOutcomeFlag.enabled?
       field = Rag::FollowupQuestion.extract(extracted)
       outcome = Rag::CheckOutcome.current(episode: episode, session: conv_session, correlation_id: correlation_id) if episode && !parameter_review
+      diagnosis = conv_session.diagnostic_turn_for(correlation_id) if !parameter_review && conv_session.respond_to?(:diagnostic_turn_for)
+      diagnostic_episode = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
     end
-    structured_followup = field.present? || outcome&.followup_parts.present?
+    structured_followup = field.present? || outcome&.followup_parts.present? || diagnosis.present? || diagnostic_episode&.pending_question&.dig("purpose").present?
     @companion_followup_field = structured_followup
     @companion_followup = nil
     if field
       extracted = field.body
       unless parameter_review
         @companion_followup = Rag::FollowupQuestion.decide(
-          field, sources: sources, technician_texts: [ question, *technician_texts ], episode: episode, outcome: outcome,
-          unconfirmed_reference: reference_mode && !reference_confirmed
+          field, sources: sources, technician_texts: [ question, *technician_texts ], episode: diagnostic_episode, outcome: outcome,
+          unconfirmed_reference: reference_mode && !reference_confirmed, diagnosis: diagnosis
         )
       end
     elsif structured_followup
@@ -2719,7 +2729,7 @@ class BedrockRagService
       pending_question: (parameter_review&.pending if accepted) || (companion_turn_pending(accepted, answer_text, locale) unless structured_followup)
     }
     if field && accepted && !reference_mode && !parameter_review
-      publish_followup!(result, sources: sources, locale: locale, citations: citations, question: question, passages: passages)
+      publish_followup!(result, sources: sources, locale: locale, citations: citations, question: question, passages: passages, episode: diagnostic_episode)
     end
     # The abstain line replaced the draft. The event request still needs the
     # draft when the only rejection is an uncited state word (20261120T230532Z).
@@ -2736,7 +2746,7 @@ class BedrockRagService
         if parameter_review
           result[:answer] = [ result[:answer], notice ].join("\n\n")
         elsif structured_followup
-          publish_followup!(result, sources: sources, locale: locale, citations: citations, question: question, passages: passages)
+          publish_followup!(result, sources: sources, locale: locale, citations: citations, question: question, passages: passages, episode: diagnostic_episode)
           result[:answer] = [ result[:answer], notice ].join("\n\n")
         elsif result[:answer].to_s.include?("?")
           result[:answer] = [ result[:answer], notice ].join("\n\n")
@@ -2758,20 +2768,51 @@ class BedrockRagService
       end
     end
     if @companion_direct_turn && accepted && !parameter_review && !@companion_followup&.valid?
-      suppress_repeated_cycle!(result, question)
+      suppress_repeated_cycle!(result, question, scoped_close: diagnosis&.closes?(diagnostic_episode))
+    end
+    if accepted && diagnosis&.closes?(diagnostic_episode)
+      restore_diagnostic_result!(result, diagnosis, question, locale)
+      if !result[:applicability_violation] && [ diagnosis.test, diagnosis.symptom ].all? { |span| Rag::ObservationText.covered_by?(result[:answer], span) }
+        result[:route_outcome] = :answered
+        result[:companion_reason] = nil
+      end
     end
     capture_cited_sources(result[:citations])
     attach_direct_case!(result, chunks, correlation_id)
     result
   end
 
+  def restore_diagnostic_result!(result, diagnosis, question, locale)
+    text = result[:answer].to_s
+    missing = [ diagnosis.test, diagnosis.symptom ].reject { |span| Rag::ObservationText.covered_by?(text, span) }
+    return if missing.empty?
+
+    quotes = missing.map { |span| "«#{span}»" }.join(". ")
+    report = I18n.t("rag.diagnostic_reported_result", locale: locale, result: quotes)
+    guarded = Rag::AnswerSafetyProcessor.new(locale: locale).call(report, evidence: [], require_cited_evidence: true)
+    publication = Rag::CompanionTurnPublication.call(text: report, guarded_text: guarded, sources: [], technician_texts: [ question ], locale: locale)
+    return unless publication.accepted? && missing.all? { |span| guarded.include?(span) }
+
+    result[:answer] = [ guarded, text ].compact_blank.join("\n\n")
+    Rag::ValidationCapture.record("diagnostic_result_restored", "spans" => missing)
+  end
+
   # The decided follow-up is appended to the published text and the pending is
   # read from that same line. A field Ruby dropped leaves the turn without a
   # question and without a pending.
-  def publish_followup!(result, sources:, locale:, citations:, question:, passages:)
+  def publish_followup!(result, sources:, locale:, citations:, question:, passages:, episode: nil)
     decision = @companion_followup
-    result[:answer] = Rag::FollowupQuestion.publish(result[:answer], decision)
-    result[:pending_question] = Rag::FollowupQuestion.pending(result[:answer], decision, sources: sources, locale: locale)
+    published = Rag::FollowupQuestion.publish(result[:answer], decision)
+    pending = Rag::FollowupQuestion.pending(published, decision, sources: sources, locale: locale)
+    if pending&.dig("purpose") && episode.present?
+      reason = Rag::ActiveEpisodeTurn.install_pending!(episode.fork, pending.deep_dup, result[:correlation_id])
+      if reason
+        Rag::ValidationCapture.record("diagnostic_followup_refused", "reason" => reason)
+        return
+      end
+    end
+    result[:answer] = published
+    result[:pending_question] = pending
     return unless decision&.valid? && decision.origin == "manual"
 
     result[:citations] = @citation_processor.build_numbered_references(citations, result[:answer], question: question, passages: passages)

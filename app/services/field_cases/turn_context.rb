@@ -164,12 +164,12 @@ module FieldCases
 
     def load_case_turn_reference(correlation_id)
       completed = FieldTurn.where(field_case_id: @case_id, status: "completed")
-      sequence, message = completed.where(correlation_id: correlation_id).pick(:sequence, :message)
+      sequence, message, published = completed.where(correlation_id: correlation_id).pick(:sequence, :message, Arel.sql("response->>'published_text'"))
       return nil if sequence.nil?
 
       prior = completed.where(sequence: ...sequence).order(sequence: :desc)
         .pick(Arel.sql("response->>'published_text'"))
-      { sequence: sequence, message: message.to_s, prior_published: prior }
+      { sequence: sequence, message: message.to_s, published: published, prior_published: prior }
     end
 
     def restored_reply(turn)

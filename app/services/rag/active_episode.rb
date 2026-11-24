@@ -558,7 +558,7 @@ module Rag
         state = item["state"].to_s
         cid = item["cid"].to_s
         next unless id.match?(/\Ar\d+\z/) && qid.match?(/\Aq\d+\z/) && pid.match?(/\Ap\d+\z/)
-        next unless AnswerContract::STATES.include?(state) && cid.present?
+        next unless AnswerContract::CONTEXTUAL_STATES.include?(state) && cid.present?
 
         reply = { "id" => id, "q" => qid, "p" => pid, "state" => state, "cid" => cid }
         if item.key?("a") || item.key?("b")
@@ -572,6 +572,15 @@ module Rag
         end
         referenced = Array(item["of"]).select { |ref| ref.is_a?(String) && ref.match?(/\Ar\d+\z/) }
         reply["of"] = referenced if referenced.any?
+        reply["purpose"] = item["purpose"] if PendingQuestion::PURPOSES.include?(item["purpose"])
+        asked = item["asked_cid"]
+        reply["asked_cid"] = asked if reply["purpose"] && asked.is_a?(String) && asked.length.between?(1, 100)
+        if state == "obsolete"
+          reason = item["why"]&.to_s&.squish
+          next unless reply["purpose"] == "diagnostic" && reason.present? && reason.length <= TurnPerception::MAX_MISSING_CHARS && reply.key?("a")
+
+          reply["why"] = reason
+        end
         targets = Array(item["t"]).filter_map { |row| PendingQuestion.documented_target(row) }.first(2)
         reply["t"] = targets if targets.any?
         reply

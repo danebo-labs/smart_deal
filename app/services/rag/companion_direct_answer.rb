@@ -28,6 +28,9 @@ module Rag
       Solo cambia de rama si una observación nueva hace innecesario pedir ese dato. Conserva parte y dato, y añade evidencia="…" copiando una de las observaciones nuevas ofrecidas y motivo="…" explicando por qué descarta o resuelve la parte anterior y qué decide la nueva pregunta. Si ninguna observación la desplaza, retómala.
       No preguntes lo que el técnico ya informó ni lo que declaró no verificado. Si cierras la comprobación y nada cambia la orientación, no escribas esa línea.
     TEXT
+    DIAGNOSTIC_FOLLOWUP = <<~TEXT.freeze
+      Usa el estado y el objetivo de diagnóstico de este turno junto con las observaciones y fuentes. El objetivo orienta la pregunta, sin aportar por sí solo hechos ni permiso para actuar. Diferencia el resultado de la comprobación del estado de la avería. Si hace falta preguntar, marca finalidad="diagnostic" para una pregunta diagnóstica que pueda perder pertinencia y finalidad="safety" para una comprobación obligatoria de seguridad. Si retomas una parte de la pregunta activa, conserva su identificador en parte="qN.pN" y copia en dato el resultado pendiente de su pregunta. Pregunta un solo resultado nuevo y conserva el alcance de lo ya informado. Si citas una condición o valor de una tabla, enuncia el punto y conserva la condición de la fila en esa misma afirmación.
+    TEXT
     PHOTO_READING_FOLLOWUP = <<~TEXT.strip
       Si este turno incluye un esquema y una lectura de terreno, separa la lectura y su condición de lo que muestra la imagen. Si la lectura no concuerda con la señal documentada y falta el estado del componente que entrega esa señal, prioriza preguntar qué observó o ya comprobó el técnico en ese componente, bajo la misma condición. Usa seguimiento de terreno. Distingue ese componente de los puntos que solo alimentan el circuito. No transformes su función documentada en una nueva medición ni le pidas repetir la lectura. Si el técnico ya informó el resultado funcional, aplica el cierre.
     TEXT
@@ -134,11 +137,13 @@ module Rag
           continuation, carry, reference_context, referent, case_context, parameter_review&.prompt, photo_evidence
         ].compact_blank.join("\n\n")
         outcome = (CheckOutcome.current(episode: episode, session: session, correlation_id: correlation_id) if CheckOutcomeFlag.enabled?)
+        diagnosis = session.diagnostic_turn_for(correlation_id) if CheckOutcomeFlag.enabled? && session.respond_to?(:diagnostic_turn_for)
+        diagnostic_episode = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode) if diagnosis
         note = session.turn_next_check_note if session.respond_to?(:turn_next_check_note)
         note = episode.next_check_note if note.blank? && episode.respond_to?(:next_check_note)
         photo_followup = PHOTO_READING_FOLLOWUP if CheckOutcomeFlag.enabled? && correlation_id.to_s.start_with?("photo:") && photo_evidence.present?
         current = current_text(raw_question, merged, technician_turn, context: context, outcome: outcome,
-                               note: note, photo_followup: photo_followup)
+                               note: note, photo_followup: photo_followup, diagnosis: diagnosis, episode: diagnostic_episode)
         messages = converse_messages(history, current)
         system = system_prompt
         Prepared.new(
@@ -355,13 +360,15 @@ module Rag
         fields
       end
 
-      def current_text(raw_question, chunks, technician_turn = 1, context: nil, outcome: nil, note: nil, photo_followup: nil)
+      def current_text(raw_question, chunks, technician_turn = 1, context: nil, outcome: nil, note: nil, photo_followup: nil, diagnosis: nil, episode: nil)
         [
           "Mensaje de este turno:\n#{raw_question.to_s.strip}",
           context,
           note,
-          referral_note(technician_turn, outcome: outcome),
-          intervention_note(technician_turn, outcome, raw_question),
+          (referral_note(technician_turn, outcome: outcome) unless diagnosis),
+          (intervention_note(technician_turn, outcome, raw_question) unless diagnosis),
+          (DIAGNOSTIC_FOLLOWUP if diagnosis),
+          diagnosis&.prompt(episode),
           photo_followup,
           outcome&.followup_context,
           sources_block(chunks)

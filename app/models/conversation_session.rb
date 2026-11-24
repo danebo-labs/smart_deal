@@ -986,6 +986,10 @@ class ConversationSession < ApplicationRecord
     nil
   end
 
+  def diagnostic_turn_for(correlation_id)
+    @diagnostic_turn if correlation_id.present? && @diagnostic_turn_correlation == correlation_id
+  end
+
   private
 
   # The card is already stored. A job retry must not append it again.
@@ -1040,6 +1044,7 @@ class ConversationSession < ApplicationRecord
       # The next-check note is written on the live turn and is not a column,
       # so the copy was reaching the generator without it.
       snapshot.turn_next_check_note = turn_next_check_note if snapshot.respond_to?(:turn_next_check_note=)
+      snapshot.remember_diagnostic_turn(@diagnostic_turn_correlation, @diagnostic_turn)
       snapshot.readonly!
     end
   end
@@ -1246,8 +1251,20 @@ class ConversationSession < ApplicationRecord
     )
     record_effective_query(turn, query, explained[:components], result)
     persist_user_turn!(stored, result, turn, user_id, correlation_id, now)
+    if perception.diagnosis && !perception.move.in?(%w[meta unclear])
+      remember_diagnostic_turn(correlation_id, perception.diagnosis)
+      Rag::ValidationCapture.record("diagnostic_turn", perception.diagnosis.to_trace.merge(
+        "closes_in_scope" => perception.diagnosis.closes?(working),
+        "unresolved" => Rag::AnswerContract.unresolved_diagnostic_checks(working).map { |row| row.except("text") }
+      ))
+    end
     record_check_outcome!(working, perception, correlation_id)
     result
+  end
+
+  protected def remember_diagnostic_turn(correlation_id, diagnosis)
+    @diagnostic_turn_correlation = correlation_id
+    @diagnostic_turn = diagnosis
   end
 
   # FIELD_CHECK_OUTCOME. Read after the user message is in the history, so the

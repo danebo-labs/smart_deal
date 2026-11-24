@@ -240,7 +240,9 @@ class OtisCase29RunnerTest < ActiveSupport::TestCase
           "part_id" => part, "state" => "complete", "settled_this_turn" => true } ] }
       }
     end
-    t3_result = settled.call("q2", "p2", "query:mechanism")
+    t3_result = settled.call("q7", "p12", "query:mechanism").merge(
+      "pending_before" => { "id" => "q7", "parts" => [ { "id" => "p12", "role" => "main" } ] }
+    )
     t3 = turn.call("El trinco ya cierra y engancha mecánicamente, pero EA sigue: falta saber si el contacto de enganche confirma la señal P28 [1].",
       "¿Qué tensión mides en P28 con la puerta cerrada y trabada?", t3_result)
     assert accepted.call("Thyssen T3", t3)["accepted"], accepted.call("Thyssen T3", t3)["first_divergence"]

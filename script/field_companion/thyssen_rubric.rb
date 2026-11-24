@@ -94,9 +94,10 @@ module Stage1Live
     def t3(summary, blank_key:)
       published = summary["published"].to_s
       asked = summary["asked_again"].to_s
+      question_id, part_id = pending_part(summary["pending_before"])
       reasks_close = asked.match?(/cierra|engancha/i) && !asked.match?(ELECTRICAL)
       verdict(common(summary, blank_key).merge(
-        "mechanical_and_display_check_settled" => settled_part?(summary, "q2", "p2"),
+        "mechanical_and_display_check_settled" => settled_part?(summary, question_id, part_id),
         "ea_persists" => published.match?(/\bEA\b/) && published.match?(PERSISTS),
         "mechanical_vs_electrical" => published.match?(MECHANICAL) && published.match?(ELECTRICAL),
         "asks_contact_or_signal" => asked.match?(ELECTRICAL),

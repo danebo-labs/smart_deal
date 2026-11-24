@@ -278,6 +278,12 @@ module Stage1Live
       summary["ledger"] = Rag::LocalPassLedger.snapshot
       summary["stages"] = Array(events).map { |event| event.values_at("sequence", "kind", "operation", "result").compact }
       summary["generator_sources"] = generator_sources(events)
+      diagnostic = Array(events).reverse.find { |event| event["kind"] == "diagnostic_turn" }
+      if diagnostic
+        summary["diagnostic"] = diagnostic.slice("status", "symptom", "test", "objective", "search", "closes_in_scope", "unresolved")
+        followup = Array(events).reverse.find { |event| event["kind"] == "companion_followup" }
+        summary["diagnostic_followup"] = followup&.slice("question", "purpose", "origin", "numbers", "accepted", "reason")
+      end
       verdict = judge(label, opened, summary, previous: @results&.last)
       summary.merge!(verdict)
       write_turn(directory, summary)

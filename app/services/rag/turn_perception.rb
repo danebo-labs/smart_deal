@@ -12,7 +12,7 @@ module Rag
     IDENTITY_HINTS = %w[manufacturer model controller].freeze
     CLARIFICATION_TARGETS = %w[work_relation referent correction_target].freeze
     ROOT_KEYS = %w[move assertions observations pending_resolution clarification_target].freeze
-    OPTIONAL_KEYS = %w[checks part_replies new_work_evidence].freeze
+    OPTIONAL_KEYS = %w[checks part_replies new_work_evidence diagnosis].freeze
     CHECK_KEYS = %w[subject status result].freeze
     ASSERTION_KEYS = %w[span act slot_hint].freeze
     MAX_ASSERTIONS = 8
@@ -67,7 +67,7 @@ module Rag
       :valid, :move, :observations, :pending_resolution, :clarification_target,
       :identities, :ambiguities, :field_rejections, :catalog_disagreements, :invalid_reason,
       :correction, :checks, :adjustments, :part_replies, :part_replies_given,
-      :part_replies_field,
+      :part_replies_field, :diagnosis,
       keyword_init: true
     ) do
       def facts
@@ -122,8 +122,8 @@ module Rag
       FollowupQueryRewriter.normalize_label(turn).match?(SAME_EQUIPMENT_REPLY)
     end
 
-    def self.tool_schema
-      {
+    def self.tool_schema(contextual: false)
+      schema = {
         type: "object",
         additionalProperties: false,
         required: ROOT_KEYS,
@@ -178,7 +178,7 @@ module Rag
               properties: {
                 question_id: { type: "string" },
                 part_id: { type: %w[string null] },
-                state: { type: "string", enum: AnswerContract::STATES },
+                state: { type: "string", enum: contextual ? AnswerContract::CONTEXTUAL_STATES : AnswerContract::STATES },
                 quote: { type: "string", maxLength: ActiveEpisode::MAX_OBSERVATION_CHARS },
                 supersedes: { type: %w[array null], items: { type: "string" } }
               }.merge(part_reply_missing_property)
@@ -186,6 +186,12 @@ module Rag
           }
         }
       }
+      if contextual
+        schema[:required] += [ "diagnosis" ]
+        schema[:properties][:diagnosis] = DiagnosticTurn.schema
+        schema[:properties][:part_replies][:items][:properties][:reason] = { type: "string", maxLength: MAX_MISSING_CHARS }
+      end
+      schema
     end
 
     # Stage 2, flag on. The interpreter may say in its own words what the part
@@ -350,12 +356,13 @@ module Rag
       return nil unless item.is_a?(Hash)
 
       item = item.deep_stringify_keys
-      allowed = CheckOutcomeFlag.enabled? ? PART_REPLY_KEYS + [ "missing" ] : PART_REPLY_KEYS
+      allowed = CheckOutcomeFlag.enabled? ? PART_REPLY_KEYS + %w[missing reason] : PART_REPLY_KEYS
       return nil if (item.keys - allowed).any?
       return nil unless item["question_id"].is_a?(String)
       return nil unless item.key?("part_id")
       return nil unless item["part_id"].nil? || item["part_id"].is_a?(String)
-      return nil unless AnswerContract::STATES.include?(item["state"].to_s)
+      states = CheckOutcomeFlag.enabled? ? AnswerContract::CONTEXTUAL_STATES : AnswerContract::STATES
+      return nil unless states.include?(item["state"].to_s)
       return nil if item.key?("quote") && !item["quote"].is_a?(String)
 
       supersedes = item["supersedes"]
@@ -450,39 +457,17 @@ module Rag
         end
       end
       checks = literal_checks(data["checks"])
-      checks = recover_stated_not_done(checks) if CheckOutcomeFlag.enabled?
+      diagnosis = DiagnosticTurn.parse(data["diagnosis"], turn: @turn) if CheckOutcomeFlag.enabled?
+      if CheckOutcomeFlag.enabled? && data.key?("diagnosis") && diagnosis.nil?
+        note_rule("diagnostic_turn", "diagnosis", "invalid_proposal")
+      end
+      checks = recover_stated_not_done(checks) if CheckOutcomeFlag.enabled? && diagnosis.nil?
       replies = prepared.is_a?(Hash) ? Array(prepared["part_replies"]) : []
-      if !CheckOutcomeFlag.enabled? && @part_replies_field == "empty" && data["move"] == "answer_pending" &&
-          data["pending_resolution"] == "value" && AnswerContract.active?(@episode) &&
-          documented_context_pending? && (reply = CompoundCheckReply.recover(@episode, @turn, checks: checks, observations: observations))
-        replies = [ reply ]
-        @part_replies_field = "present"
-        note_rule("bind_compound_check", reply["part_id"], "literal_results_cover_question")
+      if diagnosis
+        observations = (observations + [ diagnosis.symptom, diagnosis.test ]).compact.uniq
+      else
+        replies = legacy_part_replies(replies.reject { |reply| reply["state"] == "obsolete" }, data, checks, observations)
       end
-      if CheckOutcomeFlag.enabled? && data["move"] == "answer_pending" && replies.empty?
-        if (reply = reported_state_reply)
-          replies = [ reply ]
-          @part_replies_field = "present"
-          note_rule("bind_reported_state", reply["part_id"], "literal_inspection_and_state")
-        elsif (reply = omitted_compound_fault_reply)
-          replies = [ reply ]
-          @part_replies_field = "present"
-          note_rule("bind_compound_fault_result", reply["part_id"], "literal_coverage_of_omitted_reply")
-        elsif (reply = self.class.opened_functional_reply(@turn, episode: @episode))
-          replies = [ reply ]
-          @part_replies_field = "present"
-          note_rule("bind_functional_open", reply["part_id"], "reported_reading_and_fault")
-        end
-      end
-      replies = anchor_functional_quotes(replies) if CheckOutcomeFlag.enabled? && data["move"] == "answer_pending"
-      replies = complete_literal_reply(replies) if !CheckOutcomeFlag.enabled? && data["move"] == "answer_pending"
-      if CheckOutcomeFlag.enabled? && data["move"] == "answer_pending"
-        replies = complete_functional_result(replies)
-        replies = complete_compound_fault_result(replies)
-      end
-      replies = release_unmatched_choice(replies) if CheckOutcomeFlag.enabled?
-      replies = complete_stated_alternative(replies) if CheckOutcomeFlag.enabled?
-      replies = hold_open_outcome(replies) if CheckOutcomeFlag.enabled?
       observations = absorb_quote_observations(observations, replies)
       observations = cap_observations(observations)
       @correction = ObservationCorrection.resolve(
@@ -524,10 +509,45 @@ module Rag
         adjustments: @adjustments,
         part_replies: replies,
         part_replies_given: @part_replies_given,
-        part_replies_field: @part_replies_field
+        part_replies_field: @part_replies_field,
+        diagnosis: diagnosis
       )
       record_perception(result)
       result
+    end
+
+    def legacy_part_replies(replies, data, checks, observations)
+      if !CheckOutcomeFlag.enabled? && @part_replies_field == "empty" && data["move"] == "answer_pending" &&
+          data["pending_resolution"] == "value" && AnswerContract.active?(@episode) &&
+          documented_context_pending? && (reply = CompoundCheckReply.recover(@episode, @turn, checks: checks, observations: observations))
+        replies = [ reply ]
+        @part_replies_field = "present"
+        note_rule("bind_compound_check", reply["part_id"], "literal_results_cover_question")
+      end
+      if CheckOutcomeFlag.enabled? && data["move"] == "answer_pending" && replies.empty?
+        if (reply = reported_state_reply)
+          replies = [ reply ]
+          @part_replies_field = "present"
+          note_rule("bind_reported_state", reply["part_id"], "literal_inspection_and_state")
+        elsif (reply = omitted_compound_fault_reply)
+          replies = [ reply ]
+          @part_replies_field = "present"
+          note_rule("bind_compound_fault_result", reply["part_id"], "literal_coverage_of_omitted_reply")
+        elsif (reply = self.class.opened_functional_reply(@turn, episode: @episode))
+          replies = [ reply ]
+          @part_replies_field = "present"
+          note_rule("bind_functional_open", reply["part_id"], "reported_reading_and_fault")
+        end
+      end
+      replies = anchor_functional_quotes(replies) if CheckOutcomeFlag.enabled? && data["move"] == "answer_pending"
+      replies = complete_literal_reply(replies) if !CheckOutcomeFlag.enabled? && data["move"] == "answer_pending"
+      if CheckOutcomeFlag.enabled? && data["move"] == "answer_pending"
+        replies = complete_functional_result(replies)
+        replies = complete_compound_fault_result(replies)
+      end
+      replies = release_unmatched_choice(replies) if CheckOutcomeFlag.enabled?
+      replies = complete_stated_alternative(replies) if CheckOutcomeFlag.enabled?
+      CheckOutcomeFlag.enabled? ? hold_open_outcome(replies) : replies
     end
 
     # Past the per-turn cap the valid facts stay in the order stated and each

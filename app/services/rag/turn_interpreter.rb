@@ -325,7 +325,7 @@ module Rag
       end
       stage = STAGE_PERCEPTION
       if contextual?
-        perception, review_usage, indexed_failure = interpret_indexed(client, params, raw, stop_reason)
+        perception, repair_usage, indexed_failure = interpret_indexed(client, params, raw, stop_reason)
         latency_ms = elapsed_since(started)
       else
         perception = build_perception(raw)
@@ -335,8 +335,8 @@ module Rag
         fallback: !perception&.valid,
         status: perception ? (perception.valid ? "ok" : perception.invalid_reason) : "service_failure",
         latency_ms: latency_ms,
-        input_tokens: usage_token(usage, :input_tokens).to_i + usage_token(review_usage, :input_tokens).to_i,
-        output_tokens: usage_token(usage, :output_tokens).to_i + usage_token(review_usage, :output_tokens).to_i,
+        input_tokens: usage_token(usage, :input_tokens).to_i + usage_token(repair_usage, :input_tokens).to_i,
+        output_tokens: usage_token(usage, :output_tokens).to_i + usage_token(repair_usage, :output_tokens).to_i,
         model_id: TRACKING_MODEL_ID,
         error_class: nil,
         error_reason: indexed_failure,
@@ -375,11 +375,6 @@ module Rag
         return repair_indexed(client, params, (raw if indexed), errors, indexed, perception)
       end
 
-      proposal = indexed.review_input
-      if diagnostic_review_needed?(proposal, perception)
-        reviewed, usage = review_diagnosis(client, params, proposal)
-        return [ reviewed || perception, usage ]
-      end
       [ perception, nil ]
     end
 
@@ -439,61 +434,6 @@ module Rag
         raw, turn: @turn, episode: @episode, catalog: @catalog, viewer_account: @viewer_account,
         require_work_change_evidence: @session.is_a?(FieldCases::TurnContext), photo_context: current_photo, indexed: indexed
       )
-    end
-
-    def diagnostic_review_needed?(raw, perception)
-      return false unless raw["move"].in?(%w[report follow_up answer_pending])
-
-      parts = AnswerContract.open_parts(@episode)
-      return false unless parts.one? && @episode.pending_question["purpose"]
-
-      return true unless perception.diagnosis
-
-      terminal = perception.part_replies.select { |row| row["state"].in?(%w[complete unknown contradictory]) }
-      !AnswerContract.open_reply_proposed?(@episode, @turn, terminal, photo_context: current_photo)
-    end
-
-    def review_diagnosis(client, params, raw)
-      review = DiagnosticReview.new(raw: raw, turn: @turn, episode: @episode, photo_context: current_photo)
-      review_params = params.deep_dup
-      review_params[:system] = [ { text: review.prompt } ]
-      message_text = JSON.generate(review.input(goal: @episode.goal&.dig("text"), facts: @episode.facts))
-      review_params[:messages].first[:content].first[:text] = message_text
-      review_params[:inference_config][:max_tokens] = DiagnosticReview::MAX_TOKENS
-      tool = review_params.dig(:tool_config, :tools).sole.fetch(:tool_spec)
-      tool[:description] = "Adjudicate the published check and the reported test using evidence indexes."
-      tool[:input_schema] = { json: DiagnosticReview.schema }
-
-      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      ValidationCapture.record("diagnostic_review", "stage" => "request", "message_text" => message_text)
-      record_interpreter_request(review_params)
-      response = invoke_converse(client, review_params)
-      usage = response.usage
-      latency_ms = elapsed_since(started)
-      track_paid_call(usage, latency_ms)
-      record_interpreter_response(response, latency_ms: latency_ms)
-      output = extract_tool_input(response.output&.message&.content)
-      ValidationCapture.record("diagnostic_review", "stage" => "response", "output" => output, "latency_ms" => latency_ms)
-      return [ nil, usage ] if response.respond_to?(:stop_reason) && response.stop_reason.to_s == "max_tokens"
-
-      replacement = review.apply(output)
-      if replacement && review_subjects_valid?(replacement)
-        candidate = build_perception(replacement)
-      end
-      applied = candidate&.valid && candidate.diagnosis.present?
-      ValidationCapture.record("diagnostic_review", "stage" => "decision", "applied" => applied == true)
-      [ (candidate if applied), usage ]
-    rescue StandardError => error
-      record_interpreter_failure(error, failure_reason(error), STAGE_CONVERSE, result: "diagnostic_review_failed")
-      [ nil, nil ]
-    end
-
-    def review_subjects_valid?(replacement)
-      parts = AnswerContract.open_parts(@episode).index_by { |part| part["id"] }
-      Array(replacement["part_replies"]).none? do |reply|
-        part = parts[reply["part_id"]]
-        part && reply["state"] != "obsolete" && AnswerContract.subject_mismatch?(part["text"], [ reply["quote"].to_s ])
-      end
     end
 
     # Each converse is one physical attempt. The SDK client does not add

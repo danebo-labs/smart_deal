@@ -30,15 +30,6 @@ module Rag
       }
     end
 
-    # DiagnosticReview still consumes the previous shape. Its output stays
-    # separate from the indexed tool contract.
-    def review_input
-      payload.merge(
-        "diagnosis" => diagnosis&.to_trace,
-        "part_replies" => replies.map { |reply| reply.except("indexed_spans") }
-      )
-    end
-
     def preserve_symptom(previous)
       invalid = errors.any? { |entry| entry["field"].start_with?("symptom") }
       previously_valid = previous.errors.none? { |entry| entry["field"].start_with?("symptom") }

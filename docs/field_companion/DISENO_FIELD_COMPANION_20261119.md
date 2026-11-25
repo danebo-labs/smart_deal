@@ -2,7 +2,7 @@
 
 Origen: 19 de noviembre de 2026. Plan vigente revisado el 24 de noviembre de 2026.
 
-Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Paso 0 aceptado offline. Paso 1 aceptado offline. Paso 2 aceptado offline.**
+Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Paso 0 aceptado offline. Paso 1 aceptado offline. Paso 2 aceptado offline. Paso 3 aceptado offline.**
 
 Cómo leer este documento:
 
@@ -16,7 +16,7 @@ Cómo leer este documento:
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
 | F3 | La foto entra al caso con procedencia | Implementada. Foto aceptada en vivo; continuidad bloqueada |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–2 aceptados offline. Pasos 3–8 pendientes.** |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–3 aceptados offline. Pasos 4–8 pendientes.** |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -492,6 +492,23 @@ Otis 121 T2 aplaza DOS con una fuente citable y publica la comprobación de DCL 
 | Contrato, episodio y fallos del intérprete | `false` | 186 | 1379 | 0 | 0 | 0 |
 
 Semilla `4143`, PostgreSQL aislado por socket y red IP bloqueada. Se usaron dobles para modelos y AWS. RuboCop revisó 25 archivos Ruby sin infracciones. Quedaron fuera el Minitest completo, la validación en vivo y la auditoría fotográfica optativa que requiere `AUDIT_THYSSEN_PHOTO_PATH`.
+
+### Paso 3 · Retirar la revisión diagnóstica · 25-nov-2026
+
+El commit «Field Companion: retira la revisión diagnóstica del Paso 3» contiene este registro. El árbol de código y pruebas validado antes de incorporarlo es `b243f0a9ba4da90eb011fea719d271e7a25b84f7`.
+
+Los replays de los Pasos 1 y 2 conservan los resultados de comprensión, aplazamiento, publicación y recarga. Los turnos de texto y foto comprobaron una llamada al intérprete y una al generador con salida válida, y una sola reparación ante salida inválida. La prueba de regresión observó dos llamadas al intérprete antes del cambio y una después. En el replay del caso 119, el generador propone el aplazamiento de T2 con respaldo literal y el hallazgo parcial queda asentado.
+
+| Ejecución | `FIELD_CHECK_OUTCOME` | Pruebas | Aserciones | Fallos | Errores | Omisiones |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Batería acumulada del Paso 2 | `true` | 629 | 8405 | 0 | 0 | 1 |
+| Batería acumulada del Paso 2 | `false` | 629 | 8403 | 0 | 0 | 1 |
+| Pruebas y replays dirigidos de los Pasos 0–3 | `true` | 25 | 369 | 0 | 0 | 0 |
+| Pruebas y replays dirigidos de los Pasos 0–3 | `false` | 25 | 369 | 0 | 0 | 0 |
+| Contrato, episodio y fallos del intérprete | `true` | 186 | 1379 | 0 | 0 | 0 |
+| Contrato, episodio y fallos del intérprete | `false` | 186 | 1379 | 0 | 0 | 0 |
+
+Semilla `4143`, PostgreSQL aislado por socket y red IP bloqueada. Modelos y AWS se verificaron con dobles. RuboCop revisó cinco archivos Ruby sin infracciones. Quedaron fuera Minitest completo, la validación en vivo y la auditoría fotográfica optativa que requiere `AUDIT_THYSSEN_PHOTO_PATH`.
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 

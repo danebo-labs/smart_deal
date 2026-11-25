@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/numbered_interpreter_fixture"
 
 class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
   setup { @episode = Rag::ActiveEpisode.open(correlation_id: "query:open", now: Time.current) }
@@ -161,35 +162,22 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
     end
   end
 
-  test "the secondary review refuses invented evidence and cannot retire a safety check" do
-    with_check_outcome_flag("true") do
-      ask("¿El resguardo vuelve a detener el equipo al abrirse?", purpose: "safety")
-      message = "La alarma se apagó al terminar la secuencia."
-      raw = { "move" => "report", "observations" => [ "La alarma se apagó", "la información solo aparece en el historial" ] }
-      review = Rag::DiagnosticReview.new(raw: raw, turn: message, episode: @episode)
-      assert_equal "La alarma se apagó", review.input(goal: nil, facts: {}).fetch("evidence")[0]
-      assert_nil review.apply("answer" => "complete", "answer_ref" => -1, "status" => "undetermined")
-      assert_nil review.apply("answer" => "unanswered", "status" => "cleared_in_test", "symptom_ref" => 0, "test_ref" => 99)
-      assert_nil review.apply("answer" => "obsolete", "answer_ref" => 0, "status" => "undetermined", "reason" => "Supuesto descarte")
-      unchanged = review.apply("answer" => "unanswered", "status" => "undetermined")
-      assert_empty unchanged["part_replies"]
-      assert_equal "q1", @episode.pending_question["id"]
-    end
-  end
-
   test "case 119 retains the earlier finding when its actual photo state reaches capacity" do
     with_check_outcome_flag("true") do
       capture = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/thyssen_b_case119_inputs.json").read)
       state = capture.fetch("t4_reloaded")
       @episode = Rag::ActiveEpisode.parse(state, now: Time.iso8601(state.fetch("updated_at")))
       message = "Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció"
-      raw = capture.fetch("t5_interpreter")
-      review = Rag::DiagnosticReview.new(raw: raw, turn: message, episode: @episode)
-      indexes = review.input(goal: nil, facts: {}).fetch("evidence").invert
-      reviewed = review.apply("answer" => "complete", "status" => "cleared_in_test",
-        "answer_ref" => indexes.fetch("no cerraba eléctricamente"),
-        "symptom_ref" => indexes.fetch("EA desapareció"), "test_ref" => indexes.fetch("la maniobra se completa"))
-      perception = Rag::TurnPerception.build(reviewed, turn: message, episode: @episode, catalog: nil, viewer_account: nil)
+      raw = {
+        "move" => "answer_pending", "assertions" => [], "observations" => capture.fetch("t5_interpreter").fetch("observations"),
+        "diagnosis" => { "status" => "cleared_in_test", "symptom" => "EA desapareció", "test" => "la maniobra se completa" },
+        "part_replies" => [ reply("complete", "no cerraba eléctricamente") ]
+      }
+      spans = Rag::TurnSpans.new(message)
+      numbered = NumberedInterpreterFixture.adapt(raw, "work_context" => { "spans" => spans.to_prompt })
+      indexed = Rag::NumberedPerception.new(numbered, spans: spans, episode: @episode)
+      assert_empty indexed.errors
+      perception = Rag::TurnPerception.build(indexed.payload, turn: message, episode: @episode, catalog: nil, viewer_account: nil, indexed: indexed)
       outcome = store(perception, message)
       reloaded = reload_episode
 

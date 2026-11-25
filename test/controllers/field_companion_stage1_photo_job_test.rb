@@ -99,38 +99,23 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       if capture && number == 1
         draft = draft.sub("¿Qué observaste en el trinco de esa puerta?", capture.fetch("t1_question"))
       elsif capture && number == 2
+        quote = capture.fetch("t2_interpreter").fetch("part_replies").sole.fetch("quote")
+        part = previous.fetch("parts").sole.fetch("id")
         draft = draft.sub(/Una vez corregido.*?\?/, capture.fetch("t2_question"))
+        draft = draft.sub('accion="nueva"', %(accion="nueva" aplaza="#{previous.fetch('id')}.#{part}" motivo="«#{quote}» orienta la siguiente comprobación."))
       elsif photo_continuation && number == 3
         draft = draft.sub("¿Qué observaste sobre la confirmación eléctrica del cierre?", "¿El contacto de enganche quedó cerrado o abierto según lo que observaste?")
       elsif photo_continuation && number == 4
         quote = nil
         draft = draft.sub('accion="nueva"', 'accion="repetir"')
       end
-      tool = diagnostic_thyssen_tool(message, number, diagnosis, quote, previous)
-      tools = case number
-      when 2, 5
-        stale = capture&.fetch("t#{number}_interpreter") || tool.merge("diagnosis" => diagnosis.merge("status" => "persists", "symptom" => "la puerta de piso quedó abierta"))
-        stale = stale.except("part_replies") unless capture
-        if capture && number == 5
-          stale = stale.merge("assertions" => stale.fetch("assertions").select { |row| message.include?(row["span"]) })
-        end
-        observed = if capture && number == 2
-          stale.fetch("part_replies").sole.fetch("quote")
-        elsif capture && number == 5
-          "no cerraba eléctricamente"
-        else
-          quote
-        end
-        review = review_output(diagnosis, evidence: observed,
-          retirement: ("El ajuste posterior vuelve innecesario conocer aquel estado eléctrico inicial" if capture && number == 2))
-        quote = observed
-        [ stale, review ]
-      when 4
-        photo_continuation ? [ tool, review_output(diagnosis) ] : tool
+      quote = "no cerraba eléctricamente" if capture && number == 5
+      tool = if capture && number == 2
+        capture.fetch("t2_interpreter")
       else
-        tool
+        diagnostic_thyssen_tool(message, number, diagnosis, quote, previous)
       end
-      cassette = Cassette.new(rows, @account.id, manual.canonical_uri, answer: draft, tool: tools)
+      cassette = Cassette.new(rows, @account.id, manual.canonical_uri, answer: draft, tool: tool)
       result = with_providers(cassette, image: photo_bytes) do
         if number == 4
           run_photo(manual, cassette, question: message, case_id: kase.id, image: photo_bytes)
@@ -139,7 +124,8 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
         end
       end
       assert_equal "completed", result[:status], "T#{number}: #{result.inspect}"
-      assert_equal(tools.is_a?(Array) ? 2 : 1, result[:calls].fetch("interpreter"), "T#{number}")
+      assert_equal 1, result[:calls].fetch("interpreter"), "T#{number}"
+      assert_not cassette.interpreter_inputs.sole.key?("repair")
       assert_equal 1, result[:calls].fetch("generator")
       assert_equal 1536, cassette.interpreter_payload.fetch(:max_tokens)
       assert_includes cassette.interpreter_payload.fetch(:tools).sole.dig(:input_schema, :required), "symptom"
@@ -149,7 +135,8 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       published = turn.response.fetch("published_text")
       if capture && number == 2
         replies = episode.replies.select { |row| row["cid"] == turn.correlation_id }
-        assert_equal %w[partial obsolete], replies.pluck("state")
+        assert_equal %w[partial deferred], replies.pluck("state")
+        assert_equal "technician", replies.last.fetch("src")
         assert_equal [ previous["id"] ], replies.pluck("q").uniq
         assert_equal [ replies.first["id"] ], replies.last["of"]
         assert_includes published, capture.fetch("t2_question")
@@ -488,6 +475,11 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     photo = with_providers(photo_provider) { run_photo(manual, photo_provider, question: data.fetch("t4_message"), case_id: kase.id) }
 
     assert_equal "completed", photo[:status], photo.inspect
+    assert_equal 2, photo[:calls].fetch("interpreter")
+    assert_equal 1, photo[:calls].fetch("generator")
+    first_request, repair_request = photo_provider.interpreter_inputs
+    assert_not first_request.key?("repair")
+    assert_equal [ { "field" => "tool", "reason" => "max_tokens" } ], repair_request.dig("repair", "errors")
     assert_equal contact, photo[:pending].fetch("question")
     assert_equal 1, photo[:answer].scan(contact).size
     state = kase.reload.technical_state
@@ -515,20 +507,6 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   end
 
   private
-
-  def review_output(diagnosis, evidence: nil, retirement: nil)
-    lambda do |input|
-      by_text = input.fetch("evidence").invert
-      lookup = ->(span) { Integer(by_text.fetch(span)) if span }
-      {
-        "answer" => retirement ? "obsolete" : (evidence ? "complete" : "unanswered"),
-        "answer_ref" => lookup.call(evidence), "reason" => retirement,
-        "status" => diagnosis.fetch("status"),
-        "test_ref" => lookup.call(diagnosis["test"]), "symptom_ref" => lookup.call(diagnosis["symptom"]),
-        "objective" => diagnosis["objective"], "search" => diagnosis["search"]
-      }.compact
-    end
-  end
 
   def diagnostic_thyssen_steps
     [

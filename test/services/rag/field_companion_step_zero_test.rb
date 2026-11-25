@@ -16,7 +16,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
     attr_reader :requests, :schemas
 
     def initialize(turn, outputs: nil)
-      @outputs = outputs || turn.values_at("tool", "review").compact
+      @outputs = outputs || [ turn.fetch("tool") ]
       @requests = []
       @schemas = []
     end
@@ -78,13 +78,13 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
 
   test "Otis T5 repeats the published DOS pending with the same identifiers" do
     with_contextual_replay do
-      turn, before, published, reloaded, events = replay(121, "t5")
+      turn, before, published, reloaded, _events, client = replay(121, "t5")
 
       assert_equal before.pending_question.fetch("question"), Rag::PendingQuestion.question_in(published)
       assert_nil turn.dig("live", "asked_again")
       assert_equal before.pending_question.except("asked_cid"), reloaded.pending_question.except("asked_cid")
       assert_equal turn.fetch("correlation_id"), reloaded.pending_question.fetch("asked_cid")
-      assert_equal false, review_decision(events).fetch("applied")
+      assert_equal 1, client.requests.size
     end
   end
 
@@ -123,7 +123,19 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
         assert_includes prepared.system, 'accion="repetir|nueva|cerrar"'
       end
 
-      _last, _before, final_text, final_state = replay(121, "t6", prior: reloaded)
+      output = lambda do |request|
+        numbered = NumberedInterpreterFixture.adapt(CAPTURES.fetch(121).fetch("t6").fetch("tool"), request)
+        spans = request.dig("work_context", "spans")
+        numbered.merge(
+          "move" => "answer_pending",
+          "replies" => [ reply("p2", "unknown", spans, "No verifique DCL") ],
+          "symptom" => { "status" => "cleared_in_test",
+            "symptom_span" => exact_index(spans, "el 0102 no volvió a aparecer durante la prueba"),
+            "test_span" => exact_index(spans, "la puerta completo el cierre") }
+        )
+      end
+      _last, _before, final_text, final_state, _events, client = replay(121, "t6", prior: reloaded, outputs: [ output ])
+      assert_equal 1, client.requests.size
       bytes = JSON.generate(final_state.to_h).bytesize
       assert_operator bytes, :<=, 4096
       assert_equal 1, final_state.replies.count { |item| item["state"] == "deferred" }
@@ -169,7 +181,6 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
       assert_equal invalid_events(events).first.fetch("reasons"), JSON.parse(client.requests.last).dig("repair", "errors")
       assert_equal [ "first", "repair" ], invalid_events(events).pluck("stage")
       assert_includes invalid_events(events).last.fetch("reasons").pluck("reason"), "answer_pending_without_reply"
-      assert_nil review_decision(events)
       assert_equal [ "cleared_in_test", "EA desapareció", "la maniobra se completa" ],
         perception.diagnosis.to_trace.values_at("status", "symptom", "test")
       assert_equal before.replies, reloaded.replies
@@ -217,7 +228,6 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
       assert_equal "cleared_in_test", perception.diagnosis.status
       assert_empty perception.adjustments.select { |item| item["rule"].start_with?("bind_") }
       assert_empty invalid_events(events)
-      assert_nil review_decision(events)
     end
   end
 
@@ -259,8 +269,8 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
           tool = { "move" => "report", "assertions" => [], "observations" => [] }
           NumberedInterpreterFixture.adapt(tool, request)
         end
-        client, _perception, _session, _events = interpret(turn, episode, outputs: [ output, turn.fetch("review") ], photo: photo)
-        context = JSON.parse(client.requests.first).fetch("work_context")
+        client, _perception, _session, _events = interpret(turn, episode, outputs: [ output ], photo: photo)
+        context = JSON.parse(client.requests.sole).fetch("work_context")
         spans = context.fetch("spans")
         visual = spans.select { |span| span["source"] == "photo" }
         assert_equal (0...spans.length).to_a, spans.pluck("index")
@@ -272,32 +282,21 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
     end
   end
 
-  test "the interpreter captures review input sent to the double and separates the durations when enabled" do
+  test "a valid interpretation of an open check is captured once without a review" do
     turn = CAPTURES.fetch(121).fetch("t2")
     now = Time.iso8601(turn.fetch("at"))
     travel_to(now) do
       episode = Rag::ActiveEpisode.parse(turn.fetch("episode_before"), now: now)
       client, _perception, _session, events = interpret(turn, episode)
       responses = events.select { |row| row["kind"] == "interpreter_response" }
-      reviews = events.select { |row| row["kind"] == "diagnostic_review" }
 
-      assert_equal Rag::CheckOutcomeFlag.enabled? ? 2 : 1, responses.size
-      latency = responses.first.fetch("latency_ms")
+      assert episode.pending_question
+      assert_equal 1, client.requests.size
+      latency = responses.sole.fetch("latency_ms")
       assert_kind_of Integer, latency
       assert_operator latency, :>=, 0
-      if Rag::CheckOutcomeFlag.enabled?
-        request, response, _decision = reviews
-        message = request.fetch("message_text")
-        assert_equal client.requests.fetch(1), message
-        assert_equal turn.fetch("message"), JSON.parse(message).fetch("turn")
-        assert_equal episode.pending_question.fetch("question"), JSON.parse(message).fetch("check")
-        assert_equal responses.last.fetch("latency_ms"), response.fetch("latency_ms")
-        assert_kind_of Integer, response.fetch("latency_ms")
-        assert_operator response.fetch("latency_ms"), :>=, 0
-      else
-        assert_empty reviews
-        assert_equal 1, client.requests.size
-      end
+      assert_empty invalid_events(events)
+      assert_empty events.select { |row| row["kind"] == "diagnostic_review" }
     end
   end
 
@@ -305,10 +304,6 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
 
   def with_contextual_replay(&block)
     with_check_outcome_flag("true") { isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "owner", &block) }
-  end
-
-  def review_decision(events)
-    events.find { |row| row.values_at("kind", "stage") == [ "diagnostic_review", "decision" ] }
   end
 
   def invalid_events(events)

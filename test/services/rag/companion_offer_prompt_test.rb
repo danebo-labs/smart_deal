@@ -78,6 +78,41 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     assert_equal "q1.p1", finish[:defer]
   end
 
+  test "an indexed observation puts evidencia on the terrain form and not on the manual form" do
+    episode = open_episode(purpose: "diagnostic")
+    episode.append_observation!("AX1 vibró", correlation_id: "query:trial")
+    session = FieldCases::TurnContext.new(active_episode: episode.to_h, conversation_history: [])
+    prompt = with_check_outcome_flag("true") do
+      Rag::CompanionDirectAnswer.prepare(raw_question: "AX1 vibró.", chunks: [], episode: episode,
+        session: session, correlation_id: "query:trial")
+    end
+
+    assert_includes prompt.user, "1. AX1 vibró"
+    assert_includes prompt.user, 'origen="terreno" evidencia="k"'
+    assert_includes prompt.user, 'origen="manual" fuente="n"'
+    assert_not_includes prompt.user, 'fuente="n" evidencia='
+  end
+
+  test "a deferral without an indexed observation keeps the terrain form without evidencia" do
+    prompt = prepare(purpose: "diagnostic")
+    terrain = prompt.user[/<seguimiento[^>]*origen="terreno"[^>]*>/]
+    assert_includes terrain, 'origen="terreno"'
+    assert_not_includes terrain, "evidencia="
+  end
+
+  test "the contextual guide asks for the result after an uncorrected condition" do
+    with_check_outcome_flag("true") do
+      contextual = Rag::CompanionDirectAnswer.system_prompt(contextual: true)
+      result = "después de esa corrección, sin describir el procedimiento"
+      indexed = 'elige nueva y pon evidencia="k"'
+      assert_includes contextual, result
+      assert_includes contextual, indexed
+      assert_not_includes Rag::CompanionDirectAnswer::BASE_PROMPT, result
+      assert_not_includes Rag::CompanionDirectAnswer.system_prompt, result
+      assert_not_includes Rag::CompanionDirectAnswer.system_prompt, indexed
+    end
+  end
+
   test "the contextual guide keeps a technician reading apart from the manual value" do
     with_check_outcome_flag("true") do
       contextual = Rag::CompanionDirectAnswer.system_prompt(contextual: true)

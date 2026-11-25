@@ -177,6 +177,7 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
       assert_includes prompt, "Use -1 for absent new_work_evidence"
       assert_includes prompt, "such as AX1, is assert"
       assert_includes prompt, "BX2 was checking"
+      assert_includes prompt, "work_relation, referent or correction_target"
     end
   end
 

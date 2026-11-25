@@ -52,6 +52,8 @@ module Rag
       Para repetir explica en la prosa qué dato falta. Para cerrar limita el resultado a la prueba reportada por el técnico. Conserva las verificaciones de seguridad. En la pregunta nueva usa motivo_pregunta="…" para explicar qué permitirá distinguir.
       Una pregunta de terreno pide lo observado, medido o hecho por el técnico. Una pregunta de manual cita su fuente y usa solo datos de esa fuente o del técnico. Si pide medir, conectar o ajustar, la fuente debe indicar la acción. Separa el estado observable de un componente del estado eléctrico de otro. Mantén la corrección como condición hasta que el técnico confirme que ocurrió. Si citas una condición o valor de una tabla, enuncia el punto y la condición de la fila en la misma afirmación.
       La lectura que reporta el técnico va en su propia oración, atribuida a él y sin [n]; el valor del manual va en otra oración con [n].
+      Si el técnico reporta una condición que todavía no corrigió, la pregunta nueva pide el resultado de la función y el del síntoma después de esa corrección, sin describir el procedimiento.
+      Si la observación de este turno no contesta la comprobación abierta y deja abierto otro dato que distingue la rama, elige nueva y pon evidencia="k" con el índice de esa observación. Usa repetir solo cuando este turno no aporta ese dato.
     TEXT
     PHOTO_READING_FOLLOWUP = <<~TEXT.strip
       Si este turno incluye un esquema y una lectura de terreno, separa la lectura y su condición de lo que muestra la imagen. Si la lectura no concuerda con la señal documentada y falta el estado del componente que entrega esa señal, prioriza preguntar qué observó o ya comprobó el técnico en ese componente, bajo la misma condición. Usa seguimiento de terreno. Distingue ese componente de los puntos que solo alimentan el circuito. No transformes su función documentada en una nueva medición ni le pidas repetir la lectura. Si el técnico ya informó el resultado funcional, aplica el cierre.
@@ -420,6 +422,7 @@ module Rag
         lines << '<seguimiento accion="repetir"></seguimiento>' if actions.include?("repetir")
         if actions.include?("nueva")
           attributes = 'accion="nueva" finalidad="diagnostico|seguridad" motivo_pregunta="…"'
+          rows = []
           if (reference = offer[:defer])
             attributes += %( aplaza="#{reference}" motivo="…")
             lines << "Respalda el aplazamiento con evidencia=\"k\", el índice de la lista de este turno, o con fuente=\"n\" de una fuente citable. El motivo tiene 160 caracteres o menos."
@@ -429,7 +432,8 @@ module Rag
               rows.each_with_index { |text, index| lines << "#{index + 1}. #{text}" }
             end
           end
-          lines << %(<seguimiento #{attributes} origen="terreno">¿…?</seguimiento>)
+          evidence_index = rows.any? ? ' evidencia="k"' : ""
+          lines << %(<seguimiento #{attributes} origen="terreno"#{evidence_index}>¿…?</seguimiento>)
           lines << %(<seguimiento #{attributes} origen="manual" fuente="n">¿…?</seguimiento>)
         end
         if actions.include?("cerrar")

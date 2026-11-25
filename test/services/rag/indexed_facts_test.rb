@@ -132,8 +132,10 @@ class Rag::IndexedFactsTest < ActiveSupport::TestCase
   test "distinct symptom and test fragments preserve numbered observations and allow closing" do
     text = "AX1 quedó abierto. Se completó la maniobra. El ruido cesó."
     episode, perception, client, events = interpret(text) do |spans|
-      numbered(observations: [ 0 ], symptom: { "status" => "cleared_in_test",
-        "symptom_span" => index(spans, "El ruido cesó."), "test_span" => index(spans, "Se completó la maniobra.") })
+      symptom = index(spans, "El ruido cesó.")
+      functional_test = index(spans, "Se completó la maniobra.")
+      numbered(observations: [ 0, symptom, functional_test ],
+        symptom: { "status" => "cleared_in_test", "symptom_span" => symptom, "test_span" => functional_test })
     end
 
     assert_equal 1, client.requests.size
@@ -181,7 +183,7 @@ class Rag::IndexedFactsTest < ActiveSupport::TestCase
   end
 
   def numbered(**changes)
-    { move: "report", identities: [], observations: [], clarification_target: nil, new_work_evidence: nil, checks: [], replies: [],
+    { move: "report", identities: [], observations: [], clarification_target: nil, new_work_evidence: -1, checks: [], replies: [],
       symptom: { "status" => "undetermined", "symptom_span" => -1, "test_span" => -1 }, search: [] }.merge(changes).stringify_keys
   end
 end

@@ -39,9 +39,11 @@ module NumberedInterpreterFixture
 
       { "span" => subject, "status" => check["status"], "result_span" => result || -1 }
     end
+    work_evidence = tool["new_work_evidence"]
+    work_index = recorded_span_index(spans, work_evidence, turn: turn, fixture: fixture, field: "new work evidence") unless work_evidence.nil?
     {
       "move" => move, "identities" => tool.fetch("assertions"), "observations" => observations,
-      "clarification_target" => tool["clarification_target"], "new_work_evidence" => tool["new_work_evidence"],
+      "clarification_target" => tool["clarification_target"], "new_work_evidence" => work_index || -1,
       "checks" => checks, "replies" => replies, "symptom" => symptom,
       "search" => Array(diagnosis["search"])
     }

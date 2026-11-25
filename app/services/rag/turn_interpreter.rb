@@ -81,9 +81,13 @@ module Rag
 
       Decide symptom independently of replies. Persists requires a current technician span stating the original symptom still occurs. Cleared_in_test requires two different technician spans, one for the symptom outcome and one for the completed functional test. Use undetermined with -1 for both spans when the message does not establish either status. Use -1 when an individual span is absent. Do not take a symptom outcome from the photo or case history. In search, return short terms for the original symptom and relevant reported codes, or [].
 
-      Move is report for a reported fact or finding, follow_up for continuing the same job, answer_pending for a reply to an open check, correct for a correction, new_work only for an explicit switch of job or equipment, meta for a greeting or an evidence offer with no technical content, or unclear when readings that would change the case remain plausible. Use clarification_target only with unclear. Use new_work_evidence only for a literal declaration of a different job or equipment.
+      Move is report for a reported fact or finding, follow_up for continuing the same job, answer_pending for a reply to an open check, correct for an identity correction, new_work only for an explicit switch of job or equipment, meta for a greeting or an evidence offer without technical content, or unclear when readings that would change the case remain plausible. Use clarification_target only with unclear.
+      A different symptom of the same equipment stays in this case. For new_work, new_work_evidence selects a numbered technician fragment that explicitly declares the change. Select the new symptom independently. Use -1 for absent new_work_evidence.
+      For an identity correction such as "No es AX1, es BX2", emit both the literal negate AX1 and the literal assert BX2, with the appropriate slot_hint when known. A correction of a reported observation without an identity slot is a report with the corrected observation and its stated contrast. If the correction target is ambiguous, use unclear with correction_target.
+      Meta has empty observations and checks. If a greeting or evidence offer includes a technical report, classify the technical content and select its evidence.
 
-      Observations and checks select numbered fragments of the current technician message. Ruby copies the fragment text. For observations, keep a reading with its unit and select separate findings before and after an intervention. A photo reading is not a technician observation. For checks, select the subject span and the result_span, both up to #{ActiveEpisode::MAX_CHECK_CHARS} characters, with status done or not_done. Use -1 for a missing result. In "No verifiqué AX1, BX2 quedó cerrado.", use a different fragment for each check so the negation stays with AX1. Identities copy the exact token with assert, negate or mention, and a slot_hint only when supported. A correction names the exact old and new values. Use [] for empty lists and null for absent clarification_target and new_work_evidence.
+      Observations and checks select numbered fragments of the current technician message. Ruby copies the fragment text. Select any reported state, a measured reading with its unit, and separate findings before and after an intervention. Select facts you want stored as observations even when their fragments also support a reply or the symptom status. A photo reading is not a technician observation. For checks, select the subject span and the result_span, both up to #{ActiveEpisode::MAX_CHECK_CHARS} characters, with status done or not_done. Use -1 for a missing result. In "No verifiqué AX1, BX2 quedó cerrado.", use a different fragment for each check so the negation stays with AX1.
+      Identities copy the exact token with assert, negate or mention, and a slot_hint only when supported. Assert an explicitly identified value. Use mention for a question, hypothesis or uncertain identity. Use [] for empty lists and null for absent clarification_target.
     GUIDANCE
 
     def self.system_prompt(contextual: false)
@@ -416,7 +420,7 @@ module Rag
     end
 
     def build_indexed_perception(raw, previous: nil)
-      indexed = NumberedPerception.new(raw, spans: turn_spans, episode: @episode)
+      indexed = NumberedPerception.new(raw, spans: turn_spans, episode: @episode, turn: @turn, explicit_case: true)
       indexed.preserve_symptom(previous) if previous
       perception = build_perception(indexed.payload, indexed: indexed)
       indexed.record_rejections(perception)

@@ -197,6 +197,7 @@ module Rag
     def self.indexed_schema
       properties = tool_schema.fetch(:properties).except(:assertions, :pending_resolution, :part_replies)
       properties[:identities] = tool_schema.dig(:properties, :assertions)
+      properties[:new_work_evidence] = { type: "integer" }
       properties[:observations] = { type: "array", maxItems: MAX_TURN_OBSERVATIONS, items: { type: "integer" } }
       properties[:checks] = {
         type: "array", maxItems: ActiveEpisode::MAX_CHECKS,
@@ -465,6 +466,8 @@ module Rag
     end
 
     def build
+      return build_indexed if @indexed
+
       @part_replies_given = part_replies_given_in?(@raw)
       @part_replies_field = self.class.part_reply_field(@raw)
       prepared, notes = self.class.prepare_tool(@raw)
@@ -474,7 +477,7 @@ module Rag
       data = bound_lengths(data)
 
       assertions = literal_assertions(data["assertions"])
-      observations = @indexed ? data.fetch("observations") : literal_observations(data["observations"])
+      observations = literal_observations(data["observations"])
       # Stage 2: with the flag on the interpreter lists a measured reading as an
       # observation (prompt), and Ruby no longer finds it by wording.
       if !CheckOutcomeFlag.enabled? && data["move"].in?(%w[report answer_pending follow_up]) && (reading = stated_temperature)
@@ -492,24 +495,19 @@ module Rag
         end
         if reading && !ObservationText.covered_by?(observations.join(" "), reading.delete_suffix("."))
           reading = reading.delete_suffix(".").strip
-          observations = @indexed ? observations + literal_observations([ reading ]) : literal_observations([ *observations, reading ])
+          observations = literal_observations([ *observations, reading ])
         end
       end
-      checks = @indexed ? data.fetch("checks") : literal_checks(data["checks"])
-      diagnosis = @indexed ? @indexed.diagnosis : (DiagnosticTurn.parse(data["diagnosis"], turn: @turn) if CheckOutcomeFlag.enabled?)
+      checks = literal_checks(data["checks"])
+      diagnosis = DiagnosticTurn.parse(data["diagnosis"], turn: @turn) if CheckOutcomeFlag.enabled?
       if CheckOutcomeFlag.enabled? && data.key?("diagnosis") && diagnosis.nil?
         note_rule("diagnostic_turn", "diagnosis", "invalid_proposal")
       end
-      checks = recover_stated_not_done(checks) if CheckOutcomeFlag.enabled? && diagnosis.nil? && !@indexed
+      checks = recover_stated_not_done(checks) if CheckOutcomeFlag.enabled? && diagnosis.nil?
       replies = prepared.is_a?(Hash) ? Array(prepared["part_replies"]) : []
       visual_replies, replies = replies.partition { |reply| reply["source"] == "photo" }
       visual_replies.select! { |reply| @photo_context&.reply_span(reply["quote"]) }
-      if @indexed
-        replies = @indexed.replies.reject { |reply| reply["source"] == "photo" }
-        visual_replies = @indexed.replies.select { |reply| reply["source"] == "photo" }
-        @part_replies_field = @indexed.replies.empty? ? "empty" : "present"
-        observations = (observations + [ diagnosis&.symptom, diagnosis&.test ]).compact.uniq
-      elsif diagnosis
+      if diagnosis
         observations = (observations + [ diagnosis.symptom, diagnosis.test ]).compact.uniq
       else
         replies = legacy_part_replies(replies.reject { |reply| reply["state"] == "obsolete" }, data, checks, observations)
@@ -532,40 +530,17 @@ module Rag
       )
       if move == "new_work" && @require_work_change_evidence && open_job? && !work_change_evidence?(data, observations)
         note_rule("adjust_move", move, "new_work_without_distinct_evidence", { "to" => "follow_up" })
-        reject_field("move", "new_work_without_distinct_evidence") if @indexed
         move = "follow_up"
       end
       if move == "meta" && meta_incompatible?(@turn)
         note_rule("reject_meta", "meta", "meta_incompatible", { "from" => "meta", "to" => "fallback" })
-        return invalid("meta_incompatible", original_move: "meta") unless @indexed
-
-        reject_field("move", "meta_incompatible")
-        move = "report"
+        return invalid("meta_incompatible", original_move: "meta")
       end
       resolution = nil unless move == "answer_pending"
       identities = apply_structured_slots(move, resolution, identities)
 
-      result = Result.new(
-        valid: true,
-        move: move,
-        observations: observations,
-        pending_resolution: resolution,
-        clarification_target: target,
-        identities: identities,
-        ambiguities: ambiguities,
-        field_rejections: @field_rejections,
-        catalog_disagreements: @catalog_disagreements,
-        invalid_reason: nil,
-        correction: @correction || ObservationCorrection.none,
-        checks: checks,
-        adjustments: @adjustments,
-        part_replies: replies,
-        part_replies_given: @part_replies_given,
-        part_replies_field: @part_replies_field,
-        diagnosis: diagnosis
-      )
-      record_perception(result)
-      result
+      build_result(move: move, observations: observations, resolution: resolution, target: target,
+        identities: identities, ambiguities: ambiguities, checks: checks, replies: replies, diagnosis: diagnosis)
     end
 
     def legacy_part_replies(replies, data, checks, observations)
@@ -1065,9 +1040,45 @@ module Rag
 
     private
 
+    def build_indexed
+      data = @indexed.payload
+      observations = data.fetch("observations")
+      assertions = data.fetch("assertions").map { |item| normalize_assertion(item) }
+      identities, ambiguities = resolve_assertions(assertions, observations)
+      replies = @indexed.replies
+      @part_replies_given = true
+      @part_replies_field = replies.empty? ? "empty" : "present"
+
+      build_result(move: data.fetch("move"), observations: observations, target: data["clarification_target"],
+        identities: identities, ambiguities: ambiguities, checks: data.fetch("checks"), replies: replies, diagnosis: @indexed.diagnosis)
+    end
+
+    def build_result(move:, observations:, target:, identities:, ambiguities:, checks:, replies:, diagnosis:, resolution: nil)
+      result = Result.new(
+        valid: true,
+        move: move,
+        observations: observations,
+        pending_resolution: resolution,
+        clarification_target: target,
+        identities: identities,
+        ambiguities: ambiguities,
+        field_rejections: @field_rejections,
+        catalog_disagreements: @catalog_disagreements,
+        invalid_reason: nil,
+        correction: @correction || ObservationCorrection.none,
+        checks: checks,
+        adjustments: @adjustments,
+        part_replies: replies,
+        part_replies_given: @part_replies_given,
+        part_replies_field: @part_replies_field,
+        diagnosis: diagnosis
+      )
+      record_perception(result)
+      result
+    end
+
     def coerce_tool(raw)
-      # Numbered evidence is already bounded per field and expands when Ruby copies the fragments.
-      return nil if self.class.structural_failure(raw, enforce_byte_limit: !@indexed)
+      return nil if self.class.structural_failure(raw)
 
       data = raw.deep_stringify_keys
       data["assertions"] = data["assertions"].map { |item| normalize_assertion(item.deep_stringify_keys) }
@@ -1320,7 +1331,7 @@ module Rag
 
     def resolve_assertions(assertions, observations)
       draft = assertions.map { |item| catalog_identity(item) }
-      context = fault_context?(draft.compact, observations)
+      context = fault_context?(draft.compact, observations) unless @indexed
       identities = []
       ambiguities = []
       assertions.each_with_index do |item, index|
@@ -1394,13 +1405,8 @@ module Rag
 
     def catalog_identity(item)
       return negate_identity(item) if item["act"] == "negate"
-
-      span = item["span"]
-      if @indexed && item["slot_hint"] == "controller" && item["act"] == "assert"
-        controller = WorkContextReducer.reported_controller(@turn, catalog: @catalog)
-        if controller && catalog_normalizes?(span, controller) && declared_identity?(span)
-          return fact(span, "assert", "controller", controller, "user", nil)
-        end
+      if @indexed && (controller = indexed_controller(item))
+        return controller
       end
 
       designator = lookup_designator(item["span"])
@@ -1411,13 +1417,25 @@ module Rag
       typed_designator(item, designator)
     end
 
+    def indexed_controller(item)
+      return unless item["act"] == "assert" && item["slot_hint"] == "controller"
+
+      span = item.fetch("span")
+      match = @catalog&.resolve_designator(span)
+      return unless match&.status == :exact && catalog_normalizes?(span, match.value)
+
+      # An exact reported label establishes the technician's fact. Catalog
+      # visibility still governs any metadata or document association.
+      fact(span, "assert", "controller", match.value, "user", nil)
+    end
+
     def typed_designator(item, designator)
       slot = designator.type.to_s
       if %w[controller model].include?(slot) && designator.value.present?
         disagree(item["span"], item["slot_hint"], slot)
         return fact(
           item["span"], item["act"], slot, designator.value,
-          declared_source(item["span"], designator.value), designator.manufacturer
+          declared_source(item["span"], designator.value, act: item["act"]), designator.manufacturer
         )
       end
 
@@ -1432,12 +1450,14 @@ module Rag
         disagree(item["span"], item["slot_hint"], "manufacturer")
         return fact(
           item["span"], item["act"], "manufacturer", brand.manufacturer,
-          declared_source(item["span"], brand.manufacturer), brand.manufacturer
+          declared_source(item["span"], brand.manufacturer, act: item["act"]), brand.manufacturer
         )
       end
 
       span = item["span"]
       hint = item["slot_hint"]
+      return indexed_identity(item) if @indexed
+
       explicit_alpha_fault = hint == "fault_code" && item["act"] == "assert" && alphabetic_code?(span)
       if context && (explicit_alpha_fault || (fault_shaped?(span) && (hint == "fault_code" || pending_slot == "fault_code")))
         disagree(span, hint, "fault_code")
@@ -1451,10 +1471,21 @@ module Rag
       identifier(span, item["act"])
     end
 
+    def indexed_identity(item)
+      span = item.fetch("span")
+      return mention(span) if item["act"] == "mention"
+      return fact(span, "assert", "fault_code", span, "user", nil) if item["slot_hint"] == "fault_code"
+
+      disagree(span, item["slot_hint"], nil) if IDENTITY_HINTS.include?(item["slot_hint"])
+      identifier(span, item.fetch("act"))
+    end
+
     def negate_identity(item)
+      slot = matched_slot(item["span"])
+      slot ||= denied_identifier_slot(item["span"]) unless @indexed
       Identity.new(
         span: item["span"], act: "negate", kind: "negate",
-        slot: matched_slot(item["span"]) || denied_identifier_slot(item["span"]),
+        slot: slot,
         value: item["span"], source: nil, manufacturer: nil
       )
     end
@@ -1551,8 +1582,9 @@ module Rag
     # The slot hint does not decide this. The clause must name the value, and
     # the catalog value must be that same label. A question or a hedge stays
     # catalog. A manufacturer the catalog adds is not this method.
-    def declared_source(span, value)
-      return "catalog" unless declared_identity?(span) && catalog_normalizes?(span, value)
+    def declared_source(span, value, act: "assert")
+      declared = @indexed ? act == "assert" : declared_identity?(span)
+      return "catalog" unless declared && catalog_normalizes?(span, value)
 
       note_rule("identity_source", span, "catalog_normalized", { "value" => value })
       "user"
@@ -1851,16 +1883,11 @@ module Rag
           note_rule("adjust_move", "move", "correct_without_slot_negation", { "from" => move, "to" => "unclear" })
           note_rule("adjust_move", identities.map(&:span).join(", "), "correct_without_slot_negation") if identities.any?
           note_rule("adjust_move", observations.join(" | "), "correct_without_slot_negation") if observations.any?
-          if @indexed
-            reject_field("move", "correct_without_slot_negation")
-            move = "report"
-          else
-            move = "unclear"
-            target = "correction_target"
-            resolution = nil
-            identities = []
-            observations = []
-          end
+          move = "unclear"
+          target = "correction_target"
+          resolution = nil
+          identities = []
+          observations = []
         end
       elsif move == "new_work" && !self.class.technical_payload?(identities, observations, ambiguities) && prior_context? && !work_relation_pending?
         note_rule("adjust_move", move, "new_work_without_technical_payload")

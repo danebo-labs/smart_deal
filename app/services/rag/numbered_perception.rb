@@ -6,9 +6,11 @@ module Rag
   class NumberedPerception
     attr_reader :errors, :field_drops, :payload, :replies, :diagnosis
 
-    def initialize(raw, spans:, episode:)
+    def initialize(raw, spans:, episode:, turn:, explicit_case: false)
       @spans = spans
       @episode = episode
+      @turn = turn
+      @explicit_case = explicit_case
       @errors = []
       @field_drops = []
       @properties = TurnPerception.tool_schema(contextual: true).fetch(:properties).stringify_keys
@@ -17,17 +19,19 @@ module Rag
       @replies = read_replies
       @diagnosis = read_diagnosis
       target = read_target
-      move = read_move
-      move = "report" if move == "unclear" && target.nil?
+      identities = read_identities
+      observations = read_observations
+      checks = read_checks
+      evidence_index = read_field("new_work_evidence")
+      evidence = technician_span(evidence_index, "new_work_evidence")&.text if evidence_index && evidence_index != -1
+      move = read_move(target: target, identities: identities, observations: observations, checks: checks, evidence: evidence)
       @payload = {
         "move" => move,
-        "assertions" => read_list("identities"),
-        "observations" => read_observations,
-        "pending_resolution" => nil,
+        "assertions" => identities,
+        "observations" => observations,
         "clarification_target" => target,
-        "new_work_evidence" => read_field("new_work_evidence"),
-        "checks" => read_checks,
-        "part_replies" => []
+        "new_work_evidence" => evidence,
+        "checks" => checks
       }
     end
 
@@ -41,22 +45,52 @@ module Rag
     end
 
     def record_rejections(perception)
-      @field_drops = perception.field_rejections.map do |entry|
+      @field_drops.concat(perception.field_rejections.map do |entry|
         entry.merge("field" => entry.fetch("field").sub(/\Aassertions/, "identities"))
-      end
+      end)
       self
     end
 
     private
 
-    def read_move
-      move = read_field("move") || "report"
-      if move == "answer_pending" && replies.empty?
-        reject("move", "answer_pending_without_reply")
-        return "report"
-      end
+    def read_move(target:, identities:, observations:, checks:, evidence:)
+      move = read_field("move")
+      case move
+      when "answer_pending"
+        return move if replies.any?
 
-      move
+        reject("move", "answer_pending_without_reply")
+      when "correct"
+        return move if identities.any? { |item| item["act"] == "negate" } && identities.any? { |item| item["act"] == "assert" }
+
+        reject("move", "correct_without_identity_pair")
+        identities.select! { |item| item["act"] == "mention" }
+      when "new_work"
+        return move if !@explicit_case || evidence
+
+        reject("move", "new_work_without_evidence")
+        return "follow_up"
+      when "unclear"
+        return move if target
+      when "meta"
+        return move if observations.empty? && checks.empty?
+
+        reject("move", "meta_with_observations_or_checks")
+      else
+        return move if move
+      end
+      "report"
+    end
+
+    def read_identities
+      read_list("identities") do |item, index|
+        if TurnPerception.literal_fragment?(item.fetch("span"), @turn)
+          item
+        else
+          @field_drops << { "field" => "identities[#{index}].span", "reason" => "not_literal" }
+          nil
+        end
+      end
     end
 
     def read_target

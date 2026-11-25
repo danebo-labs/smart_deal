@@ -38,17 +38,25 @@ class ConversationSessionTurnInterpreterTest < ActiveSupport::TestCase
       seed_episode(session, facts: { "controller" => known(controller), "fault_code" => known(code) },
         goal: "El equipo quedó detenido", pending_question: { "type" => "documented_context",
           "question" => "¿Qué otro dato aparece en la pantalla?", "targets" => [ { "item" => "pantalla" } ] })
-      tool = perception("new_work", observations: [ symptom ]).merge("new_work_evidence" => unsupported_evidence)
-      interpreter = ScriptedInterpreterClient.new([ tool ])
+      contextual = Rag::CheckOutcomeFlag.enabled?
+      same_equipment = contextual && unsupported_evidence == symptom
+      tool = perception(same_equipment ? "follow_up" : "new_work", observations: [ symptom ])
+      tool["new_work_evidence"] = unsupported_evidence unless same_equipment
+      interpreter = ScriptedInterpreterClient.new(contextual && !same_equipment ? [ tool, tool ] : [ tool ])
 
       events = Rag::ValidationCapture.capture { with_owner { ask(session, symptom, interpreter) } }
 
       request = interpreter.payloads.first
-      if Rag::CheckOutcomeFlag.enabled?
-        assert_equal 1, interpreter.payloads.size
-        assert_empty events.select { |event| event["kind"] == "interpreter_invalid" }
-        drops = events.find { |event| event["kind"] == "interpreter_field_drops" }.fetch("field_drops")
-        assert_equal [ { "field" => "move", "reason" => "new_work_without_distinct_evidence" } ], drops
+      if contextual
+        invalid = events.select { |event| event["kind"] == "interpreter_invalid" }
+        if same_equipment
+          assert_equal 1, interpreter.payloads.size
+          assert_empty invalid
+        else
+          assert_equal 2, interpreter.payloads.size
+          assert_equal %w[first repair], invalid.pluck("stage")
+          assert_equal [ { "field" => "move", "reason" => "new_work_without_evidence" } ], invalid.last.fetch("reasons")
+        end
         assert_includes request.dig(:system, 0, :text), "new_work only for an explicit switch of job or equipment"
         assert work_context(request).fetch("spans").any?
       else

@@ -177,7 +177,7 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
       spans = Rag::TurnSpans.new(message)
       request = { "turn" => message, "work_context" => { "spans" => spans.to_prompt } }
       numbered = NumberedInterpreterFixture.adapt(raw, request, fixture: fixture)
-      indexed = Rag::NumberedPerception.new(numbered, spans: spans, episode: @episode)
+      indexed = Rag::NumberedPerception.new(numbered, spans: spans, episode: @episode, turn: message)
       assert_empty indexed.errors
       perception = Rag::TurnPerception.build(indexed.payload, turn: message, episode: @episode, catalog: nil, viewer_account: nil, indexed: indexed)
       outcome = store(perception, message)

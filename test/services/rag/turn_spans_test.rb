@@ -40,7 +40,7 @@ class Rag::TurnSpansTest < ActiveSupport::TestCase
         spans = Rag::TurnSpans.new(text)
         payload = numbered(replies: [ { "part_id" => "p1", "state" => state || "unanswered",
                                        "spans" => (state ? [ 0 ] : []), "missing" => [] } ])
-        validated = validate(payload, spans, episode)
+        validated = validate(payload, spans, episode, text)
         assert_empty validated.errors, text
         store(episode, text, validated)
         reloaded = Rag::ActiveEpisode.parse(episode.to_h)
@@ -64,7 +64,7 @@ class Rag::TurnSpansTest < ActiveSupport::TestCase
         symptom: { "status" => "cleared_in_test", "symptom_span" => 0, "test_span" => 0 },
         observations: [ 1, spans.to_prompt.size ],
         search: [ "chasquido", 34 ]
-      ), spans, episode)
+      ), spans, episode, message)
       assert_equal %w[unknown_part invalid_shape distinct_technician_spans_required invalid_technician_span], validated.errors.pluck("reason")
       assert_equal [ "Se oyó un chasquido." ], validated.payload.fetch("observations")
       assert_equal "undetermined", validated.diagnosis.status
@@ -86,13 +86,13 @@ class Rag::TurnSpansTest < ActiveSupport::TestCase
       visual = spans.to_prompt.find { |span| span["source"] == "photo" }.fetch("index")
       row = { "part_id" => "p1", "state" => "unknown", "spans" => [ visual ], "missing" => [] }
       invalid = validate(numbered(replies: [ row ],
-        symptom: { "status" => "persists", "symptom_span" => visual, "test_span" => -1 }), spans, episode)
+        symptom: { "status" => "persists", "symptom_span" => visual, "test_span" => -1 }), spans, episode, message)
       assert_empty invalid.replies
       assert_includes invalid.errors.pluck("reason"), "invalid_photo_state"
       assert_includes invalid.errors.pluck("reason"), "invalid_technician_span"
       assert_equal "undetermined", invalid.diagnosis.status
 
-      valid = validate(numbered(replies: [ row.merge("state" => "complete") ]), spans, episode)
+      valid = validate(numbered(replies: [ row.merge("state" => "complete") ]), spans, episode, message)
       assert_empty valid.errors
       store(episode, message, valid, photo: photo)
       reloaded = Rag::ActiveEpisode.parse(episode.to_h)
@@ -127,12 +127,12 @@ class Rag::TurnSpansTest < ActiveSupport::TestCase
   end
 
   def numbered(**changes)
-    { move: "report", identities: [], observations: [], clarification_target: nil, new_work_evidence: nil, checks: [], replies: [],
+    { move: "report", identities: [], observations: [], clarification_target: nil, new_work_evidence: -1, checks: [], replies: [],
       symptom: { "status" => "undetermined", "symptom_span" => -1, "test_span" => -1 }, search: [] }.merge(changes).stringify_keys
   end
 
-  def validate(payload, spans, episode)
-    Rag::NumberedPerception.new(payload, spans: spans, episode: episode)
+  def validate(payload, spans, episode, text)
+    Rag::NumberedPerception.new(payload, spans: spans, episode: episode, turn: text)
   end
 
   def store(episode, text, validated, photo: nil)

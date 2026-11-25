@@ -129,7 +129,13 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       prose, = Rag::FollowupQuestion.without_questions(row.dig("capture", "draft"))
       "#{prose}\n\n<seguimiento accion=\"nueva\" origen=\"terreno\">#{fan}</seguimiento>"
     end
-    case_record, responses = replay_nov19_text(25, document, source.fetch("text"), page: 8, draft_for: fan_question)
+    technical_followup = lambda do |row, index|
+      next unless Rag::CheckOutcomeFlag.enabled? && index == 3
+
+      row.fetch("tool").merge("move" => "follow_up", "observations" => [ "Ya limpie el filtro" ])
+    end
+    case_record, responses = replay_nov19_text(25, document, source.fetch("text"), page: 8,
+      tool_for: technical_followup, draft_for: fan_question)
 
     second = PilotNov19Rubric.field_text(responses[1].fetch("answer"))
     assert PilotNov19Rubric.claim?(second, TEMPERATURE, DOC_LIMIT, UNDOCUMENTED), second
@@ -1047,7 +1053,16 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       if Rag::CheckOutcomeFlag.enabled?
         replies[1] = draft_with_new_check(replies[1])
       end
-      kase, turns = history_nov17("reopening", manual, page: 7, passage: page, replies:)
+      technician_reports = lambda do |entry, index|
+        next unless Rag::CheckOutcomeFlag.enabled?
+
+        tool = entry.fetch("tool_input")
+        case index
+        when 1 then tool.merge("move" => "report", "assertions" => [])
+        when 3 then tool.merge("move" => "follow_up", "observations" => [ entry.fetch("question") ])
+        end
+      end
+      kase, turns = history_nov17("reopening", manual, page: 7, passage: page, replies: replies, tool_for: technician_reports)
       assert_includes turns[1][:query], "encendido"
       assert_no_match(/LED está apagado/i, turns[1][:query])
       assert_match(/qué LED/i, turns[2][:stored].dig("checkpoint", "pending_question", "question"))
@@ -1056,7 +1071,11 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       observations = turns.last[:stored].dig("checkpoint", "observations")
       assert observations.any? { |row| row["text"].match?(/led de fotocelula.*encendido/i) }
       assert observations.any? { |row| row["text"].match?(/fotocélula no está activada/i) }
-      signal = observations.find { |row| row["text"].match?(/señal 21.*activada/i) }
+      signal = if Rag::CheckOutcomeFlag.enabled?
+        observations.find { |row| row["text"] == turns[3][:stored].fetch("message") }
+      else
+        observations.find { |row| row["text"].match?(/señal 21.*activada/i) }
+      end
       assert_equal turns[3][:stored]["correlation_id"], signal&.dig("correlation_id")
       assert observations.any? { |row| row["text"].match?(/no veo obstrucción/i) }
       assert_nil turns.last[:stored].dig("checkpoint", "pending_question")
@@ -1132,16 +1151,19 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
     draft.sub(question, %(<seguimiento accion="nueva" origen="terreno">#{question}</seguimiento>))
   end
 
-  def history_nov17(script, manual, page:, passage:, replies:)
+  def history_nov17(script, manual, page:, passage:, replies:, tool_for: nil)
     rows = [ {
       "content" => passage, "uri" => manual.canonical_uri.sub(/\.pdf\z/, "-p#{page}.txt"),
       "original_source_uri" => manual.canonical_uri,
       "document" => manual.display_name, "page" => page, "score" => 0.99
     } ]
-    data = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/history_nov17_turns.json").read)
+    fixture = Rails.root.join("test/fixtures/files/field_companion/history_nov17_turns.json")
+    data = JSON.parse(fixture.read)
     kase = nil
-    turns = data.fetch(script).zip(replies).map do |entry, reply|
-      turn = TurnCapture.new(entry.merge("generator_text" => reply, "rows" => rows, "retrieve_query" => nil))
+    turns = data.fetch(script).zip(replies).map.with_index do |(entry, reply), index|
+      tool = tool_for&.call(entry, index) || entry.fetch("tool_input")
+      turn = TurnCapture.new(entry.merge("generator_text" => reply, "rows" => rows, "retrieve_query" => nil,
+        "tool_input" => tool, "fixture" => fixture))
       cassette = JourneyCassette.new([ turn ], viewer_id: @account.id, focus_uri: manual.canonical_uri)
       destination = if kase
         { field_case_id: kase.id }

@@ -16,7 +16,7 @@ Cómo leer este documento:
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
 | F3 | La foto entra al caso con procedencia | Proyección y Retrieve verificados en Paso 7. Procedencia publicada y continuidad pendientes |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline. Paso 7 ejecutado y no aceptado. Corrección offline posterior aplicada. Nuevo Paso 7 pendiente de autorización.** |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline. Paso 7 ejecutado y no aceptado. Correcciones offline posteriores aplicadas. Nuevo Paso 7 pendiente de autorización.** |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -72,7 +72,7 @@ flowchart LR
 
 | Módulo | Archivo | Es dueño de | No hace |
 | --- | --- | --- | --- |
-| Comprensión | `TurnInterpreter`, `TurnPerception` (validación) | Qué respondió el técnico, estado del síntoma, hechos y términos de búsqueda | No ve el manual ni elige la pregunta |
+| Comprensión | `TurnInterpreter`, `NumberedPerception`, `TurnPerception` | El intérprete clasifica el turno. En la ruta numerada, Ruby valida el contrato y `TurnPerception` resuelve identidades contra el catálogo | Sin reinterpretación del turno ni selección de la pregunta |
 | Registro | `AnswerContract` | Único escritor del estado de cada comprobación | No interpreta texto |
 | Estado | `CheckOutcome` | Proyección: comprobación activa, requeridas y aplazadas, no verificadas y número de turno del caso | No escribe |
 | Evidencia | `DocumentIdentityScope` (Retrieve y rerank), `ActivePhotoContext` | Una búsqueda por turno, centrada en el síntoma | No interpreta |
@@ -99,6 +99,7 @@ El patrón es «el modelo propone, Ruby valida y confirma»: hay un ledger como 
 - `observations[]`: índices de fragmentos del técnico.
 - `checks[]`: `span`, `status` (`done` | `not_done`) y `result_span` (`-1` si falta). Ambos índices apuntan a fragmentos del técnico de hasta `ActiveEpisode::MAX_CHECK_CHARS` caracteres. Ruby copia el texto de los fragmentos. Si solo falla el índice del resultado, conserva el sujeto y el estado, deja el resultado vacío y registra el error.
 - `identities` conserva las citas literales. `move` conserva su esquema.
+- `new_work_evidence` es el índice del fragmento del técnico que declara el cambio explícito de trabajo, o `-1` cuando falta.
 - `search`: términos del síntoma y los códigos para buscar en el manual.
 
 **Se quitan del esquema contextual:**
@@ -119,6 +120,7 @@ El patrón es «el modelo propone, Ruby valida y confirma»: hay un ledger como 
 **Reglas que verifica Ruby:**
 
 - Los índices existen.
+- `answer_pending` exige un reply válido. `correct` exige una identidad literal con `negate` y otra con `assert`. En un caso explícito, `new_work` exige `new_work_evidence` válido. `unclear` exige `clarification_target`. `meta` exige listas de observaciones y comprobaciones vacías.
 - `unknown` y `contradictory` solo se apoyan en fragmentos del técnico; la foto solo sirve para `complete` y `partial`.
 - `cleared_in_test` exige dos fragmentos distintos del técnico.
 - **Guarda de sujeto:** si el fragmento nombra solo designadores distintos de los de la comprobación (por ejemplo, DCL frente a DOS), no se asienta en esa comprobación.
@@ -217,6 +219,7 @@ Cada retiro se hace en el paso indicado y con prueba de paridad.
 | Condición de republicación en `BedrockRagService#finish_companion_turn_generation` | 2 | La reemplaza `NextStep` |
 | Rama contextual de `ActiveEpisodeTurn.write_pending!` y `protected_pending` de `install_pending!` | 2 | La reemplaza `NextStep` (I1) |
 | `AnswerContract.diagnostic_obligations` (el nombre induce obligación) | 2 | Pasa a ser `open_checks` con requerida o aplazada |
+| Reglas léxicas de `TurnPerception` en la ruta numerada | Retiradas en esta corrección | El intérprete selecciona hechos y clasifica el turno. Las rutas legadas conservan las reglas hasta el Paso 8. |
 | Binders léxicos de `TurnPerception`: `reported_state_reply`, `omitted_compound_fault_reply`, `opened_functional_reply`, `complete_functional_result`, `complete_compound_fault_result` | 5 | Reglas calcadas de guiones; el intérprete con fragmentos las cubre |
 | `CheckOutcome::GUIDE_OBSERVATION`, `REFERENCE_STOP_NEXT`, `REFERENCE_GUIDE_NEXT`, `impediment_question_result` | 5 | Reglas de guion, ya inertes en la ruta contextual |
 | `intervention_note` y las regex `MANEUVER_DONE`/`FAULT_GONE` en la ruta encendida | 5 | Las reemplazan `CheckOutcome` y el estado del síntoma |
@@ -626,6 +629,57 @@ La batería añade 118 pruebas de `conversation_session_turn_interpreter_test.rb
 En Thyssen T4, «la puerta cierra y traba bien» / «La puerta cierra y traba bien» pasó a «Ahora la puerta cierra y traba bien», «sigue marcando EA» a «pero sigue marcando EA» y «0 Vcc» a «medí 0 Vcc en RA‑53/P28». La proyección ahora entrega la lectura como resultado de la comprobación y conserva su correlación con el turno del técnico. En Otis T3, las formas ofrecidas incluyen repetir y aplazar `q2.p2`. En las tres salidas de cambio de caso, el único descarte fue `move/new_work_without_distinct_evidence`, con cero errores numerados y una sola llamada. El doble de oferta se sustituyó por `CheckOutcome`, que provee `active` y `closed` a `FollowupQuestion.already_answered?`.
 
 Semilla `4143`, `TEST_WORKERS=1`, ocho bases nuevas `field_fix7_*` por socket en `/tmp`, red IP bloqueada y dobles de modelos y AWS. RuboCop revisó 16 archivos Ruby sin infracciones. Quedaron fuera el replay en vivo, el Minitest completo y la auditoría fotográfica optativa.
+
+### Comprensión numerada a cargo del intérprete · 25-nov-2026
+
+Inventario previo de lo que alcanzaba `TurnPerception#build` con `@indexed`. V valida el contrato, C resuelve el catálogo y L reinterpreta evidencia o decisiones del intérprete.
+
+| Transformación previa | Clase | Comportamiento con `@indexed` |
+| --- | --- | --- |
+| `prepare_tool`, `coerce_tool`, `bound_lengths`, `literal_assertions` | V/C | Revisaban forma y literalidad tras materializar los campos. Normalizaban la pista y podían acortar una identidad por un emparejamiento de catálogo. |
+| `stated_numbered_observation` y `numbered_reading_state` | L | Inferían un estado a partir de una mención y corregían su grafía. |
+| Inyección por `FIELD_READING` en `new_work` | L | Agregaba una oración de medida encontrada en el texto. La inyección de temperatura de la ruta apagada quedaba fuera. |
+| Proyección de comprobaciones, respuestas y diagnóstico; `cap_observations`; construcción y traza del resultado | V | Copiaba la salida validada y aplicaba límites. La segunda selección de respuestas visuales se descartaba al usar las de `NumberedPerception`. |
+| Adición de síntoma y prueba a observaciones; `absorb_quote_observations` | L | Convertían citas de diagnóstico o respuesta en observaciones y reordenaban o sustituían frases. |
+| `ObservationCorrection.resolve`; `recover_stated_correction` y `omitted_identifier_negation` | L | Inferían correcciones de códigos, observaciones e identidades, elegían qué frase persistir y cambiaban `move` o el objetivo de aclaración. |
+| `resolve_assertions`: designadores, marcas, ventana compuesta, ambigüedad y coincidencia de una negación con el estado | C | Asociaban los tokens literales a entradas visibles o al valor vigente. |
+| `catalog_identity` por lectura del mensaje completo; contexto de código en `remainder_identity`; `denied_identifier_slot`; `declared_identity?` | L | Deducían un controlador, un código, el referente de una negación o la fuente a partir de palabras, frases o el pendiente. |
+| `adjust_move`: `continued_work?`, `technical_recap?`, `open_job_component?`, `open_job_parameter_reading` | L | Releían síntomas, continuidad y medidas para cambiar `move` o incorporar una lectura. |
+| `adjust_move`: `pending_answer?` y chequeos de corrección, nuevo trabajo y objetivo | V/L | Verificaban coherencia, con rescates léxicos de respuesta, corrección o continuidad. |
+| `work_change_evidence?` y `meta_incompatible?` | V/L | Revisaban la cita de cambio y su relación con la observación. Releían el mensaje para decidir si era administrativo. |
+| `apply_structured_slots` y limpieza de `pending_resolution` | L/V | Inferían el slot de un valor o de la identidad que sustituía a otra. La ruta numerada ya recibía una resolución nula. |
+
+La rama `field-companion/f3-photo` se validó limpia en `a26e9006a5b0e1c2fb5741c52e54eb88aa338976`. El diseño inicial tenía 1077 líneas y SHA-256 `a3195c7fdc941d2076e6c7b1d2abfba3559d736f56aa01245425063aa05fd9d3`. El commit «Field Companion: el intérprete es el único dueño de la comprensión numerada» contiene esta corrección.
+
+| Prueba nueva | En `a26e9006` |
+| --- | --- |
+| a · Observaciones vacías | Falló porque Ruby agregó «AX1 está cerrado» desde una mención. |
+| b · Continuidad | Pasó. `follow_up` ya se conservaba para ese mensaje. |
+| c · Corrección | Falló porque Ruby completó la negación omitida y evitó la reparación. La corrección completa ya pasaba. |
+| d · Trabajo nuevo | Falló porque el esquema esperaba una cita libre y reparó la declaración válida por índice. |
+| e · `meta` con observación | Falló porque se aplicó en una llamada sin error del contrato. |
+| f · Medida con unidad | Pasó. Una lectura seleccionada ya conservaba la unidad. |
+| g · System prompt | Falló porque faltaban la referencia numerada para la declaración y la instrucción de usar `-1` si no existe. Los designadores sintéticos ya eran los únicos ejemplos. |
+
+Las siete pruebas pasaron con la corrección. La primera batería con las reglas L retiradas mostró cuatro fallas en `true`.
+
+| Replay o prueba | Clase y ajuste |
+| --- | --- |
+| Thyssen de producción, ruido y comprobación pendiente | 1. La salida ya afirmaba `MCINV4` como controlador. La expectativa sigue exigiendo el mismo valor de fuente `user`. Se conserva la resolución C del token exacto en el catálogo, sin escanear el turno ni asociar un manual. |
+| Reapertura del 17-nov, LED e indicador | 2. T2 devuelve un reporte de la observación corregida y T4 selecciona el fragmento antes omitido. La expectativa en la ruta numerada compara el literal «si la señal 21 esta actiavada» y su correlación. Guía `turn_interpreter.rb:86` y `:89`, corrección sin slot y selección explícita de estados reportados. |
+| Err14 del 19-nov, temperatura y ventilador | 2. T4 cambia `meta` por `follow_up` y selecciona «Ya limpie el filtro». Guía `turn_interpreter.rb:87`, clasificar el contenido técnico y seleccionar su evidencia. |
+| Síntoma y cambio de caso explícito | 1/2. La declaración ausente o no literal pasa de un descarte a un error numerado y una reparación. El doble clasifica el síntoma del mismo equipo como `follow_up` desde el primer intento. Guía `turn_interpreter.rb:85`, conservar el caso y separar la declaración de cambio del síntoma. |
+
+Una corrida intermedia detectó un error de retorno en Ruby en la rama de resolución de controlador. Se corrigió y se conservaron las expectativas de hechos de Thyssen EA, de la foto independiente y del reporte de ruido.
+
+La prueba de síntoma resuelto selecciona ahora sus hechos también en `observations`. La guía de `turn_interpreter.rb:89` pide seleccionar los hechos que deban persistir aunque ya respalden otro campo. El adaptador aplica la equivalencia literal del producto a `new_work_evidence` y contabiliza sus omisiones.
+
+| Modo | Pruebas | Aserciones | Fallos | Errores | Omisiones | Paridad (a) | Sin fragmento (b) | Otis T6, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `true` | 798 | 10181 | 0 | 0 | 1 | 7 | 0 | 3948 |
+| `false` | 798 | 10181 | 0 | 0 | 1 | 3 | 0 | 3948 |
+
+Se ejecutaron las 791 pruebas anteriores y las siete nuevas con semilla `4143`, `TEST_WORKERS=1`, bases nuevas `field_fix8_*` por socket en `/tmp`, red IP bloqueada y dobles. RuboCop revisó los diez archivos Ruby tocados sin infracciones. Quedaron fuera el replay en vivo, Minitest completo y la auditoría fotográfica optativa.
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 

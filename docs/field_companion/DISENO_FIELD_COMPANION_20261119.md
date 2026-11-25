@@ -16,7 +16,7 @@ Cómo leer este documento:
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
 | F3 | La foto entra al caso con procedencia | Implementada. Foto aceptada en vivo; continuidad bloqueada |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–4 aceptados offline. Paso 5 implementado offline, pendiente de aceptación. Pasos 6–8 pendientes.** |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–5 aceptados offline. Pasos 6–8 pendientes.** |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -537,9 +537,14 @@ En la ruta encendida se retiraron los cinco binders de `TurnPerception`, las tre
 | --- | ---: | ---: |
 | Pruebas del Paso 5 | 16 / 72 / 0 / 0 / 0 | 16 / 72 / 0 / 0 / 0 |
 | Batería acumulada, con las pruebas de los Pasos 0–5 | 659 / 8712 / 0 / 0 / 1 | 659 / 8723 / 0 / 0 / 1 |
-| Minitest completo | 6196 / 48764 / 17 / 81 / 245 | 6196 / 48800 / 17 / 80 / 245 |
+| Pruebas que estaban en rojo y regresión nueva | 99 / 1498 / 0 / 0 / 0 | 99 / 1489 / 0 / 0 / 0 |
+| Minitest completo tras la corrección | 6197 / 50085 / 0 / 0 / 245 | 6197 / 50087 / 0 / 0 / 245 |
 
-Semilla `4143`, PostgreSQL local con bases separadas por modo, red IP bloqueada y dobles para modelos y AWS. RuboCop revisó 1.136 archivos sin infracciones. La aceptación sigue pendiente. Los fallos y errores del Minitest completo coinciden por prueba y tipo con la referencia `41801de784ced8569c1b0c496191d3067670ea63`. El error más frecuente es la referencia a `next_step` fuera de alcance en `ConversationSession`. Quedaron sin verificar la auditoría fotográfica optativa (`AUDIT_THYSSEN_PHOTO_PATH`) y la ejecución del runner con modelos y AWS reales.
+El commit «Field Companion: corrige el registrador legado y acepta el Paso 5» contiene la corrección. Se validó el árbol de código y pruebas `8d243b3e9f0a543a9be064b5e855008f7ce4bd18`. Se quitó de `record_legacy_user_turn!` el bloque fuera de alcance del Paso 2. La regresión verifica una sola actualización del episodio y del historial en ambos modos. El doble del intérprete contextual usa el esquema con fragmentos numerados y verifica una sola reparación ante una propuesta de cambiar de caso sin evidencia literal.
+
+Los 13 fallos de `PilotMetricsCommandTest` se resolvieron en el entorno local al exponer las gemas ya instaladas en `vendor/bundle`, la ruta que usa su subproceso. No se reprodujeron fallos previos de `a48121b2f205f8f3b7ca48344bd64cfd8da0583a` en la validación final.
+
+Paso 5 aceptado offline. Semilla `4143`, PostgreSQL local con bases separadas por modo, red IP bloqueada y dobles. RuboCop revisó 1.136 archivos sin infracciones. Quedaron sin verificar la auditoría fotográfica optativa (`AUDIT_THYSSEN_PHOTO_PATH`) y el replay en vivo.
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 

@@ -217,13 +217,6 @@ class ConversationSession < ApplicationRecord
           conversation_session_id: id
         }
       )
-      if next_step && result.reason
-        conflict_result = case_write_conflict(
-          status: "case_conflict", expected_episode_id: expected, current_episode_id: current_id,
-          expected_revision: expected_case_revision, current_revision: case_column_revision, correlation_id:
-        )
-        next
-      end
       remember_turn_causal!(stored_episode, result.state)
       persist_user_turn!(stored_episode, result, content, user_id, correlation_id, now)
     end

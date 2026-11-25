@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "support/numbered_interpreter_fixture"
 
 class ConversationSessionTurnInterpreterTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
@@ -38,12 +39,22 @@ class ConversationSessionTurnInterpreterTest < ActiveSupport::TestCase
         goal: "El equipo quedó detenido", pending_question: { "type" => "documented_context",
           "question" => "¿Qué otro dato aparece en la pantalla?", "targets" => [ { "item" => "pantalla" } ] })
       tool = perception("new_work", observations: [ symptom ]).merge("new_work_evidence" => unsupported_evidence)
-      interpreter = ScriptedInterpreterClient.new([ tool ])
+      corrected = perception("report", observations: [ symptom ])
+      interpreter = ScriptedInterpreterClient.new([ tool, corrected ])
 
       with_owner { ask(session, symptom, interpreter) }
 
-      request = interpreter.payloads.sole
-      assert_includes request.dig(:system, 0, :text), "new_work requires new_work_evidence"
+      request = interpreter.payloads.first
+      if Rag::CheckOutcomeFlag.enabled?
+        assert_equal 2, interpreter.payloads.size
+        repair = JSON.parse(interpreter.payloads.last.dig(:messages, 0, :content, 0, :text)).fetch("repair")
+        assert_includes repair.fetch("errors"), { "field" => "move", "reason" => "new_work_without_distinct_evidence" }
+        assert_includes request.dig(:system, 0, :text), "new_work only for an explicit switch of job or equipment"
+        assert work_context(request).fetch("spans").any?
+      else
+        assert_equal 1, interpreter.payloads.size
+        assert_includes request.dig(:system, 0, :text), "new_work requires new_work_evidence"
+      end
       assert_equal true, work_context(request).fetch("explicit_field_case")
       assert_equal code, work_context(request).dig("facts", "fault_code", "value")
       episode = session.active_episode
@@ -1756,7 +1767,9 @@ class ConversationSessionTurnInterpreterTest < ActiveSupport::TestCase
 
     def converse(params)
       @payloads << params
-      tool = Struct.new(:name, :input).new("turn_perception", @responses.shift)
+      request = JSON.parse(params.dig(:messages, 0, :content, 0, :text))
+      input = NumberedInterpreterFixture.adapt(@responses.shift, request)
+      tool = Struct.new(:name, :input).new("turn_perception", input)
       block = Struct.new(:tool_use).new(tool)
       message = Struct.new(:content).new([ block ])
       output = Struct.new(:message).new(message)

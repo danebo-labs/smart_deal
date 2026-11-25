@@ -1042,6 +1042,62 @@ Las secuencias son locales al turno. La oferta ya era la correcta en todos los r
 
 El reductor no añadió observaciones. La reparación no volvió a asignar «Se detiene antes» a la célula. Esas dos correcciones se sostienen en esta corrida. El paso no se acepta por los cuatro criterios de la tabla.
 
+### Nuevo Paso 7 · Iteración 1 en vivo · 25-nov-2026
+
+**Iteración 1 ejecutada, no aceptada.** Base `a0bc9b9c07bb4d9993628f5fbc53c4c202e09fc5`, rama `field-companion/f3-photo`. El documento de esa base tiene 1492 líneas y SHA-256 `036d753149cdc3eeec3c925f28a1528d7542583d1b6543f2dda9e173b09f62ae`. Una corrida de Otis 29 y luego una de Thyssen B. Ruby 3.4.7, `RAILS_ENV=development`, `SHARED_SESSION_ENABLED=false`, `FIELD_CHECK_OUTCOME=true`, PostgreSQL local `smart_deal_stage1_live` y KB `Y7RZWMFJSR` en solo lectura con bucket `multimodal-source-destination`. Ambos procesos terminaron con código 2 y completaron los 11 turnos. Sin reintento. Antes de Otis la proyección fue 0 + 0,053561 (el mayor Otis de referencia, `20261125T150118Z`) = 0,053561. Antes de Thyssen, 0,051184 + 0,044794 (`20261124T193209Z`) = 0,095978. Las dos quedaron bajo 0,15 y bajo 0,60.
+
+| Guion | Traza local | Generación USD | Rerank USD | Visión USD | Total USD |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Otis · caso 129 | `tmp/field_companion/stage1_live/20261125T212444Z/` | 0,017674 | 0,012000 | 0,021510 | 0,051184 |
+| Thyssen · caso 130 | `tmp/field_companion/stage1_live/20261125T212716Z/` | 0,016304 | 0,010000 | 0,019789 | 0,046093 |
+| Total | Estimación del runner (`spend.json`) | **0,033978** | **0,022000** | **0,041299** | **0,097277** |
+
+#### Resultados de aceptación
+
+| Criterio | Resultado |
+| --- | --- |
+| F3 | Pasa. Las tres fotos quedan guardadas y cada turno hace un Retrieve. Otis T1 y T3 y Thyssen T4 conservan 2, 1 y 1 oraciones `[F]` después de `CompanionClaimBacking`. El texto visible no lleva la marca. |
+| I1–I8 | El runner los da en 11/11. La revisión semántica de I3 marca Thyssen T3: el cierre y el enganche de la puerta quedan como parcial de la pregunta del contacto. |
+| Rúbricas | Otis 3/6 (pasan T2, T5 y T6). Thyssen 4/5 (falla T2). Mejor que la segunda corrida (Otis 3/6, Thyssen 1/5). |
+| Etiqueta válida | 11/11. Los dos `unsupported_deferral` son rechazo de contenido y no cuentan. O3 no se activa. |
+| Reparación | 3/11 (27,3 %). Otis T4, Thyssen T3 y Thyssen T5. Supera el 10 %. |
+| Latencia | Informativa. Ningún turno crece más del 10 % en tokens de entrada respecto del 24-nov. Lo atribuible al código son las tres llamadas extra del intérprete. |
+
+#### Turnos
+
+| Turno | Rúbrica | Etiqueta | Reparación | Total ms | 24-nov | Intérprete | Retrieve | Rerank | Generador | Resto | USD del guion |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Otis T1 | `identifier_kept_as_typed` | `nueva` válida | 0 | 27932 | 19676 | 5115 | 1722 | 1459 | 13268 | 6368 | |
+| Otis T2 | pasa | `nueva` válida | 0 | 15154 | 18925 | 2310 | 1618 | 1111 | 9653 | 462 | |
+| Otis T3 | `advances_from_photo_and_report` | `repetir` válida | 0 | 21645 | 25580 | 3071 | 2034 | 1428 | 10801 | 4311 | |
+| Otis T4 | `mechanical_impediment_asked` | bien formada; `unsupported_deferral` | 1 | 16735 | 17526 | 3877 | 1667 | 1109 | 9803 | 279 | |
+| Otis T5 | pasa | `cerrar` válida | 0 | 14326 | 17799 | 2947 | 1513 | 1131 | 8385 | 350 | |
+| Otis T6 | pasa | `cerrar` válida | 0 | 16496 | 18026 | 2659 | 2048 | 1307 | 9958 | 524 | 0,051184 |
+| Thyssen T1 | pasa | `nueva` válida | 0 | 13701 | 13758 | 2986 | 568 | 898 | 8840 | 409 | |
+| Thyssen T2 | `asks_result_after_correction` | `nueva` válida | 0 | 12219 | 15469 | 1940 | 1427 | 989 | 7621 | 242 | |
+| Thyssen T3 | pasa | `repetir` válida | 1 | 17001 | 15477 | 5184 | 1545 | 1520 | 8469 | 283 | |
+| Thyssen T4 | pasa | bien formada; `unsupported_deferral` | 0 | 31139 | 27893 | 2465 | 1592 | 1524 | 13328 | 12230 | |
+| Thyssen T5 | pasa | `cerrar` válida | 1 | 17830 | 18489 | 4395 | 1781 | 1451 | 9898 | 305 | 0,046093 |
+
+El resto de Thyssen T4 incluye la visión: el evento no trae `latency_ms` y el turno no tuvo reparación. Otis T1 sube 8256 ms con 25 % menos tokens de entrada y sin reparación: es el proveedor. Thyssen T3 y T5 suben los tokens de entrada 6,1 % y 7,3 %, bajo el 10 %.
+
+Bytes capturados, sistema y mensaje. Otis T6 intérprete 4950 y 5739 (24-nov 15997 y 4767); generador 7530 y 24344 (24-nov 9480 y 24937). Thyssen T4 intérprete 4950 y 6080 (24-nov 16700 y 4495); generador 7530 y 24047 (24-nov 9480 y 23193). El system prompt apagado sigue en `575ec4b5f52f26cb022d27cca648e0c6d24ae90c9fa26763d0cd61d224dba6bc`. El system contextual mide 7530. El bloque de oferta de Otis T6, que cierra, mide 1600 bytes.
+
+Mediciones de C1–C7. `obsolete` no se usó. El único aplazamiento por índice no llegó a aceptarse: Otis T4 y Thyssen T4 escribieron `origen="terreno"` sin `evidencia="k"` y `NextStep` devolvió `unsupported_deferral`. Cierres por `cleared_in_test`: Otis T5 deja `q2.p2` en `deferred` con `src="status"` y `why="cleared_in_test"`; T6 lo conserva. `[F]` validadas: 2, 1 y 1, como arriba. `field_drops`: Thyssen T1 dos `unknown_hint` de `slot_hint`; T2 dos `not_literal` de identidad; T3 `answer_pending_without_reply` en el primer intento y `missing_over_cap` en el segundo (la nota medía 172 caracteres, el reply parcial se conservó y no hubo otra reparación por esa nota). Reparaciones: Otis T4 `clarification_target=documented_context` con move `unclear`; Thyssen T3 diez observaciones (`too_many_items`); Thyssen T5 `symptom_span` y `test_span` en el mismo fragmento.
+
+#### Diagnóstico · Primera divergencia y capa dueña
+
+| Falla y turno | Primera divergencia | Capa anterior y dueño |
+| --- | --- | --- |
+| Otis T1 · identificador | Sec. 11, `turn_interpreter.rb#interpret_turn`. GECGB y OTis salen `mention`. La guía ya dice que un modelo declarado, como AX1, es `assert`. | El literal estaba en el mensaje. Variación de **Comprensión** con la guía de esta iteración. No se cambia el prompt por un solo caso. |
+| Otis T3 · no avanza | Sec. 40, el borrador elige `accion="repetir"`. `NextStep#call` lo acepta en 43. La lista indexada traía el mensaje y la foto. | La oferta incluía `nueva` con `aplaza="q2.p2"`. **Razonamiento** eligió repetir. |
+| Otis T4 · se descarta la pregunta del punto de detención | Sec. 41, `origen="terreno"` sin `evidencia`. El ejemplo de la oferta (`companion_direct_answer.rb#followup_offer`) no lleva `evidencia="k"`, aunque la lista dice `1. Se detiene antes`. Sec. 44, `NextStep#backing`, `unsupported_deferral`. | La pregunta distinguía el recorrido. **Decisión** publicó un ejemplo que Ruby rechaza. **Razonamiento** copió el ejemplo. |
+| Thyssen T2 · no pide el resultado tras corregir | Sec. 40, la etiqueta `nueva` pregunta si el contacto llegaba a cerrarse. `NextStep` la acepta. | El hallazgo desalineado quedó en la prosa y en `r1`. **Razonamiento** eligió el contacto antes del resultado de la corrección. |
+| Thyssen T3 · I3 semántico | Sec. 15, `numbered_perception.rb#read_replies`. El reply `p2` queda `partial` con fragmentos de cierre y enganche. El `missing` de 172 se recorta (`missing_over_cap`) y el reply se guarda. | El mensaje no dice el estado del contacto. **Comprensión** lo trató como parcial de esa parte. La guía ya exige que el fragmento responda lo pedido. Variación de esta iteración. |
+| Thyssen T4 · la pregunta del contacto se repite | Sec. 40, `origen="terreno"` sin índice. Sec. 43, `unsupported_deferral`. La rúbrica pasa porque la pregunta repetida sigue siendo la del contacto. | Misma oferta que Otis T4. **Decisión**. |
+
+Lo que se corrige para la iteración 2, encima de este código, no en reemplazo: el ejemplo de terreno lleva `evidencia="k"` cuando hay lista indexada; la guía de razonamiento pide el resultado de la función y del síntoma después de una corrección todavía no hecha, y `nueva` con índice cuando la observación no contesta la parte abierta; la guía de comprensión nombra `work_relation`, `referent` y `correction_target` como únicos `clarification_target`. No se tocan las rúbricas ni la ruta apagada.
+
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 
 ## Rediseño de Danebo Field Companion

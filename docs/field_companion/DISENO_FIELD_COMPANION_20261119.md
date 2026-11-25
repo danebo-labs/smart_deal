@@ -2,7 +2,7 @@
 
 Origen: 19 de noviembre de 2026. Plan vigente revisado el 24 de noviembre de 2026.
 
-Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Paso 0 aceptado offline. Paso 1 aceptado offline. Paso 2 aceptado offline. Paso 3 aceptado offline. Paso 4 aceptado offline.**
+Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Pasos 0 a 6 aceptados offline. Pasos 7 y 8 pendientes.**
 
 Cómo leer este documento:
 
@@ -16,7 +16,7 @@ Cómo leer este documento:
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
 | F3 | La foto entra al caso con procedencia | Implementada. Foto aceptada en vivo; continuidad bloqueada |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–5 aceptados offline. Pasos 6–8 pendientes.** |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline. Pasos 7–8 pendientes.** |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -545,6 +545,16 @@ El commit «Field Companion: corrige el registrador legado y acepta el Paso 5» 
 Los 13 fallos de `PilotMetricsCommandTest` se resolvieron en el entorno local al exponer las gemas ya instaladas en `vendor/bundle`, la ruta que usa su subproceso. No se reprodujeron fallos previos de `a48121b2f205f8f3b7ca48344bd64cfd8da0583a` en la validación final.
 
 Paso 5 aceptado offline. Semilla `4143`, PostgreSQL local con bases separadas por modo, red IP bloqueada y dobles. RuboCop revisó 1.136 archivos sin infracciones. Quedaron sin verificar la auditoría fotográfica optativa (`AUDIT_THYSSEN_PHOTO_PATH`) y el replay en vivo.
+
+### Paso 6 · Puerta antes del vivo · 25-nov-2026
+
+El código sigue en `7782444888ed8448b7c3b040b2be655830fc4491`. Este paso no lo cambia, así que el Minitest completo no se repitió. Se reutiliza el resultado ya medido en ese commit: 6.197 pruebas, 0 fallos, 0 errores y 245 omisiones en cada modo de `FIELD_CHECK_OUTCOME`.
+
+El control `independent Thyssen A photo keeps schematic labels apart from the reported EA` se ejecutó aparte. Pasó: 1 prueba, 7 aserciones, 0 fallos, 0 errores y 0 omisiones. EA queda como dato del técnico y los rótulos PV-1 y PV-2 quedan en la observación de la foto.
+
+Bases nuevas, por socket en `/tmp`: `field_step6_true`, `field_step6_true_cache`, `field_step6_true_queue` y `field_step6_true_cable`. No se usó `smart_deal_test`. Semilla `4143`, `TEST_WORKERS=1`, red IP bloqueada en el proceso y la guarda de Bedrock del propio test. Dobles, sin llamadas a modelos ni a AWS. La auditoría fotográfica optativa (`AUDIT_THYSSEN_PHOTO_PATH`) no se ejecutó.
+
+Paso 6 aceptado offline. El Paso 7 no se inicia.
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 

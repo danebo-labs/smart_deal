@@ -1098,6 +1098,61 @@ Mediciones de C1–C7. `obsolete` no se usó. El único aplazamiento por índice
 
 Lo que se corrige para la iteración 2, encima de este código, no en reemplazo: el ejemplo de terreno lleva `evidencia="k"` cuando hay lista indexada; la guía de razonamiento pide el resultado de la función y del síntoma después de una corrección todavía no hecha, y `nueva` con índice cuando la observación no contesta la parte abierta; la guía de comprensión nombra `work_relation`, `referent` y `correction_target` como únicos `clarification_target`. No se tocan las rúbricas ni la ruta apagada.
 
+### Nuevo Paso 7 · Iteración 2 en vivo · 25-nov-2026
+
+**Iteración 2 ejecutada. El loop se detiene.** Base `3c03b50f6d054d0e93da84a909e2cf16024389ae`. El documento de esa base tiene 1548 líneas y SHA-256 `026d759a082e304974239c82a9bc5972ae5596ddc9f98ed19e5b5b5b488e85e7d4`. Las correcciones se suman a la iteración 1: el ejemplo de terreno lleva `evidencia="k"` si hay lista, la guía de razonamiento pide el resultado tras una corrección no hecha y `nueva` con índice, y `clarification_target` solo admite `work_relation`, `referent` o `correction_target`. Batería de 52 archivos, semilla 4143, red IP bloqueada: con la bandera encendida 899 pruebas, 10997 aserciones, 0 fallos, 0 errores y 25 omisiones; apagada, 899, 10981, 0, 0 y 25. Una corrida de Otis y luego una de Thyssen, sin reintento. Proyección de Otis: 0 + 0,053561 = 0,053561. Proyección de Thyssen: 0,052630 + 0,044794 = 0,097424. El acumulado del loop con esa proyección era 0,194701, bajo 0,60.
+
+| Guion | Traza local | Generación USD | Rerank USD | Visión USD | Total USD |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Otis · caso nuevo | `tmp/field_companion/stage1_live/20261125T213854Z/` | 0,019152 | 0,012000 | 0,021478 | 0,052630 |
+| Thyssen · caso nuevo | `tmp/field_companion/stage1_live/20261125T214126Z/` | 0,015821 | 0,010000 | 0,015847 | 0,041668 |
+| Total de la iteración | Estimación del runner | **0,034973** | **0,022000** | **0,037325** | **0,094298** |
+
+El loop lleva 0,191575 USD. No se inicia la iteración 3.
+
+#### Resultados
+
+| Criterio | Resultado |
+| --- | --- |
+| F3 | Pasa. Un Retrieve por turno. Otis T1, Otis T3 y Thyssen T4 conservan una oración `[F]` cada uno tras el respaldo. |
+| I1–I8 | 10/11. Thyssen T5 falla I1 e I6: el texto cierra sin pregunta y el pendiente q4 sigue cargado. |
+| Rúbricas | Otis 2/6 (pasan T2 y T6). Thyssen 2/5 (pasan T1 y T2). La iteración 1 tenía 3/6 y 4/5. |
+| Etiqueta válida | 11/11. Cero rechazos de contenido. La iteración 1 tenía dos `unsupported_deferral`. O3 no se activa. |
+| Reparación | 0/11. La iteración 1 tenía 3/11. |
+| Latencia | Informativa. No bloquea. |
+
+| Turno | Rúbrica | Total ms | Intérprete | Retrieve | Rerank | Generador | Resto |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Otis T1 | `history_event_or_equivalent_requested` | 28097 | 2233 | 2203 | 1263 | 16078 | 6320 |
+| Otis T2 | pasa | 16351 | 2715 | 1562 | 1154 | 10577 | 343 |
+| Otis T3 | `advances_from_photo_and_report` | 21233 | 2062 | 2170 | 1171 | 10546 | 5284 |
+| Otis T4 | `stop_before_closing_recorded`, `mechanical_impediment_asked` | 19141 | 1907 | 2140 | 1312 | 13437 | 345 |
+| Otis T5 | `residue_named_as_likely_explanation` | 13949 | 2302 | 1619 | 1261 | 8406 | 361 |
+| Otis T6 | pasa | 16988 | 1813 | 1665 | 1306 | 11814 | 390 |
+| Thyssen T1 | pasa | 12570 | 2713 | 692 | 946 | 7580 | 639 |
+| Thyssen T2 | pasa | 17842 | 2354 | 1720 | 1439 | 12108 | 221 |
+| Thyssen T3 | `mechanical_vs_electrical`, `asks_contact_or_signal` | 21450 | 3410 | 1826 | 1175 | 14762 | 277 |
+| Thyssen T4 | `documented_value_stated` | 27936 | 2177 | 1685 | 1367 | 12782 | 9925 |
+| Thyssen T5 | `published_question_is_the_pending`, `photo_contact_part_settled`, `no_question` | 14257 | 2308 | 1599 | 1418 | 8654 | 278 |
+
+El resto de los turnos con foto incluye la visión. Reparación: ninguna. GECGB quedó `assert`. Thyssen T2 pregunta el resultado del display y de la puerta después de corregir la alineación, y la rúbrica pasa. Los dos `unsupported_deferral` de la iteración 1 no se repiten: la etiqueta de terreno trae el índice.
+
+#### Qué empeoró un turno que pasaba
+
+Otis T5 pasaba y ahora no nombra el residuo como explicación probable; el cierre sí se publica. Thyssen T3 pasaba y ahora pregunta el estado del freno. Thyssen T4 pasaba y ahora publica la lectura de 0 Vcc sin el valor documentado de la misma entrada. Thyssen T5 pasaba y ahora deja q4 pendiente. La parada del encargo es esa: no se abre la iteración 3 ni el Paso 8.
+
+#### Diagnóstico de los turnos que cambiaron
+
+| Turno | Primera divergencia | Dueño |
+| --- | --- | --- |
+| Thyssen T2 · ahora pasa | Sec. 40, la etiqueta pide el resultado después de corregir la alineación. `NextStep` la acepta. | La guía nueva de **Razonamiento** orientó la pregunta. |
+| Otis T5 · deja de nombrar la explicación probable | El cierre es válido (sec. de seguimiento `cerrar`). La prosa no usa ninguna de las formas que la rúbrica cuenta como explicación probable. | Variación de **Razonamiento** en la prosa de cierre. La guía nueva no prohíbe esa frase. |
+| Thyssen T3 · pregunta el freno | La etiqueta `nueva` es válida y no pide el contacto ni la señal de la parte abierta. | **Razonamiento** eligió otra rama. La oración que manda `nueva` cuando la observación no contesta la parte empuja a dejar la pregunta abierta. |
+| Thyssen T4 · falta el valor documentado | La lectura del técnico queda en su oración. La oración del valor documentado no está en el texto publicado. La etiqueta del contacto sí trae índice y se acepta. | **Razonamiento**. La separación de lectura y valor ya estaba en la guía. |
+| Thyssen T5 · el cierre no suelta q4 | Sec. 10 y 13, `answer_contract.rb` rechaza el reply de `p4` con `budget`. Sec. 39, `NextStep` acepta `cerrar`. `ActiveEpisodeTurn#apply_next_step!` llama `AnswerContract.release_cleared!` y, si no devuelve nil, no ejecuta `clear_pending!`. Al recargar, q4 sigue y no hay reply `src="status"`. El episodio ya tenía r1–r5, tres de ellos aplazados por el técnico en turnos anteriores. | **Registro**: el presupuesto del episodio no admite otro reply. La cadena de aplazamientos viene de las preguntas `nueva` de T2–T4. |
+
+No hay corrección de la iteración 3. Otra oración de guía, encima de la que ya desvió T3 y llenó de aplazamientos el episodio, repetiría el mismo mecanismo.
+
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 
 ## Rediseño de Danebo Field Companion

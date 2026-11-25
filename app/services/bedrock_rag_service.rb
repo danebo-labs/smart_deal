@@ -2590,7 +2590,11 @@ class BedrockRagService
           extracted = sequence.answer
           Rag::ValidationCapture.record("companion_sequence", "number" => sequence.number, "passage" => sequence.excerpt)
         end
-        applicability = Rag::CompanionApplicability.check(text: extracted, sources: sources, technician_texts: technician_texts)
+        contract_route = Rag::CheckOutcomeFlag.enabled? && conv_session.is_a?(FieldCases::TurnContext) &&
+          Rag::AnswerContract.active?(diagnostic_episode)
+        applicability = Rag::CompanionApplicability.check(
+          text: extracted, sources: sources, technician_texts: technician_texts, contract_route: contract_route
+        )
         extracted = applicability.text
         if applicability.removed.any?
           Rag::ValidationCapture.record("companion_applicability", "removed" => applicability.removed, "text" => extracted)

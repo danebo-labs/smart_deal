@@ -2,7 +2,7 @@
 
 Origen: 19 de noviembre de 2026. Plan vigente revisado el 24 de noviembre de 2026.
 
-Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Pasos 0 a 6 aceptados offline. Nuevo Paso 7 ejecutado, no aceptado. Paso 8 pendiente.**
+Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Pasos 0 a 6 aceptados offline. Nuevo Paso 7 no aceptado. Correcciones offline aplicadas. Nuevo Paso 7 pendiente de autorización.**
 
 Cómo leer este documento:
 
@@ -16,7 +16,7 @@ Cómo leer este documento:
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
 | F3 | La foto entra al caso con procedencia | Proyección y Retrieve verificados en el nuevo Paso 7. Procedencia visual publicada y continuidad pendientes |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline. Nuevo Paso 7 ejecutado, no aceptado. Paso 8 pendiente.** |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline.** Nuevo Paso 7 no aceptado. Correcciones offline aplicadas: oferta materializada, cierre según la oferta, reparación solo de forma, reductor sin léxico en la ruta numerada, supersedes en el esquema numerado y rúbricas. Procedencia fotográfica pendiente de diseño. Nuevo Paso 7 pendiente de autorización. |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -805,6 +805,47 @@ Las secuencias son locales al turno. Las correlaciones completas están en la ta
 | Thyssen T4 · se pierde la observación visual de los rótulos | Sec. 41, `app/services/bedrock_rag_service.rb#finish_companion_turn_generation` registra que `app/services/rag/companion_claim_backing.rb#call` retiró con `unverified_quote` la oración que nombraba el título transcrito y los rótulos del esquema. En 46 queda solo la mención de lo que no se lee, con banda `DANEBO_GUIDANCE` y sin banda visual. | La lectura de visión (21) y el borrador (40) sí traían los rótulos. **Publicación** retiró la evidencia. Separó el reporte de 0 Vcc del valor documental en la prosa y en las bandas. |
 | Otis T1 · +4761 ms frente al 24-nov | Primer tramo lento medido, respuesta del intérprete (10) en `app/services/rag/turn_interpreter.rb#interpret_turn`. El intérprete completo subió 3016 ms y el generador (40, `BedrockRagService#companion_direct_answer`) 2015 ms. Los demás tramos netos bajaron 270 ms. | Las capturas muestran una llamada del intérprete y una de generación. No hay error de entrada trazado que explique la duración. **Comprensión** y **Razonamiento** son dueños de los tramos medidos. |
 | Thyssen T4 · +932 ms frente al 24-nov | La diferencia positiva medible está en la llamada del generador (40), `app/services/bedrock_rag_service.rb#companion_direct_answer`. Aumentó 2750 ms con el intérprete 1774 ms más rápido y los demás tramos netos 44 ms más rápidos. | La oferta que llegó al generador tenía el defecto descrito. La traza no atribuye el tiempo de proveedor a esa oferta. **Razonamiento** es dueño del tramo medido. |
+
+### Correcciones offline tras el nuevo Paso 7 · 25-nov-2026
+
+Base `da8c3f50cd4fc21eae2249d4c5fb1c415486bafb`, rama `field-companion/f3-photo`. Commit «Field Companion: oferta materializada, cierre según la oferta y comprensión sin reparación semántica».
+
+- **A · Oferta.** Las cuatro etiquetas inválidas de Otis T3/T5/T6 y Thyssen T4 provinieron de calcular la oferta sobre el hash serializado. El contrato necesita el episodio materializado para leer las partes requeridas. `NextStep` materializa el episodio y ofrece las formas que puede validar. Esta corrida no cumple la condición para evaluar O3, que requiere una divergencia atribuible al modelo con una oferta correcta. Se retira la recomendación de evaluarlo.
+- **B · Cierre.** El system prompt contextual incluía instrucciones de cierre incluso con una comprobación requerida. El párrafo y la instrucción de presentar la intervención como explicación probable se emiten cuando la oferta incluye `cerrar`. La carga del prompt falla si falta el ancla usada al recomponer la variante apagada.
+- **C · Reparación.** Otis T4 devolvió `answer_pending` con `unanswered`. Tratar esa incompatibilidad como error reparable dio lugar a la parcial «Se detiene antes» sobre el estado del haz. La incompatibilidad semántica se descarta por campo y la reparación queda reservada a la forma del contrato.
+- **D · Reductor.** Las escrituras auxiliares volvían a leer palabras del turno y podían crear observaciones como «RA-53» sin selección del intérprete. En la ruta numerada, Comprensión selecciona las observaciones y declara las reemplazadas. `supersedes` vincula `span` de `observations` con `prior` del contexto numerado, dentro del tope del episodio. Registro sustituye la observación en el estado usado por Retrieve y conserva los dos mensajes en el historial. Esto reemplaza la inferencia léxica de `supersede_corrected_parameter!`. Un índice con forma incorrecta puede originar una reparación. Una referencia fuera del contexto o a un fragmento no seleccionado se descarta por campo.
+- **E · Rúbricas.** La rúbrica de Otis T5 confundió la constancia de DFC sin verificar con una sugerencia de comprobarlo. Ahora distingue la constancia, el dato faltante citado y una sugerencia que requiere respaldo. Otis T6 también evalúa la repetición de la comprobación abierta.
+
+En la ruta del contrato, `led_referent_unconfirmed` cede al ledger. `CheckOutcome` entrega al generador la parte respondida. Riesgo aceptado. Mientras esa parte sigue abierta, evitar nombrar el indicador queda a cargo del generador, sin una guarda Ruby. Lo mitigan el bloque de estado y la repetición de `NextStep`. Se medirá en vivo.
+
+| Journey | Antes | Después | Comportamiento medido |
+| --- | --- | --- | --- |
+| Thyssen, turnos naturales de ruido | La observación y el checkpoint buscaban «KP-VS es de 2,5». | Ambos buscan el fragmento literal seleccionado «El parámetro KP-VS es de 2,5» en modo numerado. | La misma lectura queda en el estado y al recargar, con su correlación y `answers` nulo. |
+| Thyssen, 17-nov | Lectura localizada mediante `/KP.VS.*2,5/` y correlación del turno. | Se conserva la búsqueda y se añade igualdad al fragmento del mensaje en modo numerado y `answers` nulo. | La lectura mantiene parámetro, valor y autoría. Se conserva la aserción de que «2,5» no es un identificador. |
+| Thyssen, secuencia de producción | La primera observación debía ser «kp-cs es 2,5». La final debía incluir y localizar «KP-VS es 2,5» y excluir «kp-cs es 2,5». | Las igualdades usan «El valor de kp-cs es 2,5» y «El valor de KP-VS es 2,5», los fragmentos seleccionados en modo numerado. Se comprueba la ausencia de `kp-cs` en todo el estado vigente y la presencia de ambos mensajes en el historial. | La lectura inicial se conserva hasta la corrección. Retrieve y el estado vigente conservan KP-VS y el historial guarda la declaración original. |
+| Reapertura, 17-nov | Una observación reescrita por Ruby debía coincidir con `/led de fotocelula.*encendido/i`. | El ledger guarda `q1.p1` como `complete` con el fragmento literal «fotocelula». El prompt contiene el reporte de LED encendido y la respuesta a la pregunta del indicador. | El generador recibe el mismo estado e identificación. Siguen las aserciones sobre la pregunta publicada, «LED de FOTOCÉLULA» en la respuesta y la ausencia de una petición de identificarlo. Retrieve sigue excluyendo el estado apagado sustituido. |
+
+Los turnos actualizados usan dobles del contrato numerado. Las capturas originales siguen disponibles para la ruta legada. Las dos regresiones de rúbrica usan texto publicado en el replay, incluido en las pruebas para que puedan ejecutarse desde un checkout.
+
+| Turno | Solicitud del intérprete, bytes | Mensaje del intérprete, bytes | Prompt del generador, bytes | Bloque de oferta, bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Otis T6 | 13 016 → 13 617 | 6 247 → 6 399 | 37 471 → 36 515 | 439 → 576 |
+| Thyssen T4 | 12 927 → 13 459 | 6 066 → 6 161 | 34 055 → 33 143 | 395 → 576 |
+
+Mediciones offline sobre las solicitudes capturadas, con el mismo contexto. En comprensión se serializaron el mensaje, la guía y el esquema de la solicitud. Para generación se sustituyeron el system prompt y la oferta, y se sumaron los bytes de los textos de sistema y mensajes. Los bloques de solo repetir, solo nueva, nueva con cierre y repetir con aplazamiento miden 141, 350, 1598 y 576 bytes, respectivamente. El SHA-256 del system prompt apagado es `575ec4b5f52f26cb022d27cca648e0c6d24ae90c9fa26763d0cd61d224dba6bc`.
+
+Batería acumulada de los pasos 0–7, regresiones y journeys en 52 archivos. Semilla `4143`, `TEST_WORKERS=1`, bases nuevas `field_fix10_true_led*` y `field_fix10_false_led*` por socket en `/tmp`, con dobles y salida IP bloqueada.
+
+| Modo | Corridas | Aserciones | Fallos | Errores | Omisiones | Paridad (a) | Sin fragmento (b) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `true` | 881 | 10 858 | 0 | 0 | 25 | 6 | 0 |
+| `false` | 881 | 10 842 | 0 | 0 | 25 | 3 | 0 |
+
+RuboCop revisó 25 archivos Ruby sin infracciones. La batería incluye pruebas con capturas históricas opcionales y una auditoría que requiere el JPEG del técnico.
+
+En vivo se vuelve a medir si Otis T3 acredita `persists` con el síntoma original, el objetivo de la pregunta de Thyssen T2, los residuos como explicación más probable de la mejora, el referente del LED con la parte abierta y la latencia por turno. La procedencia fotográfica queda pendiente de diseño.
+
+Deuda del Paso 8. `check_with_operation` lee el turno para asignar `operation`. `ProvenanceSegmenter` y `CompanionClaimBacking` son léxicos. `CompanionApplicability` también lo es y deriva de los guiones (`LED_KIND`, `RESULT`, `MODE`, frases de persistencia y de fotocélula inactiva). Sus reglas restantes se retiran o se reemplazan por estado estructurado en el Paso 8.
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 

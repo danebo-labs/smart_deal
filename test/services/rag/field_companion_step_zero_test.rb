@@ -182,7 +182,9 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
       assert_equal client.schemas.first, client.schemas.last
       assert_equal invalid_events(events).first.fetch("reasons"), JSON.parse(client.requests.last).dig("repair", "errors")
       assert_equal [ "first", "repair" ], invalid_events(events).pluck("stage")
-      assert_includes invalid_events(events).last.fetch("reasons").pluck("reason"), "answer_pending_without_reply"
+      assert_includes invalid_events(events).last.fetch("reasons").pluck("reason"), "invalid_shape"
+      drops = events.select { |row| row["kind"] == "interpreter_field_drops" }.flat_map { |row| row.fetch("field_drops") }
+      assert_includes drops, { "field" => "move", "reason" => "answer_pending_without_reply" }
       assert_equal [ "cleared_in_test", "EA desapareció", "la maniobra se completa" ],
         perception.diagnosis.to_trace.values_at("status", "symptom", "test")
       assert_equal before.replies, reloaded.replies

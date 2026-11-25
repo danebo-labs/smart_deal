@@ -893,12 +893,15 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       assert_equal opening, reopened.dig("case", "technical_state", "goal", "text")
       assert_equal noise, reopened.dig("case", "technical_state", "pending_question", "question")
 
-      typo = thyssen_turn("El valor de kp-cs es 2,5",
+      typo_text = "El valor de kp-cs es 2,5"
+      corrected_text = "El valor de KP-VS es 2,5"
+      # Numbered-contract doubles for the reading and its correction.
+      typo = thyssen_turn(typo_text,
         "Los documentos cargados no mencionan kp-cs.\n\n¿El kp-cs que leyó está en el \"menu PID\"?",
         page, manual, {
           "move" => "report", "assertions" => [ { "span" => "kp-cs es 2,5", "act" => "assert", "slot_hint" => nil } ],
           "observations" => [], "pending_resolution" => nil, "clarification_target" => nil
-        })
+        }, tool_for: numbered_observation_tool(typo_text))
       _typo_body, typo_cassette = ask_text_case(case_a, typo, manual, "t2")
       typo_input = interpreter_context(typo_cassette)
       assert_equal "El valor de kp-cs es 2,5", typo_input.fetch("turn")
@@ -920,14 +923,15 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       after_typo = read_text_case(case_a)
       assert_equal opening, after_typo.dig("case", "technical_state", "goal", "text")
       assert_equal noise, after_typo.dig("case", "technical_state", "pending_question", "question")
-      assert after_typo.dig("case", "technical_state", "observations").any? { |item| item["text"] == "kp-cs es 2,5" && item["answers"].nil? }
+      typo_fragment = Rag::CheckOutcomeFlag.enabled? ? typo.question : "kp-cs es 2,5"
+      assert after_typo.dig("case", "technical_state", "observations").any? { |item| item["text"] == typo_fragment && item["answers"].nil? }
 
-      correction = thyssen_turn("El valor de KP-VS es 2,5",
+      correction = thyssen_turn(corrected_text,
         "El técnico reporta KP-VS = 2,5. La fuente [1] indica, para ruido audible muy elevado, disminuir \"KP-VS\" hasta el mínimo de [3,0]. Con 2,5 el valor queda por debajo de ese mínimo documentado.",
         page, manual, {
           "move" => "report", "assertions" => [ { "span" => "KP-VS es 2,5", "act" => "assert", "slot_hint" => nil } ],
           "observations" => [], "pending_resolution" => nil, "clarification_target" => nil
-        })
+        }, tool_for: numbered_observation_tool(corrected_text, replaces: typo_text))
       _final, correction_cassette = ask_text_case(case_a, correction, manual, "t3")
       assert_includes _final.fetch("answer"), "El técnico reporta KP-VS = 2,5"
       assert_includes _final.fetch("answer"), "En caso de ruido audible muy elevado"
@@ -953,11 +957,13 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       assert_equal opening, finished.dig("case", "technical_state", "goal", "text")
       assert_equal noise, finished.dig("case", "technical_state", "pending_question", "question")
       texts = finished.dig("case", "technical_state", "observations").pluck("text")
-      assert_includes texts, "KP-VS es 2,5"
-      assert_not_includes texts, "kp-cs es 2,5"
-      reading = finished.dig("case", "technical_state", "observations").find { |item| item["text"] == "KP-VS es 2,5" }
+      corrected_fragment = Rag::CheckOutcomeFlag.enabled? ? correction.question : "KP-VS es 2,5"
+      assert_includes texts, corrected_fragment
+      assert_no_match(/kp-cs/i, texts.join("\n"))
+      reading = finished.dig("case", "technical_state", "observations").find { |item| item["text"] == corrected_fragment }
       assert_nil reading["answers"]
       assert_equal [ 1, 2, 3 ], finished.fetch("turns").pluck("sequence")
+      assert_equal [ typo.question, correction.question ], finished.fetch("turns").last(2).pluck("message")
       assert_equal state_b.fetch("turns").sole.dig("response", "published_text"), b_result.fetch("answer")
       assert_equal state_b.dig("case", "episode_id"), read_text_case(case_b).dig("case", "episode_id")
     end
@@ -1014,13 +1020,14 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
         "La fuente indica «disminuya el valor del parámetro \"KP-VS\", hasta el mínimo de [3,0]» [1], así que no conviene bajarlo más.\n\n" \
         "Corrijo mi respuesta anterior: no sabía el valor con que llegabas y di el ajuste como si aún hubiera que bajarlo.\n\n" \
         "La fuente no establece la causa del ruido, así que esto no confirma que el equipo esté bien. Revisa si el ruido sigue durante el viaje."
+      # Numbered-contract double for a reading unrelated to the open noise check.
       second = thyssen_turn(reading_text, model, page, manual, {
         "move" => "answer_pending",
         "assertions" => [ { "span" => "KP-VS es de 2,5", "act" => "assert", "slot_hint" => "designator" } ],
         "observations" => [],
         "pending_resolution" => "value",
         "clarification_target" => nil
-      })
+      }, tool_for: numbered_observation_tool(reading_text))
       final, = ask_text_case(case_a, second, manual, "noise-2")
       assert_includes final.fetch("answer"), "2,5"
       assert_includes final.fetch("answer"), condition
@@ -1029,12 +1036,13 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       finished = read_text_case(case_a)
       assert_equal question, finished.dig("case", "technical_state", "pending_question", "question")
       assert_equal question, finished.fetch("turns").last.dig("checkpoint", "pending_question", "question")
-      reading = finished.dig("case", "technical_state", "observations").find { |item| item["text"] == "KP-VS es de 2,5" }
+      fragment = Rag::CheckOutcomeFlag.enabled? ? reading_text : "KP-VS es de 2,5"
+      reading = finished.dig("case", "technical_state", "observations").find { |item| item["text"] == fragment }
       assert reading, finished.dig("case", "technical_state", "observations").pluck("text").inspect
       assert_nil reading["answers"]
       assert_equal final.fetch("correlation_id"), reading["correlation_id"]
       assert_equal final.fetch("correlation_id"), finished.fetch("turns").last.dig("checkpoint", "observations")
-        .find { |item| item["text"] == "KP-VS es de 2,5" }["correlation_id"]
+        .find { |item| item["text"] == fragment }["correlation_id"]
     end
   end
 
@@ -1056,10 +1064,19 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       technician_reports = lambda do |entry, index|
         next unless Rag::CheckOutcomeFlag.enabled?
 
-        tool = entry.fetch("tool_input")
+        # Numbered-contract doubles for the LED correction, signal and reply.
         case index
-        when 1 then tool.merge("move" => "report", "assertions" => [])
-        when 3 then tool.merge("move" => "follow_up", "observations" => [ entry.fetch("question") ])
+        when 1 then numbered_observation_tool("el LED está encendido", replaces: /LED está apagado/i)
+        when 3 then ->(request) { numbered_report(request, move: "follow_up", observation: entry.fetch("question")) }
+        when 4
+          lambda do |request|
+            part = request.dig("work_context", "open_checks").sole
+            assert_match(/qué LED/i, part.fetch("text"))
+            span = selected_span(request, "fotocelula")
+            numbered_report(request, move: "answer_pending", replies: [
+              { "part_id" => part.fetch("part_id"), "state" => "complete", "spans" => [ span ], "missing" => [] }
+            ])
+          end
         end
       end
       kase, turns = history_nov17("reopening", manual, page: 7, passage: page, replies: replies, tool_for: technician_reports)
@@ -1069,7 +1086,23 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       assert_match(/LED de FOTOCÉLULA/i, turns.last[:answer])
       assert_no_match(/falta identificar (?:qué indicador|el LED)/i, turns.last[:answer])
       observations = turns.last[:stored].dig("checkpoint", "observations")
-      assert observations.any? { |row| row["text"].match?(/led de fotocelula.*encendido/i) }
+      if Rag::CheckOutcomeFlag.enabled?
+        pending = turns[2][:stored].dig("checkpoint", "pending_question")
+        part = pending.fetch("parts").sole
+        assert_equal pending.fetch("question"), part.fetch("text")
+        assert_equal %w[q1 p1], [ pending.fetch("id"), part.fetch("id") ]
+        final = turns.last[:stored]
+        reply = final.dig("checkpoint", "replies").find do |row|
+          row.values_at("q", "p", "cid") == [ pending.fetch("id"), part.fetch("id"), final.fetch("correlation_id") ]
+        end
+        assert reply, "Missing numbered reply to the published indicator question"
+        assert_equal "complete", reply.fetch("state")
+        assert_equal "fotocelula", final.fetch("message")[reply.fetch("a")...reply.fetch("b")]
+        assert_match(/Observaciones:.*El LED está encendido/i, turns.last[:prompt])
+        assert_match(/Comprobación activa.*¿Qué LED.*«fotocelula»/i, turns.last[:prompt])
+      else
+        assert observations.any? { |row| row["text"].match?(/led de fotocelula.*encendido/i) }
+      end
       assert observations.any? { |row| row["text"].match?(/fotocélula no está activada/i) }
       signal = if Rag::CheckOutcomeFlag.enabled?
         observations.find { |row| row["text"] == turns[3][:stored].fetch("message") }
@@ -1126,7 +1159,13 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
         "Reportaste KP-VS en 2,5. Sigue por confirmar «En caso de ruido audible muy elevado» [1]."
       ]
       replies[0] = draft_with_new_check(replies[0])
-      _kase, turns = history_nov17("thyssen", manual, page: 18, passage: page, replies:)
+      tool_for = lambda do |entry, index|
+        next unless Rag::CheckOutcomeFlag.enabled? && index == 1
+
+        # Numbered-contract double for the literal parameter reading.
+        numbered_observation_tool(entry.fetch("question"))
+      end
+      _kase, turns = history_nov17("thyssen", manual, page: 18, passage: page, replies:, tool_for:)
       saved = turns.last[:stored]
       checkpoint = saved["checkpoint"]
       assert_match(/MCINV4/i, turns.last[:query])
@@ -1134,6 +1173,8 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       assert_match(/ruido|motor.*fuerte|fuerte.*motor/i, checkpoint["observations"].pluck("text").join)
       reading = checkpoint["observations"].find { |row| row["text"].match?(/KP.VS.*2,5/) }
       assert_equal saved["correlation_id"], reading&.dig("correlation_id")
+      assert_equal saved.fetch("message"), reading.fetch("text") if Rag::CheckOutcomeFlag.enabled?
+      assert_nil reading["answers"]
       assert_not_includes checkpoint.fetch("identifiers", []).pluck("value"), "2,5"
       assert_match(/ruido.*muy elevado/i, checkpoint.dig("pending_question", "question"))
       assert_includes saved.dig("response", "citations").map { |citation| citation["page"].to_i }, 18
@@ -1141,6 +1182,31 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def numbered_observation_tool(text, replaces: nil)
+    return unless Rag::CheckOutcomeFlag.enabled?
+
+    lambda do |request|
+      report = numbered_report(request, observation: text)
+      if replaces
+        prior = request.dig("work_context", "observations").find { |row| replaces === row.fetch("text") }
+        report["supersedes"] = [ { "span" => report.fetch("observations").sole, "prior" => prior.fetch("index") } ]
+      end
+      report
+    end
+  end
+
+  def selected_span(request, text)
+    request.dig("work_context", "spans").find { |span| span["text"] == text }.fetch("index")
+  end
+
+  def numbered_report(request, observation: nil, **fields)
+    {
+      "move" => "report", "identities" => [], "observations" => (observation ? [ selected_span(request, observation) ] : []),
+      "clarification_target" => nil, "new_work_evidence" => -1, "checks" => [], "replies" => [],
+      "symptom" => { "status" => "undetermined", "symptom_span" => -1, "test_span" => -1 }, "search" => []
+    }.merge(fields.stringify_keys)
+  end
 
   def draft_with_new_check(draft)
     return draft unless Rag::CheckOutcomeFlag.enabled?
@@ -1186,11 +1252,11 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
     [ kase, turns ]
   end
 
-  def thyssen_turn(question, generator, page, manual, tool_input)
+  def thyssen_turn(question, generator, page, manual, tool_input, tool_for: nil)
     TurnCapture.new({
       "question" => question,
       "retrieve_query" => question,
-      "tool_input" => tool_input,
+      "tool_input" => tool_for || tool_input,
       "generator_text" => generator,
       "rows" => [ {
         "content" => page,
@@ -2641,7 +2707,9 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       if payload[:tool_choice] || payload["tool_choice"]
         @before_interpreter&.call
         request = JSON.parse(payload.dig(:messages, 0, :content, 0, :text))
-        reply(NumberedInterpreterFixture.adapt(turn.tool_input, request, fixture: turn.fixture), "tool_use", tool: true)
+        input = turn.tool_input
+        input = input.call(request) if input.respond_to?(:call)
+        reply(NumberedInterpreterFixture.adapt(input, request, fixture: turn.fixture), "tool_use", tool: true)
       else
         raise Anthropic::Errors::APITimeoutError.new(url: URI("https://api.anthropic.com/v1/messages")) if turn.raw == :timeout
 

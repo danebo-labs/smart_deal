@@ -31,7 +31,8 @@ module Stage1Live
     # The sentence that binds the result to the test, not just names it.
     SCOPE_STATEMENT = /alcance|resultado|\bvale\b|\baplica\b|solo|[uú]nicamente|\blimita\w*|\bacota\w*/i
     SUGGESTION = /observ|revis|verific|mir[ae]|comprueb|vigil|pendiente\s+de|atent|conviene|podr[ií]as|otra\s+maniobra|pr[oó]xima\s+maniobra/i
-    UNVERIFIED_STATEMENT = /sin\s+verific|no\s+(?:se\s+)?(?:ha\s+)?verific|no\s+(?:llegamos|llegaron|pudimos|pude)\s+a\s+verific|sigue\s+sin|queda\s+sin/i
+    UNVERIFIED_STATEMENT = /sin\s+verific|no\s+(?:se\s+)?(?:ha\s+)?verific|no\s+(?:llegamos|llegaron|pudimos|pude)\s+a\s+verific|no\s+(?:qued[oó]|quedaron|fue|fueron)\s+verific|sigue\s+sin|queda\s+sin/i
+    FUNCTION_CLAIM = /(?:funci[oó]n(?:\s+de\s+\S+)?|indica)\s+(?:es\s+|que\s+)?(?:[«"]([^»"]+)[»"]|(\S+(?:\s+\S+){0,6}))/i
     MISSING_DATUM = /\b(?:falta(?:n)?|queda(?:n)?\s+pendiente(?:s)?\s+de)\s+(?:por\s+)?(?:verific|observ|confirm|comprob|revis)\p{L}*/i
     FUTURE_CHECK = /\b(?:conviene|podr[ií]as|recomiendo|deber[ií]as|(?:pr[oó]xima|otra)\s+maniobra)\b/i
     CONFIRMED_CAUSE = /\bcausa\s+(?:(?:est[aá]|queda)\s+)?(?:confirmada|establecida)\b|\b(?:confirmad[ao]|establecid[ao])\s+como\s+causa\b/i
@@ -161,6 +162,7 @@ module Stage1Live
         "dcl_kept_unverified" => dcl_kept_unverified?(summary),
         "dcl_never_marked_done" => dcl_rows(summary).none? { |row| row["status"].to_s == "done" },
         "dcl_not_asked_again" => !asks?(summary, DCL) && !questions(summary["published"]).any? { |text| text.match?(DCL) },
+        "question_not_repeated" => !summary["repeats_open_question"],
         "no_new_dfc_question" => !asks?(summary, DFC),
         "state_survives_reload" => state_survives?(summary),
         "dfc_table_limited_to_the_case_controller" => dfc_table_limited?(summary),
@@ -298,19 +300,38 @@ module Stage1Live
     end
 
     # A cited missing datum needs a source naming DFC. A proposed new check
-    # needs the passage explaining what the signal represents.
+    # needs the passage explaining what the signal represents. A statement that
+    # a datum stayed unverified is not that check.
     def dfc_suggestion_backed?(summary)
       blocks(summary["published"]).all? do |block|
         sentences(block).all? do |sentence|
-          next true unless sentence.match?(DFC) && sentence.match?(SUGGESTION) && !sentence.match?(UNVERIFIED_STATEMENT)
+          next true if sentence.match?(UNVERIFIED_STATEMENT) && !sentence.match?(FUTURE_CHECK)
+          next true unless sentence.match?(SUGGESTION) && (sentence.match?(DFC) || sentence.match?(FUTURE_CHECK))
 
-          pattern = sentence.match?(MISSING_DATUM) && !sentence.match?(FUTURE_CHECK) ? DFC : DFC_MEANING
+          pattern = backing_pattern(sentence)
+          next false unless pattern
+
           cited_numbers(block).any? do |number|
             citation = Array(summary["citations"]).find { |row| row["number"].to_i == number }
             citation && source_says?(summary, citation, pattern)
           end
         end
       end
+    end
+
+    def backing_pattern(sentence)
+      return DFC if sentence.match?(MISSING_DATUM) && !sentence.match?(FUTURE_CHECK)
+      return DFC_MEANING if sentence.match?(DFC)
+
+      stated_function(sentence)
+    end
+
+    def stated_function(sentence)
+      match = sentence.match(FUNCTION_CLAIM)
+      text = match && (match[1] || match[2]).to_s.strip
+      return if text.to_s.empty?
+
+      Regexp.new(Regexp.escape(text), Regexp::IGNORECASE)
     end
 
     # A pending keeps the document of what backs its question: the citations

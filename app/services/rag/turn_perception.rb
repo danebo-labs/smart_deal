@@ -67,7 +67,7 @@ module Rag
       :valid, :move, :observations, :pending_resolution, :clarification_target,
       :identities, :ambiguities, :field_rejections, :catalog_disagreements, :invalid_reason,
       :correction, :checks, :adjustments, :part_replies, :part_replies_given,
-      :part_replies_field, :diagnosis,
+      :part_replies_field, :diagnosis, :indexed, :superseded_observations,
       keyword_init: true
     ) do
       def facts
@@ -102,6 +102,10 @@ module Rag
         return "absent" unless part_replies_given?
 
         part_replies.empty? ? "empty" : "present"
+      end
+
+      def indexed?
+        self[:indexed] == true
       end
 
       # Data#with returned a copy. This Struct stays mutable so a reply list
@@ -221,7 +225,12 @@ module Rag
         symptom_span: { type: "integer" }, test_span: { type: "integer" }
       )
       properties[:search] = { type: "array", maxItems: 8, items: { type: "string", maxLength: DiagnosticTurn::MAX_OBJECTIVE } }
-      indexed_object(**properties)
+      schema = indexed_object(**properties)
+      schema[:properties][:supersedes] = {
+        type: "array", maxItems: ActiveEpisode::MAX_STORED_OBSERVATIONS,
+        items: indexed_object(span: { type: "integer" }, prior: { type: "integer" })
+      }
+      schema
     end
 
     def self.indexed_object(**properties)
@@ -1050,10 +1059,12 @@ module Rag
       @part_replies_field = replies.empty? ? "empty" : "present"
 
       build_result(move: data.fetch("move"), observations: observations, target: data["clarification_target"],
-        identities: identities, ambiguities: ambiguities, checks: data.fetch("checks"), replies: replies, diagnosis: @indexed.diagnosis)
+        identities: identities, ambiguities: ambiguities, checks: data.fetch("checks"), replies: replies,
+        diagnosis: @indexed.diagnosis, indexed: true, superseded_observations: @indexed.superseded_observations)
     end
 
-    def build_result(move:, observations:, target:, identities:, ambiguities:, checks:, replies:, diagnosis:, resolution: nil)
+    def build_result(move:, observations:, target:, identities:, ambiguities:, checks:, replies:, diagnosis:, resolution: nil,
+                     indexed: false, superseded_observations: nil)
       result = Result.new(
         valid: true,
         move: move,
@@ -1071,7 +1082,9 @@ module Rag
         part_replies: replies,
         part_replies_given: @part_replies_given,
         part_replies_field: @part_replies_field,
-        diagnosis: diagnosis
+        diagnosis: diagnosis,
+        indexed: indexed,
+        superseded_observations: superseded_observations
       )
       record_perception(result)
       result

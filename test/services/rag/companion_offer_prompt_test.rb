@@ -30,19 +30,92 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     assert_not_includes prompt.system, "<seguimiento "
   end
 
-  private
+  test "a serialized episode with an open diagnostic part offers the real deferral" do
+    prompt = prepare(purpose: "diagnostic", serialized: true)
+    assert_match(/aplaza="q1.p1"/, prompt.user)
+    assert_equal %w[repetir nueva], offered_actions(prompt.user)
+  end
 
-  def prepare(purpose: nil)
-    with_check_outcome_flag("true") do
-      episode = Rag::ActiveEpisode.open(correlation_id: "query:initial", now: Time.current)
-      if purpose
-        episode.pending_question = { "type" => "documented_context", "question" => "¿Qué estado muestra AX1?",
-          "targets" => [], "purpose" => purpose, "asked_cid" => "query:initial" }
-        Rag::AnswerContract.stamp!(episode)
-      end
-      session = FieldCases::TurnContext.new(active_episode: episode.to_h, conversation_history: [])
-      Rag::CompanionDirectAnswer.prepare(raw_question: "AX1 vibró.", chunks: [], episode: episode,
+  test "a serialized episode does not offer closure while a diagnostic part stays open" do
+    prompt = prepare(purpose: "diagnostic", serialized: true, diagnosis: cleared)
+    text = "#{prompt.system}\n#{prompt.user}"
+    assert_not_includes offered_actions(prompt.user), "cerrar"
+    assert_not_includes text, 'accion="cerrar"'
+    assert_not_includes text, "Si el técnico confirma el funcionamiento"
+    assert_match(/aplaza="q1.p1"/, prompt.user)
+  end
+
+  test "a cleared serialized episode with nothing open offers a new question and closure" do
+    prompt = prepare(serialized: true, diagnosis: cleared)
+    text = "#{prompt.system}\n#{prompt.user}"
+    assert_equal %w[nueva cerrar], offered_actions(prompt.user)
+    assert_includes text, 'accion="cerrar"'
+    assert_includes text, "Si el técnico confirma el funcionamiento"
+    assert_includes text, Rag::CompanionDirectAnswer::LIKELY_RESULT
+  end
+
+  test "the prompt offers the same actions NextStep validates for that serialized turn" do
+    episode = open_episode(purpose: "diagnostic")
+    diagnosis = cleared
+    session = FieldCases::TurnContext.new(active_episode: episode.to_h, conversation_history: [])
+    session.send(:remember_diagnostic_turn, "query:trial", diagnosis)
+    prompt = with_check_outcome_flag("true") do
+      Rag::CompanionDirectAnswer.prepare(raw_question: "AX1 vibró.", chunks: [], episode: episode.to_h,
         session: session, correlation_id: "query:trial")
     end
+    outcome = with_check_outcome_flag("true") do
+      Rag::CheckOutcome.current(episode: episode.to_h, session: session, correlation_id: "query:trial")
+    end
+    finish = Rag::NextStep.offer(episode: episode.to_h, outcome: outcome, diagnosis: diagnosis)
+    parsed = Rag::NextStep.offer(episode: Rag::ActiveEpisode.parse(episode.to_h), outcome: outcome, diagnosis: diagnosis)
+
+    assert_equal parsed.fetch(:actions), offered_actions(prompt.user)
+    assert_equal parsed.fetch(:actions), finish.fetch(:actions)
+    assert_equal "q1.p1", finish[:defer]
+  end
+
+  test "the flag off system prompt keeps the recorded bytes" do
+    with_check_outcome_flag("false") do
+      text = Rag::CompanionDirectAnswer.system_prompt
+      assert_equal Rag::CompanionDirectAnswer::SYSTEM_PROMPT, text
+      assert_equal "575ec4b5f52f26cb022d27cca648e0c6d24ae90c9fa26763d0cd61d224dba6bc", Digest::SHA256.hexdigest(text)
+    end
+  end
+
+  test "loading the system prompt requires the closure anchor" do
+    error = assert_raises(ArgumentError) do
+      Rag::CompanionDirectAnswer.send(:insert_closure_prompt, "Prompt without the closure anchor")
+    end
+    assert_match(/Missing closure anchor/, error.message)
+  end
+
+  private
+
+  def prepare(purpose: nil, serialized: false, diagnosis: nil)
+    episode = open_episode(purpose: purpose)
+    session = FieldCases::TurnContext.new(active_episode: episode.to_h, conversation_history: [])
+    session.send(:remember_diagnostic_turn, "query:trial", diagnosis) if diagnosis
+    with_check_outcome_flag("true") do
+      Rag::CompanionDirectAnswer.prepare(raw_question: "AX1 vibró.", chunks: [], episode: (serialized ? episode.to_h : episode),
+        session: session, correlation_id: "query:trial")
+    end
+  end
+
+  def open_episode(purpose: nil)
+    episode = Rag::ActiveEpisode.open(correlation_id: "query:initial", now: Time.current)
+    if purpose
+      episode.pending_question = { "type" => "documented_context", "question" => "¿Qué estado muestra AX1?",
+        "targets" => [], "purpose" => purpose, "asked_cid" => "query:initial" }
+      Rag::AnswerContract.stamp!(episode)
+    end
+    episode
+  end
+
+  def cleared
+    Rag::DiagnosticTurn.new("cleared_in_test", "AX1 se detuvo.", "AX1 volvió a andar.", nil, nil, indexed: true)
+  end
+
+  def offered_actions(text)
+    text.scan(/accion="(repetir|nueva|cerrar)"/).flatten.uniq
   end
 end

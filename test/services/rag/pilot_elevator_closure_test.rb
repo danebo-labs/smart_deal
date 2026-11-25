@@ -162,7 +162,12 @@ class Rag::PilotElevatorClosureTest < Minitest::Test
     dispatched = prepared.messages.filter_map { |message| message.dig(:content, 0, :text) if message[:role] == "user" }.join("\n")
     assert_includes dispatched, LIVE_DRAFT.fetch("technician_report_in_request")
     assert_includes dispatched, turn.fetch("message")
-    closure = prepared.system.split("\n\n").find { |paragraph| paragraph.start_with?("Si el técnico confirma el funcionamiento") }
+    closure = if Rag::CheckOutcomeFlag.enabled?
+      assert prepared.system.split("\n\n").none? { |paragraph| paragraph.start_with?("Si el técnico confirma el funcionamiento") }
+      Rag::CompanionDirectAnswer::CLOSURE_PROMPT
+    else
+      prepared.system.split("\n\n").find { |paragraph| paragraph.start_with?("Si el técnico confirma el funcionamiento") }
+    end
     assert_match(/hallazgo[^.]*atribuye al técnico[^.]*qué comprobó/i, closure)
     assert_match(/intervención[^.]*detalle[^.]*especificar/i, closure)
     assert_match(/resultado[^.]*lecturas/i, closure)

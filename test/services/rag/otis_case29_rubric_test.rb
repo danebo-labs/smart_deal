@@ -217,6 +217,33 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     assert_includes silent["failed"], "previous_check_addressed", "nothing was recorded this turn"
   end
 
+  test "Otis T6 of this run repeats the open question" do
+    # Answer published in Otis T6 of the November 25 replay.
+    published = <<~TEXT.chomp
+      Cierre de la comprobación, piso 3
+
+      Hallazgo: Usted observó que la hoja se trababa antes de completar el cierre y encontró residuos en la guía. La foto muestra suciedad acumulada en la ranura, pero no confirma por sí sola que sea la causa.
+
+      Intervención: Retiró los residuos de la guía. No quedó especificado el método ni la cantidad retirada.
+
+      Resultado: Tras la intervención, la puerta completó el cierre. El LED DFC se encendió y se mantuvo encendido al quedar cerrada, y el 0102 no volvió a aparecer durante la prueba. Esto se limita a esa maniobra. Según [4], DFC indica "Puertas completamente cerradas (Cadena de seguridad cerrada)", lo que es coherente con el cierre observado.
+
+      Constancias: DCL no fue verificado. La lectura de la célula durante el intento de cierre no quedó informada. Según [1], el 0102 aparece cuando "La puerta no cierra en el tiempo programado al desaparecer alguna de las señales DCL, DFC o DW". Que los residuos sean la causa del 0102 sigue siendo una hipótesis.
+
+      Este resultado no certifica la puesta en servicio.
+
+      La referencia describe el manual; por sí sola no confirma la placa ni la configuración instalada.
+
+      Sigue faltando el dato de la comprobación abierta.
+
+      ¿Qué observaste en la célula fotoeléctrica de la puerta del piso 3 mientras intentaba cerrar: el haz estaba interrumpido o libre?
+    TEXT
+    verdict = RUBRIC.t6(t6("published" => published, "repeats_open_question" => true), allowed_documents: ALLOWED)
+
+    assert_includes published, "¿Qué observaste en la célula fotoeléctrica"
+    assert_includes verdict["failed"], "question_not_repeated"
+  end
+
   test "T5 asks a DFC suggestion for backing only when it makes one" do
     suggests = "#{KEPT_T5}\n\nSi haces otra maniobra, observa DFC: el manual lo describe como \"#{DFC_QUOTE}\" [3]."
     cited = [ citation(1, P2, 22), citation(2, P2, 85) ].map { |row| row.merge("tooltip_excerpt" => "La puerta no fue capaz de cerrar") }

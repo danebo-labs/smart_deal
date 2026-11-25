@@ -42,20 +42,20 @@ class ConversationSessionTurnInterpreterTest < ActiveSupport::TestCase
       same_equipment = contextual && unsupported_evidence == symptom
       tool = perception(same_equipment ? "follow_up" : "new_work", observations: [ symptom ])
       tool["new_work_evidence"] = unsupported_evidence unless same_equipment
-      interpreter = ScriptedInterpreterClient.new(contextual && !same_equipment ? [ tool, tool ] : [ tool ])
+      interpreter = ScriptedInterpreterClient.new([ tool ])
 
       events = Rag::ValidationCapture.capture { with_owner { ask(session, symptom, interpreter) } }
 
       request = interpreter.payloads.first
       if contextual
         invalid = events.select { |event| event["kind"] == "interpreter_invalid" }
+        drops = events.select { |event| event["kind"] == "interpreter_field_drops" }.flat_map { |event| event.fetch("field_drops") }
+        assert_equal 1, interpreter.payloads.size
+        assert_empty invalid
         if same_equipment
-          assert_equal 1, interpreter.payloads.size
-          assert_empty invalid
+          assert_empty drops
         else
-          assert_equal 2, interpreter.payloads.size
-          assert_equal %w[first repair], invalid.pluck("stage")
-          assert_equal [ { "field" => "move", "reason" => "new_work_without_evidence" } ], invalid.last.fetch("reasons")
+          assert_equal [ { "field" => "move", "reason" => "new_work_without_evidence" } ], drops
         end
         assert_includes request.dig(:system, 0, :text), "new_work only for an explicit switch of job or equipment"
         assert work_context(request).fetch("spans").any?

@@ -87,6 +87,7 @@ module Rag
       Meta has empty observations and checks. If a greeting or evidence offer includes a technical report, classify the technical content and select its evidence.
 
       Observations and checks select numbered fragments of the current technician message. Ruby copies the fragment text. Select any reported state, a measured reading with its unit, and separate findings before and after an intervention. Select facts you want stored as observations even when their fragments also support a reply or the symptom status. A photo reading is not a technician observation. For checks, select the subject span and the result_span, both up to #{ActiveEpisode::MAX_CHECK_CHARS} characters, with status done or not_done. Use -1 for a missing result. In "No verifiqué AX1, BX2 quedó cerrado.", use a different fragment for each check so the negation stays with AX1.
+      Use supersedes with the current observation's span and the prior observation's index when correcting an earlier case observation without repeating it, for example "BX2 reads 4 V" replacing the stored "AX1 reads 4 V".
       Identities copy the exact token with assert, negate or mention, and a slot_hint only when supported. Assert an explicitly identified value. Use mention for a question, hypothesis or uncertain identity. Use [] for empty lists and null for absent clarification_target.
     GUIDANCE
 
@@ -207,6 +208,9 @@ module Rag
         "recent_turns" => recent_turns
       }.compact
       if contextual?
+        if context.key?("observations")
+          context["observations"] = context["observations"].map.with_index { |text, index| { "index" => index, "text" => text } }
+        end
         context["spans"] = turn_spans.to_prompt
         context["open_checks"] = AnswerContract.open_checks(@episode)
       end

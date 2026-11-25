@@ -35,7 +35,7 @@ class Rag::CompanionDirectCaptureReplayTest < ActiveSupport::TestCase
   end
 
   test "the prompt states the three generic limits and keeps the unloaded sentence" do
-    text = Rails.root.join("app/prompts/bedrock/companion_direct.txt").read
+    text = Rag::CompanionDirectAnswer::SYSTEM_PROMPT
 
     assert_equal 1, text.scan(NOTICE).size
     assert_match(/explica en español[^.]+condiciones[^.]+valores[^.]+unidades/i, text)

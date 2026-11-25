@@ -14,8 +14,23 @@ module Rag
     HISTORY_MAX_CHARS = 8_000
     REFERRAL_TURN = 4
     TEMPERATURE = 0
-    SYSTEM_PROMPT_PATH = Rails.root.join("app/prompts/bedrock/companion_direct.txt")
-    SYSTEM_PROMPT = SYSTEM_PROMPT_PATH.read.freeze
+    BASE_PROMPT_PATH = Rails.root.join("app/prompts/bedrock/companion_direct.txt")
+    CLOSURE_PROMPT_PATH = Rails.root.join("app/prompts/bedrock/companion_direct_closure.txt")
+    SYSTEM_PROMPT_PATH = BASE_PROMPT_PATH
+    BASE_PROMPT = BASE_PROMPT_PATH.read.freeze
+    CLOSURE_PROMPT = CLOSURE_PROMPT_PATH.read.freeze
+    CLOSURE_INSERT_BEFORE = "Una corrección posterior del técnico prevalece"
+    # Flag off sends this exact text. The closure paragraph stays where it was.
+    def self.insert_closure_prompt(base)
+      raise ArgumentError, "Missing closure anchor in companion_direct.txt" unless base.include?(CLOSURE_INSERT_BEFORE)
+
+      base.sub(CLOSURE_INSERT_BEFORE, "#{CLOSURE_PROMPT.strip}\n\n#{CLOSURE_INSERT_BEFORE}")
+    end
+
+    SYSTEM_PROMPT = insert_closure_prompt(BASE_PROMPT).freeze
+    private_class_method :insert_closure_prompt
+    LIKELY_RESULT = "Relaciona la intervención con el resultado como la explicación más probable, " \
+      "sin darla por causa confirmada.".freeze
     # Stage 2, FIELD_CHECK_OUTCOME on. The follow-up question leaves the prose
     # and comes back as one field Ruby validates (Rag::FollowupQuestion).
     FOLLOWUP_FORMAT = <<~TEXT.strip
@@ -212,8 +227,10 @@ module Rag
       def system_prompt(contextual: false)
         return SYSTEM_PROMPT unless CheckOutcomeFlag.enabled?
 
+        # The closure paragraph varies with the offer, so it stays out of the
+        # cached system prompt. The follow-up contract does not.
         followup = contextual ? DIAGNOSTIC_FOLLOWUP : FOLLOWUP_CONTRACT
-        "#{SYSTEM_PROMPT.rstrip}\n\n#{followup}"
+        "#{BASE_PROMPT.rstrip}\n\n#{followup}"
       end
 
       def provider
@@ -399,7 +416,10 @@ module Rag
           lines << %(<seguimiento #{attributes} origen="terreno">¿…?</seguimiento>)
           lines << %(<seguimiento #{attributes} origen="manual" fuente="n">¿…?</seguimiento>)
         end
-        lines << '<seguimiento accion="cerrar"></seguimiento>' if actions.include?("cerrar")
+        if actions.include?("cerrar")
+          lines << '<seguimiento accion="cerrar"></seguimiento>'
+          lines << "#{CLOSURE_PROMPT.strip}\n#{LIKELY_RESULT}"
+        end
         lines << "si no corresponde ninguna, no escribas la etiqueta"
         lines.join("\n")
       end

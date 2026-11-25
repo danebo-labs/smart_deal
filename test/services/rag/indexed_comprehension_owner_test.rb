@@ -44,7 +44,7 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
     assert_equal "query:seed", episode.opened_by
   end
 
-  test "a valid correction replaces the identity but an incomplete correction only retries once" do
+  test "a valid correction replaces the identity and an incomplete one is dropped" do
     turn = "No es AX1, es BX2."
     corrected, accepted, valid_events = interpret(turn) do
       numbered(move: "correct", identities: [ identity("AX1", "negate"), identity("BX2", "assert") ])
@@ -56,13 +56,14 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
     assert_equal 1, accepted.requests.size
     assert_empty invalid(valid_events)
     assert_equal [ "BX2" ], corrected.identifiers.pluck("value")
-    assert_equal 2, repaired.requests.size
-    assert_equal %w[first repair], invalid(invalid_events).pluck("stage")
-    assert_includes repaired.requests.last.dig("repair", "errors").pluck("reason"), "correct_without_identity_pair"
+    assert_equal 1, repaired.requests.size
+    assert_empty invalid(invalid_events)
+    assert_equal [ { "field" => "move", "reason" => "correct_without_identity_pair" } ], field_drops(invalid_events)
+    assert_equal "report", applied(invalid_events).fetch("move")
     assert_equal [ "AX1" ], unchanged.identifiers.pluck("value")
   end
 
-  test "new work uses a numbered technician declaration and repairs once when it is absent" do
+  test "new work uses a numbered technician declaration and drops when it is absent" do
     declaration = "Ahora estoy en otro equipo."
     symptom = "BX2 se detuvo."
     opened, accepted, valid_events = interpret("#{declaration} #{symptom}") do |spans|
@@ -78,23 +79,51 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
     assert_equal "query:current", opened.opened_by
     assert_empty opened.identifiers
     assert_equal [ symptom ], opened.observations.pluck("text")
-    assert_equal 2, repaired.requests.size
-    assert_equal %w[first repair], invalid(invalid_events).pluck("stage")
-    assert_equal [ { "field" => "move", "reason" => "new_work_without_evidence" } ], repaired.requests.last.dig("repair", "errors")
+    assert_equal 1, repaired.requests.size
+    assert_empty invalid(invalid_events)
+    assert_equal [ { "field" => "move", "reason" => "new_work_without_evidence" } ], field_drops(invalid_events)
+    assert_equal "follow_up", applied(invalid_events).fetch("move")
     assert_equal "query:seed", continued.opened_by
     assert_equal [ symptom ], continued.observations.pluck("text")
   end
 
-  test "meta carrying an indexed observation is a contract error" do
+  test "meta carrying an indexed observation is dropped and the observation stays" do
     text = "AX1 está cerrado."
     episode, client, events = interpret(text) do |spans|
       numbered(move: "meta", observations: [ index(spans, text) ])
     end
 
-    assert_equal 2, client.requests.size
-    assert_equal %w[first repair], invalid(events).pluck("stage")
-    assert_includes client.requests.last.dig("repair", "errors").pluck("reason"), "meta_with_observations_or_checks"
+    assert_equal 1, client.requests.size
+    assert_empty invalid(events)
+    assert_equal [ { "field" => "move", "reason" => "meta_with_observations_or_checks" } ], field_drops(events)
+    assert_equal "report", applied(events).fetch("move")
     assert_equal [ text ], episode.observations.pluck("text")
+  end
+
+  test "an unanswered pending reply is one call and keeps the observation" do
+    question = "¿Qué estado muestra AX1?"
+    episode, client, events = interpret("ZX3 se detuvo", question: question) do |spans|
+      numbered(move: "answer_pending", observations: [ index(spans, "ZX3 se detuvo") ], replies: [
+        { "part_id" => "p1", "state" => "unanswered", "spans" => [], "missing" => [] }
+      ])
+    end
+
+    assert_equal 1, client.requests.size
+    assert_empty invalid(events)
+    assert_equal [ { "field" => "move", "reason" => "answer_pending_without_reply" } ], field_drops(events)
+    assert_equal "report", applied(events).fetch("move")
+    assert_equal [ "ZX3 se detuvo" ], episode.observations.pluck("text")
+    assert_empty episode.replies
+    assert_equal question, episode.pending_question.fetch("question")
+  end
+
+  test "an unclear turn without a target is one call" do
+    _episode, client, events = interpret("ZX3") { numbered(move: "unclear", clarification_target: nil) }
+
+    assert_equal 1, client.requests.size
+    assert_empty invalid(events)
+    assert_equal [ { "field" => "clarification_target", "reason" => "unclear_without_target" } ], field_drops(events)
+    assert_equal "report", applied(events).fetch("move")
   end
 
   test "an indexed measurement keeps the technician's unit" do
@@ -108,6 +137,38 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
     assert_equal [ text ], episode.observations.pluck("text")
   end
 
+  test "out of range supersedes is dropped without another model call" do
+    turn = "BX2 marcaba 4 V"
+    prior = "AX1 marcaba 4 V"
+    reloaded, interpreter, events = interpret(turn, observation: prior) do |spans|
+      span = index(spans, turn)
+      numbered(observations: [ span ], supersedes: [
+        { "span" => span, "prior" => 1 },
+        { "span" => span + 1, "prior" => 0 }
+      ])
+    end
+
+    assert_equal [ { "index" => 0, "text" => prior } ], interpreter.requests.sole.dig("work_context", "observations")
+    assert_empty invalid(events)
+    assert_equal %w[prior_observation_out_of_range observation_span_not_selected], field_drops(events).pluck("reason")
+    assert_equal [ prior, turn ], reloaded.observations.pluck("text")
+  end
+
+  test "non integer supersedes triggers one shape repair" do
+    turn = "BX2 marcaba 4 V"
+    prior = "AX1 marcaba 4 V"
+    calls = 0
+    reloaded, interpreter, events = interpret(turn, observation: prior) do |spans|
+      span = index(spans, turn)
+      calls += 1
+      numbered(observations: [ span ], supersedes: [ { "span" => span, "prior" => calls == 1 ? "0" : 0 } ])
+    end
+
+    assert_equal 2, interpreter.requests.size
+    assert_equal [ { "field" => "supersedes[0]", "reason" => "invalid_shape" } ], invalid(events).sole.fetch("reasons")
+    assert_equal [ turn ], reloaded.observations.pluck("text")
+  end
+
   test "the contextual prompt describes numbered declarations and uses synthetic designators" do
     with_check_outcome_flag("true") do
       prompt = Rag::TurnInterpreter.system_prompt(contextual: true)
@@ -119,7 +180,7 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
 
   private
 
-  def interpret(turn, &payload)
+  def interpret(turn, question: nil, observation: nil, &payload)
     with_check_outcome_flag("true") do
       isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "owner") do
         user = users(:one)
@@ -128,6 +189,12 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
         now = Time.current
         episode = Rag::ActiveEpisode.open(correlation_id: "query:seed", now: now)
         episode.append_identifier!("AX1", correlation_id: "query:seed")
+        episode.append_observation!(observation, correlation_id: "query:seed") if observation
+        if question
+          episode.pending_question = { "type" => "documented_context", "question" => question, "targets" => [],
+            "purpose" => "diagnostic", "asked_cid" => "query:seed" }
+          Rag::AnswerContract.stamp!(episode)
+        end
         session.update!(active_episode: episode.to_h)
         interpreter = InterpreterDouble.new(&payload)
         events = Rag::ValidationCapture.capture do
@@ -158,5 +225,9 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
 
   def invalid(events)
     events.select { |event| event["kind"] == "interpreter_invalid" }
+  end
+
+  def field_drops(events)
+    events.select { |event| event["kind"] == "interpreter_field_drops" }.flat_map { |event| event.fetch("field_drops") }
   end
 end

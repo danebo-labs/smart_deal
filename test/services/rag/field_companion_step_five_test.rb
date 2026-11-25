@@ -97,6 +97,20 @@ class Rag::FieldCompanionStepFiveTest < ActiveSupport::TestCase
     assert rubric.dfc_suggestion_backed?(report)
     assert_not rubric.dfc_suggestion_backed?(report.merge("published" => "Queda pendiente de verificar el estado de DFC."))
     assert_not rubric.dfc_suggestion_backed?(report.merge("published" => "En otra maniobra, conviene verificar el estado de DFC [2]."))
+    assert rubric.dfc_suggestion_backed?("published" => "AX1 y BX2 no quedaron verificados.")
+    assert_not rubric.dfc_suggestion_backed?("published" => "Conviene verificar BX2.")
+    unsupported = "Conviene verificar BX2: su función es «abrir el circuito» [1]."
+    unbacked = { "published" => unsupported, "citations" => [ { "number" => 1, "excerpt" => "BX2 aparece en el esquema." } ] }
+    assert_not rubric.dfc_suggestion_backed?(unbacked)
+    # Paragraph published in Otis T5 of the November 25 replay.
+    paragraph = <<~TEXT.strip
+      Constancias: DCL y DFC no quedaron verificados. Tampoco se informó la lectura de la célula durante el intento de cierre. Según [1], el 0102 aparece cuando "La puerta no cierra en el tiempo programado al desaparecer alguna de las señales DCL, DFC o DW". DCL es el "Límite final de cierre de puertas" [2]. Que los residuos sean la causa del 0102 sigue siendo una hipótesis.
+    TEXT
+    citations = [
+      { "number" => 1, "excerpt" => "La puerta no cierra en el tiempo programado al desaparecer alguna de las señales DCL, DFC o DW" },
+      { "number" => 2, "excerpt" => "Límite final de cierre de puertas" }
+    ]
+    assert rubric.dfc_suggestion_backed?("published" => paragraph, "citations" => citations)
   end
 
   test "the condition can refer to the corrected latch by its resulting state" do

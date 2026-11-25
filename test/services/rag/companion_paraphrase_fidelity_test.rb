@@ -217,7 +217,7 @@ class Rag::CompanionParaphraseFidelityTest < ActiveSupport::TestCase
       assert_equal question, question_line
       assert_equal "simulated", built.dig("stages", "retrieval")
       assert_equal archived.dig("body", "messages"), control.dig("body", "messages")
-      assert_equal File.read(Rag::CompanionDirectAnswer::SYSTEM_PROMPT_PATH), control.dig("body", "system", 0, "text")
+      assert_equal Rag::CompanionDirectAnswer::SYSTEM_PROMPT, control.dig("body", "system", 0, "text")
       assert_equal blank_system(control["body"]), blank_system(variant["body"])
       assert_equal Rag::CompanionVerticalLadder::PARAPHRASE_PROMPT_SHA, Digest::SHA256.hexdigest(variant.dig("body", "system", 0, "text"))
       assert_equal "high", variant.dig("body", "output_config", "effort")

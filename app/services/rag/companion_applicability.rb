@@ -16,10 +16,10 @@ module Rag
 
     module_function
 
-    def check(text:, sources:, technician_texts:)
+    def check(text:, sources:, technician_texts:, contract_route: false)
       fragments = CompanionTurnPublication.claim_fragments(text)
       evidence = technician_texts.map(&:to_s)
-      unlabelled = evidence.any? { |line| line.match?(/\bLED\b/i) && line.match?(RESULT) } &&
+      unlabelled = !contract_route && evidence.any? { |line| line.match?(/\bLED\b/i) && line.match?(RESULT) } &&
         evidence.none? { |line| line.downcase.match?(LED_KIND) && line.match?(RESULT) }
       inactive = evidence.any? { |line| line.match?(/fotoc[eé]lula[^.!?]{0,50}\b(?:no (?:est[aá]|se (?:ha )?activ)|inactiva)/i) }
       persistence_reported = evidence.any? { |line| line.match?(/\b(?:sigue|persiste|volvi[oó]|dej[oó] de|ya no)\s+(?:el problema|la falla|re-?abri[eé]ndose|a re-?abrirse|re-?abri[rse]+)/i) }

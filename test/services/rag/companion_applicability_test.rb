@@ -31,6 +31,20 @@ class Rag::CompanionApplicabilityTest < ActiveSupport::TestCase
   OTHER_RULE = "Repetir la prueba de la central solo después de un cambio de firmware o cuando se hagan intervenciones como el reemplazo del sensor de humo."
   OTHER_TURN = "No reemplacé el sensor de humo. ¿Hay que repetir la prueba de la central?"
 
+  test "only the legacy route filters the named LED when the technician text lacks both name and state" do
+    text = "El LED de estado AX1 está encendido."
+    reports = [ "El LED está encendido.", "AX1" ]
+
+    contract = Rag::CompanionApplicability.check(text: text, sources: [], technician_texts: reports, contract_route: true)
+    assert_equal text, contract.text
+    assert_empty contract.removed
+
+    legacy = Rag::CompanionApplicability.check(text: text, sources: [], technician_texts: reports, contract_route: false)
+    assert_not_includes legacy.text, text
+    assert_equal [ "led_referent_unconfirmed" ], legacy.removed.pluck("reason")
+    assert_includes legacy.text, "todavía falta identificar qué indicador es"
+  end
+
   test "a synthetic applicability publishes the rule, keeps the conclusion conditional, and drops the repeated question" do
     episode = apply_captured_turn
     checked = check(t3_plan, episode, TURN)

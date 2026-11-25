@@ -4,7 +4,7 @@ module Rag
   # Validates each field independently before handing accepted evidence to the
   # existing perception and answer contract.
   class NumberedPerception
-    attr_reader :errors, :field_drops, :payload, :replies, :diagnosis
+    attr_reader :errors, :field_drops, :payload, :replies, :diagnosis, :superseded_observations
 
     def initialize(raw, spans:, episode:, turn:, explicit_case: false)
       @spans = spans
@@ -20,7 +20,9 @@ module Rag
       @diagnosis = read_diagnosis
       target = read_target
       identities = read_identities
-      observations = read_observations
+      selected_observations = read_observations
+      observations = selected_observations.values
+      @superseded_observations = read_supersedes(selected_observations)
       checks = read_checks
       evidence_index = read_field("new_work_evidence")
       evidence = technician_span(evidence_index, "new_work_evidence")&.text if evidence_index && evidence_index != -1
@@ -59,23 +61,23 @@ module Rag
       when "answer_pending"
         return move if replies.any?
 
-        reject("move", "answer_pending_without_reply")
+        drop("move", "answer_pending_without_reply")
       when "correct"
         return move if identities.any? { |item| item["act"] == "negate" } && identities.any? { |item| item["act"] == "assert" }
 
-        reject("move", "correct_without_identity_pair")
+        drop("move", "correct_without_identity_pair")
         identities.select! { |item| item["act"] == "mention" }
       when "new_work"
         return move if !@explicit_case || evidence
 
-        reject("move", "new_work_without_evidence")
+        drop("move", "new_work_without_evidence")
         return "follow_up"
       when "unclear"
         return move if target
       when "meta"
         return move if observations.empty? && checks.empty?
 
-        reject("move", "meta_with_observations_or_checks")
+        drop("move", "meta_with_observations_or_checks")
       else
         return move if move
       end
@@ -98,7 +100,11 @@ module Rag
       error = TurnPerception.clarification_failure({ "move" => @raw["move"], "clarification_target" => target })
       return target unless error
 
-      reject("clarification_target", error)
+      if error == "unclear_without_target"
+        drop("clarification_target", error)
+      else
+        reject("clarification_target", error)
+      end
       nil
     end
 
@@ -143,8 +149,24 @@ module Rag
 
     def read_observations
       read_list("observations") do |id, index|
-        technician_span(id, "observations[#{index}]")&.text
-      end
+        span = technician_span(id, "observations[#{index}]")
+        [ id, span.text ] if span
+      end.to_h
+    end
+
+    def read_supersedes(observations)
+      return [] unless @raw.key?("supersedes")
+
+      read_list("supersedes") do |row, index|
+        field = "supersedes[#{index}]"
+        next drop("#{field}.span", "observation_span_not_selected") unless observations.key?(row["span"])
+
+        prior_index = row.fetch("prior")
+        prior = @episode.observations[prior_index] if prior_index >= 0
+        next drop("#{field}.prior", "prior_observation_out_of_range") unless prior
+
+        prior
+      end.uniq
     end
 
     def read_checks
@@ -243,6 +265,11 @@ module Rag
 
     def reject(field, reason)
       @errors << { "field" => field, "reason" => reason }
+      nil
+    end
+
+    def drop(field, reason)
+      @field_drops << { "field" => field, "reason" => reason }
       nil
     end
   end

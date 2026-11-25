@@ -678,6 +678,8 @@ module Rag
     private
 
     def resolve_indicator_reply!
+      return false if @perception.indexed?
+
       question = @episode.pending_question
       return false unless question&.dig("type") == "documented_context"
 
@@ -947,10 +949,15 @@ module Rag
     def write_observations
       return if %w[meta clarify_first].include?(@decision&.decision)
 
+      if @perception.indexed?
+        Array(@perception.superseded_observations).each do |prior|
+          remove_identifier(prior.fetch("text")) if @episode.observations.delete(prior)
+        end
+      end
       @perception.observations.each do |text|
         @episode.append_observation!(text, correlation_id: @correlation_id)
       end
-      supersede_retracted_observations
+      supersede_retracted_observations unless @perception.indexed?
     end
 
     # A measurement stated while another documented question is open is a
@@ -960,6 +967,8 @@ module Rag
     # The measured value stays on the case after the nominal check closes.
     # The question names the point; the reply is the technician's reading.
     def record_nominal_voltage_reply!
+      return if @perception.indexed?
+
       question = @episode.pending_question
       return unless self.class.nominal_voltage_negation?(question, @turn)
 
@@ -975,6 +984,8 @@ module Rag
     end
 
     def record_stated_reading!
+      return if @perception.indexed?
+
       if (reading = parameter_reading(@turn)) && !@turn.match?(/[¿?]/)
         @episode.append_observation!(reading[:text], correlation_id: @correlation_id)
         @episode.identifiers.reject! do |row|
@@ -1097,6 +1108,7 @@ module Rag
     # "No aparece código de falla" is a report, not an answer to a pending slot.
     # Reuse the fallback absence phrase. Do not replace a known code.
     def write_absent_fault_code
+      return if @perception.indexed?
       return if @perception.identities.any? { |item| item.kind == "negate" && item.slot.blank? }
 
       current = @episode.fact("fault_code")

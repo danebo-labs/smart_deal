@@ -20,7 +20,6 @@ module Rag
 
     def initialize(episode:, outcome:, diagnosis:, sources:, technician_texts:, photo_context:, correlation_id:, locale:,
                    unconfirmed_reference: false)
-      @episode = episode
       @outcome = outcome
       @sources = sources
       @texts = technician_texts.map(&:to_s)
@@ -28,10 +27,12 @@ module Rag
       @cid = correlation_id.to_s
       @locale = locale
       @unconfirmed_reference = unconfirmed_reference
-      @offer = self.class.offer(episode: episode, outcome: outcome, diagnosis: diagnosis)
+      @episode = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
+      @offer = self.class.offer(episode: @episode, outcome: outcome, diagnosis: diagnosis)
     end
 
     def self.offer(episode:, outcome:, diagnosis:)
+      episode = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
       required = AnswerContract.required_checks(episode)
       active = required.find { |check| check["question_id"] == episode.pending_question&.dig("id") }
       previous = outcome&.required&.find { |check| check["text"].present? }

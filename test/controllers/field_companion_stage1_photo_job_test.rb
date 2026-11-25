@@ -216,6 +216,82 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a text follow-up retrieves the interpreter search and the open check, then reranks by the message" do
+    manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
+    rows = [ photo_manual_row(24), photo_manual_row(9) ]
+    opening_message = "El mecanismo se detiene durante el cierre."
+    message = "Todavía se detiene al cerrar."
+    search = "interrupción del recorrido de cierre"
+    opening_tool = TOOL.merge("assertions" => [], "observations" => [ opening_message ])
+    tool = opening_tool.merge("move" => "follow_up", "observations" => [ message ],
+      "diagnosis" => { "status" => "undetermined", "search" => search })
+
+    [ "true", "false" ].each do |flag|
+      with_check_outcome_flag(flag) do
+        opening = Cassette.new(rows, @account.id, manual.canonical_uri, tool: opening_tool)
+        first = with_providers(opening) { run_text(manual, opening, question: opening_message) }
+        assert_equal "completed", first.fetch(:status)
+        open_check = first.fetch(:pending).fetch("question")
+        kase_id = first.fetch(:body).fetch("field_case_id")
+
+        cassette = Cassette.new(rows, @account.id, manual.canonical_uri, tool: tool)
+        result = with_providers(cassette) { run_text(manual, cassette, question: message, case_id: kase_id) }
+
+        assert_equal "completed", result.fetch(:status)
+        assert_equal [ message ], cassette.rerank_queries
+        assert_equal 1, result.fetch(:calls).fetch("interpreter")
+        assert_equal 1, result.fetch(:calls).fetch("generator")
+        if flag == "true"
+          assert_equal 1, result.fetch(:calls).fetch("retrieve")
+          assert_equal [ [ search, open_check ].join("\n") ], cassette.retrieval_queries
+
+          fallback = Cassette.new(rows, @account.id, manual.canonical_uri, tool: tool.except("diagnosis"))
+          result = with_providers(fallback) { run_text(manual, fallback, question: message, case_id: kase_id) }
+          assert_equal "completed", result.fetch(:status)
+          composed, check = fallback.retrieval_queries.sole.split("\n", 2)
+          assert_includes composed, message
+          assert_equal open_check, check
+        else
+          assert_equal 2, result.fetch(:calls).fetch("retrieve")
+          assert_includes cassette.retrieval_queries.first, opening_message
+          assert_equal message, cassette.retrieval_queries.last
+        end
+      end
+    end
+  end
+
+  test "a documented text turn that settles its check retrieves by search and reranks by the message" do
+    with_check_outcome_flag("true") do
+      manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
+      rows = [ photo_manual_row(24), photo_manual_row(9) ]
+      opening = Cassette.new(rows, @account.id, manual.canonical_uri)
+      first = with_providers(opening) { run_text(manual, opening) }
+      assert_equal "completed", first.fetch(:status)
+      kase = FieldCase.find(first.fetch(:body).fetch("field_case_id"))
+      episode = Rag::ActiveEpisode.parse(kase.technical_state)
+      episode.write_fact!("manufacturer", status: "known", value: "Thyssen", source: "user",
+        correlation_id: kase.field_turns.sole.correlation_id, at: Time.current.iso8601)
+      kase.update!(technical_state: kase.technical_state.merge(episode.to_h))
+      pending = first.fetch(:pending)
+      message = "El trinco engancha, pero la puerta se detiene."
+      search = "interrupción del recorrido de cierre"
+      tool = TOOL.merge("move" => "answer_pending", "assertions" => [], "observations" => [],
+        "diagnosis" => { "status" => "undetermined", "search" => search },
+        "part_replies" => [ { "question_id" => pending.fetch("id"), "part_id" => pending.fetch("parts").sole.fetch("id"),
+          "state" => "complete", "quote" => "El trinco engancha" } ])
+      cassette = Cassette.new(rows, @account.id, manual.canonical_uri, tool: tool)
+      result = nil
+      events = Rag::ValidationCapture.capture do
+        result = with_providers(cassette) { run_text(manual, cassette, question: message, case_id: kase.id) }
+      end
+
+      assert_equal "completed", result.fetch(:status)
+      assert events.any? { |event| event["kind"] == "retrieval_policy" && event["status"] == "scoped" }
+      assert_equal [ search ], cassette.retrieval_queries
+      assert_equal [ message ], cassette.rerank_queries
+    end
+  end
+
   test "the photo job stores the same pending as the text turn and the flag adds no calls" do
     manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
     row = JSON.parse(Rails.root.join("test/fixtures/field_companion/thyssen_ea_t4/chunks.json").read)
@@ -604,6 +680,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     storage = Object.new
     storage.define_singleton_method(:upload_binary) { |key, data, _type| key }
     storage.define_singleton_method(:download) { |_key| image }
+    storage.define_singleton_method(:list_keys) { |*| [] }
     Anthropic::Client.define_singleton_method(:new) { |*, **| cassette }
     Aws::BedrockAgentRuntime::Client.define_singleton_method(:new) { |*, **| cassette }
     S3DocumentsService.define_singleton_method(:new) { |*| storage }
@@ -616,7 +693,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   end
 
   class Cassette
-    attr_reader :interpreter_payload, :retrieval_queries, :generator_prompt, :interpreter_inputs
+    attr_reader :interpreter_payload, :retrieval_queries, :rerank_queries, :generator_prompt, :interpreter_inputs
 
     def initialize(row, viewer_id, focus_uri, answer: ANSWER, tool: TOOL, tool_stop: "tool_use", vision: VISION)
       @rows = row.is_a?(Array) ? row : [ row ]
@@ -630,6 +707,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       @ops = []
       @marks = [ 0 ]
       @retrieval_queries = []
+      @rerank_queries = []
     end
 
     def messages
@@ -680,8 +758,9 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       )
     end
 
-    def rerank(_payload)
+    def rerank(payload)
       @ops << "rerank"
+      @rerank_queries << payload.dig(:queries, 0, :text_query, :text)
       Struct.new(:results, :next_token).new([], nil)
     end
 

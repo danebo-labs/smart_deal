@@ -2,7 +2,7 @@
 
 Origen: 19 de noviembre de 2026. Plan vigente revisado el 24 de noviembre de 2026.
 
-Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Paso 0 aceptado offline. Paso 1 aceptado offline. Paso 2 aceptado offline. Paso 3 aceptado offline.**
+Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Paso 0 aceptado offline. Paso 1 aceptado offline. Paso 2 aceptado offline. Paso 3 aceptado offline. Paso 4 aceptado offline.**
 
 Cómo leer este documento:
 
@@ -16,7 +16,7 @@ Cómo leer este documento:
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
 | F3 | La foto entra al caso con procedencia | Implementada. Foto aceptada en vivo; continuidad bloqueada |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–3 aceptados offline. Pasos 4–8 pendientes.** |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–4 aceptados offline. Pasos 5–8 pendientes.** |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -509,6 +509,23 @@ Los replays de los Pasos 1 y 2 conservan los resultados de comprensión, aplazam
 | Contrato, episodio y fallos del intérprete | `false` | 186 | 1379 | 0 | 0 | 0 |
 
 Semilla `4143`, PostgreSQL aislado por socket y red IP bloqueada. Modelos y AWS se verificaron con dobles. RuboCop revisó cinco archivos Ruby sin infracciones. Quedaron fuera Minitest completo, la validación en vivo y la auditoría fotográfica optativa que requiere `AUDIT_THYSSEN_PHOTO_PATH`.
+
+### Paso 4 · Un solo Retrieve por turno de texto · 25-nov-2026
+
+El commit «Field Companion: un solo Retrieve por turno de texto» contiene este registro. Se validó el árbol de código y pruebas `d60fdfcf888fd40c4482e94801b3359a5101956c`.
+
+El turno de texto contextual recupera con el `search` del intérprete y el texto de la comprobación que sigue abierta tras aplicar la respuesta. Si falta `search`, usa la consulta compuesta dentro del límite habitual y conserva espacio para el texto de la comprobación. El rerank usa el mensaje actual.
+
+Se compararon el URI y la página de cada cita publicada con las filas aceptadas del primer `retrieval_results` en `publication_gate`. Las 25 filas citadas en 16 turnos estaban en la primera recuperación y sus cuerpos coincidían con los SHA-256 de las capturas. Pasan a un Retrieve los turnos de texto del caso 120 (T1–T3 y T5, 9 filas citadas en el caso), 121 (T2 y T4–T6, 9 filas) y 122 (T1–T3 y T5, 7 filas). Ningún caso conserva dos por falta de evidencia. Con `FIELD_CHECK_OUTCOME=false`, la prueba de continuidad confirma los dos Retrieve de la ruta legada.
+
+| Ejecución | `true` (pruebas / aserciones / omisiones) | `false` (pruebas / aserciones / omisiones) |
+| --- | ---: | ---: |
+| Batería acumulada, lista del Paso 0 con las pruebas nuevas del archivo del job | 632 / 8432 / 1 | 632 / 8442 / 1 |
+| Pruebas nuevas y replays dirigidos de los Pasos 0–4 | 27 / 394 / 0 | 27 / 394 / 0 |
+| Pruebas nuevas del Paso 4 | 2 / 25 / 0 | 2 / 25 / 0 |
+| Contrato, episodio y fallos del intérprete | 186 / 1379 / 0 | 186 / 1379 / 0 |
+
+Cero fallos y errores en ambos modos. Semilla `4143`, PostgreSQL aislado por socket, red IP bloqueada y dobles para modelos y AWS. RuboCop revisó dos archivos Ruby sin infracciones. Quedaron pendientes el Minitest completo, la auditoría fotográfica optativa (`AUDIT_THYSSEN_PHOTO_PATH`) y la recuperación, el rerank y la latencia reales con la consulta nueva.
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 

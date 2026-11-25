@@ -531,16 +531,22 @@ class BedrockRagService
       episode: episode,
       raw_question: raw_question
     )
-    # The case text is what Retrieve sends. A fault that survives in that text
-    # stays on the safety budget and is not widened to sixteen candidates.
-    retrieve_question = direct_case_retrieve_question(
-      question,
-      raw_question: raw_question,
-      conv_session: conv_session,
-      correlation_id: correlation_id,
-      companion_focus: companion_focus, episode: episode, scope_uris: entity_s3_uris
-    )
-    profile_count = self.class.companion_profile_count(retrieve_question, entity_sources)
+    case_text = companion_text_turn?(conv_session, correlation_id)
+    retrieve_question = if case_text
+      diagnosis = conv_session.diagnostic_turn_for(correlation_id)
+      companion_text_retrieve_question(question, diagnosis: diagnosis, episode: episode)
+    else
+      direct_case_retrieve_question(
+        question,
+        raw_question: raw_question,
+        conv_session: conv_session,
+        correlation_id: correlation_id,
+        companion_focus: companion_focus, episode: episode, scope_uris: entity_s3_uris
+      )
+    end
+    # Keep safety and evidence budgets based on the composed case when the
+    # search only carries the symptom terms and the active check.
+    profile_count = self.class.companion_profile_count(case_text ? question : retrieve_question, entity_sources)
     number_of_results = self.class.companion_retrieve_count(
       profile_count, companion_focus: companion_focus
     )
@@ -613,12 +619,17 @@ class BedrockRagService
       raw_question: raw_question
     )
     photo_evidence = Rag::ActivePhotoContext.generation_evidence(session_context)
+    rerank_question = if case_text
+      raw_question.presence || question
+    else
+      @companion_case_retrieve_question || question
+    end
     evidence_chunks = companion_evidence_chunks(
       applied.chunks,
       focus: companion_focus && profile_count == RagRetrievalProfile::PINNED_DOCUMENT_RESULTS,
       companion_turn: companion_turn,
       profile_count: profile_count,
-      question: @companion_case_retrieve_question || question
+      question: rerank_question
     )
     companion_chunks = companion_turn ? companion_assembled_chunks(evidence_chunks, episode: episode) : nil
     direct_turn = companion_turn && companion_generation_direct?
@@ -870,7 +881,12 @@ class BedrockRagService
     raw_answer = nil
     raw_turn = raw_question.presence || question
     diagnosis = conv_session.diagnostic_turn_for(correlation_id) if Rag::CheckOutcomeFlag.enabled? && conv_session.respond_to?(:diagnostic_turn_for)
-    retrieve_question = diagnosis ? diagnosis.focus_query(question) : question
+    case_text = direct && companion_text_turn?(conv_session, correlation_id)
+    retrieve_question = if case_text
+      companion_text_retrieve_question(question, diagnosis: diagnosis, episode: episode)
+    else
+      diagnosis ? diagnosis.focus_query(question) : question
+    end
     reference_turn = Rag::UnknownIdentityPublication.reference_request?(raw_turn)
     guidance = nil
     focus_empty = false
@@ -922,18 +938,16 @@ class BedrockRagService
 
       chunks = Array(retrieval[:chunks])
       enforce_phase2_retrieved_body!(chunks, correlation_id: query_correlation_id)
-      # The composed query also carries earlier observations. The order reads
-      # the technician's turn; the generation window does not grow.
+      # Rerank against the technician's turn within the existing generation window.
       if window.positive?
-        # The case photo snapshot already leads with the admitted message.
-        # Rerank the same window against that message without retrieving it again.
+        # The contextual photo and text queries each supply their own candidates.
         case_photo = Rag::CheckOutcomeFlag.enabled? && conv_session.is_a?(FieldCases::TurnContext) &&
           conv_session.admitted_photo_context&.correlation_id == query_correlation_id
         chunks = with_turn_candidates(
           chunks, raw_turn: raw_turn, question: question, entity_s3_uris: attempt_uris, entity_sources: entity_sources,
           force_entity_filter: force_entity_filter && index.zero?, vector: vector, attribution: attribution,
           correlation_id: query_correlation_id
-        ) unless case_photo
+        ) unless case_photo || case_text
         if chunks.any?
           chunks = Rag::CompanionCaseRecord.fresh_window(
             companion_candidate_order(chunks, question: raw_turn), window,
@@ -1947,6 +1961,22 @@ class BedrockRagService
     return unless Rag::TurnPerception.same_equipment_reply?(raw_question) && session
 
     session.same_work_question_for(correlation_id)
+  end
+
+  def companion_text_turn?(session, correlation_id)
+    Rag::CheckOutcomeFlag.enabled? && session.is_a?(FieldCases::TurnContext) &&
+      FieldCases::Payload.correlation_ok?(correlation_id, "text") && companion_generation_direct?
+  end
+
+  def companion_text_retrieve_question(question, diagnosis:, episode:)
+    parsed = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
+    check_text = Rag::AnswerContract.open_parts(parsed).first&.fetch("text")
+    search = diagnosis&.search
+    return search || question unless check_text
+
+    remaining = Rag::FollowupQueryRewriter::MAX_COMPOSED_CHARS - check_text.length - 1
+    search ||= question.to_s.first(remaining).rstrip
+    [ search, check_text ].join("\n")
   end
 
   def direct_case_retrieve_question(question, raw_question:, conv_session:, correlation_id:, companion_focus:, episode: nil, scope_uris: nil)

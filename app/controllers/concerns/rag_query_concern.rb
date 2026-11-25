@@ -35,7 +35,7 @@ module RagQueryConcern
                          :generation_context,
                          :generation_prompt_chars,
                          :context_truncated,
-                         :history_answer,
+                         :history_answer, :provenance_answer,
                          :companion_turn,
                          :companion_reason,
                          :companion_publication,
@@ -203,7 +203,12 @@ module RagQueryConcern
   end
 
   def reconcile_case_publication!(result, text)
-    return if text == result[:answer].to_s
+    original = result[:answer].to_s
+    if result[:photo_provenance_contract]
+      text = Rag::PhotoProvenance.strip(text)
+      original = Rag::PhotoProvenance.strip(original)
+    end
+    return if text == original
 
     recorded = Rag::CompanionCaseRecord.record(
       state: result[:case_evidence_before],
@@ -459,6 +464,8 @@ module RagQueryConcern
         sanitized_answer, pending_question, understanding, result
       )
     end
+    photo_episode = Rag::PhotoProvenance.episode_for(conv_session)
+    result[:photo_provenance_contract] = true if photo_episode
     attached = if result[:companion_turn]
       publish_companion_answer(
         sanitized_answer,
@@ -481,9 +488,11 @@ module RagQueryConcern
     end
     pending_question = companion_published_pending(pending_question, attached, conv_session) if result[:companion_turn] && !next_step
 
+    provenance_answer = attached.presented if photo_episode && Rag::PhotoProvenance.marked?(attached.presented)
     RagResult.new(
       success?:            true,
-      answer:              attached.presented,
+      answer:              provenance_answer ? Rag::PhotoProvenance.strip(provenance_answer) : attached.presented,
+      provenance_answer:   provenance_answer,
       citations:           result[:citations],
       retrieved_citations: result[:retrieved_citations],
       doc_refs:            result[:doc_refs],
@@ -518,7 +527,7 @@ module RagQueryConcern
       generation_context: result[:generation_context],
       generation_prompt_chars: result[:generation_prompt_chars],
       context_truncated: result[:context_truncated],
-      history_answer: attached.history,
+      history_answer: provenance_answer && attached.history ? Rag::PhotoProvenance.strip(attached.history) : attached.history,
       case_evidence: result[:case_evidence],
       case_outcome: result[:case_outcome],
       expected_case_revision: result[:expected_case_revision],

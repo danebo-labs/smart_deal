@@ -46,11 +46,12 @@ module Rag
       new(...).call
     end
 
-    def initialize(text:, sources:, technician_texts: [], manufacturer: nil)
+    def initialize(text:, sources:, technician_texts: [], manufacturer: nil, episode: nil, admitted_observation: nil)
       @text = text.to_s
       @sources = Array(sources)
       @technician_texts = Array(technician_texts)
       @manufacturer = manufacturer
+      @photo_provenance = PhotoProvenance.new(admitted_observation) if PhotoProvenance.active?(episode)
       @removed = []
       @reattributed = []
       @context = []
@@ -130,7 +131,12 @@ module Rag
       MAX_CARRY_PASSES.times do
         break unless @removed.any? { |item| %w[unverified_quote uncited_attribution].include?(item["reason"]) }
 
-        kept = lines.join("\n").scan(QUOTE_PATTERN).flatten.compact
+        kept = if @photo_provenance
+          lines.flat_map { |line| sentences(line).reject { |sentence| visual_claim?(sentence) } }
+            .join("\n").scan(QUOTE_PATTERN).flatten.compact
+        else
+          lines.join("\n").scan(QUOTE_PATTERN).flatten.compact
+        end
         break if kept.empty? || kept.sort == @context.sort
 
         @removed = @internal_removals.dup
@@ -371,6 +377,8 @@ module Rag
     end
 
     def drop_reason(sentence)
+      return "unverified_quote" if visual_claim?(sentence) && @photo_provenance.unverified_quote?(sentence)
+
       return nil if CompanionTurnPublication.not_loaded_sentence?(sentence)
       return "returns_unverifiable" if returns_unverifiable?(sentence)
       return nil if CompanionTurnPublication.technician_sentence?(sentence)
@@ -433,9 +441,18 @@ module Rag
       end
     end
 
+    def visual_claim?(sentence)
+      @photo_provenance && PhotoProvenance.marked?(sentence) && !sentence.match?(CITATION_PATTERN)
+    end
+
     def uncited_reason(sentence)
-      checks = documentary_quotes(sentence, QUOTE_PATTERN).map { |quoted, lead| verified?(quoted, @sources, lead) }
-      return "unverified_quote" if checks.any?(false)
+      visual = visual_claim?(sentence)
+      unverified = documentary_quotes(sentence, QUOTE_PATTERN).any? do |quoted, lead|
+        next false if visual && sentence[lead.length] == "«"
+
+        !verified?(quoted, @sources, lead)
+      end
+      return "unverified_quote" if unverified
       return nil unless CompanionTurnPublication.source_attribution?(sentence, @manufacturer)
       return nil if CompanionTurnPublication.source_absence?(sentence)
       return nil if CompanionTurnPublication.question_sentence?(sentence)
@@ -509,7 +526,9 @@ module Rag
           next
         end
         run = line[index..].to_s[/\A(?:[[:space:]]*\[\d+\])+/].to_s
-        unless citation_leads_next_sentence?(line, index, run)
+        photo_run = PhotoProvenance.trailing_markers(line[index..]) if @photo_provenance
+        run = photo_run || run
+        if photo_run || !citation_leads_next_sentence?(line, index, run)
           current << run
           index += run.length
         end

@@ -15,8 +15,8 @@ Cómo leer este documento:
 | --- | --- | --- |
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
-| F3 | La foto entra al caso con procedencia | Proyección y Retrieve verificados en el nuevo Paso 7. Procedencia visual publicada y continuidad pendientes |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline.** Nuevo Paso 7 no aceptado. Correcciones offline aplicadas: oferta materializada, cierre según la oferta, reparación solo de forma, reductor sin léxico en la ruta numerada, supersedes en el esquema numerado y rúbricas. Procedencia fotográfica pendiente de diseño. Nuevo Paso 7 pendiente de autorización. |
+| F3 | La foto entra al caso con procedencia | Proyección y Retrieve verificados en el nuevo Paso 7. Procedencia fotográfica declarada ([F]) y validada contra la observación guardada. Nuevo Paso 7 pendiente de autorización. |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline.** Nuevo Paso 7 no aceptado. Correcciones offline aplicadas: oferta materializada, cierre según la oferta, reparación solo de forma, reductor sin léxico en la ruta numerada, supersedes en el esquema numerado y rúbricas. Procedencia fotográfica declarada ([F]) y validada contra la observación guardada. Nuevo Paso 7 pendiente de autorización. |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -144,6 +144,14 @@ El patrón es «el modelo propone, Ruby valida y confirma»: hay un ledger como 
 **Instrucción central:** «Elige la comprobación que más ayuda a distinguir entre las causas que las fuentes asocian a este síntoma, con la evidencia del caso. Si la comprobación abierta ya no ayuda a distinguir, aplázala y di por qué, con una fuente o con lo que reportó el técnico. No repitas una pregunta por inercia».
 
 **Salida:** el texto y, cuando corresponda, una etiqueta final `<seguimiento>`. La ruta contextual siempre entrega en el mensaje de usuario las formas válidas para el turno que devuelve `NextStep`, con la referencia real si permite aplazar. `cerrar` no lleva pregunta.
+
+#### Procedencia publicada · Dueños y validación
+
+La ruta del contrato requiere `CheckOutcomeFlag.enabled?`, un `FieldCases::TurnContext` y `AnswerContract.active?` sobre el episodio materializado.
+
+- **Razonamiento** declara con `[F]` cada oración que describe lo visible cuando el turno trae `admitted_photo_context.accepted_observation`. Copia rótulos y lecturas del bloque visual, escribe la inferencia en otra oración y mantiene separadas las marcas `[F]` y `[n]`.
+- **Publicación** da prioridad a un `[n]` válido como `MANUAL_FACT`. Una oración `[F]` pasa a `VISUAL_OBSERVATION` si hay una observación admitida y cada número y cita entre «» aparece literalmente en alguno de sus campos `visible_text` u `observed_summary`. La comparación solo normaliza mayúsculas, espacios y acentos. Si no valida, `ProvenanceSegmenter` conserva la oración como `DANEBO_GUIDANCE` y captura el motivo. Una cita visual sin respaldo conserva el rechazo `unverified_quote` del control de citas. Una oración sin marca se publica como `DANEBO_GUIDANCE`.
+- La marca se elimina del texto y de las bandas publicadas. Ruby valida el borrador sin añadir rótulos ni lecturas. El episodio y la observación se pasan explícitamente a los validadores. Las reglas de procedencia de la ruta legada siguen vigentes.
 
 ### 3.6 NextStep (Decisión)
 
@@ -342,7 +350,7 @@ Una corrida por guion, sin reintento: Otis 29 y Thyssen B.
 
 **Se acepta cuando:**
 
-- Se cumplen los criterios de F3 (proyección fotográfica, un Retrieve, procedencia).
+- F3 conserva la proyección fotográfica y un solo Retrieve. Las bandas persistidas reflejan las declaraciones `[F]` validadas contra la observación admitida. Las citas y números visuales pasan la comprobación literal y los rechazos de procedencia quedan registrados. Se mide el porcentaje de oraciones marcadas que validan y se cuentan las oraciones visuales que llegaron sin marca.
 - Se cumplen I1–I8 en cada turno.
 - Pasan las rúbricas.
 - La etiqueta `<seguimiento>` es válida en el 90 % de los turnos o más.
@@ -846,6 +854,16 @@ RuboCop revisó 25 archivos Ruby sin infracciones. La batería incluye pruebas c
 En vivo se vuelve a medir si Otis T3 acredita `persists` con el síntoma original, el objetivo de la pregunta de Thyssen T2, los residuos como explicación más probable de la mejora, el referente del LED con la parte abierta y la latencia por turno. La procedencia fotográfica queda pendiente de diseño.
 
 Deuda del Paso 8. `check_with_operation` lee el turno para asignar `operation`. `ProvenanceSegmenter` y `CompanionClaimBacking` son léxicos. `CompanionApplicability` también lo es y deriva de los guiones (`LED_KIND`, `RESULT`, `MODE`, frases de persistencia y de fotocélula inactiva). Sus reglas restantes se retiran o se reemplazan por estado estructurado en el Paso 8.
+
+### F3 · Procedencia fotográfica declarada · 25-nov-2026
+
+- **Otis T1, Razonamiento.** El generador recibió la lectura de la consola en la secuencia 38 y aludió a ella sin copiar sus rótulos en la 40. La instrucción del bloque visual le pide declarar cada oración de observación y copiar los rótulos y las lecturas tal como se le entregan. Ruby no reconstruye su texto.
+- **Otis T3, `ProvenanceSegmenter`.** La descripción de la ranura de la secuencia 41 se publicó como orientación. Si el generador la declara con `[F]`, Publicación la clasifica mediante la marca y la lectura admitida, sin exigir coincidencia de palabras de la descripción con el resumen.
+- **Thyssen T4, `CompanionClaimBacking`.** La secuencia 40 citó el título guardado en la 21. El control de citas lo buscó en los manuales y retiró la oración con `unverified_quote`. Las citas entre «» de una oración declarada se contrastan con la observación admitida. La comprobación documental se conserva para `[n]`.
+
+El nuevo Paso 7 medirá el porcentaje de oraciones con `[F]` que pasan la validación y el número de oraciones visuales publicadas sin marca. Riesgo aceptado. Una inferencia marcada con `[F]` sin números ni citas puede quedar como observación visual.
+
+Deuda del Paso 8. `PHOTO_FRAME` y la cobertura de tokens permanecen en la ruta legada.
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 

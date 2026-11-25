@@ -1,0 +1,57 @@
+{
+  "otis-t3": {
+    "run": "20261125T164156Z",
+    "observation_sequence": 22,
+    "draft_sequence": 41,
+    "observation": {
+      "schema_version": 1,
+      "prompt_fingerprint": "4f62491874c8fea82d78632657e9adc93da80c69e40157eee98b5cfe972715d1",
+      "model_id": "claude-sonnet-5-5",
+      "canonical_component": "Guía inferior de puerta (umbral)",
+      "manufacturer": "UNKNOWN",
+      "model": "UNKNOWN",
+      "subsystem": "DOOR_OPERATOR",
+      "condition": "DEGRADED",
+      "visible_text": [],
+      "target_visible": null,
+      "relevance_to_goal": "uncertain",
+      "observed_summary": "En la foto se ve una ranura larga entre perfiles metálicos, con suciedad acumulada en el fondo: restos oscuros, algo de material anaranjado o marrón, fragmentos pequeños que parecen hojas y un objeto redondo claro."
+    },
+    "draft": "Según [1], el mensaje 0102 OpMode DTC aparece cuando la puerta no cierra en el tiempo programado al desaparecer DCL, DFC o DW, y sus parámetros son DCL (694) y RDCL (695). Según [2], DCL es el límite final de cierre de las puertas delanteras.\n\nComo referencia condicional, si la puerta del piso 3 es delantera, la señal a revisar sería DCL. Esto no está confirmado en este caso.\n\nLa foto muestra una ranura entre perfiles metálicos del umbral, con suciedad acumulada: restos oscuros, material anaranjado o marrón y fragmentos pequeños. No confirma que sea la guía que reportaste ni que se relacione con el 0102. Es solo una observación.\n\nSin el estado de DCL no puedo distinguir si el fallo viene de ese límite o de otra señal.\n\n<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Permitirá saber si DCL se activa al cerrar la puerta, lo que distingue un cierre incompleto de otra causa de reapertura.\" origen=\"terreno\">¿En qué estado observaste el límite final de cierre (DCL) de la puerta del piso 3 mientras intentaba cerrar?</seguimiento>"
+  },
+  "thyssen-t4": {
+    "run": "20261125T164422Z",
+    "observation_sequence": 21,
+    "draft_sequence": 40,
+    "observation": {
+      "schema_version": 1,
+      "prompt_fingerprint": "4f62491874c8fea82d78632657e9adc93da80c69e40157eee98b5cfe972715d1",
+      "model_id": "claude-sonnet-5-5",
+      "canonical_component": "Esquema de plugagem del tablero de comando",
+      "manufacturer": "UNKNOWN",
+      "model": "UNKNOWN",
+      "subsystem": "CONTROLLER_LOGIC",
+      "condition": "UNKNOWN",
+      "visible_text": [
+        "PLUGACAD DO Q DE COMANDO",
+        "PV-1",
+        "PV-2",
+        "PV-3",
+        "MO-1",
+        "MO6",
+        "MO-2",
+        "MO-5",
+        "RIB1",
+        "RIB2",
+        "ND1",
+        "ND2",
+        "ND3",
+        "MANUT"
+      ],
+      "target_visible": null,
+      "relevance_to_goal": "uncertain",
+      "observed_summary": "La imagen es una captura de pantalla de un esquema impreso en blanco y negro, con el título que parece decir «PLUGACAD DO Q DE COMANDO». Se ven bloques de bornes rotulados PV-1, PV-2, PV-3, MO-1, MO6, MO-2, MO-5, RIB1, RIB2, ND1, ND2, ND3 y MANUT."
+    },
+    "draft": "La lectura del técnico no coincide con lo documentado. Con la puerta cerrada y trabada midió 0 Vcc en RA-53/P28 respecto de RA-94/A-. La fuente indica \"RA-53 / P28 = +110 Vcc\" como punto de \"contato de engate do trinco, confirmando portas de pavimento fechada\" [4]. En cambio, \"RA-94/ A- = 0 VOLT\" es la referencia [5]. Es una referencia condicional: la fuente no detalla el estado de la puerta para ese valor, y no confirma la causa.\n\nLa foto muestra un esquema titulado «PLUGACAD DO Q DE COMANDO», con bloques PV-1, MO-1, RIB1, ND1 y MANUT. No se leen RA-53 ni P28, así que no confirma la relación con esta lectura.\n\nEl EA sigue, y esta lectura no lo explica por sí sola. Lo que falta es el estado del contacto de engate del trinco, que es quien entrega esa señal.\n\n<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Permite saber si el contacto de engate del trinco, que entrega la señal a P28, está en el estado que corresponde con la puerta cerrada y trabada, frente al 0 Vcc medido.\" origen=\"terreno\">¿Qué observó en el contacto de engate del trinco de ese piso con la puerta cerrada y trabada, en su posición y en su estado?</seguimiento>"
+  }
+}

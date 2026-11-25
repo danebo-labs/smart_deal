@@ -80,10 +80,10 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
 
   test "case 119 retires the superseded opening check and settles the photo check from current evidence" do
     capture = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/thyssen_b_case119_inputs.json").read)
-    run_diagnostic_thyssen(photo_continuation: true, capture: capture)
+    run_diagnostic_thyssen(photo_continuation: true, capture: capture, visual: f3_trace.fetch("thyssen-t4"))
   end
 
-  def run_diagnostic_thyssen(photo_continuation: false, capture: nil)
+  def run_diagnostic_thyssen(photo_continuation: false, capture: nil, visual: nil)
     ENV["FIELD_CHECK_OUTCOME"] = "true"
     manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
     chunks = JSON.parse(Rails.root.join("test/fixtures/field_companion/thyssen_ea_t4/chunks.json").read).fetch("rows")
@@ -115,7 +115,16 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       else
         diagnostic_thyssen_tool(message, number, diagnosis, quote, previous)
       end
-      cassette = Cassette.new(rows, @account.id, manual.canonical_uri, answer: draft, tool: tool)
+      photo_trace = visual if number == 4
+      retrieved_rows = rows
+      if photo_trace
+        captured_draft = photo_trace.fetch("draft")
+        visual_sentence = captured_draft.split("\n\n").second.split(". ").first
+        draft = captured_draft.sub("#{visual_sentence}.", "#{visual_sentence} [F].").sub("[4]", "[p9]").sub("[5]", "[p10]")
+        retrieved_rows = [ *rows, chunks.find { |row| row["page"] == 10 } ]
+      end
+      cassette = Cassette.new(retrieved_rows, @account.id, manual.canonical_uri, answer: draft, tool: tool,
+        vision: photo_trace ? trace_reading(photo_trace) : VISION)
       result = with_providers(cassette, image: photo_bytes) do
         if number == 4
           run_photo(manual, cassette, question: message, case_id: kase.id, image: photo_bytes)
@@ -133,6 +142,13 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       episode = Rag::ActiveEpisode.parse(kase.technical_state)
       turn = kase.field_turns.find_by!(sequence: number)
       published = turn.response.fetch("published_text")
+      if photo_trace
+        assert_includes published, "#{visual_sentence}."
+        assert_includes visual_segments(turn), "#{visual_sentence}."
+        assert_includes cassette.generator_prompt, Rag::CompanionDirectAnswer::PHOTO_PROVENANCE_INSTRUCTION
+        assert_not_includes turn.response.to_json, "[F]"
+        assert_not_includes turn.prompt_reply, "[F]"
+      end
       if capture && number == 2
         replies = episode.replies.select { |row| row["cid"] == turn.correlation_id }
         assert_equal %w[partial deferred], replies.pluck("state")
@@ -399,7 +415,9 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     assert_equal({ "vision" => 1 }, photo[:calls])
     assert_equal text[:pending].values_at("id", "parts"), photo[:pending].values_at("id", "parts")
     assert_equal Rag::PendingQuestion.question_in(photo[:answer]), photo[:pending].fetch("question")
-    assert_equal kase.field_turns.order(:sequence).last.correlation_id, photo[:pending].fetch("asked_cid")
+    turn = kase.field_turns.order(:sequence).last
+    assert_equal turn.correlation_id, photo[:pending].fetch("asked_cid")
+    assert_empty visual_segments(turn)
   end
 
   test "captured console and guide keep their own photo evidence across the Otis turns" do
@@ -412,10 +430,12 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     manual = KbDocument.create!(account: @account, s3_key: uri, display_name: source.fetch("title"), aliases: [])
     doc = { "content" => source.fetch("text"), "page" => 85, "chunk" => File.basename(source.fetch("uri")) }
     event = "Como referencia, la fila del evento 0102 dice «La puerta no fue capaz de cerrar (perdido DCL,DFC ó DW) dentro del tiempo permitido» [p85]."
+    guide = f3_trace.fetch("otis-t3")
+    guide_sentence = guide.fetch("draft").split("\n\n").third.split(". ").first
     drafts = [
-      "En la foto se leen los rótulos COR y CR en la pantalla.\n\n¿Qué evento aparece en el historial?",
+      "En la foto se lee «COR CR» en la pantalla [F].\n\n¿Qué evento aparece en el historial?",
       "Reportaste el evento 0102. #{event}",
-      "#{event}\n\nEn la foto se ven pequeños residuos sueltos.\n\n¿La hoja llega al cierre o se detiene antes?"
+      "#{event}\n\n#{guide_sentence} [F].\n\n¿La hoja llega al cierre o se detiene antes?"
     ]
     kase = nil
     photo_turns = []
@@ -423,7 +443,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     drafts.each.with_index(1) do |draft, number|
       input = captures.fetch("t#{number}")
       tool = input.fetch("tool").except("part_replies")
-      reading = readings.dig("otis_t#{number}", "reading")
+      reading = number == 3 ? trace_reading(guide) : readings.dig("otis_t#{number}", "reading")
       cassette = Cassette.new(doc, @account.id, manual.canonical_uri, answer: draft, tool: tool, vision: reading, fixture: fixture)
       args = { question: input.fetch("message"), case_id: kase&.id }
       result = with_providers(cassette) do
@@ -448,18 +468,22 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       assert_equal 1, cassette.generator_prompt.scan(/Photo Evidence/).length
       assert_equal 1, result[:calls].fetch("retrieve")
       assert_includes turn.response.dig("render", "visual_summary"), reading.fetch("summary")
-      assert turn.response.fetch("provenance").any? { |segment| segment["band"] == "VISUAL_OBSERVATION" }, turn.response.inspect
+      assert_not_empty visual_segments(turn), turn.response.inspect
+      assert_includes visual_segments(turn), "#{guide_sentence}." if number == 3
+      assert_not_includes turn.response.to_json, "[F]"
+      assert_not_includes turn.prompt_reply, "[F]"
     end
 
     context = FieldCases::TurnContext.build(kase.reload, focus: [])
     console, guide = photo_turns.map { |turn| context.case_photo_context_for(turn.correlation_id) }
     assert console.to_prompt.fetch("visible_text").any? { |line| line.include?("COR CR") }
-    assert_includes guide.to_prompt.fetch("summary"), "pequeños residuos sueltos"
+    assert_includes guide.to_prompt.fetch("summary"), "suciedad acumulada en el fondo"
     assert_equal guide.correlation_id, context.case_photo_context.correlation_id
     episode = Rag::ActiveEpisode.parse(context.active_episode)
     assert_includes Rag::DeclaredUnverified.open_codes(episode), "dcl"
     continuation = Rag::CompanionDirectAnswer.prepare(raw_question: "Se detiene antes", chunks: [], episode:, session: context)
     assert_includes continuation.user, "Turno 4 del técnico"
+    assert_not_includes continuation.user, Rag::CompanionDirectAnswer::PHOTO_PROVENANCE_INSTRUCTION
   end
 
   test "independent Thyssen A photo keeps schematic labels apart from the reported EA" do
@@ -470,7 +494,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     tool = TOOL.merge("assertions" => TOOL.fetch("assertions").reject { |row| row["span"] == "FDN Universal" })
     cassette = Cassette.new(photo_manual_row(24), @account.id, manual.canonical_uri, tool: tool, vision: reading,
       answer: "Reportaste que el display marca EA. La fuente dice «Falha de sinais» [p24].\n\n" \
-              "En la foto se leen los rótulos PV-1 y PV-2 del esquema.")
+              "En la foto se leen los rótulos PV-1 y PV-2 del esquema [F].")
     image = Stage1Live::THYSSEN_PHOTO.binread
     result = nil
     events = Rag::ValidationCapture.capture do
@@ -658,6 +682,19 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     end
     assert_includes message, quote
     tool
+  end
+
+  def visual_segments(turn)
+    turn.response.fetch("provenance").select { |row| row["band"] == "VISUAL_OBSERVATION" }.pluck("text")
+  end
+
+  def f3_trace
+    JSON.parse(Rails.root.join("test/fixtures/files/field_companion/f3_publication_trace.json").read)
+  end
+
+  def trace_reading(trace)
+    observation = trace.fetch("observation")
+    VISION.merge(observation).merge("summary" => observation.fetch("observed_summary"))
   end
 
   def photo_readings

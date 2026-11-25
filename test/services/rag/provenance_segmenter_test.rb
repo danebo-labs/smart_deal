@@ -216,7 +216,87 @@ class Rag::ProvenanceSegmenterTest < ActiveSupport::TestCase
     assert_not_includes source, "provenance_segments"
   end
 
+  test "an admitted guillemet label and reading support a declared observation" do
+    answer = "El visor AX1 muestra «bx2» y «24 V» [F]."
+    admitted = observation("visible_text" => [ "AX1", "BX2", "24  v" ])
+    with_photo_contract do |episode|
+      backing = Rag::CompanionClaimBacking.call(text: answer, sources: [], episode:, admitted_observation: admitted)
+      assert_empty backing.removed
+      assert_equal answer, backing.text
+      assert_equal({ "band" => "VISUAL_OBSERVATION", "text" => "El visor AX1 muestra «bx2» y «24 V»." },
+        declared_segment(backing.text, episode:, observation: admitted).sole)
+    end
+  end
+
+  test "an absent number is kept as guidance with a validation event" do
+    answer = "El visor marca 4 [F]."
+    with_photo_contract do |episode|
+      events = Rag::ValidationCapture.capture do
+        assert_equal({ "band" => "DANEBO_GUIDANCE", "text" => "El visor marca 4." },
+          declared_segment(answer, episode:, observation: observation("visible_text" => [ "24 V" ])).sole)
+      end
+      event = events.find { |entry| entry["kind"] == "photo_provenance_rejected" }
+      assert_equal [ "unverified_number", "El visor marca 4." ], event.values_at("reason", "sentence")
+    end
+  end
+
+  test "the contract needs an admitted observation and an explicit declaration" do
+    answer = "La foto muestra ZX3."
+    admitted = observation("visible_text" => [ "ZX3" ])
+    assert_equal "VISUAL_OBSERVATION", segment(answer, observation: admitted).sole["band"]
+
+    with_photo_contract do |episode|
+      assert_equal({ "band" => "DANEBO_GUIDANCE", "text" => answer },
+        declared_segment("La foto muestra ZX3 [F].", episode:, observation: nil).sole)
+      assert_equal({ "band" => "DANEBO_GUIDANCE", "text" => answer },
+        declared_segment(answer, episode:, observation: admitted).sole)
+    end
+  end
+
+  test "a resolved manual marker takes precedence and the photo marker is removed" do
+    with_photo_contract do |episode|
+      segments = declared_segment("El manual describe el equipo. [1] [F] Falta confirmarlo.",
+        episode:, observation: nil, citations: cite(1))
+      assert_equal %w[MANUAL_FACT DANEBO_GUIDANCE], segments.pluck("band")
+      assert_equal [ "El manual describe el equipo.", "Falta confirmarlo." ], segments.pluck("text")
+    end
+  end
+
+  test "a marked guillemet quote absent from the reading is unverified even if the manual contains it" do
+    text = "Se lee «ZX3» [F]."
+    with_photo_contract do |episode|
+      backing = Rag::CompanionClaimBacking.call(text:, episode:,
+        sources: [ { "content" => "ZX3" } ], admitted_observation: observation("visible_text" => [ "BX2" ]))
+      assert_empty backing.text
+      assert_equal [ "unverified_quote" ], backing.removed.pluck("reason")
+    end
+  end
+
+  test "a claim can use an accent and spacing normalized literal from the observed summary" do
+    answer = "El rótulo dice «REVISIÓN  TÉCNICA». [F] Puede ser un aviso."
+    admitted = observation.merge("observed_summary" => "El rótulo dice revisión técnica.")
+    with_photo_contract do |episode|
+      backing = Rag::CompanionClaimBacking.call(text: answer, sources: [], episode:, admitted_observation: admitted)
+      assert_empty backing.removed
+      assert_equal %w[VISUAL_OBSERVATION DANEBO_GUIDANCE], declared_segment(backing.text, episode:, observation: admitted).pluck("band")
+      assert Rag::CompanionTurnPublication.call(text: backing.text, sources: [],
+        photo_provenance: Rag::PhotoProvenance.new(admitted)).accepted?
+    end
+  end
+
   private
+
+  def with_photo_contract
+    previous = ENV["FIELD_CHECK_OUTCOME"]
+    ENV["FIELD_CHECK_OUTCOME"] = "true"
+    yield Rag::ActiveEpisode.new.tap { |episode| episode.qc = Rag::AnswerContract::VERSION }
+  ensure
+    ENV["FIELD_CHECK_OUTCOME"] = previous
+  end
+
+  def declared_segment(answer, episode:, observation:, citations: [])
+    Rag::ProvenanceSegmenter.call(answer:, citations:, episode:, admitted_observation: observation, visual_observation: observation)
+  end
 
   def segment(answer, citations: [], observation: nil)
     Rag::ProvenanceSegmenter.call(answer: answer, citations: citations, visual_observation: observation)

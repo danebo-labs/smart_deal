@@ -55,6 +55,9 @@ module Rag
     PHOTO_READING_FOLLOWUP = <<~TEXT.strip
       Si este turno incluye un esquema y una lectura de terreno, separa la lectura y su condición de lo que muestra la imagen. Si la lectura no concuerda con la señal documentada y falta el estado del componente que entrega esa señal, prioriza preguntar qué observó o ya comprobó el técnico en ese componente, bajo la misma condición. Usa seguimiento de terreno. Distingue ese componente de los puntos que solo alimentan el circuito. No transformes su función documentada en una nueva medición ni le pidas repetir la lectura. Si el técnico ya informó el resultado funcional, aplica el cierre.
     TEXT
+    PHOTO_PROVENANCE_INSTRUCTION = "Termina cada oración que describe lo visible en esta foto con [F] antes del signo final. " \
+      "Copia los rótulos y las lecturas tal como aparecen en este bloque. Usa [F] y [n] en oraciones distintas. " \
+      "Escribe cada inferencia en otra oración, sin [F].".freeze
     HISTORICAL_MARKER = /\[\d+\]/
     ASLEEP_STATUS = [ 500, 502, 503, 504, 529 ].freeze
 
@@ -148,17 +151,22 @@ module Rag
         technician_turn = session.case_turn_number(correlation_id) if contextual
         technician_turn ||= turns.count { |turn| turn[:role] == "user" } + 1
         referent = CompanionSequence.referent_context(raw_question, episode)
+        visual_block = photo_evidence
+        if PhotoProvenance.episode_for(session, episode) && (admitted = session.admitted_photo_context)&.accepted_observation
+          visual_block = [ photo_evidence.presence || admitted.generation_block(include_unconfirmed: true),
+                           PHOTO_PROVENANCE_INSTRUCTION ].compact.join("\n")
+        end
         case_context = if session.is_a?(FieldCases::TurnContext)
           SessionContextBuilder.companion_case(SessionContextBuilder.companion_episode(session, episode), {}, session: session,
                                                   correlation_id: correlation_id,
-                                                  include_photo: !CheckOutcomeFlag.enabled? || photo_evidence.blank?)
+                                                  include_photo: !CheckOutcomeFlag.enabled? || visual_block.blank?)
         end
         parameter_review = CompanionParameterReview.build(question: raw_question, episode: episode, chunks: merged)
         carry = "Pregunta del mismo caso que quedó sin responder: #{unresolved_question}" if unresolved_question.present?
         history, omitted = fit_history(turns, budget: HISTORY_MAX_CHARS - case_context.to_s.length)
         continuation = ProcedureContinuation.prompt(history: history, chunks: merged, question: raw_question, episode: episode)
         context = [
-          continuation, carry, reference_context, referent, case_context, parameter_review&.prompt, photo_evidence
+          continuation, carry, reference_context, referent, case_context, parameter_review&.prompt, visual_block
         ].compact_blank.join("\n\n")
         outcome = (CheckOutcome.current(episode: episode, session: session, correlation_id: correlation_id) if CheckOutcomeFlag.enabled?)
         diagnosis = session.diagnostic_turn_for(correlation_id) if CheckOutcomeFlag.enabled? && session.respond_to?(:diagnostic_turn_for)

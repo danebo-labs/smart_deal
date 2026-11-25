@@ -12,6 +12,7 @@ module Rag
     DOMINANCE_RATIO = 0.5
     VISUAL_KEYS = %w[canonical_component manufacturer model].freeze
     SENTENCE_END = /[.!?](?=\s|\z)/
+    DECLARED_SENTENCE_END = /#{SENTENCE_END}|[.!?](?=#{PhotoProvenance::MARKER})/
     FALSE_MANUAL_LABEL = /según el manual\s*:\s*/i
     LEADING_MANUAL_LABEL = /\A\s*según el manual\b\s*:?\s*/i
     MARKER_ONLY = /\A(?:\s*\[\d+\])+\s*\z/
@@ -27,20 +28,21 @@ module Rag
       \bse\ ven\b
     /x
 
-    def self.call(answer:, citations:, visual_observation: nil)
-      new(answer:, citations:, visual_observation:).call
+    def self.call(answer:, citations:, visual_observation: nil, episode: nil, admitted_observation: nil)
+      new(answer:, citations:, visual_observation:, episode:, admitted_observation:).call
     end
 
-    def initialize(answer:, citations:, visual_observation:)
+    def initialize(answer:, citations:, visual_observation:, episode:, admitted_observation:)
       @answer = answer.to_s
       @citations = Array(citations)
       @visual_observation = visual_observation
+      @photo_provenance = PhotoProvenance.new(admitted_observation) if PhotoProvenance.active?(episode)
       @processor = Bedrock::CitationProcessor.new
     end
 
     def call
       numbers = citation_numbers
-      fields = observation_fields
+      fields = observation_fields unless @photo_provenance
       split_sentences(@answer).filter_map { |sentence| segment_for(sentence, numbers, fields) }
     end
 
@@ -56,8 +58,19 @@ module Rag
 
     def classify(sentence, numbers, fields)
       return MANUAL_FACT if cited?(sentence, numbers)
+      return classify_declared_photo(sentence) if @photo_provenance
       return VISUAL_OBSERVATION if visual?(sentence, fields) || framed_photo_evidence?(sentence)
 
+      DANEBO_GUIDANCE
+    end
+
+    def classify_declared_photo(sentence)
+      return DANEBO_GUIDANCE unless PhotoProvenance.marked?(sentence)
+
+      rejection = @photo_provenance.rejection(sentence)
+      return VISUAL_OBSERVATION if rejection.nil?
+
+      ValidationCapture.record("photo_provenance_rejected", "reason" => rejection, "sentence" => PhotoProvenance.strip(sentence))
       DANEBO_GUIDANCE
     end
 
@@ -129,6 +142,7 @@ module Rag
     end
 
     def present_text(sentence, band)
+      sentence = PhotoProvenance.strip(sentence) if @photo_provenance
       text = @processor.strip_resolved_markers(sentence, @citations).to_s
       unless band == MANUAL_FACT
         text = text.sub(LEADING_MANUAL_LABEL, "")
@@ -151,10 +165,15 @@ module Rag
       quoted = line.to_enum(:scan, CompanionTurnPublication::QUOTE_PATTERN).map { Regexp.last_match.then { |m| m.begin(0)...m.end(0) } }
       parts = []
       start = 0
-      line.to_enum(:scan, SENTENCE_END).each do
+      sentence_end = @photo_provenance ? DECLARED_SENTENCE_END : SENTENCE_END
+      line.to_enum(:scan, sentence_end).each do
         finish = Regexp.last_match.end(0)
-        next if quoted.any? { |span| span.cover?(finish - 1) }
+        next if finish <= start || quoted.any? { |span| span.cover?(finish - 1) }
 
+        if @photo_provenance
+          markers = PhotoProvenance.trailing_markers(line[finish..])
+          finish += markers.length if markers
+        end
         parts << line[start...finish]
         start = finish
       end

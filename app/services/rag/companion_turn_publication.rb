@@ -46,7 +46,7 @@ module Rag
 
     class << self
       def call(text:, sources:, stop_reason: nil, technician_texts: [], manufacturer: nil,
-               guarded_text: nil, guards: [], locale: :es)
+               guarded_text: nil, guards: [], locale: :es, photo_provenance: nil)
         body = text.to_s
         published = guarded_text.nil? ? body : guarded_text.to_s
         reasons = []
@@ -55,7 +55,7 @@ module Rag
         delivered = Array(sources)
 
         reasons.concat(source_reasons(body, delivered))
-        quotes.concat(quote_findings(body, delivered, technician_texts, reasons))
+        quotes.concat(quote_findings(body, delivered, technician_texts, reasons, photo_provenance))
         reasons.concat(attribution_reasons(body, manufacturer, comparison: {
           quotes: quotes.pluck("text"), technician_texts: technician_texts, sources: delivered.select { |source| citable_source?(source) }
         }))
@@ -151,10 +151,16 @@ module Rag
         applicability.empty? || %w[compatible neutral].include?(applicability)
       end
 
-      def quote_findings(text, sources, technician_texts, reasons)
+      def quote_findings(text, sources, technician_texts, reasons, photo_provenance)
         found = []
-        context = text.to_s.scan(QUOTE_PATTERN).flatten.compact
-        companion_fragments(text).each do |fragment|
+        fragments = companion_fragments(text, photo_markers: photo_provenance.present?)
+        context_text = if photo_provenance
+          fragments.reject { |fragment| !fragment.match?(CITATION_PATTERN) && PhotoProvenance.marked?(fragment) }.join("\n")
+        else
+          text.to_s
+        end
+        context = context_text.scan(QUOTE_PATTERN).flatten.compact
+        fragments.each do |fragment|
           next if not_loaded_notice?(fragment)
 
           numbers = fragment.scan(CITATION_PATTERN).flatten.map(&:to_i).uniq
@@ -162,6 +168,10 @@ module Rag
           fragment.to_enum(:scan, QUOTE_PATTERN).map { Regexp.last_match }.each do |quote_match|
             quoted = quote_match.captures.compact.first.to_s
             next if quoted.strip.empty?
+            if photo_provenance && numbers.empty? && quote_match[1] && PhotoProvenance.marked?(fragment)
+              reasons << reason("R2", quoted) unless photo_provenance.backs_quote?(quoted)
+              next
+            end
             if technician_framed?(fragment)
               lead = fragment[0...quote_match.begin(0)].to_s
               documentary = documentary_quote(quoted, pool, lead, context)
@@ -378,7 +388,7 @@ module Rag
       # end follows the closer. A [n] run then goes to one side only: it stays
       # with the fragment just closed, unless the same line continues in
       # lowercase, in which case the whole run introduces the next fragment.
-      def companion_fragments(text)
+      def companion_fragments(text, photo_markers: false)
         body = text.to_s
         parts = []
         current = +""
@@ -392,9 +402,10 @@ module Rag
             next unless closes_quote?(quote, char)
 
             quote = nil
-            next unless sentence_quote?(current) && boundary_at?(body, index)
+            next unless sentence_quote?(current) &&
+              (boundary_at?(body, index) || (photo_markers && PhotoProvenance.trailing_markers(body[index..])))
 
-            current, index = assign_marker_run(parts, current, body, index)
+            current, index = assign_marker_run(parts, current, body, index, photo_markers: photo_markers)
             next
           end
           if (opened = opening_quote(char))
@@ -408,10 +419,14 @@ module Rag
             current = +""
             index += 1
             index += 1 while index < body.length && body[index].match?(/[\n!?]/)
+            if photo_markers && (markers = PhotoProvenance.trailing_markers(body[index..]))
+              parts[-1] += markers
+              index += markers.length
+            end
             next
           end
-          if char == "." && boundary_period?(body, index)
-            current, index = assign_marker_run(parts, current, body, index + 1)
+          if char == "." && (boundary_period?(body, index) || (photo_markers && PhotoProvenance.trailing_markers(body[(index + 1)..])))
+            current, index = assign_marker_run(parts, current, body, index + 1, photo_markers: photo_markers)
             next
           end
           current << char
@@ -481,7 +496,13 @@ module Rag
 
       # The whole run moves together. Lowercase on the marker's own line
       # sends it forward; a capital, a new line, or the end leaves it behind.
-      def assign_marker_run(parts, current, body, index)
+      def assign_marker_run(parts, current, body, index, photo_markers:)
+        photo_run = PhotoProvenance.trailing_markers(body[index..]) if photo_markers
+        if photo_run
+          parts << "#{current}#{photo_run}"
+          return [ +"", index + photo_run.length ]
+        end
+
         run = marker_run(body, index)
         if run.empty?
           parts << current

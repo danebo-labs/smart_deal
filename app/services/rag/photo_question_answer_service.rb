@@ -98,10 +98,13 @@ module Rag
       # Same rule as RagController#ask: bands are fixed before sources are hidden.
       # Provenance uses the accepted observation captured for this turn.
       # It does not re-read FieldPhoto.visual_observation after generation.
+      episode         = PhotoProvenance.episode_for(@session_snapshot)
       segments        = Rag::ProvenanceSegmenter.call(
-        answer: result.answer,
+        answer: result.provenance_answer || result.answer,
         citations: raw_citations,
-        visual_observation: @accepted_observation
+        visual_observation: @accepted_observation,
+        episode: episode,
+        admitted_observation: (@session_snapshot.admitted_photo_context&.accepted_observation if episode)
       )
       sources_visible = Rag::SourcesVisibility.enabled?
       answer          = sources_visible ? result.answer : processor.strip_resolved_markers(result.answer, raw_citations)

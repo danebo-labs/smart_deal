@@ -187,7 +187,7 @@ class RagController < ApplicationController
       sources_visible = Rag::SourcesVisibility.enabled?
       # Classify while [n] still resolves against this turn's citations. The
       # segments travel even when the browser receives citations: [].
-      provenance_segments = provenance_segments_for(result, raw_citations)
+      provenance_segments = provenance_segments_for(result, raw_citations, conv_session)
       marker_free_answer = citation_processor.strip_resolved_markers(result.answer, raw_citations)
       answer_text = sources_visible ? result.answer : marker_free_answer
     end
@@ -719,11 +719,14 @@ class RagController < ApplicationController
     @citation_processor ||= Bedrock::CitationProcessor.new
   end
 
-  def provenance_segments_for(result, citations)
+  def provenance_segments_for(result, citations, session)
+    episode = Rag::PhotoProvenance.episode_for(session)
     Rag::ProvenanceSegmenter.call(
-      answer: result.answer,
+      answer: result.provenance_answer || result.answer,
       citations: citations,
-      visual_observation: turn_visual_observation(result)
+      visual_observation: (turn_visual_observation(result) unless episode),
+      episode: episode,
+      admitted_observation: (session.admitted_photo_context&.accepted_observation if episode)
     )
   end
 

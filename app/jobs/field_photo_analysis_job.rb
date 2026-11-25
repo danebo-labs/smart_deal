@@ -681,8 +681,18 @@ class FieldPhotoAnalysisJob < ApplicationJob
       answer = next_step.publish(answer, locale: @case_photo.turn.locale) if next_step
     end
     citations = rag_answer&.dig(:citations) || []
-    provenance = rag_answer&.dig(:provenance_segments) ||
-      Rag::ProvenanceSegmenter.call(answer: answer, citations: citations, visual_observation: observation)
+    provenance = rag_answer&.dig(:provenance_segments)
+    unless provenance
+      episode = Rag::PhotoProvenance.episode_for(context)
+      provenance = Rag::ProvenanceSegmenter.call(
+        answer: answer, citations: citations, visual_observation: observation, episode: episode,
+        admitted_observation: (context.admitted_photo_context&.accepted_observation if episode)
+      )
+      if episode
+        answer = Rag::PhotoProvenance.strip(answer)
+        summary = Rag::PhotoProvenance.strip(summary)
+      end
+    end
     saved = @case_photo.publish(answer:, citations:, provenance:, context:, visual_summary: summary,
                                 pending_question: rag_answer&.dig(:pending_question), next_step: next_step)
     if saved.invalid?

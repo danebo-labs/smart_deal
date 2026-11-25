@@ -1931,10 +1931,11 @@ class BedrockRagService
     @companion_case_correlation_id = correlation_id
   end
 
-  def attach_direct_case!(result, chunks, correlation_id)
+  def attach_direct_case!(result, chunks, correlation_id, photo_episode: nil)
     return result unless @companion_direct_turn
 
     published = result[:route_outcome].to_s == "abstained" ? "" : result[:answer].to_s
+    published = Rag::PhotoProvenance.strip(published) if photo_episode
     outcome = result[:route_outcome].to_s == "abstained" ? "abstained" : "published"
     recorded = Rag::CompanionCaseRecord.record(
       state: @companion_case_before,
@@ -2532,6 +2533,8 @@ class BedrockRagService
       )
       diagnosis = conv_session.diagnostic_turn_for(correlation_id) if next_step
     end
+    photo_episode = Rag::PhotoProvenance.episode_for(conv_session, diagnostic_episode || episode)
+    admitted_observation = conv_session.admitted_photo_context&.accepted_observation if photo_episode
     structured_followup = next_step.present? || field.present? || outcome&.followup_parts.present?
     @companion_followup = nil
     if field
@@ -2602,7 +2605,8 @@ class BedrockRagService
       end
       extracted = restore_conditional_procedure(extracted, sources, technician_texts)
       backing = Rag::CompanionClaimBacking.call(
-        text: extracted, sources: sources, technician_texts: technician_texts, manufacturer: manufacturer
+        text: extracted, sources: sources, technician_texts: technician_texts, manufacturer: manufacturer,
+        episode: photo_episode, admitted_observation: admitted_observation
       )
       record_companion_claim_backing(backing)
       extracted = backing.text
@@ -2642,6 +2646,7 @@ class BedrockRagService
       stop_reason: stop_reason,
       technician_texts: technician_texts,
       manufacturer: manufacturer,
+      photo_provenance: (Rag::PhotoProvenance.new(admitted_observation) if photo_episode),
       guards: [
         { "name" => "answer_safety", "before" => extracted, "after" => safety },
         { "name" => "citation_attribution", "before" => safety, "after" => guarded }
@@ -2702,7 +2707,9 @@ class BedrockRagService
         notice = I18n.t("rag.controller_reference_boundary", locale: locale)
         result[:answer] = [ result[:answer], notice ].join("\n\n")
       elsif result[:citations].empty? && !@companion_followup&.valid?
-        result[:route_outcome] = :abstained unless published_photo_observation?(result[:answer], visual_observation)
+        unless published_photo_observation?(result[:answer], visual_observation, episode: photo_episode, admitted_observation:)
+          result[:route_outcome] = :abstained
+        end
       else
         notice = I18n.t("rag.controller_reference_boundary", locale: locale)
         if parameter_review
@@ -2739,7 +2746,7 @@ class BedrockRagService
       publish_next_step!(result, selected, citations: citations, question: question, passages: passages, locale: locale)
     end
     capture_cited_sources(result[:citations])
-    attach_direct_case!(result, chunks, correlation_id)
+    attach_direct_case!(result, chunks, correlation_id, photo_episode: photo_episode)
     result
   end
 
@@ -2763,10 +2770,10 @@ class BedrockRagService
 
   # This answer has already cleared safety and the reference filter. The
   # visual observation can stand on its own when no manual fact is published.
-  def published_photo_observation?(answer, observation)
-    return false if observation.nil?
+  def published_photo_observation?(answer, observation, episode:, admitted_observation:)
+    return false if observation.nil? && admitted_observation.nil?
 
-    Rag::ProvenanceSegmenter.call(answer: answer, citations: [], visual_observation: observation)
+    Rag::ProvenanceSegmenter.call(answer: answer, citations: [], visual_observation: observation, episode:, admitted_observation:)
       .any? { |segment| segment["band"] == Rag::ProvenanceSegmenter::VISUAL_OBSERVATION }
   end
 

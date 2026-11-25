@@ -28,10 +28,11 @@ module Rag
       @locale = locale
       @unconfirmed_reference = unconfirmed_reference
       @episode = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
-      @offer = self.class.offer(episode: @episode, outcome: outcome, diagnosis: diagnosis)
+      evidence = self.class.indexed_evidence(@episode, @cid, @photo_context)
+      @offer = self.class.offer(episode: @episode, outcome: outcome, diagnosis: diagnosis, evidence: evidence)
     end
 
-    def self.offer(episode:, outcome:, diagnosis:)
+    def self.offer(episode:, outcome:, diagnosis:, evidence: nil)
       episode = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
       required = AnswerContract.required_checks(episode)
       active = required.find { |check| check["question_id"] == episode.pending_question&.dig("id") }
@@ -39,7 +40,6 @@ module Rag
       actions = []
       actions << "repetir" if active || previous
       actions << "nueva" if required.empty?
-      actions << "cerrar" if closable?(diagnosis, required)
 
       candidate = "#{active['question_id']}.#{active['part_id']}" if required.one? && active
       if candidate
@@ -52,9 +52,22 @@ module Rag
           defer = candidate
         end
       end
+      actions << "cerrar" if closable?(diagnosis, required)
 
       { actions: actions, defer: defer, required: required, active: active, previous: previous,
-        candidate: candidate, deferral_rejection: rejection }
+        candidate: candidate, deferral_rejection: rejection, evidence: Array(evidence) }
+    end
+
+    # Observations selected on this turn, then the admitted photo's labels.
+    # The offer block and the deferral check share this order.
+    def self.indexed_evidence(episode, correlation_id, photo_context = nil)
+      episode = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
+      cid = correlation_id.to_s
+      rows = Array(episode.observations).filter_map do |row|
+        text = row["text"].to_s.squish
+        text if text.present? && row["correlation_id"].to_s == cid
+      end
+      (rows + photo_labels(photo_context)).uniq
     end
 
     def call(field)
@@ -64,14 +77,28 @@ module Rag
         ValidationCapture.record(
           "companion_followup", "correlation_id" => @cid, "question" => field&.question, "accepted" => reason.nil?, "reason" => reason,
           "action" => decision.action.to_s, "dropped_body_questions" => field&.dropped_body_questions,
-          "deferral_sources" => (deferral_sources(field.reason_for_switch) if decision.deferral&.dig("src") == "manual")
+          "deferral_sources" => (recorded_sources(field) if decision.deferral&.dig("src") == "manual")
         )
       end
       decision
     end
 
     def self.closable?(diagnosis, required)
-      diagnosis&.cleared_in_test? && required.empty?
+      return false unless diagnosis&.cleared_in_test?
+      return required.empty? unless CheckOutcomeFlag.enabled?
+
+      required.none? { |check| check["purpose"] == "safety" }
+    end
+
+    def self.photo_labels(photo_context)
+      return [] unless photo_context
+
+      labels = photo_context.observed_labels if photo_context.respond_to?(:observed_labels)
+      if Array(labels).empty? && photo_context.respond_to?(:accepted_observation) &&
+          (observation = photo_context.accepted_observation)
+        labels = ActivePhotoContext.generation_labels(observation["visible_text"])
+      end
+      Array(labels).filter_map { |text| text.to_s.squish.presence }
     end
 
     private
@@ -106,7 +133,7 @@ module Rag
         check = @offer[:active]
         return [ nil, "same_check" ] if field.question == check["text"]
 
-        evidence = backing(field.reason_for_switch)
+        evidence = backing(field)
         return [ nil, "unsupported_deferral" ] unless evidence
 
         prior_cid = check["asked_cid"] || @outcome&.required&.find { |row| row["part_id"] == check["part_id"] }&.dig("asked_cid")
@@ -140,24 +167,53 @@ module Rag
       error ? [ nil, error ] : [ decision, nil ]
     end
 
-    def backing(why)
+    def backing(field)
+      why = field.reason_for_switch
       return unless why.present? && why.length <= PendingQuestion::MAX_WHY_CHARS
+      return indexed_backing(field) if CheckOutcomeFlag.enabled? && field.evidence.present?
+      return manual_backing(field) if CheckOutcomeFlag.enabled?
+      return manual_backing(field) if deferral_sources(why).any?
 
-      manual = deferral_sources(why).first
-      return manual.except("number").merge("src" => "manual") if manual
+      literal_backing(why)
+    end
 
+    def indexed_backing(field)
+      index = Integer(field.evidence, exception: false)
+      text = @offer[:evidence].to_a[index - 1] if index&.positive?
+      return unless text
+
+      located(text)
+    end
+
+    def manual_backing(field)
+      cited = field.numbers.presence || field.reason_for_switch.to_s.scan(FollowupQuestion::CITATION).flatten
+      source = deferral_sources(cited.map { |number| "[#{number}]" }.join).first
+      source.except("number").merge("src" => "manual") if source
+    end
+
+    def literal_backing(why)
       fragments = why.scan(/«([^»]+)»|“([^”]+)”/).flatten.compact
       fragments = [ why ] if fragments.empty?
       fragments.each do |fragment|
-        start = @texts.first.to_s.index(fragment)
-        return { "src" => "technician", "a" => start, "b" => start + fragment.length } if start
-
-        photo = @photo_context&.reply_span(fragment)
-        if photo
-          return { "src" => "photo", "a" => photo.fetch(:a), "b" => photo.fetch(:b), "photo_cid" => @photo_context.correlation_id }
-        end
+        found = located(fragment)
+        return found if found
       end
       nil
+    end
+
+    def located(fragment)
+      start = @texts.first.to_s.index(fragment)
+      return { "src" => "technician", "a" => start, "b" => start + fragment.length } if start
+
+      photo = @photo_context&.reply_span(fragment)
+      return unless photo
+
+      { "src" => "photo", "a" => photo.fetch(:a), "b" => photo.fetch(:b), "photo_cid" => @photo_context.correlation_id }
+    end
+
+    def recorded_sources(field)
+      cited = field.numbers.presence || field.reason_for_switch.to_s.scan(FollowupQuestion::CITATION).flatten
+      deferral_sources(cited.map { |number| "[#{number}]" }.join)
     end
 
     def deferral_sources(why)

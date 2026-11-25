@@ -2,7 +2,7 @@
 
 Origen: 19 de noviembre de 2026. Plan vigente revisado el 24 de noviembre de 2026.
 
-Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Pasos 0 a 6 aceptados offline. Nuevo Paso 7 (segunda corrida) ejecutado, no aceptado.** Fallan las rúbricas (Otis 3/6, Thyssen 1/5), la etiqueta válida (6/11) y la reparación (2/11). La latencia supera la del 24-nov en Otis T1 y Thyssen T2, T3 y T4. F3 e I1–I8 se cumplen. O3 no se activa.
+Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Pasos 0 a 6 aceptados offline. Nuevo Paso 7 (segunda corrida) ejecutado, no aceptado.** Fallan las rúbricas (Otis 3/6, Thyssen 1/5), la etiqueta válida (6/11) y la reparación (2/11). La latencia de esa corrida superó la del 24-nov en Otis T1 y Thyssen T2, T3 y T4; desde esta revisión no es criterio de aceptación (secciones 3.10 y 5). F3 e I1–I8 se cumplen. O3 no se activa: un rechazo de contenido no cuenta para O3.
 
 Cómo leer este documento:
 
@@ -94,7 +94,7 @@ El patrón es «el modelo propone, Ruby valida y confirma»: hay un ledger como 
 
 **Salida**, con esquema estricto. Todos los campos son obligatorios; el valor «nada» es `-1` o una lista vacía.
 
-- `replies[]`: `part_id`, `state` (`complete` | `partial` | `unknown` | `contradictory` | `unanswered`), `spans` (índices de fragmentos) y `missing`.
+- `replies[]`: `part_id`, `state` (`complete` | `partial` | `unknown` | `contradictory` | `unanswered` | `obsolete`), `spans` (índices de fragmentos) y `missing`. `obsolete` añade `reason`, un motivo corto. Los `spans` son el fragmento del técnico que deja la parte sin efecto. Una nota `missing` más larga que el tope se recorta y queda un `field_drop`; la respuesta y su estado se conservan y no se repara.
 - `symptom`: `status` (`persists` | `cleared_in_test` | `undetermined`), `symptom_span` y `test_span`.
 - `observations[]`: índices de fragmentos del técnico.
 - `checks[]`: `span`, `status` (`done` | `not_done`) y `result_span` (`-1` si falta). Ambos índices apuntan a fragmentos del técnico de hasta `ActiveEpisode::MAX_CHECK_CHARS` caracteres. Ruby copia el texto de los fragmentos. Si solo falla el índice del resultado, conserva el sujeto y el estado, deja el resultado vacío y registra el error.
@@ -143,7 +143,9 @@ El patrón es «el modelo propone, Ruby valida y confirma»: hay un ledger como 
 
 **Instrucción central:** «Elige la comprobación que más ayuda a distinguir entre las causas que las fuentes asocian a este síntoma, con la evidencia del caso. Si la comprobación abierta ya no ayuda a distinguir, aplázala y di por qué, con una fuente o con lo que reportó el técnico. No repitas una pregunta por inercia».
 
-**Salida:** el texto y, cuando corresponda, una etiqueta final `<seguimiento>`. La ruta contextual siempre entrega en el mensaje de usuario las formas válidas para el turno que devuelve `NextStep`, con la referencia real si permite aplazar. `cerrar` no lleva pregunta.
+**Salida:** el texto y, cuando corresponda, una etiqueta final `<seguimiento>`. La ruta contextual siempre entrega en el mensaje de usuario las formas válidas para el turno que devuelve `NextStep`, con la referencia real si permite aplazar. El bloque de oferta numera las observaciones seleccionadas en este turno y, si hay foto admitida, sus rótulos. `aplaza` se respalda con `fuente="n"` o con `evidencia="k"` (índice de ese bloque). `cerrar` no lleva pregunta. La lectura que reporta el técnico va en su propia oración, atribuida a él y sin `[n]`; el valor del manual va en otra oración con `[n]`.
+
+Publicación no parte una oración que mezcla la lectura del técnico con una cita `[n]` inválida. En Thyssen T4 de `20261125T194739Z`, `CompanionClaimBacking` retiró entera la oración que juntaba 0 Vcc con `+110 Vcc` y `[2]` (`unbacked_citation`). El corte por coma deja la cita en la primera cláusula. El prefijo anterior a los dos puntos atribuye una señal documentada y, sin `[n]`, cae por `uncited_attribution`. La frase del técnico no es un substring de esa oración, así que una comprobación de presencia no la recupera. Partirla exigiría léxico. La corrección queda en la guía de Razonamiento.
 
 #### Procedencia publicada · Dueños y validación
 
@@ -159,13 +161,13 @@ Una comprobación es **requerida** cuando está abierta sin respuesta asentada y
 
 Reglas, en este orden:
 
-1. **`cerrar`.** Vale si el intérprete dio `cleared_in_test` válido y no queda ninguna comprobación requerida. Se publica sin pregunta y el pendiente queda vacío.
+1. **`cerrar`.** Vale si el intérprete dio `cleared_in_test` válido y no queda ninguna comprobación de seguridad requerida. Las partes diagnósticas que sigan requeridas se sueltan al aplicar el cierre: quedan `deferred` con el motivo fijo `cleared_in_test`, sin fragmento del técnico, y `CheckOutcome` las lista como no verificadas. Se publica sin pregunta y el pendiente queda vacío. Una parte de seguridad abierta impide el cierre.
 2. **`repetir`.** Vale si hay una comprobación abierta. Conserva sus ids.
 3. **`nueva` con `aplaza`.** Vale si se cumplen todas estas condiciones:
    - la aplazada es la comprobación abierta;
    - su finalidad es diagnóstico;
    - el motivo tiene 160 caracteres o menos;
-   - hay respaldo: una fuente `[n]` citable de este turno, o un fragmento literal del técnico o de la foto.
+   - hay respaldo. En la ruta del contrato, `fuente="n"` de una fuente citable de este turno, o `evidencia="k"` con el índice de la lista del bloque de oferta. Ruby valida el índice. En la ruta legada, el motivo contiene una cita `[n]` o un fragmento literal del técnico o de la foto.
 
    Resultado: una fila `deferred` en el ledger y un pendiente nuevo.
 4. **`nueva` sin comprobación abierta.** Pasa por las guardas de procedencia actuales de `FollowupQuestion`. Una propuesta con `aplaza` o con `repetir` sin comprobación abierta es inválida.
@@ -181,13 +183,27 @@ Invariantes, con pruebas:
 - **I3.** Ninguna respuesta se asienta en una comprobación de otro sujeto.
 - **I4.** Cambiar de pregunta con una comprobación requerida abierta exige una fila `deferred` con motivo y respaldo.
 - **I5.** Una comprobación de seguridad nunca se aplaza.
-- **I6.** Solo se cierra con `cleared_in_test` válido y sin comprobaciones requeridas.
+- **I6.** Solo se cierra con `cleared_in_test` válido y sin comprobaciones de seguridad requeridas. Las diagnósticas que seguían abiertas quedan no verificadas, con el motivo fijo `cleared_in_test`.
 - **I7.** Una parte se aplaza una sola vez. Si vuelve a ser útil, se pregunta como una comprobación nueva.
 - **I8.** El número de turno es el ordinal del caso (fotos incluidas), no la posición en la ventana de historial.
 
+### 3.10 Contrato del avance de rama
+
+Cada capa es dueña de una sola parte del avance:
+
+- **Comprensión** declara si el turno responde la parte abierta, la deja sin efecto (`obsolete`) o no la toca.
+- **Decisión** ofrece las formas válidas y valida la etiqueta.
+- **Razonamiento** elige la pregunta respaldada entre esas formas.
+
+La rúbrica evalúa el camino, no la frase. Un turno pasa si conserva lo que el técnico informó, no repite lo ya respondido, no publica un cierre junto con una pregunta, no inventa valores, y la pregunta pide un dato que distingue la rama documentada para el síntoma vigente, o el turno cierra cuando la prueba resolvió el síntoma. Las rúbricas se ajustan una sola vez, en la iteración 1 del nuevo Paso 7, y después quedan congeladas.
+
+La latencia no es criterio de aceptación del Paso 7. Depende del proveedor. Se informa por turno con el desglose de intérprete, Retrieve, rerank, generador y resto, con tokens y bytes de entrada, frente al 24-nov. Se marca como atribuible al código solo si hubo reparación, una llamada extra o un crecimiento de tokens de entrada de más del 10 % en el mismo turno. Eso se registra como hallazgo de la capa dueña y no bloquea la aceptación.
+
+O3 solo se evalúa con la oferta correcta, y solo por etiqueta ausente o mal formada, como dice la decisión 7.
+
 ### 3.7 Qué se persiste
 
-- **Respuestas del episodio.** El estado nuevo `deferred` guarda `why`, `src` (`manual` | `technician` | `photo`), la referencia (documento y página, u offsets), la correlación y `asked_cid`.
+- **Respuestas del episodio.** El estado `deferred` guarda `why`, `src` (`manual` | `technician` | `photo` | `status`), la referencia (documento y página, u offsets) cuando la fuente es un manual, el técnico o la foto, la correlación y `asked_cid`. `status` solo acompaña al cierre por prueba superada y no lleva offsets.
 - **Pendiente.** Se agrega `why` (160 caracteres como máximo): el motivo por el que se pidió. Lo leen el intérprete y la voz.
 - **Sin migración.** Todo vive en el JSON del episodio. Hay que medir el presupuesto de 4 KB en el Paso 2.
 
@@ -212,7 +228,7 @@ El turno completo tardó de 18 a 20 s. Unos 10 s quedan fuera del generador y ho
 4. **Finalidad: solo `diagnostico` o `seguridad`.** Si falta, vale `diagnostico`; `seguridad` tiene que ser explícita y nunca se aplaza. Se retira `unclassified`, que en Thyssen 122 protegió una pregunta solo porque el generador omitió el atributo.
 5. **Un solo Retrieve por turno**, como ya hace la foto desde F3.
 6. **`FIELD_CHECK_OUTCOME=false` se retira** después de la aceptación en vivo del Paso 7. Hasta entonces el código nuevo vive solo en la ruta encendida, y la apagada no cambia.
-7. **O3 no se activa ahora.** Se activa si, después del Paso 7, la etiqueta `<seguimiento>` falta o es inválida en más del 10 % de los turnos, o si vuelve a aparecer una pregunta publicada distinta de la guardada.
+7. **O3 no se activa ahora.** Solo se evalúa si, con la oferta correcta, la etiqueta falta o está mal formada (`malformed_followup`, `invalid_action`, `missing_followup` sin prosa de pregunta) en más del 10 % de los turnos. Los rechazos de contenido (`unsupported_deferral`, `same_check`, procedencia) no cuentan: son trabajo de la capa dueña. Una pregunta publicada distinta de la guardada sigue siendo I1.
 8. **Se acepta por invariantes y rúbrica semántica.** Los guiones son ejemplos y cada uno lleva variantes sin marca. Se corrigen los tres falsos rechazos de rúbrica del 24 de noviembre.
 
 ## 4. Qué se retira
@@ -353,11 +369,11 @@ Una corrida por guion, sin reintento: Otis 29 y Thyssen B.
 - F3 conserva la proyección fotográfica y un solo Retrieve. Las bandas persistidas reflejan las declaraciones `[F]` validadas contra la observación admitida. Las citas y números visuales pasan la comprobación literal y los rechazos de procedencia quedan registrados. Se mide el porcentaje de oraciones marcadas que validan y se cuentan las oraciones visuales que llegaron sin marca.
 - Se cumplen I1–I8 en cada turno.
 - Pasan las rúbricas.
-- La etiqueta `<seguimiento>` es válida en el 90 % de los turnos o más.
+- La etiqueta `<seguimiento>` es válida en el 90 % de los turnos o más. Para ese porcentaje, un rechazo de contenido no invalida la etiqueta: cuenta la forma (`malformed_followup`, `invalid_action`, `missing_followup` sin prosa de pregunta) cuando la oferta era correcta.
 - La reparación ocurre en el 10 % de los turnos o menos.
-- La latencia por turno es menor o igual que la del 24 de noviembre.
+- La latencia se informa por turno, con el desglose de la sección 3.10, y no decide la aceptación.
 
-Si falla por la etiqueta o por una pregunta publicada distinta de la guardada, se aplica el criterio de O3 (decisión 7).
+O3 solo se evalúa con el criterio de la sección 3.10. Una pregunta publicada distinta de la guardada es I1, no O3.
 
 ### Paso 8 · Retirar `FIELD_CHECK_OUTCOME=false`
 

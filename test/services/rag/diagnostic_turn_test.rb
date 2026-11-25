@@ -135,7 +135,7 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
       assessment.checks = [ { "subject" => "Revisé el contacto de enganche del trinco", "status" => "done", "result" => "no cerraba eléctricamente, lo ajusté" } ]
       outcome = store(assessment, message)
       assert_equal "partial", outcome.active.sole.state
-      assert_not Rag::NextStep.closable?(assessment.diagnosis, Rag::AnswerContract.required_checks(@episode))
+      assert Rag::NextStep.closable?(assessment.diagnosis, Rag::AnswerContract.required_checks(@episode))
 
       with_owner_mode do
         published = "Durante la prueba se completó la maniobra y desapareció EA."

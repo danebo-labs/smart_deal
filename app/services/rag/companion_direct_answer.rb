@@ -51,6 +51,7 @@ module Rag
       Escribe la prosa sin preguntas. Usa como máximo una etiqueta final de las formas ofrecidas para este turno.
       Para repetir explica en la prosa qué dato falta. Para cerrar limita el resultado a la prueba reportada por el técnico. Conserva las verificaciones de seguridad. En la pregunta nueva usa motivo_pregunta="…" para explicar qué permitirá distinguir.
       Una pregunta de terreno pide lo observado, medido o hecho por el técnico. Una pregunta de manual cita su fuente y usa solo datos de esa fuente o del técnico. Si pide medir, conectar o ajustar, la fuente debe indicar la acción. Separa el estado observable de un componente del estado eléctrico de otro. Mantén la corrección como condición hasta que el técnico confirme que ocurrió. Si citas una condición o valor de una tabla, enuncia el punto y la condición de la fila en la misma afirmación.
+      La lectura que reporta el técnico va en su propia oración, atribuida a él y sin [n]; el valor del manual va en otra oración con [n].
     TEXT
     PHOTO_READING_FOLLOWUP = <<~TEXT.strip
       Si este turno incluye un esquema y una lectura de terreno, separa la lectura y su condición de lo que muestra la imagen. Si la lectura no concuerda con la señal documentada y falta el estado del componente que entrega esa señal, prioriza preguntar qué observó o ya comprobó el técnico en ese componente, bajo la misma condición. Usa seguimiento de terreno. Distingue ese componente de los puntos que solo alimentan el circuito. No transformes su función documentada en una nueva medición ni le pidas repetir la lectura. Si el técnico ya informó el resultado funcional, aplica el cierre.
@@ -173,7 +174,9 @@ module Rag
         note = session.turn_next_check_note if session.respond_to?(:turn_next_check_note)
         note = episode.next_check_note if note.blank? && episode.respond_to?(:next_check_note)
         photo_followup = PHOTO_READING_FOLLOWUP if CheckOutcomeFlag.enabled? && correlation_id.to_s.start_with?("photo:") && photo_evidence.present?
-        offer = NextStep.offer(episode: episode, outcome: outcome, diagnosis: diagnosis) if contextual
+        photo = session.admitted_photo_context if session.respond_to?(:admitted_photo_context)
+        evidence = NextStep.indexed_evidence(episode, correlation_id, photo) if contextual
+        offer = NextStep.offer(episode: episode, outcome: outcome, diagnosis: diagnosis, evidence: evidence) if contextual
         current = current_text(raw_question, merged, technician_turn, context: context, outcome: outcome,
                                note: note, photo_followup: photo_followup, diagnosis: diagnosis, offer: offer)
         messages = converse_messages(history, current)
@@ -419,7 +422,12 @@ module Rag
           attributes = 'accion="nueva" finalidad="diagnostico|seguridad" motivo_pregunta="…"'
           if (reference = offer[:defer])
             attributes += %( aplaza="#{reference}" motivo="…")
-            lines << "Justifica el aplazamiento en hasta 160 caracteres con una cita [n] o un fragmento literal entre «» del técnico o la foto."
+            lines << "Respalda el aplazamiento con evidencia=\"k\", el índice de la lista de este turno, o con fuente=\"n\" de una fuente citable. El motivo tiene 160 caracteres o menos."
+            rows = Array(offer[:evidence])
+            if rows.any?
+              lines << "Evidencia indexada de este turno:"
+              rows.each_with_index { |text, index| lines << "#{index + 1}. #{text}" }
+            end
           end
           lines << %(<seguimiento #{attributes} origen="terreno">¿…?</seguimiento>)
           lines << %(<seguimiento #{attributes} origen="manual" fuente="n">¿…?</seguimiento>)

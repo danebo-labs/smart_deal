@@ -218,6 +218,8 @@ module Rag
         end
       end
       deferred.each do |row|
+        next if row["src"] == "status" && row["why"] == AnswerContract::CLEARED_STATUS
+
         question = " «#{row['text']}»" if row["text"]
         out << "- #{row['q']}.#{row['p']}#{question}: aplazada por Danebo. #{row['why']}"
       end
@@ -227,6 +229,11 @@ module Rag
         closed.each { |row| out << closed_line(row) }
       end
       declared, undone_now = unverified.partition { |row| !undone_this_turn?(row) }
+      released, declared = declared.partition { |row| row.kind == "unverified" }
+      if released.any?
+        out << "Quedaron sin verificar al cerrar por la prueba:"
+        released.each { |row| out << unverified_line(row) }
+      end
       if declared.any?
         out << "Declarado por el técnico como no verificado o inaccesible. No lo pidas de nuevo; si un turno posterior lo contesta, vale el posterior:"
         declared.each { |row| out << unverified_line(row) }
@@ -266,9 +273,10 @@ module Rag
           row.merge("text" => text).compact
         end
         @deferred = replies.select { |reply| reply["state"] == "deferred" }.map do |reply|
-          reply.merge("text" => history_question(reply)).compact
+          reply.merge("text" => history_question(reply) || reply["text"]).compact
         end
       end
+      released = replies.select { |reply| reply["state"] == "deferred" && reply["src"] == "status" }
       replies = replies.reject { |reply| reply["state"] == "deferred" }
       mine = @correlation_id.empty? ? [] : replies.select { |reply| reply["cid"] == @correlation_id }
       mine_ids = mine.pluck("id")
@@ -304,7 +312,7 @@ module Rag
         )
       }
       @closed = closed.last(MAX_CLOSED)
-      @unverified = unverified_rows(replies, covered)
+      @unverified = unverified_rows(replies + released, covered)
     end
 
     def part_of(question, reply)
@@ -398,6 +406,12 @@ module Rag
                                turn: turn_of(item["correlation_id"]))
       end
       replies.each do |reply|
+        if reply["state"] == "deferred" && reply["src"] == "status" && reply["why"] == AnswerContract::CLEARED_STATUS
+          text = reply["text"].presence || "comprobación no verificada"
+          rows << Unverified.new(kind: "unverified", text: text.to_s.first(TEXT_CAP), correlation_id: reply["cid"].to_s,
+                                 turn: turn_of(reply["cid"]))
+          next
+        end
         next unless reply["state"] == "unknown" && covered.exclude?(reply["id"])
 
         text = quote_of(reply)

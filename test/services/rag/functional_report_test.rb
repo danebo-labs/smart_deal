@@ -23,6 +23,12 @@ class Rag::FunctionalReportTest < ActiveSupport::TestCase
     assert_equal [ "I4", "I6" ], failed(required: [ CHECK ])
   end
 
+  test "a cleared close records an open diagnostic check as unverified" do
+    row = { "id" => "r2", "q" => "q1", "p" => "p1", "cid" => CID, "state" => "deferred", "purpose" => "diagnostic",
+            "asked_cid" => "query:1", "src" => "status", "why" => "cleared_in_test" }
+    assert_empty failed(replies: [ row ], stored: [], required: [ CHECK ])
+  end
+
   test "a switch needs a supported unique deferral and may never defer safety" do
     row = { "id" => "r2", "q" => "q1", "p" => "p1", "cid" => CID, "state" => "deferred",
             "why" => "Esta lectura distingue la causa [2].", "src" => "manual", "doc" => "manual.pdf", "page" => "8" }

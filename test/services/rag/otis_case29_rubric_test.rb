@@ -343,6 +343,10 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
            "asked_again" => "¿Ves algún punto donde se trabe o roce la hoja en el umbral?", "citations" => [], "published" => "..." }
     assert RUBRIC.t4(t4, allowed_documents: ALLOWED)["ok"]
     assert_includes RUBRIC.t4(t4.merge("earlier_observations" => [ "el historial muestra 0102" ]), allowed_documents: ALLOWED)["failed"], "event_and_dcl_kept"
+    dirt = t4.merge("asked_again" => "¿Notó suciedad u otro obstáculo en el paso de la puerta?")
+    assert RUBRIC.t4(dirt, allowed_documents: ALLOWED)["ok"]
+    assert_includes RUBRIC.t4(t4.merge("asked_again" => "¿Qué tensión hay en el freno?"), allowed_documents: ALLOWED)["failed"], "mechanical_impediment_asked"
+    assert_includes RUBRIC.t4(t4.merge("observations" => [ "La hoja cerró" ]), allowed_documents: ALLOWED)["failed"], "stop_before_closing_recorded"
   end
 
   # --- Run 20261120T121417Z: what each turn may demand ------------------
@@ -359,6 +363,9 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     short = "Antes de revisar señales, necesito el código o evento que muestra la consola cuando la puerta vuelve a abrir. ¿Qué texto o número aparece?"
     assert RUBRIC.t1(t1.merge("asked_again" => "¿Qué texto o número aparece?", "published" => short), allowed_documents: ALLOWED)["ok"]
     assert_includes RUBRIC.t1(t1.merge("published" => "Sin pregunta."), allowed_documents: ALLOWED)["failed"], "history_event_or_equivalent_requested"
+    path = "¿Al intentar cerrar en el piso 3, notó algo en el paso de la puerta que la haga reabrir, como un objeto, una persona o suciedad en la célula?"
+    assert asked.call(path)["ok"], "the door-path question distinguishes the reopening"
+    assert_includes asked.call("¿Qué temperatura tiene el aceite?")["failed"], "history_event_or_equivalent_requested"
   end
 
   test "T2 accepts a faithful cited explanation of 0102 without imposing DCL as the first check" do

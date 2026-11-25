@@ -102,7 +102,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
         quote = capture.fetch("t2_interpreter").fetch("part_replies").sole.fetch("quote")
         part = previous.fetch("parts").sole.fetch("id")
         draft = draft.sub(/Una vez corregido.*?\?/, capture.fetch("t2_question"))
-        draft = draft.sub('accion="nueva"', %(accion="nueva" aplaza="#{previous.fetch('id')}.#{part}" motivo="«#{quote}» orienta la siguiente comprobación."))
+        draft = draft.sub('accion="nueva"', %(accion="nueva" aplaza="#{previous.fetch('id')}.#{part}" evidencia="1" motivo="La observación orienta la siguiente comprobación."))
       elsif photo_continuation && number == 3
         draft = draft.sub("¿Qué observaste sobre la confirmación eléctrica del cierre?", "¿El contacto de enganche quedó cerrado o abierto según lo que observaste?")
       elsif photo_continuation && number == 4

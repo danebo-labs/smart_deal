@@ -91,16 +91,21 @@ module Rag
       check = original_check(row)
       return false unless check && why.present? && why.length <= PendingQuestion::MAX_WHY_CHARS
 
-      if row["src"] == "manual"
+      if row["src"] == "status"
+        why == AnswerContract::CLEARED_STATUS
+      elsif row["src"] == "manual"
         numbers = why.scan(FollowupQuestion::CITATION).flatten.map(&:to_i)
         Array(@decision&.dig("deferral_sources")).any? do |source|
-          numbers.include?(source["number"]) && row.values_at("doc", "page") == source.values_at("doc", "page")
+          same_document = row.values_at("doc", "page") == source.values_at("doc", "page")
+          same_document && (numbers.empty? ? CheckOutcomeFlag.enabled? : numbers.include?(source["number"]))
         end
       elsif row["src"].in?(%w[technician photo])
         literal = fragment(*row.values_at("src", "a", "b"))
         quotes = why.scan(/«([^»]+)»|“([^”]+)”/).flatten.compact
         quotes = [ why ] if quotes.empty?
-        literal.present? && quotes.include?(literal) && (row["src"] != "photo" || row["photo_cid"] == @cid)
+        cited = literal.present? && quotes.include?(literal)
+        indexed = CheckOutcomeFlag.enabled? && literal.present?
+        (cited || indexed) && (row["src"] != "photo" || row["photo_cid"] == @cid)
       else
         false
       end
@@ -111,10 +116,20 @@ module Rag
 
       diagnosis = event("diagnostic_turn")
       reported = diagnosis&.values_at("symptom", "test")
-      @required.empty? && Array(@summary.dig("outcome", "required")).empty? &&
+      cleared = Array(@summary.dig("outcome", "required")).empty? &&
         @summary["pending"].nil? && @summary["asked_again"].nil? &&
         diagnosis&.dig("status") == "cleared_in_test" && reported.all?(&:present?) &&
         reported.uniq.size == 2 && reported.all? { |text| @texts.fetch("technician").to_s.include?(text) }
+      return false unless cleared
+      return false if @required.any? { |check| check["purpose"] == "safety" }
+      return true if @required.empty?
+
+      @required.all? do |check|
+        check["purpose"] == "diagnostic" && @replies.any? do |row|
+          row["state"] == "deferred" && row["src"] == "status" && row["why"] == AnswerContract::CLEARED_STATUS &&
+            row.values_at("q", "p") == check.values_at("question_id", "part_id")
+        end
+      end
     end
 
     def unique_deferrals?

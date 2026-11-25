@@ -36,12 +36,12 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     assert_equal %w[repetir nueva], offered_actions(prompt.user)
   end
 
-  test "a serialized episode does not offer closure while a diagnostic part stays open" do
+  test "a serialized episode offers closure when the test cleared and only a diagnostic part stays open" do
     prompt = prepare(purpose: "diagnostic", serialized: true, diagnosis: cleared)
     text = "#{prompt.system}\n#{prompt.user}"
-    assert_not_includes offered_actions(prompt.user), "cerrar"
-    assert_not_includes text, 'accion="cerrar"'
-    assert_not_includes text, "Si el técnico confirma el funcionamiento"
+    assert_includes offered_actions(prompt.user), "cerrar"
+    assert_includes text, 'accion="cerrar"'
+    assert_includes text, "Si el técnico confirma el funcionamiento"
     assert_match(/aplaza="q1.p1"/, prompt.user)
   end
 
@@ -66,12 +66,26 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     outcome = with_check_outcome_flag("true") do
       Rag::CheckOutcome.current(episode: episode.to_h, session: session, correlation_id: "query:trial")
     end
-    finish = Rag::NextStep.offer(episode: episode.to_h, outcome: outcome, diagnosis: diagnosis)
-    parsed = Rag::NextStep.offer(episode: Rag::ActiveEpisode.parse(episode.to_h), outcome: outcome, diagnosis: diagnosis)
+    finish, parsed = with_check_outcome_flag("true") do
+      [
+        Rag::NextStep.offer(episode: episode.to_h, outcome: outcome, diagnosis: diagnosis),
+        Rag::NextStep.offer(episode: Rag::ActiveEpisode.parse(episode.to_h), outcome: outcome, diagnosis: diagnosis)
+      ]
+    end
 
     assert_equal parsed.fetch(:actions), offered_actions(prompt.user)
     assert_equal parsed.fetch(:actions), finish.fetch(:actions)
     assert_equal "q1.p1", finish[:defer]
+  end
+
+  test "the contextual guide keeps a technician reading apart from the manual value" do
+    with_check_outcome_flag("true") do
+      contextual = Rag::CompanionDirectAnswer.system_prompt(contextual: true)
+      sentence = "La lectura que reporta el técnico va en su propia oración, atribuida a él y sin [n]"
+      assert_includes contextual, sentence
+      assert_not_includes Rag::CompanionDirectAnswer::BASE_PROMPT, sentence
+      assert_not_includes Rag::CompanionDirectAnswer.system_prompt, sentence
+    end
   end
 
   test "the flag off system prompt keeps the recorded bytes" do

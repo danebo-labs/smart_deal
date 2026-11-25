@@ -615,6 +615,11 @@ module Rag
               item["page"].is_a?(String) && item["page"].present? && item["page"].length <= 12
 
             reply.merge!(item.slice("doc", "page"))
+          when "status"
+            next unless why == AnswerContract::CLEARED_STATUS
+
+            text = item["text"].to_s.squish.first(240)
+            reply["text"] = text if text.present?
           when "technician", "photo"
             next unless reply.key?("a") && reply["b"] > reply["a"]
             if item["src"] == "photo"

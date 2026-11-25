@@ -45,13 +45,29 @@ class Rag::NextStepTest < ActiveSupport::TestCase
       assert decision.repeat?
       assert_equal QUESTION, decision.line
     end
-    assert select_step('accion="cerrar"', nil, diagnosis: cleared).repeat?
     assert_empty @episode.replies
   end
 
+  test "a cleared test closes an open diagnostic check and leaves it unverified" do
+    legacy = with_check_outcome_flag("false") { select_step('accion="cerrar"', nil, diagnosis: cleared) }
+    assert legacy.repeat?
+    assert_equal "closure_not_supported", legacy.reason
+
+    decision = with_check_outcome_flag("true") { select_step('accion="cerrar"', nil, diagnosis: cleared) }
+    assert decision.closes?
+    assert_nil decision.reason
+    assert_nil apply(decision)
+    assert_nil @episode.pending_question
+    row = @episode.replies.sole
+    assert_equal [ "deferred", "status", "cleared_in_test", "q1", "p1" ], row.values_at("state", "src", "why", "q", "p")
+    assert_equal row["id"], Rag::ActiveEpisode.parse(@episode.to_h).replies.sole["id"]
+    assert_empty Rag::AnswerContract.required_checks(@episode)
+  end
+
   test "a deferral records technician offsets and the same part can be deferred only once" do
-    attributes = 'accion="nueva" origen="terreno" aplaza="q1.p1" motivo="Prioriza la indicación tras «La válvula vibró dos veces»."'
-    decision = select_step(attributes, NEW_QUESTION)
+    @episode.append_observation!("La válvula vibró dos veces", correlation_id: "query:result")
+    attributes = 'accion="nueva" origen="terreno" aplaza="q1.p1" evidencia="1" motivo="Prioriza la indicación."'
+    decision = with_check_outcome_flag("true") { select_step(attributes, NEW_QUESTION) }
     old = @episode.pending_question.deep_dup
 
     assert_nil apply(decision)
@@ -65,7 +81,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
 
     @episode.pending_question = old
     assert_empty Rag::AnswerContract.open_checks(@episode)
-    assert_equal :none, select_step(attributes, NEW_QUESTION).action
+    assert_equal :none, with_check_outcome_flag("true") { select_step(attributes, NEW_QUESTION) }.action
     report = Rag::AnswerContract.apply!(@episode, turn: MESSAGE, correlation_id: "query:later", field: "present", contract: true,
       proposals: [ { "question_id" => "q1", "part_id" => "p1", "state" => "complete", "quote" => MESSAGE, "supersedes" => [ row["id"] ] } ])
     assert_empty report["stored"]
@@ -73,17 +89,25 @@ class Rag::NextStepTest < ActiveSupport::TestCase
 
   test "a deferral can point at a literal photo span" do
     photo = Struct.new(:correlation_id, :text) do
+      def accepted_observation
+        { "visible_text" => [ text ] }
+      end
+
+      def observed_labels
+        [ text ]
+      end
+
       def reply_span(fragment)
         start = text.index(fragment)
         { a: start, b: start + fragment.length } if start
       end
     end.new("photo:result", "El índice está en rojo.")
-    attributes = 'accion="nueva" origen="terreno" aplaza="q1.p1" motivo="La foto muestra «El índice está en rojo»."'
-    decision = select_step(attributes, NEW_QUESTION, photo:)
+    attributes = 'accion="nueva" origen="terreno" aplaza="q1.p1" evidencia="1" motivo="La foto distingue el estado."'
+    decision = with_check_outcome_flag("true") { select_step(attributes, NEW_QUESTION, photo:) }
     assert_nil apply(decision)
 
     row = Rag::ActiveEpisode.parse(@episode.to_h).replies.sole
-    assert_equal [ "photo", "photo:result", 0, 22 ], row.values_at("src", "photo_cid", "a", "b")
+    assert_equal [ "photo", "photo:result", 0, "El índice está en rojo.".length ], row.values_at("src", "photo_cid", "a", "b")
   end
 
   test "a valid clear result can close only after the check is settled" do
@@ -95,6 +119,21 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     assert_nil apply(select_step('accion="cerrar"', nil, diagnosis: cleared))
     assert_nil @episode.pending_question
     assert_equal "complete", @episode.replies.sole["state"]
+  end
+
+  test "an evidence index that is not in the offer is an unsupported deferral" do
+    @episode.append_observation!("La válvula vibró dos veces", correlation_id: "query:result")
+    decision = select_step('accion="nueva" origen="terreno" aplaza="q1.p1" evidencia="4" motivo="No está en la lista."', NEW_QUESTION)
+    assert_equal "unsupported_deferral", decision.reason
+    assert decision.repeat?
+    assert_empty @episode.replies
+  end
+
+  test "the legacy route still accepts a literal fragment in the reason" do
+    attributes = 'accion="nueva" origen="terreno" aplaza="q1.p1" motivo="Prioriza «La válvula vibró dos veces»."'
+    decision = with_check_outcome_flag("false") { select_step(attributes, NEW_QUESTION) }
+    assert_nil decision.reason
+    assert_equal [ "technician", 0, "La válvula vibró dos veces".length ], decision.deferral.values_at("src", "a", "b")
   end
 
   test "a new question uses the guard for citable sources and defaults to diagnostic" do

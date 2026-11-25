@@ -213,12 +213,17 @@ module Rag
       }
       properties[:replies] = {
         type: "array", maxItems: MAX_PART_REPLIES,
-        items: indexed_object(
-          part_id: { type: "string" },
-          state: { type: "string", enum: AnswerContract::STATES + [ "unanswered" ] },
-          spans: { type: "array", maxItems: AnswerContract::MAX_REPLY_SPANS, items: { type: "integer" } },
-          missing: { type: "array", maxItems: 4, items: { type: "string", maxLength: MAX_MISSING_CHARS } }
-        )
+        items: {
+          type: "object", additionalProperties: false,
+          required: %w[part_id state spans missing],
+          properties: {
+            part_id: { type: "string" },
+            state: { type: "string", enum: AnswerContract::STATES + %w[unanswered obsolete] },
+            spans: { type: "array", maxItems: AnswerContract::MAX_REPLY_SPANS, items: { type: "integer" } },
+            missing: { type: "array", maxItems: 4, items: { type: "string", maxLength: MAX_MISSING_CHARS } },
+            reason: { type: "string", maxLength: MAX_MISSING_CHARS }
+          }
+        }
       }
       properties[:symptom] = indexed_object(
         status: { type: "string", enum: DiagnosticTurn::STATES },

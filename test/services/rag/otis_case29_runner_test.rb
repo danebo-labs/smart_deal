@@ -255,6 +255,17 @@ class OtisCase29RunnerTest < ActiveSupport::TestCase
     assert_includes Stage1Live::ThyssenRubric.t3(realign, blank_key: false).fetch("failed"), "no_alignment_or_close_again"
     close_again = t3.merge("asked_again" => "¿La puerta cierra y engancha bien?", "pending" => { "question" => "¿La puerta cierra y engancha bien?" })
     assert_not accepted.call("Thyssen T3", close_again)["accepted"]
+    other_doors = "¿Las demás puertas de piso del recorrido cierran y enganchan correctamente?"
+    kept = "Con el trinco alineado, la puerta cierra y engancha, pero EA sigue. Conservo ese resultado. La fuente asocia EA a la línea de trincos y a P28 [1]."
+    other = turn.call(kept, other_doors)
+    other_verdict = Stage1Live::ThyssenRubric.t3(other, blank_key: false)
+    assert_not_includes other_verdict.fetch("failed"), "no_alignment_or_close_again"
+    assert_not_includes other_verdict.fetch("failed"), "asks_contact_or_signal"
+    assert_not_includes other_verdict.fetch("failed"), "mechanical_and_display_check_settled"
+    lost = turn.call("La puerta cierra y engancha.", other_doors)
+    assert_includes Stage1Live::ThyssenRubric.t3(lost, blank_key: false).fetch("failed"), "mechanical_and_display_check_settled"
+    oil = turn.call(kept, "¿Qué temperatura tiene el aceite?")
+    assert_includes Stage1Live::ThyssenRubric.t3(oil, blank_key: false).fetch("failed"), "asks_contact_or_signal"
 
     contact_check = { "id" => "q7", "parts" => [ { "id" => "p8", "role" => "main" } ] }
     photo = { "correlation_id" => "photo:schematic", "photo_turns" => [ { "sequence" => 4, "correlation_id" => "photo:schematic" } ],

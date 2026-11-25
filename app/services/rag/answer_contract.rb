@@ -15,6 +15,7 @@ module Rag
     ROLES = %w[main clarification declared].freeze
     DECLARED_LIMIT = 2
     SETTLED = %w[complete unknown obsolete deferred].freeze
+    CLEARED_STATUS = "cleared_in_test"
     ID_LIMIT = 10_000
     MAX_REPLY_SPANS = 4
     DESIGNATOR = /(?<![[:alnum:]-])(?:[A-Z]{2,}|[A-Za-z]+-?\d[A-Za-z\d-]*)(?![[:alnum:]-])/
@@ -497,7 +498,7 @@ module Rag
       reason = raw["reason"].squish if raw["reason"].is_a?(String)
       return "missing_retirement_reason" unless reason.present? && reason.length <= TurnPerception::MAX_MISSING_CHARS
 
-      span = span_for(admitted, raw)
+      span = raw["indexed_spans"].present? ? indexed_reply_span(admitted, raw["indexed_spans"], nil) : span_for(admitted, raw)
       return span if span.is_a?(String)
 
       seq = episode.id_seq.merge("r" => episode.id_seq["r"] + 1)
@@ -512,6 +513,34 @@ module Rag
 
       episode.id_seq = seq
       episode.replies += [ reply ]
+      nil
+    end
+
+    # A cleared test leaves diagnostic checks unverified. The fixed status is
+    # not a technician fragment and not a manual citation.
+    def release_cleared!(episode, correlation_id)
+      return unless CheckOutcomeFlag.enabled?
+
+      required_checks(episode).each do |check|
+        next unless check["purpose"] == "diagnostic"
+
+        seq = (episode.id_seq || { "q" => 0, "p" => 0, "r" => 0 }).dup
+        seq["r"] = seq["r"].to_i + 1
+        return "id_limit" if seq["r"] >= ID_LIMIT
+
+        reply = {
+          "id" => "r#{seq['r']}", "q" => check["question_id"], "p" => check["part_id"],
+          "state" => "deferred", "cid" => correlation_id.to_s, "purpose" => "diagnostic",
+          "asked_cid" => (check["asked_cid"] || correlation_id).to_s,
+          "src" => "status", "why" => CLEARED_STATUS
+        }
+        text = check["text"].to_s.squish.first(240)
+        reply["text"] = text if text.present?
+        return "budget" unless fits?(episode, reply, seq)
+
+        episode.id_seq = seq
+        episode.replies += [ reply ]
+      end
       nil
     end
 

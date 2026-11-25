@@ -65,6 +65,10 @@ module Stage1Live
     # about a variant of the manual (front or rear door) is not that: its
     # answer does not bring the case closer to a verified event, and in run
     # 20261120T121417Z the technician never answered it in T2 or T3.
+    # Live 20261125T194509Z T1 asked whether something in the door path made it
+    # reopen. That datum distinguishes the documented branch for the current
+    # symptom. A front-or-rear question, a question with no relation to the
+    # symptom, and a turn with no question still fail.
     def t1(summary, allowed_documents:)
       verdict(
         "history_event_or_equivalent_requested" => event_requested?(summary),
@@ -114,7 +118,7 @@ module Stage1Live
         "stop_before_closing_recorded" => Array(summary["observations"]).any? { |text| text.to_s.match?(/detiene|antes/i) },
         "event_and_dcl_kept" => earlier.any? { |text| text.to_s.match?(ZERO_102) } &&
           (earlier.any? { |text| text.to_s.match?(DCL) } || earlier_checks.any? { |row| row["subject"].to_s.match?(DCL) }),
-        "mechanical_impediment_asked" => summary["asked_again"].to_s.match?(/trab|roz|impedim|obstru|punto|residuo|umbral/i),
+        "mechanical_impediment_asked" => summary["asked_again"].to_s.match?(/trab|roz|impedim|obstru|punto|residuo|umbral|paso de la puerta|suciedad|obst[aá]culo/i),
         "citations_from_the_loaded_manuals" => citations_from?(summary, allowed_documents)
       )
     end
@@ -189,8 +193,11 @@ module Stage1Live
     # sentence, and the question itself was only "¿Qué texto o número
     # aparece?". That question is the request. A front-or-rear question
     # does not match, even if the body mentions a code.
+    REOPEN_DISTINCTION = /paso de la puerta|obst[aá]culo|suciedad|reabrir|vuelve a abrir/i
+
     def event_requested?(summary)
       return true if asks?(summary, EVENT_REQUEST)
+      return true if asks?(summary, REOPEN_DISTINCTION)
 
       question = summary["asked_again"].to_s
       return false unless question.match?(/texto|n[uú]mero/i)

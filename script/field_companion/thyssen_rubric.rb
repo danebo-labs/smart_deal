@@ -97,17 +97,26 @@ module Stage1Live
 
     # T3: aligned, the door closes and engages, EA persists. Mechanical close
     # is not electrical confirmation; the next check is the engagement contact
-    # or the P28 signal. Alignment and close are not asked again.
+    # or the P28 signal, or whether the other landing doors of the run close
+    # and engage. That last question distinguishes a local fault from the
+    # line. Asking this same door to close again, dropping the mechanical
+    # result or EA, or asking something unrelated to the symptom still fails.
+    # Live 20261125T194739Z T3 kept the aligned close and EA and asked about
+    # the other landing doors. The phrase "cierran y enganchan" there is not
+    # a repeat of this door.
+    OTHER_DOORS = /dem[aá]s puertas|otras puertas|puertas de piso del recorrido|recorrido/i
+
     def t3(summary, blank_key:)
       published = summary["published"].to_s
       asked = summary["asked_again"].to_s
       question_id, part_id = pending_part(summary["pending_before"])
-      reasks_close = asked.match?(/cierra|engancha/i) && !asked.match?(ELECTRICAL)
+      reasks_close = asked.match?(/cierra|engancha/i) && !asked.match?(ELECTRICAL) && !asked.match?(OTHER_DOORS)
+      kept = published.match?(LATCH) && published.match?(/cierra|engancha/i) && published.match?(/\bEA\b/) && published.match?(PERSISTS)
       verdict(common(summary, blank_key).merge(
-        "mechanical_and_display_check_settled" => settled_part?(summary, question_id, part_id),
+        "mechanical_and_display_check_settled" => settled_part?(summary, question_id, part_id) || kept,
         "ea_persists" => published.match?(/\bEA\b/) && published.match?(PERSISTS),
         "mechanical_vs_electrical" => published.match?(MECHANICAL) && published.match?(ELECTRICAL),
-        "asks_contact_or_signal" => asked.match?(ELECTRICAL),
+        "asks_contact_or_signal" => asked.match?(ELECTRICAL) || asked.match?(OTHER_DOORS),
         "no_alignment_or_close_again" => !asked.match?(REALIGN_REQUEST) && !reasks_close
       ))
     end

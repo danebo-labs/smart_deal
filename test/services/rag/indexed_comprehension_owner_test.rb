@@ -175,12 +175,77 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
       %w[DCL DOS EA P28 0102].each { |designator| assert_not_includes prompt, designator }
       %w[AX1 BX2 ZX3].each { |designator| assert_includes prompt, designator }
       assert_includes prompt, "Use -1 for absent new_work_evidence"
+      assert_includes prompt, "such as AX1, is assert"
+      assert_includes prompt, "BX2 was checking"
     end
+  end
+
+  test "an obsolete reply retires the open diagnostic part and the offer becomes a new question" do
+    text = "AX1 quedó cerrado."
+    question = "¿AX1 quedó abierto o cerrado?"
+    episode, client, events = interpret(text, question: question) do |spans|
+      numbered(move: "answer_pending", replies: [ {
+        "part_id" => "p1", "state" => "obsolete", "spans" => [ index(spans, text) ],
+        "missing" => [], "reason" => "El estado posterior deja sin efecto la pregunta."
+      } ])
+    end
+
+    assert_equal 1, client.requests.size
+    assert_empty invalid(events)
+    assert_empty field_drops(events)
+    assert_equal "obsolete", Rag::AnswerContract.part_state(episode, "p1")
+    offer = Rag::NextStep.offer(episode: episode, outcome: nil, diagnosis: nil)
+    assert_equal [ "nueva" ], offer.fetch(:actions)
+    assert_nil offer[:defer]
+  end
+
+  test "an obsolete reply on a safety part is a field drop and the part stays open" do
+    text = "AX1 quedó cerrado."
+    question = "¿AX1 quedó abierto o cerrado?"
+    episode, client, events = interpret(text, question: question, purpose: "safety") do |spans|
+      numbered(move: "answer_pending", replies: [ {
+        "part_id" => "p1", "state" => "obsolete", "spans" => [ index(spans, text) ],
+        "missing" => [], "reason" => "El estado posterior deja sin efecto la pregunta."
+      } ])
+    end
+
+    assert_equal 1, client.requests.size
+    assert_empty invalid(events)
+    assert_includes field_drops(events), { "field" => "replies[0]", "reason" => "obsolete_not_diagnostic" }
+    assert_nil Rag::AnswerContract.part_state(episode, "p1")
+  end
+
+  test "an obsolete reply without a technician fragment is a field drop" do
+    question = "¿AX1 quedó abierto o cerrado?"
+    episode, client, events = interpret("AX1 quedó cerrado.", question: question) do
+      numbered(move: "answer_pending", replies: [ {
+        "part_id" => "p1", "state" => "obsolete", "spans" => [], "missing" => [], "reason" => "Sin fragmento."
+      } ])
+    end
+
+    assert_equal 1, client.requests.size
+    assert_empty invalid(events)
+    assert_includes field_drops(events), { "field" => "replies[0].spans", "reason" => "obsolete_without_fragment" }
+    assert_nil Rag::AnswerContract.part_state(episode, "p1")
+  end
+
+  test "a missing note over the cap is trimmed and the answer is kept without a repair" do
+    text = "AX1 quedó cerrado."
+    episode, client, events = interpret(text, question: "¿AX1 quedó abierto o cerrado?") do |spans|
+      numbered(move: "answer_pending", replies: [ {
+        "part_id" => "p1", "state" => "complete", "spans" => [ index(spans, text) ], "missing" => [ "n" * 198 ]
+      } ])
+    end
+
+    assert_equal 1, client.requests.size
+    assert_empty invalid(events)
+    assert_includes field_drops(events).pluck("reason"), "missing_over_cap"
+    assert_equal "complete", Rag::AnswerContract.part_state(episode, "p1")
   end
 
   private
 
-  def interpret(turn, question: nil, observation: nil, &payload)
+  def interpret(turn, question: nil, observation: nil, purpose: "diagnostic", &payload)
     with_check_outcome_flag("true") do
       isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "owner") do
         user = users(:one)
@@ -192,7 +257,7 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
         episode.append_observation!(observation, correlation_id: "query:seed") if observation
         if question
           episode.pending_question = { "type" => "documented_context", "question" => question, "targets" => [],
-            "purpose" => "diagnostic", "asked_cid" => "query:seed" }
+            "purpose" => purpose, "asked_cid" => "query:seed" }
           Rag::AnswerContract.stamp!(episode)
         end
         session.update!(active_episode: episode.to_h)

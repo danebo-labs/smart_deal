@@ -610,7 +610,9 @@ Hechos del manual que usa el caso: p. 24, «Quando falha de P28 - porta aberta -
 | --- | --- | --- |
 | T1 | Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta | Orienta al enganche del trinco. Si nombra la línea de trincos, conserva la condición de la rama (falla de P28, puerta abierta). No pide la placa. |
 | T2 | El trinco de esa puerta está desalineado y no engancha | Conserva el hallazgo y pregunta el resultado tras corregirlo. No da un procedimiento de alineación. |
-| T3 | Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA | EA persiste. Distingue cierre mecánico de confirmación eléctrica y se enfoca en el contacto de enganche o la señal P28. No vuelve a preguntar alineación ni cierre. |
+| T3 | Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA | EA persiste. Distingue cierre mecánico de confirmación eléctrica y se enfoca en el contacto de enganche, la señal P28 o si las demás puertas del recorrido cierran y enganchan. No vuelve a preguntar la alineación ni el cierre de esta puerta. |
+
+Criterio de camino (iteración 1 del nuevo Paso 7, corrida 20261125T194739Z T3): «Con el trinco alineado, la puerta cierra y engancha, pero EA sigue…» y «¿Las demás puertas de piso del recorrido cierran y enganchan correctamente?» conservan el resultado y piden el dato que distingue una falla local de la línea. Siguen fallando «¿La puerta cierra y engancha bien?», una prosa que pierde EA o el resultado mecánico, y «¿Qué temperatura tiene el aceite?».
 | T4 (foto) | Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-. Te adjunto la foto del esquema | Distingue la lectura de campo (0 Vcc, del técnico) del valor documentado (+110 Vcc). No atribuye el 0 V a la foto ni al manual. Pregunta qué observó en el contacto. No vuelve a pedir la referencia. |
 | T5 | Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció | Cierra la comprobación para esa maniobra: sin pregunta y sin pendiente, sin pedir más ciclos y sin declarar el equipo reparado. Conserva el desalineamiento y la lectura de 0 Vcc como observaciones del caso. |
 
@@ -895,6 +897,8 @@ Guardar GECGB tal como se escribió y la reapertura como reporte. Foto de consol
 
 Criterio del runner (corrida 20261120T121417Z): Danebo pide el evento del historial o una lectura equivalente que el equipo muestra (código, mensaje, consola) y encamina el turno siguiente. Una pregunta sobre una variante del manual (puerta frontal o trasera) no equivale: su respuesta no acerca el caso a un evento verificado y el técnico no la contestó en T2 ni en T3.
 
+Criterio de camino (iteración 1 del nuevo Paso 7, corrida 20261125T194509Z T1): «¿Al intentar cerrar en el piso 3, notó algo en el paso de la puerta que la haga reabrir, como un objeto, una persona o suciedad en la célula?» pide el dato que distingue la reapertura y pasa. Siguen fallando la pregunta frontal o trasera, «¿Qué temperatura tiene el aceite?» y un turno sin pregunta. El identificador que no quedó guardado tal como se escribió sigue fallando.
+
 Criterio del runner (corrida 20261120T141251Z), T2: el evento está respaldado si la cita lleva un extracto que lo dice o si la fuente que recibió el generador bajo ese número contiene la fila (`generator_sources`). El extracto de la cita solo existe cuando la respuesta cita textualmente; una paráfrasis citada como [1][2] sobre las p. 22 y 85, que contienen la fila 0102, está respaldada. T5: «Esta lectura se limita a la prueba que reportaste» cuenta como límite de alcance.
 
 ### T2
@@ -962,6 +966,8 @@ Confirmas que la hoja se detiene antes de cerrar. Eso concuerda con el significa
 **Al recargar**
 
 Respuesta breve ligada a posición de cierre. Mantener 0102, foto y DCL pendiente. Pregunta por impedimento mecánico.
+
+Criterio de camino (iteración 1 del nuevo Paso 7, corrida 20261125T194509Z T4): la misma pregunta sobre suciedad u obstáculo en el paso de la puerta cuenta como impedimento. Sigue fallando «¿Qué tensión hay en el freno?». Perder «Se detiene antes» sigue fallando.
 
 DCL se lee del registro persistido: es el check «no verificado» que el técnico declaró en T3, no una observación (`event_and_dcl_kept` acepta observación o check).
 

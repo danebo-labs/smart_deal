@@ -147,6 +147,10 @@ module Rag
 
     def self.apply_next_step!(episode, decision, correlation_id)
       unless decision.pending
+        if decision.closes?
+          error = AnswerContract.release_cleared!(episode, correlation_id)
+          return error if error
+        end
         episode.clear_pending!
         return
       end

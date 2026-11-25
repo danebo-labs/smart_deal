@@ -189,6 +189,7 @@ module Rag
     end
 
     def read_replies
+      fit_missing_notes
       parts = AnswerContract.open_parts(@episode).index_by { |part| part["id"] }
       seen = Set.new
       read_list("replies").filter_map.with_index do |row, index|
@@ -198,6 +199,11 @@ module Rag
         next reject(field, "repeated_part") if seen.include?(row["part_id"])
 
         evidence = row["spans"].map { |id| @spans[id] }
+        if row["state"] == "obsolete"
+          retired = retire_reply(field, row, evidence)
+          seen.add(row["part_id"]) if retired
+          next retired
+        end
         if row["state"] == "unanswered"
           reject(field, "unanswered_with_evidence") if evidence.any?
           next
@@ -217,6 +223,43 @@ module Rag
           "missing" => row["missing"].join(", ").first(TurnPerception::MAX_MISSING_CHARS).presence
         }.compact
       end
+    end
+
+    def fit_missing_notes
+      rows = @raw["replies"]
+      return unless rows.is_a?(Array)
+
+      rows.each_with_index do |row, index|
+        next unless row.is_a?(Hash) && row["missing"].is_a?(Array)
+
+        row["missing"] = row["missing"].map do |note|
+          next note unless note.is_a?(String) && note.length > TurnPerception::MAX_MISSING_CHARS
+
+          drop("replies[#{index}].missing", "missing_over_cap")
+          note.squish.first(TurnPerception::MAX_MISSING_CHARS)
+        end
+      end
+    end
+
+    def retire_reply(field, row, evidence)
+      technician = evidence.compact.select { |span| span.source == "technician" }
+      if evidence.empty? || evidence.any?(&:nil?) || technician.size != evidence.compact.size
+        return drop("#{field}.spans", "obsolete_without_fragment")
+      end
+      unless PendingQuestion.purpose_for_followup(@episode.pending_question&.dig("purpose")) == "diagnostic"
+        return drop(field, "obsolete_not_diagnostic")
+      end
+
+      reason = row["reason"].to_s.squish
+      return drop("#{field}.reason", "obsolete_without_reason") if reason.blank?
+
+      first = technician.first
+      {
+        "question_id" => @episode.pending_question.fetch("id"),
+        "part_id" => row["part_id"], "state" => "obsolete",
+        "quote" => first.text, "indexed_spans" => technician.uniq,
+        "reason" => reason
+      }
     end
 
     def read_field(field)

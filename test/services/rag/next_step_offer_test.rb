@@ -8,7 +8,7 @@ class Rag::NextStepOfferTest < ActiveSupport::TestCase
   ACTIONS = {
     repeat: [ 'accion="repetir"', :repeat ],
     new: [ 'accion="nueva" origen="terreno"', :new ],
-    defer: [ 'accion="nueva" origen="terreno" aplaza="q1.p1" motivo="«AX1 vibró» orienta la comprobación."', :new ],
+    defer: [ 'accion="nueva" origen="terreno" aplaza="q1.p1" evidencia="1" motivo="Orienta la comprobación."', :new ],
     close: [ 'accion="cerrar"', :close ]
   }.freeze
 
@@ -56,6 +56,7 @@ class Rag::NextStepOfferTest < ActiveSupport::TestCase
         "purpose" => (purpose == "multiple" ? "diagnostic" : purpose), "asked_cid" => "query:asked" }
       episode.pending_question["shown"] = { "question" => "¿Qué se vio junto a BX2?" } if purpose == "multiple"
       Rag::AnswerContract.stamp!(episode)
+      episode.append_observation!("AX1 vibró", correlation_id: "query:result")
     end
     episode
   end

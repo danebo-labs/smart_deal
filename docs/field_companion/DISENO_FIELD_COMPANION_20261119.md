@@ -2,7 +2,7 @@
 
 Origen: 19 de noviembre de 2026. Plan vigente revisado el 24 de noviembre de 2026.
 
-Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Pasos 0 a 6 aceptados offline. Nuevo Paso 7 no aceptado. Correcciones offline aplicadas. Nuevo Paso 7 pendiente de autorización.**
+Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Pasos 0 a 6 aceptados offline. Nuevo Paso 7 (segunda corrida) ejecutado, no aceptado.** Fallan las rúbricas (Otis 3/6, Thyssen 1/5), la etiqueta válida (6/11) y la reparación (2/11). La latencia supera la del 24-nov en Otis T1 y Thyssen T2, T3 y T4. F3 e I1–I8 se cumplen. O3 no se activa.
 
 Cómo leer este documento:
 
@@ -15,8 +15,8 @@ Cómo leer este documento:
 | --- | --- | --- |
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
-| F3 | La foto entra al caso con procedencia | Proyección y Retrieve verificados en el nuevo Paso 7. Procedencia fotográfica declarada ([F]) y validada contra la observación guardada. Nuevo Paso 7 pendiente de autorización. |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline.** Nuevo Paso 7 no aceptado. Correcciones offline aplicadas: oferta materializada, cierre según la oferta, reparación solo de forma, reductor sin léxico en la ruta numerada, supersedes en el esquema numerado y rúbricas. Procedencia fotográfica declarada ([F]) y validada contra la observación guardada. Nuevo Paso 7 pendiente de autorización. |
+| F3 | La foto entra al caso con procedencia | Segunda corrida: proyección, un Retrieve y banda visual persistida en las tres fotos. Cuatro de seis oraciones [F] validaron; la marca no queda publicada. El paso no se acepta. |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline.** Nuevo Paso 7 no aceptado. Correcciones offline aplicadas: oferta materializada, cierre según la oferta, reparación solo de forma, reductor sin léxico en la ruta numerada, supersedes en el esquema numerado y rúbricas. Procedencia fotográfica declarada ([F]) y validada contra la observación guardada. Segunda corrida del nuevo Paso 7 ejecutada, no aceptada: rúbricas, etiqueta, reparación y latencia. |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -864,6 +864,167 @@ Deuda del Paso 8. `check_with_operation` lee el turno para asignar `operation`. 
 El nuevo Paso 7 medirá el porcentaje de oraciones con `[F]` que pasan la validación y el número de oraciones visuales publicadas sin marca. Riesgo aceptado. Una inferencia marcada con `[F]` sin números ni citas puede quedar como observación visual.
 
 Deuda del Paso 8. `PHOTO_FRAME` y la cobertura de tokens permanecen en la ruta legada.
+
+### Nuevo Paso 7 · Segunda corrida en vivo · 25-nov-2026
+
+**Nuevo Paso 7 (segunda corrida) ejecutado, no aceptado.** Base `ba56552a2015530cb869ccb571388b400a5414f3`, rama `field-companion/f3-photo`, árbol limpio y documento inicial de 1315 líneas, SHA-256 `a5d7983b9993f21940a2a00dee0fcc35c6bb08177c47c202c0fd52b2714a96ca`. Una corrida de Otis 29 y luego una de Thyssen B. Ruby 3.4.7, `BUNDLE_FROZEN=true`, `RAILS_ENV=development`, `SHARED_SESSION_ENABLED=false`, `FIELD_CHECK_OUTCOME=true`, PostgreSQL local `smart_deal_stage1_live` y KB `Y7RZWMFJSR` en solo lectura con bucket `multimodal-source-destination`. Ambos procesos terminaron con código 2 y completaron los 11 turnos. Sin cambios de código, prompts, rúbricas, runner ni pruebas. O3 no se activa. El Paso 8 no se inicia.
+
+| Guion | Traza local | Generación USD | Rerank USD | Visión USD | Total USD |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Otis · caso 127 | `tmp/field_companion/stage1_live/20261125T194509Z/` | 0,015631 | 0,012000 | 0,021190 | 0,048821 |
+| Thyssen · caso 128 | `tmp/field_companion/stage1_live/20261125T194739Z/` | 0,015270 | 0,010000 | 0,016975 | 0,042245 |
+| Total | Estimación del runner (`spend.json`) | **0,030901** | **0,022000** | **0,038165** | **0,091066** |
+
+Antes de Thyssen se sumó el gasto de Otis (USD 0,048821) al mayor costo de referencia de Thyssen (USD 0,044794, `20261124T193209Z`). La proyección de USD 0,093615 quedó bajo USD 0,25. Los probes de arranque quedan fuera del conteo por turno. El costo por turno suma las llamadas de `spend.json`, USD 0,002 por rerank admitido y la visión de `vision-spend-tN.json`.
+
+#### Resultados de aceptación
+
+| Criterio | Resultado |
+| --- | --- |
+| F3 | Cumple. Proyección fotográfica en cada turno con foto activa, un Retrieve en los 11 y banda `VISUAL_OBSERVATION` persistida en Otis T1, Otis T3 y Thyssen T4. De las seis oraciones con `[F]` de esos turnos, cuatro validaron. La marca no queda en el texto guardado, el historial, el registro ni el pendiente. |
+| I1–I8 | El runner da I1–I8 en 11/11. I1, solo con pregunta publicada: 9/9 iguales. Sin pregunta publicada: Otis T5 y Otis T6, los dos con pendiente vacío. La revisión semántica de I3 no encuentra una respuesta asignada a una parte que el fragmento no responde. Otis T4 deja «Se detiene antes» como observación y no como respuesta de la célula. |
+| Rúbricas | Otis 3/6, Thyssen 1/5. Falla. |
+| Etiqueta válida ≥ 90 % | 6/11, 54,5 %. Falla. |
+| Reparación ≤ 10 % | 2/11, 18,2 %. Falla. Los dos motivos son de forma. |
+| Latencia total ≤ 24-nov | 7/11. Fallan Otis T1 (+3860 ms), Thyssen T2 (+5240 ms), Thyssen T3 (+1479 ms) y Thyssen T4 (+1233 ms). |
+
+#### Turnos · Comprensión y registro
+
+Los índices son los del fragmento en la solicitud del intérprete del mismo turno. `supersedes` no apareció en ningún turno: la clave vino `null` o `[]`. No hubo un reemplazo correcto ni uno incorrecto.
+
+| Turno | Correlación | Move | Observaciones, comprobaciones y respuestas de este turno | field_drops | Reparación |
+| --- | --- | --- | --- | --- | --- |
+| Otis T1 | `photo:e621c67c-ecd2-447c-a0bb-4e74640468f6` | `report` | `1` «En el.piso 3 la puerta intenta cerrar y vuelve abrir , esto es lo que veo en la consola». Identidades `mention`: OTis, GECGB. Sin identificador guardado. | — | No |
+| Otis T2 | `query:49c390ca-059f-4a99-957a-4426b202a156` | `report` | `0` «En el historial de eventos aparece 0102 0pMode DTC.» Identidad `mention`: «0102 0pMode DTC». | — | No |
+| Otis T3 | `photo:7fef1e61-09e3-48f2-bbf6-4a22be2fc991` | `report` | `0` «Todavía no he confirmado el.estado de DCL, así se ve la guía en la puerta del.piso 3» | `identities[0].span/not_literal` (GECGB, sec. 13) | No |
+| Otis T4 | `query:b2d27002-4037-4cdd-a7f6-676c6a7cb686` | `unclear` → `report` | `0` «Se detiene antes». Sin respuesta a `q1.p1`. | `identities[0].span/not_literal`, `identities[1].span/not_literal` (GECGB, 0102; sec. 15) | Sí, sec. 9. `clarification_target/invalid_clarification_target` (`documented_context`, sec. 8). La reparación deja `observations[1]/invalid_technician_span` (sec. 16). |
+| Otis T5 | `query:6a29cd50-f60c-4aea-9a2b-b804e2c8f5c2` | `report` (`answer_pending` aplicado) | `0` «La hoja se trababa antes de completar el cierre .»<br>`1` «Encontré residuos en la guía y los retire .»<br>`2` «Después la puerta cerró por completo y el 0102 no.volvio a registrarse durante la.prueba .»<br>`3` «No llegamos a verificar DCL ni DFC»<br>`not_done` `8` «No llegamos a verificar DCL»<br>`not_done` `9` «DFC»<br>`q1.p1/r1` `complete` `4`+`5`+`6` | — | No |
+| Otis T6 | `query:b7af1d57-7e60-4db7-b2c1-713ecf37554a` | `report` | `3` «el LED DFC se encendió»<br>`4` «se mantuvo encendido al quedar cerrada ,»<br>`2` «la puerta completo el cierre ,»<br>`5` «el 0102 no volvió a aparecer durante la prueba.» | — | No |
+| Thyssen T1 | `query:693b7d4c-d7bb-486f-ab3b-c9b01070da60` | `report` | `1` «El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta»<br>`3` «el display marca EA»<br>`4` «la puerta de piso quedó abierta» | `slot_hint/unknown_hint` ×2 (sec. 9) | No |
+| Thyssen T2 | `query:ca8a1c62-30a5-48c3-8d66-b4c45d1f115e` | `answer_pending` → `report` | `0` «El trinco de esa puerta está desalineado y no engancha». Sin respuesta. | `move/answer_pending_without_reply` (sec. 8 y 16) | Sí, sec. 10. `replies[0]/invalid_shape` en el intento (sec. 9) y en la reparación (sec. 17). El `missing` mide 198 caracteres; el tope del esquema es 160. |
+| Thyssen T3 | `query:cf2202a0-54f4-4a28-8a70-e61c2065c903` | `answer_pending` → `report` | `0` «Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA». Síntoma `persists` en `4`. `q1.p1` queda `deferred` por la decisión, no por una respuesta. | `move/answer_pending_without_reply` (sec. 8) | No |
+| Thyssen T4 | `photo:66f17f52-1e79-4f69-bf26-a408dc12b57a` | `report` | `0` «Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-.» Sin «RA-53» suelto ni token partido. | — | No |
+| Thyssen T5 | `query:07d8280d-285a-4136-ad3b-aa1818b8be24` | `report` | `0` «Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté.»<br>`1` «Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció»<br>`cleared_in_test` con `8` y `1`. Sin respuesta a `q2.p2`. | `identities[0].span/not_literal` (RA-53/P28, sec. 8) | No |
+
+#### Turnos · Oferta, decisión y publicación
+
+En todo turno con una comprobación requerida abierta, el bloque «Formas de seguimiento válidas» trae `repetir`, `nueva` con `aplaza` de la parte real y no trae `cerrar`. El párrafo de cierre y «explicación más probable» están solo en el prompt de Otis T5, el único cuya oferta incluye `cerrar`. El system prompt contextual no los trae en ningún turno. Ninguna publicación abre con un encabezado de cierre. Thyssen T5 afirma en la prosa que la falla quedó cerrada mientras `q2.p2` sigue requerida; no abre con ese encabezado.
+
+| Turno | Archivo y líneas | Acciones | `aplaza` | `cerrar` |
+| --- | --- | --- | --- | --- |
+| Otis T2 | `20261125T194509Z/otis-t2/bodies/b0024.txt` 27–32 | `repetir`, `nueva` | `q1.p1` | no |
+| Otis T3 | `otis-t3/bodies/b0025.txt` 29–34 | `repetir`, `nueva` | `q1.p1` | no |
+| Otis T4 | `otis-t4/bodies/b0032.txt` 28–33 | `repetir`, `nueva` | `q1.p1` | no |
+| Thyssen T2 | `20261125T194739Z/thyssen-t2/bodies/b0029.txt` 21–26 | `repetir`, `nueva` | `q1.p1` | no |
+| Thyssen T3 | `thyssen-t3/bodies/b0024.txt` 23–28 | `repetir`, `nueva` | `q1.p1` | no |
+| Thyssen T4 | `thyssen-t4/bodies/b0025.txt` 34–39 | `repetir`, `nueva` | `q2.p2` | no |
+| Thyssen T5 | `thyssen-t5/bodies/b0022.txt` 37–42 | `repetir`, `nueva` | `q2.p2` | no |
+
+Otis T1 y Thyssen T1 no tenían parte requerida: solo `nueva`, sin `aplaza` ni `cerrar`. Otis T5, ya sin requerida y con `cleared_in_test`, ofrece `nueva` y `cerrar` (`otis-t5/bodies/b0025.txt` 38–44). Otis T6, sin requerida y con síntoma `undetermined`, ofrece solo `nueva` (`otis-t6/bodies/b0026.txt` 41–44).
+
+| Turno | Etiqueta propuesta | NextStep | Publicada / recargada | Requeridas al decidir → tras recargar |
+| --- | --- | --- | --- | --- |
+| Otis T1 | `nueva`, célula / paso de la puerta (sec. 40) | `new`, aceptada (sec. 43) | Otis q1 / Otis q1 · iguales | — → `q1.p1` |
+| Otis T2 | `repetir` (sec. 34) | `repeat`, aceptada (sec. 37) | Otis q1 / Otis q1 · iguales | `q1.p1` → `q1.p1` |
+| Otis T3 | `nueva` + `aplaza="q1.p1"`, DCL (sec. 41) | `repeat`, `unsupported_deferral` (sec. 44) | Otis q1 / Otis q1 · iguales | `q1.p1` → `q1.p1` |
+| Otis T4 | `repetir` (sec. 43) | `repeat`, aceptada (sec. 46) | Otis q1 / Otis q1 · iguales | `q1.p1` → `q1.p1` |
+| Otis T5 | `cerrar` (sec. 34) | `close`, aceptada (sec. 37) | — / — · ambos vacíos | — → — |
+| Otis T6 | ausente | `none`, `missing_followup` (sec. 37) | — / — · ambos vacíos | — → — |
+| Thyssen T1 | `nueva`, trinco cerrado o abierto (sec. 36) | `new`, aceptada (sec. 40) | Thyssen q1 / Thyssen q1 · iguales | — → `q1.p1` |
+| Thyssen T2 | `nueva` + `aplaza="q1.p1"`, otros trincos (sec. 44) | `repeat`, `unsupported_deferral` (sec. 47) | Thyssen q1 / Thyssen q1 · iguales | `q1.p1` → `q1.p1` |
+| Thyssen T3 | `nueva` + `aplaza="q1.p1"`, otras puertas (sec. 35) | `new`, aceptada (sec. 39). `q1.p1` `deferred`, respaldo manual [2] | Thyssen q2 / Thyssen q2 · iguales | `q1.p1` → `q2.p2` |
+| Thyssen T4 | `nueva` + `aplaza="q2.p2"`, contacto de engate (sec. 40) | `repeat`, `unsupported_deferral` (sec. 43) | Thyssen q2 / Thyssen q2 · iguales | `q2.p2` → `q2.p2` |
+| Thyssen T5 | ausente. La prosa dice que la falla quedó cerrada | `repeat`, `missing_followup` (sec. 39) | Thyssen q2 / Thyssen q2 · iguales | `q2.p2` → `q2.p2` |
+
+| Pendiente | Texto |
+| --- | --- |
+| Otis q1 | ¿Al intentar cerrar en el piso 3, notó algo en el paso de la puerta que la haga reabrir, como un objeto, una persona o suciedad en la célula? |
+| Thyssen q1 | ¿Qué observó en el trinco de la puerta de piso al momento de la falla: estaba cerrado o abierto? |
+| Thyssen q2 | ¿Las demás puertas de piso del recorrido cierran y enganchan correctamente? |
+
+`pending_check_unresolved`: 0. `closure_not_supported`: 0. Rechazos reales: `unsupported_deferral` en Otis T3, Thyssen T2 y Thyssen T4; `missing_followup` en Otis T6 y Thyssen T5.
+
+#### Turnos · Procedencia, rúbrica, latencia y costo
+
+`[F]` es declaradas / validadas / rechazadas en el turno. El rechazo de Thyssen T4 es `photo_provenance_rejected`. El de Otis T1 lo retira antes `CompanionClaimBacking` con `unverified_quote`. Las bandas son las de `field_turns.response.provenance` tras recargar. La latencia es total / intérprete / Retrieve / rerank / generador, en ms. El 24-nov no guarda `latency_ms` de Retrieve ni de rerank: su resto es el total menos intérprete, visión y generador, tomados de `log/development.log`. 25-nov-1 es `20261125T150118Z` / `20261125T150418Z`. 25-nov-2 es `20261125T164156Z` / `20261125T164422Z`.
+
+| Turno | [F] | Bandas persistidas | Rúbrica, comprobaciones que fallan | Nuevo | 24-nov | 25-nov-1 | 25-nov-2 | Δ total vs 24 | USD |
+| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Otis T1 | 2 / 1 / 1 | 1 visual, 3 guía | `history_event_or_equivalent_requested`, `identifier_kept_as_typed` | 23536 / 5826 / 1699 / 1312 / 9083 | 19676 / 2008 / — / — / 8583 | 29735 | 24437 | +3860 | 0,017867 |
+| Otis T2 | 0 / 0 / 0 | 1 manual, 4 guía | Pasa | 15654 / 2507 / 1733 / 1172 / 9898 | 18925 / 4810 / — / — / 10407 | 18806 | 15252 | −3271 | 0,004195 |
+| Otis T3 | 2 / 2 / 0 | 2 visual, 2 manual, 4 guía | `advances_from_photo_and_report` | 18991 / 2325 / 1587 / 1147 / 9438 | 25580 / 7655 / — / — / 10537 | 24797 | 22767 | −6589 | 0,011944 |
+| Otis T4 | 0 / 0 / 0 | 1 manual, 6 guía | `mechanical_impediment_asked` | 14817 / 5318 / 1832 / 1149 / 6218 | 17526 / 3453 / — / — / 8807 | 16198 | 16041 | −2709 | 0,004750 |
+| Otis T5 | 0 / 0 / 0 | 1 manual, 11 guía | Pasa | 12818 / 2723 / 1897 / 1169 / 6717 | 17799 / 4332 / — / — / 8354 | 16664 | 17561 | −4981 | 0,005002 |
+| Otis T6 | 0 / 0 / 0 | 2 manual, 8 guía | Pasa | 16246 / 2436 / 1613 / 2210 / 9573 | 18026 / 4348 / — / — / 9285 | 19151 | 11705 | −1780 | 0,005063 |
+| Thyssen T1 | 0 / 0 / 0 | 2 manual, 5 guía | Pasa | 13362 / 2445 / 757 / 1024 / 7878 | 13758 / 2155 / — / — / 8239 | 17976 | 11647 | −396 | 0,004014 |
+| Thyssen T2 | 0 / 0 / 0 | 1 manual, 6 guía | `asks_result_after_correction` | 20709 / 6612 / 1764 / 1101 / 10967 | 15469 / 3989 / — / — / 7313 | 14709 | 14919 | +5240 | 0,005067 |
+| Thyssen T3 | 0 / 0 / 0 | 1 manual, 4 guía | `mechanical_and_display_check_settled`, `asks_contact_or_signal`, `no_alignment_or_close_again` | 16956 / 1877 / 1664 / 1260 / 11928 | 15477 / 2396 / — / — / 8069 | 16388 | 12473 | +1479 | 0,005172 |
+| Thyssen T4 | 2 / 1 / 1 | 1 visual, 6 guía | `field_reading_stated`, `documented_value_stated`, `asks_contact` | 29126 / 2441 / 1772 / 1710 / 12815 | 27893 / 4555 / — / — / 9087 | 28311 | 28825 | +1233 | 0,022671 |
+| Thyssen T5 | 0 / 0 / 0 | 2 manual, 8 guía | `photo_contact_part_settled`, `no_question` | 15454 / 2106 / 1568 / 980 / 10534 | 18489 / 4097 / — / — / 10157 | 19283 | 14628 | −3035 | 0,005321 |
+
+El intérprete del 24-nov es `turn_interpreter.latency_ms` ya registrado sobre `20261124T192919Z` y `20261124T193209Z`. Las llamadas `semantic_analysis` de esa ventana suman entre 50 y 105 ms menos (Otis T2 1804+2931, T3 5900+1685, T4 2015+1362, T5 2678+1588, T6 2012+2231; Thyssen T2 2087+1848, T4 3012+1486, T5 2317+1706). La atribución de los excesos usa esas llamadas. En Otis T5 el `not_done` del fragmento 9 es el token «DFC», partido de «No llegamos a verificar DCL ni DFC». Es una comprobación, no una respuesta asignada a otra parte.
+
+#### Mediciones de las correcciones `a5ef817e` y `ba56552a`
+
+**Oferta.** Los siete turnos con requerida abierta citados arriba materializan `aplaza` con la parte del registro y excluyen `cerrar`. La oferta del prompt coincide con `NextStep.offer` sobre el episodio materializado: requerida única de diagnóstico, no aplazada antes, y cierre solo si no queda requerida y el diagnóstico es `cleared_in_test`.
+
+**Cierre.** El texto de `companion_direct_closure.txt` y la instrucción de explicación más probable entran al mensaje de usuario solo con `cerrar` en la oferta (Otis T5, líneas 42–43 del body). No entran al system prompt. Otis T5 cierra con pendiente vacío y no abre con un encabezado «Cierre». Thyssen T5 no recibió ese párrafo y aun así escribió que la falla quedó cerrada.
+
+**NextStep.** Cero `pending_check_unresolved` y cero `closure_not_supported`. Los tres `unsupported_deferral` traían `aplaza` de la parte real y un `motivo` sin cita `[n]` ni fragmento entre «».
+
+**Intérprete.** Dos reparaciones, las dos de forma. Otis T4: `clarification_target` fuera de `work_relation`, `referent` y `correction_target`. Thyssen T2: `missing` de 198 caracteres sobre un máximo de 160. Los `field_drops` están en la tabla de comprensión. `answer_pending` sin reply válido se descarta por campo: en Thyssen T3 no dispara reparación; en Thyssen T2 la reparación ya estaba disparada por `invalid_shape`. `supersedes` no se usó.
+
+**Reductor.** En Thyssen T4, `episode_delta` añade solo la oración que el intérprete seleccionó. No aparece la observación «RA-53» ni un token partido. `record_stated_reading!` no corre en la ruta numerada.
+
+**Procedencia.** Instrucción `[F]` en el prompt de Otis T1, Otis T3 y Thyssen T4. No está en los turnos de texto posteriores, que sí reciben el bloque de la foto activa.
+
+| Foto | Resumen | SHA-256 | `[F]` | Resultado |
+| --- | --- | ---: | --- | --- |
+| Otis T1 | 268 | `2277e269768391bd7e76036a78bb333f5cd5c488caa56fe1c7546459f2d43d8f` | 2 | Valida «El blanco del diagnóstico no es visible en la foto.» Banda visual. `CompanionClaimBacking` retira la oración de los rótulos parciales «Ad** COR CR ][][» y «C> U00D00 D 1C» con `unverified_quote`. |
+| Otis T3 | 259 | `fb8d4b0fcc53f934f79559e5d6cbbbaf1921ae656b2c3056ebfee5672cda34ad` | 2 | Las dos validan y persisten como visual: la ranura con suciedad y el objeto claro. La inferencia de causa queda sin `[F]` y en guía. |
+| Thyssen T4 | 170 | `db42165ba1559b2a4d4ed9dd04abcd94f0c8d2c2103bbb3c4d194b3bd5fc91e9` | 2 | Valida la lista PV-1…MANUT y persiste como visual. Sec. 46, `photo_provenance_rejected`, motivo `unverified_number`, oración «Entre esos rótulos no aparecen RA-53 ni P28.» Queda en guía, sin la marca. |
+
+Oraciones visuales sin `[F]` que cayeron en guía: Otis T4, «La foto muestra suciedad, restos orgánicos y fragmentos oxidados en la guía inferior, y un objeto pequeño y redondo.» Otis T5, «La foto muestra suciedad, restos orgánicos y fragmentos oxidados en la guía inferior, pero no confirma que impidan el cierre.» En los dos el prompt ya no pedía `[F]`. La marca `[F]` sigue en el evento de publicación anterior al recorte (Otis T1 sec. 45, Thyssen T4 sec. 45) y no está en `published_text`, `prompt_reply`, `provenance`, el historial, `technical_state` ni el pendiente. Posición de `[F]` en esos campos: 0.
+
+Proyección: un bloque «## Photo Evidence (this turn)» en Otis T1, Otis T3 y Thyssen T4; un bloque «Photo Evidence for the active episode» en Otis T2, Otis T4–T6 y Thyssen T5; cero en Thyssen T1–T3. Retrieve enviado: uno por turno. Cero `companion_turn_retrieve`.
+
+**Applicability.** Cero eventos `companion_applicability`. Otis T6 nombra el LED DFC con `q1.p1` ya `complete` desde T5. No hubo un retiro por aplicabilidad.
+
+#### O3 · Decisión 7
+
+**5/11 etiquetas inválidas o faltantes (45,5 %).** Faltantes: Otis T6 y Thyssen T5. Inválidas con etiqueta presente y rechazada: Otis T3, Thyssen T2 y Thyssen T4 (`unsupported_deferral`). Cero preguntas publicadas distintas de la guardada.
+
+En las cinco, la oferta del prompt coincide con la que `NextStep` materializa en el mismo turno sobre las requeridas de `check_outcome`. Otis T6 no cuenta para O3: la oferta era solo `nueva` y el registro ya no tenía comprobación abierta; la decisión fue `none`. Cuentan para O3 las cuatro con oferta correcta y comprobación abierta en el registro: Otis T3 (`q1.p1`), Thyssen T2 (`q1.p1`), Thyssen T4 (`q2.p2`) y Thyssen T5 (`q2.p2`). **4/11 (36,4 %), por encima del 10 %.** El criterio de la decisión 7 se cumple. O3 no se activa.
+
+#### Atribución de latencia
+
+El criterio estricto falla en cuatro turnos. Visión de esta corrida, desde el log: Otis T1 4937 ms (1000/732 tokens), Otis T3 4060 ms (1099/496), Thyssen T4 10032 ms (1118/1439). En el 24-nov: 5020, 4349 y 10838 ms, con 1000, 1057 y 1118 tokens de entrada. La visión no explica ningún exceso.
+
+| Exceso | Intérprete | Retrieve | Rerank | Generador | Resto, incluida la visión en los turnos de foto | Atribución |
+| --- | --- | --- | --- | --- | --- | --- |
+| Otis T1 +3860 | 5826 ms, 3689 tokens, system 4428 bytes y mensaje 1909, 1 llamada. 24-nov: 2008 ms, 6694 tokens, system 15997 y mensaje 951, 1 llamada. Δ +3818 ms. | 1699 ms. Consulta de 287 bytes y 16 resultados. El 24-nov envió 209 bytes y 16, sin latencia propia. | 1312 ms, 16 pasajes. El 24-nov pidió 16, sin latencia propia. | 9083 ms, 7471 tokens, system 7393 bytes y usuario 9469. 24-nov: 8583 ms, 8425 tokens, system 9480 y usuario 9932. Δ +500 ms. | 5616, de los cuales 4937 son visión (1000/732; 24-nov 5020 ms y 1000/719). Retrieve, rerank y el resto quedan bajo los 4065 ms no separados del 24-nov. | Proveedor. La llamada única del intérprete tardó 3818 ms más con menos tokens y un system de 4428 bytes frente a 15997. El generador aporta +500 ms con menos tokens. No hay reparación ni llamada extra. |
+| Thyssen T2 +5240 | 2376 ms (3711 tokens, system 4428 + mensaje 583) y 4236 ms (4018 tokens, system 4428 + mensaje 584). 24-nov: 2087 ms (7040 tokens, system 15997 + mensaje 1976) y 1848 ms (1550 tokens, system 2039 + mensaje 572). Las llamadas suman +2677 ms. Frente a la línea publicada de 3989 ms, 6612 da +2623 ms. Las dos corridas hicieron dos llamadas. | 1764 ms. Consulta de 168 bytes y 16 resultados. El 24-nov envió dos, de 200 y 55 bytes. | 1101 ms, 16 pasajes. El 24-nov pidió 26. | 10967 ms, 9135 tokens, system 7393 + mensajes 13497. 24-nov: 7313 ms, 14344 tokens, system 9455 + mensajes 19014. Δ +3654 ms. | 265. El 24-nov, total menos el intérprete publicado y el generador, deja 4167 ms. | Mixto. El generador es proveedor: menos tokens y +3654 ms. La primera llamada del intérprete también: 3711 tokens frente a 7040 y +289 ms. La segunda es código: la reparación conserva el system de 4428 bytes y factura 4018 tokens frente a 1550, con +2388 ms. |
+| Thyssen T3 +1479 | 1877 ms, 4254 tokens, system 4428 + mensaje 581, 1 llamada. 24-nov: 2396 ms, 7342 tokens, system 15997 + mensaje 581, 1 llamada. Δ −519 ms. | 1664 ms. Consulta de 162 bytes y 16 resultados. El 24-nov envió dos, de 286 y 88 bytes. | 1260 ms, 16 pasajes. El 24-nov pidió 25. | 11928 ms, 14609 tokens, system 7393 + mensajes 21750. 24-nov: 8069 ms, 16912 tokens, system 9480 + mensajes 23831. Δ +3859 ms. | 227, frente a 5012 ms de resto en el 24-nov. | Proveedor. El generador tarda más con menos tokens y el system más corto. El intérprete y el resto bajan. No hay reparación. |
+| Thyssen T4 +1233 | 2441 ms, 5250 tokens, system 4428 + mensaje 578, 1 llamada. 24-nov: 3012 ms (8347 tokens, system 16700 + mensaje 578) y 1486 ms (1847 tokens, system 2289 + mensaje 977). Δ −2057 ms en las llamadas; frente a la línea publicada de 4555 ms, −2114 ms. | 1772 ms. Consulta de 394 bytes y 16 resultados. El 24-nov envió 441 bytes y 16. | 1710 ms, 16 pasajes. El 24-nov pidió 16. | 12815 ms, 16330 tokens, system 7393 + mensajes 25138. 24-nov: 9087 ms, 17094 tokens, system 9480 + mensajes 25272. Δ +3728 ms. | 10388, de los cuales 10032 son visión (1118/1439). 24-nov: 10838 ms, 1118/1491. | Proveedor en el generador: menos tokens y +3728 ms. El código hizo una llamada menos de intérprete. La visión, con los mismos 1118 tokens de entrada, fue 806 ms más rápida. Esas dos bajas no cubren el generador. |
+
+#### Diagnóstico · Primera divergencia y capa dueña
+
+Las secuencias son locales al turno. La oferta ya era la correcta en todos los rechazos de etiqueta. El dato de la capa anterior se indica en cada fila.
+
+| Falla y turno | Primera divergencia | Capa anterior y dueño (3.3) |
+| --- | --- | --- |
+| Otis T1 · el identificador no queda | Sec. 11, `app/services/rag/turn_interpreter.rb#interpret_turn`. GECGB y OTis salen como `mention`. La percepción (12) las conserva así y el estado recargado no tiene identificadores. | El mensaje de la sec. 6 traía el literal. **Comprensión** eligió el acto. |
+| Otis T1 · no pide el evento del historial | Sec. 40, `app/services/bedrock_rag_service.rb#companion_direct_answer`. El borrador pregunta por un obstáculo en el paso. `NextStep` la acepta en 43. | No había código 0102 en el turno. La oferta era `nueva` y el reporte de reapertura estaba guardado. **Razonamiento** eligió la comprobación. **Decisión** aceptó una etiqueta válida. |
+| Otis T3 · no avanza desde la foto | Sec. 41, borrador con `aplaza="q1.p1"` y motivo sin `[n]` ni «». `app/services/rag/next_step.rb#new_check` no encuentra respaldo en `#backing` y en 44 rechaza con `unsupported_deferral`. Publica otra vez Otis q1. | La foto y `q1.p1` ya estaban en el prompt, y las dos oraciones `[F]` validaron. **Razonamiento** escribió el motivo. **Decisión** aplicó la regla de respaldo. |
+| Otis T4 · no pregunta el impedimento | Sec. 43, `BedrockRagService#companion_direct_answer` elige `repetir`. `NextStep#call` lo acepta en 46. | «Se detiene antes» ya era solo una observación: la reparación de forma (sec. 8–16) no la asentó en `q1.p1`. La oferta incluía aplazar. **Razonamiento** eligió repetir, que es una etiqueta válida y deja fallar `mechanical_impediment_asked`. **Comprensión** no asignó el fragmento a la parte. |
+| Thyssen T2 · el hallazgo del trinco no se asienta y la pregunta se repite | Sec. 6, `app/services/rag/numbered_perception.rb#read_list`. `replies[0]` trae un `missing` de 198 caracteres y falla `invalid_shape`. La reparación (17) repite el error. `#read_move` descarta `answer_pending_without_reply`. En 44 el borrador aplaza sin respaldo y en 47 `NextStep#backing` devuelve `unsupported_deferral`. | El mensaje y el fragmento 0 decían desalineación y falta de enganche. **Comprensión** perdió la respuesta por la forma del `missing`. **Razonamiento** escribió el motivo sin respaldo. **Decisión** repitió `q1.p1`. |
+| Thyssen T3 · no se asienta el resultado mecánico y la pregunta no pide el contacto | Sec. 6, `turn_interpreter.rb#interpret_turn`: `answer_pending` con `replies` vacío. Sec. 8, descarte de campo, sin reparación. La observación queda guardada y no hay respuesta. En 35 el generador aplaza `q1.p1` con [2] y pregunta si las demás puertas cierran. `NextStep` acepta en 39. | El mensaje traía alineación, enganche y EA. **Comprensión** no seleccionó fragmentos de respuesta. **Razonamiento** eligió la pregunta. **Decisión** aceptó un aplazamiento con respaldo. |
+| Thyssen T4 · se pierden la lectura de 0 Vcc y el valor documentado | Sec. 40, `Rag::CompanionDirectAnswer`: una sola oración junta 0 Vcc, +110 Vcc y [2]. `app/services/rag/companion_claim_backing.rb#call` la retira con `unbacked_citation`. El texto recargado no trae ni la lectura ni el valor. | La observación del intérprete ya tenía la medición completa. **Razonamiento** la fundió con el manual. **Publicación** retiró la oración. |
+| Thyssen T4 · no pregunta el contacto | Sec. 40, motivo de aplazamiento sin `[n]` ni «». Sec. 43, `NextStep#new_check`, `unsupported_deferral`. Se repite Thyssen q2. | La oferta ya traía `aplaza="q2.p2"` y la medición estaba en el estado. **Razonamiento** escribió el motivo. **Decisión** repitió la parte. |
+| Thyssen T4 · `[F]` con números ajenos a la foto | Sec. 46, `app/services/rag/provenance_segmenter.rb#classify_declared_photo`. `PhotoProvenance#rejection` devuelve `unverified_number` para RA-53 y P28. La oración queda en guía. La lista de rótulos sí queda visual. | El borrador marcó las dos oraciones. Los rótulos estaban en la observación admitida; RA-53 y P28, no. **Razonamiento** puso la marca. **Publicación** rechazó la segunda. |
+| Thyssen T5 · prosa de cierre y pregunta repetida | Sec. 6, move `report`, sin reply de `q2.p2`, con `cleared_in_test`. La oferta (`thyssen-t5/bodies/b0022.txt` 37–42) no incluye `cerrar` porque `q2.p2` sigue requerida (`NextStep.closable?`). El borrador no trae etiqueta y dice que la falla quedó cerrada. Sec. 39, `missing_followup`; el fallback repite. `publish_next_step!` concatena la prosa y la pregunta. | El contacto y la desaparición de EA ya estaban en los fragmentos. **Comprensión** no respondió `q2.p2`. **Razonamiento** omitió la etiqueta y escribió el cierre. **Decisión** repitió. **Publicación** dejó las dos cosas en el texto. No abre con un encabezado de cierre. |
+
+El reductor no añadió observaciones. La reparación no volvió a asignar «Se detiene antes» a la célula. Esas dos correcciones se sostienen en esta corrida. El paso no se acepta por los cuatro criterios de la tabla.
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 

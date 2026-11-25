@@ -185,6 +185,46 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a generator copying the offered opening publishes and records a two-turn check" do
+    with_check_outcome_flag("true") do
+      manual = KbDocument.create!(account: @account, s3_key: "bulk_uploads/3/estado.pdf", display_name: "Estado", aliases: [])
+      row = { "page" => 1, "chunk" => "estado", "content" => "AX1 indica el estado del mecanismo." }
+      turn_one = "El mecanismo se detiene y AX1 vibra."
+      turn_two = "AX1 quedó cerrado."
+      tool = { "move" => "report", "assertions" => [], "observations" => [], "pending_resolution" => nil,
+        "clarification_target" => nil }
+      reply = lambda do |request|
+        numbered = NumberedInterpreterFixture.adapt(tool, request)
+        part = request.dig("work_context", "open_checks").sole
+        assert_equal "p1", part.fetch("part_id")
+        numbered.merge("move" => "answer_pending",
+          "replies" => [ { "part_id" => "p1", "state" => "complete", "spans" => [ 0 ], "missing" => [] } ])
+      end
+      cassette = OpeningTagCassette.new(row, @account.id, manual.canonical_uri, tool: [ tool, reply ])
+      first = nil
+      events = Rag::ValidationCapture.capture do
+        first = with_providers(cassette) { run_text(manual, cassette, question: turn_one) }
+      end
+      assert_equal "completed", first.fetch(:status)
+      proposal = events.find { |event| event["kind"] == "companion_followup" && event["action"] }
+      assert_equal [ true, nil, "new" ], proposal.values_at("accepted", "reason", "action"), proposal.inspect
+      case_id = first.fetch(:body).fetch("field_case_id")
+      kase = FieldCase.find(case_id)
+      published = kase.field_turns.sole.prompt_reply
+      question = "¿Qué estado muestra AX1?"
+      assert_equal 1, published.scan(question).size
+      assert_equal Rag::PendingQuestion.question_in(published), first.fetch(:pending).fetch("question")
+      assert_equal [ "q1", question ], first.fetch(:pending).values_at("id", "question")
+
+      second = with_providers(cassette) { run_text(manual, cassette, question: turn_two, case_id: case_id) }
+      assert_equal "completed", second.fetch(:status)
+      assert_equal 1, second.fetch(:calls).fetch("interpreter")
+      stored = kase.reload.technical_state.fetch("replies").find { |entry| entry["q"] == "q1" && entry["p"] == "p1" }
+      assert_equal "complete", stored.fetch("state")
+      assert_equal turn_two, Rag::AnswerContract.reply_slice(stored, turn_two)
+    end
+  end
+
   test "the capture reports each completed retrieve, rerank and generator duration" do
     manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
     rows = [ photo_manual_row(24), photo_manual_row(9) ]
@@ -364,7 +404,8 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
 
   test "captured console and guide keep their own photo evidence across the Otis turns" do
     ENV["FIELD_CHECK_OUTCOME"] = "true"
-    captures = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/otis_case29_live_20261120T121417Z.json").read).fetch("turns")
+    fixture = Rails.root.join("test/fixtures/files/field_companion/otis_case29_live_20261120T121417Z.json")
+    captures = JSON.parse(fixture.read).fetch("turns")
     readings = photo_readings
     uri = Stage1Live::OTIS.last.last
     source = captures.fetch("t2").fetch("sources").find { |row| row["page"] == 85 }
@@ -383,7 +424,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       input = captures.fetch("t#{number}")
       tool = input.fetch("tool").except("part_replies")
       reading = readings.dig("otis_t#{number}", "reading")
-      cassette = Cassette.new(doc, @account.id, manual.canonical_uri, answer: draft, tool: tool, vision: reading)
+      cassette = Cassette.new(doc, @account.id, manual.canonical_uri, answer: draft, tool: tool, vision: reading, fixture: fixture)
       args = { question: input.fetch("message"), case_id: kase&.id }
       result = with_providers(cassette) do
         if reading
@@ -695,7 +736,8 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   class Cassette
     attr_reader :interpreter_payload, :retrieval_queries, :rerank_queries, :generator_prompt, :interpreter_inputs
 
-    def initialize(row, viewer_id, focus_uri, answer: ANSWER, tool: TOOL, tool_stop: "tool_use", vision: VISION)
+    def initialize(row, viewer_id, focus_uri, answer: ANSWER, tool: TOOL, tool_stop: "tool_use", vision: VISION, fixture: nil)
+      @fixture = fixture
       @rows = row.is_a?(Array) ? row : [ row ]
       @viewer_id = viewer_id
       @focus_uri = focus_uri
@@ -771,7 +813,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       request = JSON.parse(payload.fetch(:messages).first.fetch(:content).first.fetch(:text))
       @interpreter_inputs << request
       input = input.call(request) if input.respond_to?(:call)
-      input = NumberedInterpreterFixture.adapt(input, request)
+      input = NumberedInterpreterFixture.adapt(input, request, fixture: @fixture)
       content = [ { type: :tool_use, id: "tool-1", name: "turn_perception", input: input } ]
       message(@tool_stop, content)
     end
@@ -786,6 +828,28 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
         stop_reason: stop_reason.to_sym, stop_sequence: nil, content: content,
         usage: { input_tokens: 32, output_tokens: 16 }
       )
+    end
+  end
+
+  class OpeningTagCassette < Cassette
+    def create(**payload)
+      return super if payload[:tools] || payload[:tool_choice]
+
+      @ops << "generator"
+      user = payload.fetch(:messages).reverse.find { |message| message[:role].to_s == "user" }
+      current = user.fetch(:content).filter_map { |block| block[:text] }.join
+      system = payload.fetch(:system)
+      system = system.filter_map { |block| block[:text] }.join if system.is_a?(Array)
+      opening = current[/<seguimiento\s[^>]+>/] || system[/<seguimiento\s[^>]+>/]
+      return text_reply("El mecanismo cambió de estado.") unless opening
+
+      opening = opening.gsub(/(=")([^"]+)(")/) do
+        _match, prefix, value, suffix = Regexp.last_match.to_a
+        first = value.split("|").first
+        replacement = { "n" => "1", "qN.pN" => "q1.p1", "…" => "Distingue el estado de AX1." }.fetch(first, first)
+        "#{prefix}#{replacement}#{suffix}"
+      end
+      text_reply("El mecanismo cambió de estado.\n\n#{opening}¿Qué estado muestra AX1?</seguimiento>")
     end
   end
 

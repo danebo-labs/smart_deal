@@ -5,11 +5,17 @@
 module NumberedInterpreterFixture
   module_function
 
-  def adapt(tool, request)
+  def counts
+    @counts ||= { parity: 0, missing_span: 0 }
+  end
+
+  def adapt(tool, request, fixture: nil)
     context = request["work_context"]
     return tool unless tool.is_a?(Hash) && context&.key?("spans") && tool.key?("assertions")
 
     spans = context.fetch("spans")
+    turn = request.fetch("turn")
+    fixture ||= caller_locations(1, 1).first.path
     replies = Array(tool["part_replies"]).filter_map do |reply|
       source = reply["source"] || "technician"
       index = span_index(spans, reply["quote"], source)
@@ -22,10 +28,21 @@ module NumberedInterpreterFixture
     move = "report" if move == "answer_pending" && replies.empty?
     diagnosis = tool["diagnosis"].to_h
     symptom = symptom_for(spans, diagnosis)
+    observations = tool.fetch("observations").filter_map do |observation|
+      recorded_span_index(spans, observation, turn: turn, fixture: fixture, field: "observation")
+    end
+    checks = Array(tool["checks"]).filter_map do |check|
+      limit = Rag::ActiveEpisode::MAX_CHECK_CHARS
+      subject = recorded_span_index(spans, check["subject"], turn: turn, fixture: fixture, field: "check subject", max_chars: limit)
+      result = recorded_span_index(spans, check["result"], turn: turn, fixture: fixture, field: "check result", max_chars: limit) unless check["result"].nil?
+      next unless subject
+
+      { "span" => subject, "status" => check["status"], "result_span" => result || -1 }
+    end
     {
-      "move" => move, "identities" => tool.fetch("assertions"), "observations" => tool.fetch("observations"),
+      "move" => move, "identities" => tool.fetch("assertions"), "observations" => observations,
       "clarification_target" => tool["clarification_target"], "new_work_evidence" => tool["new_work_evidence"],
-      "checks" => Array(tool["checks"]), "replies" => replies, "symptom" => symptom,
+      "checks" => checks, "replies" => replies, "symptom" => symptom,
       "search" => Array(diagnosis["search"])
     }
   end
@@ -41,15 +58,27 @@ module NumberedInterpreterFixture
     { "status" => status || "undetermined", "symptom_span" => symptom || -1, "test_span" => test || -1 }
   end
 
-  def span_index(spans, text, source = "technician")
+  def span_index(spans, text, source = "technician", max_chars: Rag::ActiveEpisode::MAX_OBSERVATION_CHARS)
     return if text.blank?
 
-    candidates = spans.select { |span| span["source"] == source }
-    exact = candidates.find { |span| span["text"] == text }
-    folded = Rag::TurnPerception.orthographic_fold(Rag::TurnPerception.normalize_span_text(text))
-    best = candidates.select do |span|
-      Rag::TurnPerception.orthographic_fold(Rag::TurnPerception.normalize_span_text(span["text"])).include?(folded)
-    end.min_by { |span| span["text"].length }
-    (exact || best)&.fetch("index")
+    candidates = spans.select do |span|
+      span["source"] == source && span["text"].length <= max_chars &&
+        Rag::TurnPerception.literal_fragment?(text, span["text"])
+    end
+    candidates.min_by { |span| span["text"].length }&.fetch("index")
+  end
+
+  def recorded_span_index(spans, text, turn:, fixture:, field:, max_chars: Rag::ActiveEpisode::MAX_OBSERVATION_CHARS)
+    unless Rag::TurnPerception.literal_fragment?(text, turn)
+      counts[:parity] += 1
+      return
+    end
+
+    index = span_index(spans, text, max_chars: max_chars)
+    return index if index
+
+    counts[:missing_span] += 1
+    # A test assertion crosses the interpreter's StandardError recovery.
+    raise Minitest::Assertion, "No numbered technician span for #{field} #{text.inspect} in #{fixture}. Message: #{turn.inspect}"
   end
 end

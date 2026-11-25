@@ -197,6 +197,15 @@ module Rag
     def self.indexed_schema
       properties = tool_schema.fetch(:properties).except(:assertions, :pending_resolution, :part_replies)
       properties[:identities] = tool_schema.dig(:properties, :assertions)
+      properties[:observations] = { type: "array", maxItems: MAX_TURN_OBSERVATIONS, items: { type: "integer" } }
+      properties[:checks] = {
+        type: "array", maxItems: ActiveEpisode::MAX_CHECKS,
+        items: indexed_object(
+          span: { type: "integer" },
+          status: { type: "string", enum: ActiveEpisode::CHECK_STATUSES },
+          result_span: { type: "integer" }
+        )
+      }
       properties[:replies] = {
         type: "array", maxItems: MAX_PART_REPLIES,
         items: indexed_object(
@@ -227,7 +236,7 @@ module Rag
 
     # Same rejections coerce_tool applied before rewriting slot_hint.
     # It does not drop spans, clear pending_resolution, or run build.
-    def self.structural_failure(raw)
+    def self.structural_failure(raw, enforce_byte_limit: true)
       return "not_a_hash" unless raw.is_a?(Hash)
 
       data = raw.deep_stringify_keys
@@ -246,7 +255,7 @@ module Rag
       return "invalid_observation" unless data["observations"].all? { |item| item.is_a?(String) }
       checks = checks_failure(data)
       return checks if checks
-      return "over_bytes" if JSON.generate(data).bytesize > MAX_TOOL_BYTES
+      return "over_bytes" if enforce_byte_limit && JSON.generate(data).bytesize > MAX_TOOL_BYTES
 
       nil
     end
@@ -465,7 +474,7 @@ module Rag
       data = bound_lengths(data)
 
       assertions = literal_assertions(data["assertions"])
-      observations = literal_observations(data["observations"])
+      observations = @indexed ? data.fetch("observations") : literal_observations(data["observations"])
       # Stage 2: with the flag on the interpreter lists a measured reading as an
       # observation (prompt), and Ruby no longer finds it by wording.
       if !CheckOutcomeFlag.enabled? && data["move"].in?(%w[report answer_pending follow_up]) && (reading = stated_temperature)
@@ -482,10 +491,11 @@ module Rag
           !sentence.match?(/[?¿]/) && sentence.match?(FIELD_READING)
         end
         if reading && !ObservationText.covered_by?(observations.join(" "), reading.delete_suffix("."))
-          observations = literal_observations([ *observations, reading.delete_suffix(".").strip ])
+          reading = reading.delete_suffix(".").strip
+          observations = @indexed ? observations + literal_observations([ reading ]) : literal_observations([ *observations, reading ])
         end
       end
-      checks = literal_checks(data["checks"])
+      checks = @indexed ? data.fetch("checks") : literal_checks(data["checks"])
       diagnosis = @indexed ? @indexed.diagnosis : (DiagnosticTurn.parse(data["diagnosis"], turn: @turn) if CheckOutcomeFlag.enabled?)
       if CheckOutcomeFlag.enabled? && data.key?("diagnosis") && diagnosis.nil?
         note_rule("diagnostic_turn", "diagnosis", "invalid_proposal")
@@ -1056,7 +1066,8 @@ module Rag
     private
 
     def coerce_tool(raw)
-      return nil if self.class.structural_failure(raw)
+      # Numbered evidence is already bounded per field and expands when Ruby copies the fragments.
+      return nil if self.class.structural_failure(raw, enforce_byte_limit: !@indexed)
 
       data = raw.deep_stringify_keys
       data["assertions"] = data["assertions"].map { |item| normalize_assertion(item.deep_stringify_keys) }

@@ -50,6 +50,7 @@ class ThyssenEaMeasurementCaseTest < ActionDispatch::IntegrationTest
   T4_FACTS = [
     "la puerta cierra y traba bien", "sigue marcando EA", "Tiene motor de operador", "medí 0 Vcc en RA\u201153/P28"
   ].freeze
+  T4_NUMBERED_FACTS = [ "Ahora la puerta cierra y traba bien", "pero sigue marcando EA", *T4_FACTS.last(2) ].freeze
 
   setup do
     @user = users(:one)
@@ -120,8 +121,9 @@ class ThyssenEaMeasurementCaseTest < ActionDispatch::IntegrationTest
       assert_equal true, perception["valid"], perception.inspect
       assert_not events.any? { |event| event["kind"] == "route_exit" && event["exit"] == "fallback" }
       stored = kase.reload.technical_state.fetch("observations")
-      assert_equal T4_FACTS, stored.last(4).pluck("text")
-      assert_equal [ "query" ] * 4, stored.last(4).map { |row| row["correlation_id"].split(":").first }
+      facts = Rag::CheckOutcomeFlag.enabled? ? T4_NUMBERED_FACTS : T4_FACTS
+      assert_equal facts, stored.last(4).pluck("text")
+      assert_equal [ kase.field_turns.order(:sequence).last.correlation_id ] * 4, stored.last(4).pluck("correlation_id")
       assert_equal episode_id, kase.episode_id
 
       sources = events.find { |event| event["kind"] == "companion_sources" }
@@ -131,7 +133,12 @@ class ThyssenEaMeasurementCaseTest < ActionDispatch::IntegrationTest
       nominal_row = delivered.find { |row| row["page"].to_i == 9 }
       assert_includes nominal_row.fetch("text").to_s, NOMINAL
       prompt = cassette.generator_prompt
-      assert_includes prompt, "- medí 0 Vcc en RA\u201153/P28"
+      if Rag::CheckOutcomeFlag.enabled?
+        assert_includes prompt, 'resultado: «medí 0 Vcc en RA‑53/P28»'
+        assert_includes prompt, "correlación #{stored.last.fetch('correlation_id')}."
+      else
+        assert_includes prompt, "- medí 0 Vcc en RA\u201153/P28"
+      end
       assert_not_includes prompt, "¿Qué me dice esa lectura?\nEl ascensor"
       assert_includes prompt, EA_LINE
       publication = events.find { |event| event["kind"] == "companion_publication" }
@@ -183,9 +190,12 @@ class ThyssenEaMeasurementCaseTest < ActionDispatch::IntegrationTest
       before = case_snapshot(kase)
       assert_equal "EA", before.dig(:facts, "fault_code", "value")
       assert_equal "user", before.dig(:facts, "fault_code", "source")
-      assert_includes before[:observations], "La puerta cierra y traba bien"
+      numbered = Rag::CheckOutcomeFlag.enabled?
+      door_observation = numbered ? T4_NUMBERED_FACTS.first : "La puerta cierra y traba bien"
+      check_result = numbered ? "medí 0 Vcc en RA\u201153/P28" : "0 Vcc"
+      assert_includes before[:observations], door_observation
       assert_includes before[:observations], "medí 0 Vcc en RA\u201153/P28"
-      assert_equal [ "0 Vcc" ], before[:checks].pluck("result")
+      assert_equal [ check_result ], before[:checks].pluck("result")
       assert_includes before[:pending].to_s, "RA-30/A4+"
       assert_equal [ manual.id ], kase.document_focus.pluck("kb_document_id")
 
@@ -199,7 +209,7 @@ class ThyssenEaMeasurementCaseTest < ActionDispatch::IntegrationTest
       assert_includes prompt, SUPPLY_QUESTION
       assert_includes prompt, SUPPLY_FUNCTION
       assert_includes prompt, "medí 0 Vcc en RA\u201153/P28"
-      assert_includes prompt, "La puerta cierra y traba bien"
+      assert_includes prompt, door_observation
       publication = events.find { |event| event["kind"] == "companion_publication" }
       assert_equal true, publication["accepted"], publication.inspect
       answer = body.fetch("answer")
@@ -213,7 +223,7 @@ class ThyssenEaMeasurementCaseTest < ActionDispatch::IntegrationTest
       assert_equal before[:checks], after[:checks]
       assert_includes after[:pending].to_s, "RA-30/A4+"
       assert_equal "EA", after.dig(:facts, "fault_code", "value")
-      assert_operator after[:observations].index("La puerta cierra y traba bien"),
+      assert_operator after[:observations].index(door_observation),
         :>, after[:observations].index("La puerta del piso no termina de cerrar")
       assert_equal [ manual.id ], kase.reload.document_focus.pluck("kb_document_id")
     end

@@ -16,7 +16,7 @@ Cómo leer este documento:
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
 | F3 | La foto entra al caso con procedencia | Proyección y Retrieve verificados en Paso 7. Procedencia publicada y continuidad pendientes |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline. Paso 7 ejecutado y pendiente de aceptación. Paso 8 pendiente.** |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline. Paso 7 ejecutado y no aceptado. Corrección offline posterior aplicada. Nuevo Paso 7 pendiente de autorización.** |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -96,7 +96,9 @@ El patrón es «el modelo propone, Ruby valida y confirma»: hay un ledger como 
 
 - `replies[]`: `part_id`, `state` (`complete` | `partial` | `unknown` | `contradictory` | `unanswered`), `spans` (índices de fragmentos) y `missing`.
 - `symptom`: `status` (`persists` | `cleared_in_test` | `undetermined`), `symptom_span` y `test_span`.
-- `observations`, `identities` y `move`, como hoy.
+- `observations[]`: índices de fragmentos del técnico.
+- `checks[]`: `span`, `status` (`done` | `not_done`) y `result_span` (`-1` si falta). Ambos índices apuntan a fragmentos del técnico de hasta `ActiveEpisode::MAX_CHECK_CHARS` caracteres. Ruby copia el texto de los fragmentos. Si solo falla el índice del resultado, conserva el sujeto y el estado, deja el resultado vacío y registra el error.
+- `identities` conserva las citas literales. `move` conserva su esquema.
 - `search`: términos del síntoma y los códigos para buscar en el manual.
 
 **Se quitan del esquema contextual:**
@@ -121,11 +123,11 @@ El patrón es «el modelo propone, Ruby valida y confirma»: hay un ledger como 
 - `cleared_in_test` exige dos fragmentos distintos del técnico.
 - **Guarda de sujeto:** si el fragmento nombra solo designadores distintos de los de la comprobación (por ejemplo, DCL frente a DOS), no se asienta en esa comprobación.
 
-**Salida inválida o incoherente** (por ejemplo, `move: answer_pending` sin `replies`, o `cleared_in_test` sin fragmentos):
+**Una salida ausente, truncada o con errores del contrato numerado** (por ejemplo, `move: answer_pending` sin `replies`, o `cleared_in_test` sin fragmentos) activa la reparación:
 
 1. Se hace **una** llamada de reparación con el mismo esquema y la lista de errores. Solo ocurre en ese caso.
 2. Si sigue inválida, se aplica campo por campo lo que sea válido.
-3. Lo demás no se asienta, y la traza `interpreter_invalid` guarda los motivos.
+3. La traza `interpreter_invalid` guarda los errores del contrato que quedan. Los descartes por campo, como identidades no literales o `slot_hint` desconocidos, se trazan por separado y se aplican sin reparación.
 
 ### 3.5 Contrato del generador (Razonamiento)
 
@@ -139,14 +141,7 @@ El patrón es «el modelo propone, Ruby valida y confirma»: hay un ledger como 
 
 **Instrucción central:** «Elige la comprobación que más ayuda a distinguir entre las causas que las fuentes asocian a este síntoma, con la evidencia del caso. Si la comprobación abierta ya no ayuda a distinguir, aplázala y di por qué, con una fuente o con lo que reportó el técnico. No repitas una pregunta por inercia».
 
-**Salida:** el texto más una última línea:
-
-```text
-<seguimiento accion="repetir|nueva|cerrar" origen="terreno|manual" fuente="n" finalidad="diagnostico|seguridad" aplaza="qN.pN" motivo="…">¿…?</seguimiento>
-```
-
-- `cerrar` no lleva pregunta.
-- `nueva`, cuando la comprobación abierta sigue sin respuesta, exige `aplaza` y `motivo`.
+**Salida:** el texto y, cuando corresponda, una etiqueta final `<seguimiento>`. La ruta contextual siempre entrega en el mensaje de usuario las formas válidas para el turno que devuelve `NextStep`, con la referencia real si permite aplazar. `cerrar` no lleva pregunta.
 
 ### 3.6 NextStep (Decisión)
 
@@ -163,7 +158,7 @@ Reglas, en este orden:
    - hay respaldo: una fuente `[n]` citable de este turno, o un fragmento literal del técnico o de la foto.
 
    Resultado: una fila `deferred` en el ledger y un pendiente nuevo.
-4. **`nueva` sin comprobación abierta.** Pasa por las guardas de procedencia actuales de `FollowupQuestion`.
+4. **`nueva` sin comprobación abierta.** Pasa por las guardas de procedencia actuales de `FollowupQuestion`. Una propuesta con `aplaza` o con `repetir` sin comprobación abierta es inválida.
 5. **Sin etiqueta o con propuesta inválida, regla fija:**
    - si hay una comprobación requerida, se repite y el bloque explica qué dato falta;
    - si el cierre es válido, se cierra;
@@ -614,6 +609,23 @@ Las seis regresiones de latencia se miden al terminar la captura (`script/field_
 - **Otis T6 · publicación, secuencia 47.** `app/services/bedrock_rag_service.rb#finish_companion_turn_generation` recibió prosa titulada «Cierre» (42), con la decisión `none` por `closure_not_supported` (45) y diagnóstico `undetermined` desde el intérprete (6). Publicó el título igualmente y recargó sin pendiente, con el resultado de DFC fuera del registro. I6 pasó en el runner porque la acción decidida fue `none`. Unificar la presentación del estado de cierre con la decisión de `NextStep` dentro de `#publish_next_step!`. Retirar la potestad de la prosa de presentar el caso como cerrado. Probar que un borrador con cierre rechazado puede informar la observación de AX1 sin presentar una decisión de cierre.
 - **Otis T1 · publicación, secuencias 49 y 55.** `app/services/rag/companion_claim_backing.rb#call` recibió una frase documental compuesta y recortó parte de su enumeración, dejando publicado y guardado un fragmento de la explicación. En 55 la observación de legibilidad de la consola quedó publicada como imagen en la prosa y recargó con banda `DANEBO_GUIDANCE`. `app/services/rag/provenance_segmenter.rb#classify` recibió una frase visual que también contenía una valoración de su relevancia y no conservó la observación en su propia banda. Separar las afirmaciones de procedencias distintas antes de validarlas. Unificar en publicación la unidad que se valida y se etiqueta, y retirar el recorte que puede conservar media afirmación. Probar con una imagen sintética de AX1 parcialmente legible, una limitación de relevancia y una enumeración de manual sobre BX2.
 - **Thyssen T4 · publicación, secuencia 54.** El borrador (48) unió la medición del técnico y el valor esperado de la fuente [2] en una frase. `ProvenanceSegmenter#classify` recibió esa frase mixta y asignó toda la banda `MANUAL_FACT`. La observación de la imagen sí recargó como `VISUAL_OBSERVATION`. El pendiente vacío provino de la etiqueta rechazada. La misma unificación de unidades de procedencia en publicación debe preservar la lectura de AX1 como reporte del técnico, la fila de la fuente como hecho documental y los rótulos de la foto como observación visual. La prueba debe verificar las bandas guardadas con y sin fuentes visibles.
+
+### Corrección offline posterior al Paso 7 · 25-nov-2026
+
+El commit «Field Companion: evidencia numerada para hechos y oferta de etiqueta desde NextStep» contiene este registro. Rama `field-companion/f3-photo`, base `32b487f6b1a00d2bbc8ea5d9f2768243851e93da`. Al inicio se verificaron el árbol limpio y las 1065 líneas del diseño, con SHA-256 `3052d6af3e115cf4c91c7191b0360a9338e0c1a5e5bf5f1fffc51234ccecea74`. La continuación partió de los diez archivos modificados y los tres nuevos de la corrección.
+
+En la base, las 12 pruebas iniciales dieron 11 fallos y un error. La integrada registró `no_open_check` en T1. Las dos regresiones de la continuación también fallaron antes de corregir sus causas. El adaptador de replay omitía la lectura del 19 de noviembre al comparar «el ambiente» con «el.ambiente» sin la equivalencia literal del producto. Ahora elige el fragmento literal mínimo y cuenta las omisiones de paridad (a). Un texto literal sin fragmento admisible es el caso (b). `read_checks` conserva sujeto y estado cuando solo falla el índice del resultado. Pasaron las 14 pruebas nuevas, incluida la integrada que publica y recarga la pregunta de T1 y asienta su respuesta en T2.
+
+| Modo | Pruebas | Aserciones | Fallos | Errores | Omisiones | Paridad (a) | Sin fragmento (b) | Otis T6, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `true` | 791 | 10127 | 0 | 0 | 1 | 5 | 0 | 3948 |
+| `false` | 791 | 10124 | 0 | 0 | 1 | 3 | 0 | 3948 |
+
+La batería añade 118 pruebas de `conversation_session_turn_interpreter_test.rb` y `answer_contract_test.rb` y 14 regresiones a las 659 del Paso 5. Aumenta en 1415 aserciones con `true` y 1401 con `false` por la ampliación y los ajustes de expectativas. Se conserva la omisión de la auditoría fotográfica optativa. Otis T6 se contrastó con los 3948 bytes de la corrección inicial y el límite de 4096.
+
+En Thyssen T4, «la puerta cierra y traba bien» / «La puerta cierra y traba bien» pasó a «Ahora la puerta cierra y traba bien», «sigue marcando EA» a «pero sigue marcando EA» y «0 Vcc» a «medí 0 Vcc en RA‑53/P28». La proyección ahora entrega la lectura como resultado de la comprobación y conserva su correlación con el turno del técnico. En Otis T3, las formas ofrecidas incluyen repetir y aplazar `q2.p2`. En las tres salidas de cambio de caso, el único descarte fue `move/new_work_without_distinct_evidence`, con cero errores numerados y una sola llamada. El doble de oferta se sustituyó por `CheckOutcome`, que provee `active` y `closed` a `FollowupQuestion.already_answered?`.
+
+Semilla `4143`, `TEST_WORKERS=1`, ocho bases nuevas `field_fix7_*` por socket en `/tmp`, red IP bloqueada y dobles de modelos y AWS. RuboCop revisó 16 archivos Ruby sin infracciones. Quedaron fuera el replay en vivo, el Minitest completo y la auditoría fotográfica optativa.
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 

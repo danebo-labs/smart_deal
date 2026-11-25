@@ -16,6 +16,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
   include PilotNov19Rubric
 
   FIXTURES = "test/fixtures/files/field_companion/haiku55_journeys"
+  NOVEMBER_19_FIXTURE = Rails.root.join(FIXTURES, "../pilot_2026_11_19.json").cleanpath
   SCRIPTS = {
     "guion2" => {
       "capture" => "#{FIXTURES}/guion2",
@@ -1229,7 +1230,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
     responses = november_19_turns(id).map.with_index do |row, index|
       turn = TurnCapture.new(
         "question" => row.fetch("message"), "retrieve_query" => row.fetch("message"),
-        "tool_input" => tool_for&.call(row, index) || row.fetch("tool"),
+        "tool_input" => tool_for&.call(row, index) || row.fetch("tool"), "fixture" => NOVEMBER_19_FIXTURE,
         "generator_text" => draft_for&.call(row, index) || row.dig("capture", "draft"),
         "rows" => [ { "content" => content, "uri" => document.canonical_uri, "original_source_uri" => document.canonical_uri,
           "document" => document.display_name, "page" => page, "score" => 0.9 } ]
@@ -1243,7 +1244,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
   end
 
   def november_19_turns(case_id)
-    @november_19 ||= JSON.parse(Rails.root.join(FIXTURES, "../pilot_2026_11_19.json").read)
+    @november_19 ||= JSON.parse(NOVEMBER_19_FIXTURE.read)
     @november_19.fetch("cases").fetch(case_id.to_s).fetch("turns")
   end
 
@@ -2571,12 +2572,13 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
   class TurnCapture
     def self.load(path)
       data = JSON.parse(path.read)
-      new(data)
+      new(data.merge("fixture" => path))
     end
 
     def initialize(data)
       @question = data.fetch("question")
       @tool_input = data.fetch("tool_input")
+      @fixture = data["fixture"]
       @rows = data.fetch("rows").map { |row| row.merge("sha256" => Digest::SHA256.hexdigest(row["content"].to_s)) }
       @raw = data.fetch("generator_text")
       @stop_reason = data["stop_reason"].presence || "end_turn"
@@ -2587,7 +2589,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
     end
 
     attr_reader :question, :rows, :raw, :stop_reason, :retrieve_query, :rerank_sha256,
-      :generator_messages_sha256, :retrieve_failure
+      :generator_messages_sha256, :retrieve_failure, :fixture
     attr_accessor :tool_input
   end
 
@@ -2617,7 +2619,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       if payload[:tool_choice] || payload["tool_choice"]
         @before_interpreter&.call
         request = JSON.parse(payload.dig(:messages, 0, :content, 0, :text))
-        reply(NumberedInterpreterFixture.adapt(turn.tool_input, request), "tool_use", tool: true)
+        reply(NumberedInterpreterFixture.adapt(turn.tool_input, request, fixture: turn.fixture), "tool_use", tool: true)
       else
         raise Anthropic::Errors::APITimeoutError.new(url: URI("https://api.anthropic.com/v1/messages")) if turn.raw == :timeout
 

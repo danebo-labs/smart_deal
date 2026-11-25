@@ -33,9 +33,8 @@ module Rag
     FOLLOWUP_CONTRACT = "#{FOLLOWUP_FORMAT}\n#{LEGACY_FOLLOWUP_RULES}".freeze
     DIAGNOSTIC_FOLLOWUP = <<~TEXT.strip
       Elige la comprobación que más ayuda a distinguir entre las causas que las fuentes asocian a este síntoma, con la evidencia del caso. Si la comprobación abierta ya no ayuda a distinguir, aplázala y di por qué, con una fuente o con lo que reportó el técnico. No repitas una pregunta por inercia.
-      Escribe la prosa sin preguntas y termina con una sola etiqueta:
-      <seguimiento accion="repetir|nueva|cerrar" origen="terreno|manual" fuente="n" finalidad="diagnostico|seguridad" aplaza="qN.pN" motivo="…">¿…?</seguimiento>
-      Para repetir explica en la prosa qué dato falta. Para cerrar deja la etiqueta vacía y limita el resultado a la prueba reportada por el técnico. Conserva las verificaciones de seguridad. Para una pregunta nueva con una comprobación aún requerida, añade el identificador en aplaza y un motivo de hasta 160 caracteres con una cita [n] o un fragmento literal entre «» del técnico o la foto. En la pregunta nueva usa motivo_pregunta="…" para explicar qué permitirá distinguir.
+      Escribe la prosa sin preguntas. Usa como máximo una etiqueta final de las formas ofrecidas para este turno.
+      Para repetir explica en la prosa qué dato falta. Para cerrar limita el resultado a la prueba reportada por el técnico. Conserva las verificaciones de seguridad. En la pregunta nueva usa motivo_pregunta="…" para explicar qué permitirá distinguir.
       Una pregunta de terreno pide lo observado, medido o hecho por el técnico. Una pregunta de manual cita su fuente y usa solo datos de esa fuente o del técnico. Si pide medir, conectar o ajustar, la fuente debe indicar la acción. Separa el estado observable de un componente del estado eléctrico de otro. Mantén la corrección como condición hasta que el técnico confirme que ocurrió. Si citas una condición o valor de una tabla, enuncia el punto y la condición de la fila en la misma afirmación.
     TEXT
     PHOTO_READING_FOLLOWUP = <<~TEXT.strip
@@ -151,8 +150,9 @@ module Rag
         note = session.turn_next_check_note if session.respond_to?(:turn_next_check_note)
         note = episode.next_check_note if note.blank? && episode.respond_to?(:next_check_note)
         photo_followup = PHOTO_READING_FOLLOWUP if CheckOutcomeFlag.enabled? && correlation_id.to_s.start_with?("photo:") && photo_evidence.present?
+        offer = NextStep.offer(episode: episode, outcome: outcome, diagnosis: diagnosis) if contextual
         current = current_text(raw_question, merged, technician_turn, context: context, outcome: outcome,
-                               note: note, photo_followup: photo_followup, diagnosis: diagnosis, contextual: contextual)
+                               note: note, photo_followup: photo_followup, diagnosis: diagnosis, offer: offer)
         messages = converse_messages(history, current)
         system = system_prompt(contextual: contextual)
         Prepared.new(
@@ -372,17 +372,36 @@ module Rag
         fields
       end
 
-      def current_text(raw_question, chunks, technician_turn = 1, context: nil, outcome: nil, note: nil, photo_followup: nil, diagnosis: nil, contextual: false)
+      def current_text(raw_question, chunks, technician_turn = 1, context: nil, outcome: nil, note: nil, photo_followup: nil, diagnosis: nil, offer: nil)
         [
           "Mensaje de este turno:\n#{raw_question.to_s.strip}",
           context,
           note,
           (referral_note(technician_turn, outcome: outcome) unless diagnosis),
           outcome&.symptom_context(diagnosis),
+          (followup_offer(offer) if offer),
           photo_followup,
-          (outcome&.followup_context unless contextual),
+          (outcome&.followup_context unless offer),
           sources_block(chunks)
         ].compact_blank.join("\n\n")
+      end
+
+      def followup_offer(offer)
+        actions = offer.fetch(:actions)
+        lines = [ "Formas de seguimiento válidas en este turno:" ]
+        lines << '<seguimiento accion="repetir"></seguimiento>' if actions.include?("repetir")
+        if actions.include?("nueva")
+          attributes = 'accion="nueva" finalidad="diagnostico|seguridad" motivo_pregunta="…"'
+          if (reference = offer[:defer])
+            attributes += %( aplaza="#{reference}" motivo="…")
+            lines << "Justifica el aplazamiento en hasta 160 caracteres con una cita [n] o un fragmento literal entre «» del técnico o la foto."
+          end
+          lines << %(<seguimiento #{attributes} origen="terreno">¿…?</seguimiento>)
+          lines << %(<seguimiento #{attributes} origen="manual" fuente="n">¿…?</seguimiento>)
+        end
+        lines << '<seguimiento accion="cerrar"></seguimiento>' if actions.include?("cerrar")
+        lines << "si no corresponde ninguna, no escribas la etiqueta"
+        lines.join("\n")
       end
 
       # Offer a handoff when the next check requires someone else or cannot

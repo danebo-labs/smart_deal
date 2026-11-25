@@ -4,12 +4,13 @@ module Rag
   # Validates each field independently before handing accepted evidence to the
   # existing perception and answer contract.
   class NumberedPerception
-    attr_reader :errors, :payload, :replies, :diagnosis
+    attr_reader :errors, :field_drops, :payload, :replies, :diagnosis
 
     def initialize(raw, spans:, episode:)
       @spans = spans
       @episode = episode
       @errors = []
+      @field_drops = []
       @properties = TurnPerception.tool_schema(contextual: true).fetch(:properties).stringify_keys
       @raw = raw.is_a?(Hash) ? raw.deep_stringify_keys : {}
       (@raw.keys - @properties.keys).each { |key| reject(key, "not_in_schema") }
@@ -21,11 +22,11 @@ module Rag
       @payload = {
         "move" => move,
         "assertions" => read_list("identities"),
-        "observations" => read_list("observations"),
+        "observations" => read_observations,
         "pending_resolution" => nil,
         "clarification_target" => target,
         "new_work_evidence" => read_field("new_work_evidence"),
-        "checks" => read_list("checks"),
+        "checks" => read_checks,
         "part_replies" => []
       }
     end
@@ -40,9 +41,8 @@ module Rag
     end
 
     def record_rejections(perception)
-      perception.field_rejections.each do |entry|
-        field = entry["field"].to_s.sub(/\Aassertions/, "identities")
-        reject(field, entry["reason"])
+      @field_drops = perception.field_rejections.map do |entry|
+        entry.merge("field" => entry.fetch("field").sub(/\Aassertions/, "identities"))
       end
       self
     end
@@ -78,8 +78,8 @@ module Rag
       end
 
       status = raw["status"]
-      symptom = technician_span(raw["symptom_span"], "symptom.symptom_span")
-      test = technician_span(raw["test_span"], "symptom.test_span")
+      symptom = technician_span(raw["symptom_span"], "symptom.symptom_span") unless raw["symptom_span"] == -1
+      test = technician_span(raw["test_span"], "symptom.test_span") unless raw["test_span"] == -1
       case status
       when "cleared_in_test"
         if !symptom || !test || symptom == test || symptom.text == test.text
@@ -99,13 +99,37 @@ module Rag
         (test&.text unless status == "undetermined"), nil, search, indexed: true)
     end
 
-    def technician_span(index, field)
-      return if index == -1
-
+    def technician_span(index, field, max_chars: nil)
       span = @spans[index]
-      return span if span&.source == "technician"
+      return reject(field, "invalid_technician_span") unless span&.source == "technician"
+      return reject(field, "span_over_length") if max_chars && span.text.length > max_chars
 
-      reject(field, "invalid_technician_span")
+      span
+    end
+
+    def read_observations
+      read_list("observations") do |id, index|
+        technician_span(id, "observations[#{index}]")&.text
+      end
+    end
+
+    def read_checks
+      schema = @properties.fetch("checks").fetch(:items)
+      read_list("checks", validate_items: false) do |row, index|
+        field = "checks[#{index}]"
+        next reject(field, "invalid_shape") unless row.is_a?(Hash) && shape?(row.merge("result_span" => -1), schema)
+
+        subject = technician_span(row["span"], "#{field}.span", max_chars: ActiveEpisode::MAX_CHECK_CHARS)
+        result_id = row["result_span"]
+        result = if !result_id.is_a?(Integer)
+          reject("#{field}.result_span", "invalid_shape")
+        elsif result_id != -1
+          technician_span(result_id, "#{field}.result_span", max_chars: ActiveEpisode::MAX_CHECK_CHARS)
+        end
+        next unless subject
+
+        { "subject" => subject.text, "status" => row["status"], "result" => result&.text }
+      end
     end
 
     def read_replies
@@ -145,7 +169,7 @@ module Rag
       reject(field, "invalid_shape")
     end
 
-    def read_list(field)
+    def read_list(field, validate_items: true)
       value = @raw[field]
       unless value.is_a?(Array)
         reject(field, "invalid_shape")
@@ -156,7 +180,9 @@ module Rag
       limit = schema.fetch(:maxItems)
       reject(field, "too_many_items") if value.size > limit
       value.first(limit).filter_map.with_index do |item, index|
-        shape?(item, schema.fetch(:items)) ? item : reject("#{field}[#{index}]", "invalid_shape")
+        next reject("#{field}[#{index}]", "invalid_shape") if validate_items && !shape?(item, schema.fetch(:items))
+
+        block_given? ? yield(item, index) : item
       end
     end
 

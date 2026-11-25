@@ -83,7 +83,7 @@ module Rag
 
       Move is report for a reported fact or finding, follow_up for continuing the same job, answer_pending for a reply to an open check, correct for a correction, new_work only for an explicit switch of job or equipment, meta for a greeting or an evidence offer with no technical content, or unclear when readings that would change the case remain plausible. Use clarification_target only with unclear. Use new_work_evidence only for a literal declaration of a different job or equipment.
 
-      Observations are literal facts from the current message. Keep the source of a reported reading and separate findings before and after an intervention. Identities use literal spans with assert, negate or mention, and a slot_hint only when supported. A correction of a stored identity names both the old and new value. Checks have a technician-reported subject, done or not_done, and a literal result or null. Do not infer observations, identities or checks from Danebo's earlier answers or the photo. Use [] for empty lists and null for absent clarification_target and new_work_evidence.
+      Observations and checks select numbered fragments of the current technician message. Ruby copies the fragment text. For observations, keep a reading with its unit and select separate findings before and after an intervention. A photo reading is not a technician observation. For checks, select the subject span and the result_span, both up to #{ActiveEpisode::MAX_CHECK_CHARS} characters, with status done or not_done. Use -1 for a missing result. In "No verifiqué AX1, BX2 quedó cerrado.", use a different fragment for each check so the negation stays with AX1. Identities copy the exact token with assert, negate or mention, and a slot_hint only when supported. A correction names the exact old and new values. Use [] for empty lists and null for absent clarification_target and new_work_evidence.
     GUIDANCE
 
     def self.system_prompt(contextual: false)
@@ -419,7 +419,11 @@ module Rag
       indexed = NumberedPerception.new(raw, spans: turn_spans, episode: @episode)
       indexed.preserve_symptom(previous) if previous
       perception = build_perception(indexed.payload, indexed: indexed)
-      [ indexed.record_rejections(perception), perception ]
+      indexed.record_rejections(perception)
+      if indexed.field_drops.any?
+        ValidationCapture.record("interpreter_field_drops", "field_drops" => indexed.field_drops)
+      end
+      [ indexed, perception ]
     end
 
     def current_photo

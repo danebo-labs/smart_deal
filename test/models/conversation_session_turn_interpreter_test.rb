@@ -39,16 +39,16 @@ class ConversationSessionTurnInterpreterTest < ActiveSupport::TestCase
         goal: "El equipo quedó detenido", pending_question: { "type" => "documented_context",
           "question" => "¿Qué otro dato aparece en la pantalla?", "targets" => [ { "item" => "pantalla" } ] })
       tool = perception("new_work", observations: [ symptom ]).merge("new_work_evidence" => unsupported_evidence)
-      corrected = perception("report", observations: [ symptom ])
-      interpreter = ScriptedInterpreterClient.new([ tool, corrected ])
+      interpreter = ScriptedInterpreterClient.new([ tool ])
 
-      with_owner { ask(session, symptom, interpreter) }
+      events = Rag::ValidationCapture.capture { with_owner { ask(session, symptom, interpreter) } }
 
       request = interpreter.payloads.first
       if Rag::CheckOutcomeFlag.enabled?
-        assert_equal 2, interpreter.payloads.size
-        repair = JSON.parse(interpreter.payloads.last.dig(:messages, 0, :content, 0, :text)).fetch("repair")
-        assert_includes repair.fetch("errors"), { "field" => "move", "reason" => "new_work_without_distinct_evidence" }
+        assert_equal 1, interpreter.payloads.size
+        assert_empty events.select { |event| event["kind"] == "interpreter_invalid" }
+        drops = events.find { |event| event["kind"] == "interpreter_field_drops" }.fetch("field_drops")
+        assert_equal [ { "field" => "move", "reason" => "new_work_without_distinct_evidence" } ], drops
         assert_includes request.dig(:system, 0, :text), "new_work only for an explicit switch of job or equipment"
         assert work_context(request).fetch("spans").any?
       else

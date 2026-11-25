@@ -62,10 +62,10 @@ class Rag::TurnSpansTest < ActiveSupport::TestCase
           { "part_id" => "p9", "state" => "complete", "spans" => [ 4 ], "missing" => [] }
         ],
         symptom: { "status" => "cleared_in_test", "symptom_span" => 0, "test_span" => 0 },
-        observations: [ "Se oyó un chasquido.", 17 ],
+        observations: [ 1, spans.to_prompt.size ],
         search: [ "chasquido", 34 ]
       ), spans, episode)
-      assert_equal %w[unknown_part invalid_shape distinct_technician_spans_required invalid_shape], validated.errors.pluck("reason")
+      assert_equal %w[unknown_part invalid_shape distinct_technician_spans_required invalid_technician_span], validated.errors.pluck("reason")
       assert_equal [ "Se oyó un chasquido." ], validated.payload.fetch("observations")
       assert_equal "undetermined", validated.diagnosis.status
       assert_nil validated.diagnosis.test

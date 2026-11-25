@@ -164,7 +164,8 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
 
   test "case 119 retains the earlier finding when its actual photo state reaches capacity" do
     with_check_outcome_flag("true") do
-      capture = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/thyssen_b_case119_inputs.json").read)
+      fixture = Rails.root.join("test/fixtures/files/field_companion/thyssen_b_case119_inputs.json")
+      capture = JSON.parse(fixture.read)
       state = capture.fetch("t4_reloaded")
       @episode = Rag::ActiveEpisode.parse(state, now: Time.iso8601(state.fetch("updated_at")))
       message = "Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció"
@@ -174,7 +175,8 @@ class Rag::DiagnosticTurnTest < ActiveSupport::TestCase
         "part_replies" => [ reply("complete", "no cerraba eléctricamente") ]
       }
       spans = Rag::TurnSpans.new(message)
-      numbered = NumberedInterpreterFixture.adapt(raw, "work_context" => { "spans" => spans.to_prompt })
+      request = { "turn" => message, "work_context" => { "spans" => spans.to_prompt } }
+      numbered = NumberedInterpreterFixture.adapt(raw, request, fixture: fixture)
       indexed = Rag::NumberedPerception.new(numbered, spans: spans, episode: @episode)
       assert_empty indexed.errors
       perception = Rag::TurnPerception.build(indexed.payload, turn: message, episode: @episode, catalog: nil, viewer_account: nil, indexed: indexed)

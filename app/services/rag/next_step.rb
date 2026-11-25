@@ -22,15 +22,38 @@ module Rag
                    unconfirmed_reference: false)
       @episode = episode
       @outcome = outcome
-      @diagnosis = diagnosis
       @sources = sources
       @texts = technician_texts.map(&:to_s)
       @photo_context = photo_context
       @cid = correlation_id.to_s
       @locale = locale
       @unconfirmed_reference = unconfirmed_reference
-      @required = AnswerContract.required_checks(episode)
-      @active_check = @required.find { |check| check["question_id"] == episode.pending_question&.dig("id") }
+      @offer = self.class.offer(episode: episode, outcome: outcome, diagnosis: diagnosis)
+    end
+
+    def self.offer(episode:, outcome:, diagnosis:)
+      required = AnswerContract.required_checks(episode)
+      active = required.find { |check| check["question_id"] == episode.pending_question&.dig("id") }
+      previous = outcome&.required&.find { |check| check["text"].present? }
+      actions = []
+      actions << "repetir" if active || previous
+      actions << "nueva" if required.empty?
+      actions << "cerrar" if closable?(diagnosis, required)
+
+      candidate = "#{active['question_id']}.#{active['part_id']}" if required.one? && active
+      if candidate
+        if active["purpose"] != "diagnostic" || active["text"].blank?
+          rejection = "cannot_defer_check"
+        elsif AnswerContract.deferred?(episode, active["part_id"])
+          rejection = "already_deferred"
+        else
+          actions << "nueva"
+          defer = candidate
+        end
+      end
+
+      { actions: actions, defer: defer, required: required, active: active, previous: previous,
+        candidate: candidate, deferral_rejection: rejection }
     end
 
     def call(field)
@@ -57,11 +80,11 @@ module Rag
 
       case field&.action
       when "cerrar"
-        return [ close, nil ] if field.question.nil? && closable?
+        return [ close, nil ] if field.question.nil? && @offer[:actions].include?("cerrar")
 
         [ nil, "closure_not_supported" ]
       when "repetir"
-        return [ repeat, nil ] if repeatable?
+        return [ repeat, nil ] if @offer[:actions].include?("repetir")
 
         [ nil, "no_open_check" ]
       when "nueva"
@@ -73,11 +96,13 @@ module Rag
 
     def new_check(field)
       deferral = nil
-      if @required.any?
-        check = @active_check if @required.one?
-        return [ nil, "pending_check_unresolved" ] unless check && field.defer == "#{check['question_id']}.#{check['part_id']}"
-        return [ nil, "cannot_defer_check" ] unless check["purpose"] == "diagnostic" && check["text"].present?
-        return [ nil, "already_deferred" ] if AnswerContract.deferred?(@episode, check["part_id"])
+      if @offer[:required].any?
+        unless @offer[:defer] && field.defer == @offer[:defer]
+          reason = @offer[:deferral_rejection] if field.defer && field.defer == @offer[:candidate]
+          return [ nil, reason || "pending_check_unresolved" ]
+        end
+
+        check = @offer[:active]
         return [ nil, "same_check" ] if field.question == check["text"]
 
         evidence = backing(field.reason_for_switch)
@@ -146,20 +171,16 @@ module Rag
     end
 
     def fallback(reason)
-      return repeat(reason) if @required.any?
-      return close(reason) if closable?
+      return repeat(reason) if @offer[:required].any?
+      return close(reason) if @offer[:actions].include?("cerrar")
 
       Decision.new(:none, nil, nil, nil, reason)
     end
 
-    def repeatable?
-      @active_check.present? || previous_required_check.present?
-    end
-
     def repeat(reason = nil)
-      pending = if @active_check
+      pending = if @offer[:active]
         @episode.pending_question.deep_dup
-      elsif (previous = previous_required_check)
+      elsif (previous = @offer[:previous])
         {
           "type" => "documented_context", "id" => previous["question_id"], "question" => previous["text"],
           "parts" => [ { "id" => previous["part_id"], "role" => "main", "text" => previous["text"] } ],
@@ -172,16 +193,8 @@ module Rag
       Decision.new(:repeat, pending, pending.fetch("question"), nil, reason)
     end
 
-    def previous_required_check
-      @outcome&.required&.find { |check| check["text"].present? }
-    end
-
     def close(reason = nil)
       Decision.new(:close, nil, nil, nil, reason)
-    end
-
-    def closable?
-      self.class.closable?(@diagnosis, @required)
     end
   end
 end

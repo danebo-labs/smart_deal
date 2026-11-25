@@ -9,7 +9,8 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
     121 => "otis_case121_live_20261124T192919Z",
     122 => "thyssen_case122_live_20261124T193209Z"
   }.transform_values do |stem|
-    JSON.parse(Rails.root.join("test/fixtures/files/field_companion/#{stem}.json").read).fetch("turns")
+    fixture = Rails.root.join("test/fixtures/files/field_companion/#{stem}.json")
+    JSON.parse(fixture.read).fetch("turns").transform_values { |turn| turn.merge("fixture_path" => fixture) }
   end.freeze
 
   class CapturedInterpreter
@@ -17,6 +18,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
 
     def initialize(turn, outputs: nil)
       @outputs = outputs || [ turn.fetch("tool") ]
+      @fixture = turn.fetch("fixture_path")
       @requests = []
       @schemas = []
     end
@@ -28,7 +30,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
       request = JSON.parse(@requests.last)
       output = @outputs.fetch(index)
       output = output.call(request) if output.respond_to?(:call)
-      output = NumberedInterpreterFixture.adapt(output, request)
+      output = NumberedInterpreterFixture.adapt(output, request, fixture: @fixture)
       block = { "tool_use" => { "name" => "turn_perception", "input" => output } }
       message = Struct.new(:content).new([ block ])
       Struct.new(:output, :usage, :stop_reason).new(Struct.new(:message).new(message), {}, "tool_use")
@@ -120,11 +122,12 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
         assert_match(/DCL.*Motivo de la pregunta/, prepared.user)
         assert_not_includes prepared.user, "indispensable"
         assert_not_includes prepared.user, "Declarado por el técnico como no verificado"
-        assert_includes prepared.system, 'accion="repetir|nueva|cerrar"'
+        assert_includes prepared.user, '<seguimiento accion="repetir"'
+        assert_includes prepared.user, 'aplaza="q2.p2"'
       end
 
       output = lambda do |request|
-        numbered = NumberedInterpreterFixture.adapt(CAPTURES.fetch(121).fetch("t6").fetch("tool"), request)
+        numbered = adapt_capture(CAPTURES.fetch(121).fetch("t6"), request)
         spans = request.dig("work_context", "spans")
         numbered.merge(
           "move" => "answer_pending",
@@ -147,8 +150,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
   test "Otis T6 does not record DCL against the DOS check" do
     with_contextual_replay do
       output = lambda do |request|
-        original = CAPTURES.fetch(121).fetch("t6").fetch("tool")
-        numbered = NumberedInterpreterFixture.adapt(original, request)
+        numbered = adapt_capture(CAPTURES.fetch(121).fetch("t6"), request)
         spans = request.dig("work_context", "spans")
         numbered.merge("move" => "answer_pending", "replies" => [
           reply("p1", "unknown", spans, "No verifique DCL")
@@ -169,7 +171,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
     with_contextual_replay do
       output = lambda do |request|
         turn = CAPTURES.fetch(122).fetch("t5")
-        numbered = NumberedInterpreterFixture.adapt(turn.fetch("tool"), request)
+        numbered = adapt_capture(turn, request)
         spans = request.dig("work_context", "spans")
         numbered.merge("move" => "answer_pending", "symptom" => cleared(spans)).except("replies")
       end
@@ -197,7 +199,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
   test "Thyssen 122 T5 closes with no question after q3 is recorded" do
     with_contextual_replay do
       output = lambda do |request|
-        numbered = NumberedInterpreterFixture.adapt(CAPTURES.fetch(122).fetch("t5").fetch("tool"), request)
+        numbered = adapt_capture(CAPTURES.fetch(122).fetch("t5"), request)
         spans = request.dig("work_context", "spans")
         numbered.merge("move" => "answer_pending", "symptom" => cleared(spans),
           "replies" => [ reply("p3", "complete", spans, "no cerraba eléctricamente") ])
@@ -214,7 +216,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
   test "Thyssen 120 T5 records the numbered contact result and reloads q3 complete" do
     with_contextual_replay do
       output = lambda do |request|
-        numbered = NumberedInterpreterFixture.adapt(CAPTURES.fetch(120).fetch("t5").fetch("tool"), request)
+        numbered = adapt_capture(CAPTURES.fetch(120).fetch("t5"), request)
         spans = request.dig("work_context", "spans")
         numbered.merge("move" => "answer_pending", "symptom" => cleared(spans),
           "replies" => [ reply("p3", "complete", spans, "no cerraba eléctricamente") ])
@@ -234,7 +236,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
   test "a correction to an out of range index records the repaired reply" do
     with_contextual_replay do
       valid = lambda do |request|
-        numbered = NumberedInterpreterFixture.adapt(CAPTURES.fetch(120).fetch("t5").fetch("tool"), request)
+        numbered = adapt_capture(CAPTURES.fetch(120).fetch("t5"), request)
         spans = request.dig("work_context", "spans")
         numbered.merge("move" => "answer_pending", "symptom" => cleared(spans),
           "replies" => [ reply("p3", "complete", spans, "no cerraba eléctricamente") ])
@@ -304,6 +306,10 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
 
   def with_contextual_replay(&block)
     with_check_outcome_flag("true") { isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "owner", &block) }
+  end
+
+  def adapt_capture(turn, request)
+    NumberedInterpreterFixture.adapt(turn.fetch("tool"), request, fixture: turn.fetch("fixture_path"))
   end
 
   def invalid_events(events)

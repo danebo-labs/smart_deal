@@ -38,8 +38,9 @@ module Rag
       decision ||= fallback(reason)
       if ValidationCapture.active?
         ValidationCapture.record(
-          "companion_followup", "question" => field&.question, "accepted" => reason.nil?, "reason" => reason,
-          "action" => decision.action.to_s, "dropped_body_questions" => field&.dropped_body_questions
+          "companion_followup", "correlation_id" => @cid, "question" => field&.question, "accepted" => reason.nil?, "reason" => reason,
+          "action" => decision.action.to_s, "dropped_body_questions" => field&.dropped_body_questions,
+          "deferral_sources" => (deferral_sources(field.reason_for_switch) if decision.deferral&.dig("src") == "manual")
         )
       end
       decision
@@ -116,14 +117,8 @@ module Rag
     def backing(why)
       return unless why.present? && why.length <= PendingQuestion::MAX_WHY_CHARS
 
-      why.scan(FollowupQuestion::CITATION).flatten.each do |number|
-        source = FollowupQuestion.source_numbered(@sources, number.to_i)
-        next unless FollowupQuestion.applicable?(source)
-
-        document = source["document_key"].presence || source["document"].presence
-        page = source["page"].presence
-        return { "src" => "manual", "doc" => document.to_s.first(240), "page" => page.to_s.first(12) } if document && page
-      end
+      manual = deferral_sources(why).first
+      return manual.except("number").merge("src" => "manual") if manual
 
       fragments = why.scan(/«([^»]+)»|“([^”]+)”/).flatten.compact
       fragments = [ why ] if fragments.empty?
@@ -137,6 +132,17 @@ module Rag
         end
       end
       nil
+    end
+
+    def deferral_sources(why)
+      why.scan(FollowupQuestion::CITATION).flatten.filter_map do |number|
+        source = FollowupQuestion.source_numbered(@sources, number.to_i)
+        next unless FollowupQuestion.applicable?(source)
+
+        document = source["document_key"].presence || source["document"].presence
+        page = source["page"].presence
+        { "number" => number.to_i, "doc" => document.to_s.first(240), "page" => page.to_s.first(12) } if document && page
+      end
     end
 
     def fallback(reason)

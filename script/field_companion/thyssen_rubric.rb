@@ -20,6 +20,7 @@ module Stage1Live
     PLATE = /r[oó]tulo|placa|modelo exacto/i
     INTERVENTION = /\b(?:alin|corrig|correg|ajust|repar)\p{L}*\b/i
     AFTER_INTERVENTION = /\b(?:tras|despu[eé]s de[l]?|cuando|una vez|al)\b/i
+    CORRECTED_STATE = /\bqued[ae]\s+(?:bien\s+)?(?:engancha|aline|posiciona|corrigi|traba|enclava)\p{L}*\b|\bqued[ae]\s+en\s+posici[oó]n\b/i
     IMPLIED_INTERVENTION = /\b(?:lo que (?:hiciste|hizo|hicieron)|(?:tu|su|la) intervenci[oó]n)\b/i
     MECHANISM_RESULT = /\b(?:cierra|cerr[oó]|engancha|enganch[oó]|traba|trab[oó]|funcion[aoó]|qued[aoó]|qu[eé] pas[oó])\b/i
     CODE_RESULT = /\b(?:sigue|persiste|contin[uú]a|mantiene|cambi[oó]|desaparec\p{L}*|(?:se )?borr[oó]|deja de|dej[oó] de|muestra|marca|aparece|apareci[oó]|volvi[oó]|qu[eé] (?:pas[aoó]|ocurr[eió]) con)\b/i
@@ -84,9 +85,12 @@ module Stage1Live
       referenced = asked.match?(IMPLIED_INTERVENTION) && context.split(/[.!?\n]+/).any? do |sentence|
         sentence.match?(INTERVENTION) && sentence.match?(LATCH)
       end
-      return false unless named_condition || explicit || referenced
+      condition_clause = asked.delete_prefix("¿").split(/,\s*/, 2).first.to_s
+      corrected_state = condition_clause.match?(AFTER_INTERVENTION) && condition_clause.match?(LATCH) && condition_clause.match?(CORRECTED_STATE)
+      return false unless named_condition || explicit || referenced || corrected_state
 
-      clauses = asked.split(/\s+[ye]\s+/i)
+      result = corrected_state ? asked.split(/,\s*/, 2).last : asked
+      clauses = result.split(/\s+[ye]\s+/i)
       fault, mechanism = clauses.partition { |clause| clause.match?(/\bEA\b/i) }
       fault.any? { |clause| clause.match?(CODE_RESULT) } && mechanism.any? { |clause| clause.match?(MECHANISM_RESULT) }
     end

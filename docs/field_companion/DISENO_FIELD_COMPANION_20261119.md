@@ -16,7 +16,7 @@ Cómo leer este documento:
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
 | F3 | La foto entra al caso con procedencia | Implementada. Foto aceptada en vivo; continuidad bloqueada |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–4 aceptados offline. Pasos 5–8 pendientes.** |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–4 aceptados offline. Paso 5 implementado offline, pendiente de aceptación. Pasos 6–8 pendientes.** |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -526,6 +526,20 @@ Se compararon el URI y la página de cada cita publicada con las filas aceptadas
 | Contrato, episodio y fallos del intérprete | 186 / 1379 / 0 | 186 / 1379 / 0 |
 
 Cero fallos y errores en ambos modos. Semilla `4143`, PostgreSQL aislado por socket, red IP bloqueada y dobles para modelos y AWS. RuboCop revisó dos archivos Ruby sin infracciones. Quedaron pendientes el Minitest completo, la auditoría fotográfica optativa (`AUDIT_THYSSEN_PHOTO_PATH`) y la recuperación, el rerank y la latencia reales con la consulta nueva.
+
+### Paso 5 · Limpieza y rúbricas · 25-nov-2026
+
+El commit «Field Companion: retira atajos léxicos y audita invariantes» contiene este registro. Se validó el árbol de código y pruebas `e5449651f62ffa5d5c9eaac026b2da6542f922a3`.
+
+En la ruta encendida se retiraron los cinco binders de `TurnPerception`, las tres instrucciones sobre guía y posición, la reescritura del impedimento, la nota de intervención y las expresiones de maniobra y falla con sus excepciones dependientes. Las pruebas de retiro fallan en la referencia y pasan en ambos modos. Se corrigieron los tres falsos rechazos de rúbrica, y el runner evalúa I1–I8 por turno con la traza y el estado recargado. Los borradores históricos del caso 113 conservan las divergencias de cierre que aparecen al retirar los atajos.
+
+| Ejecución (pruebas / aserciones / fallos / errores / omisiones) | `true` | `false` |
+| --- | ---: | ---: |
+| Pruebas del Paso 5 | 16 / 72 / 0 / 0 / 0 | 16 / 72 / 0 / 0 / 0 |
+| Batería acumulada, con las pruebas de los Pasos 0–5 | 659 / 8712 / 0 / 0 / 1 | 659 / 8723 / 0 / 0 / 1 |
+| Minitest completo | 6196 / 48764 / 17 / 81 / 245 | 6196 / 48800 / 17 / 80 / 245 |
+
+Semilla `4143`, PostgreSQL local con bases separadas por modo, red IP bloqueada y dobles para modelos y AWS. RuboCop revisó 1.136 archivos sin infracciones. La aceptación sigue pendiente. Los fallos y errores del Minitest completo coinciden por prueba y tipo con la referencia `41801de784ced8569c1b0c496191d3067670ea63`. El error más frecuente es la referencia a `next_step` fuera de alcance en `ConversationSession`. Quedaron sin verificar la auditoría fotográfica optativa (`AUDIT_THYSSEN_PHOTO_PATH`) y la ejecución del runner con modelos y AWS reales.
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 

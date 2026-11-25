@@ -1277,26 +1277,6 @@ class Rag::AnswerContractTest < ActiveSupport::TestCase
     end
   end
 
-  test "the intervention note asks for the likeliest explanation once, only with an outcome" do
-    with_flags do
-      with_outcome("true") do
-        session = boot_session(T1, "la puerta abrió muy despacio")
-        outcome = Rag::CheckOutcome.new(episode: reload_episode(session), session: session, correlation_id: "query:cid-i")
-        build = ->(given, turn = 5) { Rag::CompanionDirectAnswer.send(:current_text, "retiré residuos y no volvió", [], turn, outcome: given) }
-
-        with_note = build.call(outcome)
-        assert_equal 1, with_note.scan("la explicación más probable del cambio").size
-        assert_includes with_note, "sin darla por causa confirmada"
-        assert_includes with_note, "Di qué hizo y qué observó, acotado a esa prueba"
-        assert_includes with_note, "Cierra el intercambio con lo que sigue sin verificar"
-        assert_includes with_note, "prevalece sobre pedir la siguiente comprobación y sobre repetir la misma prueba"
-        assert_includes with_note, "sin [n]", "the reading is the model's own, not a cited step"
-        assert_not_includes build.call(nil), "explicación más probable", "flag off sends no outcome and keeps the base text"
-        assert_not_includes build.call(outcome, 3), "explicación más probable", "early turns keep their bytes"
-      end
-    end
-  end
-
   CLOSING = "**Lectura:** Tras retirar los residuos de la guía, la puerta cerró por completo y el 0102 no volvió a aparecer en tu prueba. " \
     "Lo más probable es que el cambio se deba a esa limpieza; no confirma la causa.\n\nSigue sin verificarse DCL ni DFC."
   RESIDUE_REPORT = "Encontré residuos en la guía y los retiré. Después la puerta cerró por completo y el 0102 no volvió a aparecer durante la prueba. " \

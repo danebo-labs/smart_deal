@@ -290,6 +290,14 @@ module Stage1Live
       summary["diagnostic_review"] = reviews if reviews.any?
       verdict = judge(label, opened, summary, previous: @results&.last)
       summary.merge!(verdict)
+      audit = summary.delete("audit_evidence")
+      invariants = Rag::CheckOutcomeAudit.new(opened: opened, summary: summary, events: events, **audit).call
+      summary["invariants"] = invariants
+      failed = invariants.reject { |_, passed| passed }.keys
+      if failed.any?
+        summary.merge!("accepted" => false, "reason" => "invariants", "expected" => "I1–I8",
+                       "observed" => failed, "first_divergence" => failed.first)
+      end
       write_turn(directory, summary)
       summary
     rescue StandardError => raised
@@ -403,6 +411,9 @@ module Stage1Live
       {
         "label" => label, "field_case_id" => reloaded.id, "correlation_id" => cid,
         "published" => published, "turn_status" => persisted.status, "failure" => persisted.failure_code,
+        "audit_evidence" => {
+          sequence: persisted.sequence, message: persisted.message, photo_text: session.case_photo_context_for(cid)&.reply_text
+        },
         "pending" => episode.pending_question, "part_states" => part_states(episode),
         "checks" => episode.checks, "replies" => episode.replies,
         "asked_again" => asked_question(published),
@@ -1121,7 +1132,7 @@ module Stage1Live
       unless summary["accepted"]
         File.write(directory.join("divergence.json"), JSON.pretty_generate(summary.slice(
           "label", "accepted", "reason", "expected", "observed", "first_divergence",
-          "correlation_id", "error", "depends_on"
+          "correlation_id", "error", "depends_on", "invariants"
         )))
       end
       puts JSON.generate(summary.except("published", "checks", "replies", "outcome_lines", "outcome"))

@@ -38,16 +38,8 @@ class Rag::PilotElevatorClosureTest < Minitest::Test
     partial = TURNS.last.deep_dup
     partial.dig("tool", "part_replies", 0)["state"] = "partial"
     episode = replay_perception(previous, partial)
-    # The message already reports the maneuver and the absent fault. With the
-    # flag, that report completes the part even if the tool said partial
-    # (live 20261121T003218Z). Flag off keeps the tool's partial.
-    if Rag::CheckOutcomeFlag.enabled?
-      assert_equal "complete", Rag::AnswerContract.part_state(episode, "p9")
-      assert_empty Rag::AnswerContract.open_parts(episode)
-    else
-      assert_equal "partial", Rag::AnswerContract.part_state(episode, "p9")
-      assert_equal [ "p9" ], Rag::AnswerContract.open_parts(episode).pluck("id")
-    end
+    assert_equal "partial", Rag::AnswerContract.part_state(episode, "p9")
+    assert_equal [ "p9" ], Rag::AnswerContract.open_parts(episode).pluck("id")
 
     ambiguous = TURNS.last.deep_dup
     ambiguous["message"] = ([ ambiguous.fetch("message") ] * 2).join(" ")

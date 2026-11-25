@@ -496,7 +496,6 @@ class BedrockRagService
     @companion_direct_turn = false
     @companion_direct_sources = nil
     @companion_followup = nil
-    @companion_followup_field = false
     @companion_case_before = nil
     @companion_case_revision = nil
     @companion_case_episode_id = nil
@@ -1279,15 +1278,6 @@ class BedrockRagService
   REFERENCE_EVENT_REQUEST = "El técnico reporta un síntoma y no aporta ningún evento ni código. Si el equipo los registra (historial de eventos, códigos en la consola), pide primero ese evento o una lectura equivalente, antes de preguntar por una variante del manual."
   REFERENCE_OPEN_QUESTION = "Tu pregunta anterior sigue sin respuesta: «%<question>s». Este turno no la contesta. Avanza con lo nuevo que trae (el dato del técnico o la foto). Repite esa pregunta solo si su respuesta cambia la siguiente comprobación respaldada, y explica por qué en la prosa antes del campo de seguimiento. El campo contiene solo la pregunta."
   REFERENCE_PARTIAL_QUESTION = "La pregunta anterior recibió una respuesta parcial en este turno. Usa el hallazgo para elegir la comprobación. Si el hallazgo es un impedimento y todavía falta el resultado de la corrección, pide ese resultado y el del síntoma bajo la misma condición futura. Prioriza ese resultado sobre preguntar por el estado anterior o por otro componente."
-  # Live 20261120T230037Z, Otis T4. The technician had just said where the
-  # leaf stops. The open-question line only said "advance", and the draft
-  # asked the distance to the closed position again. The stop is already
-  # the datum; the next question is the visible impediment.
-  REFERENCE_STOP_NEXT = "El dato de este turno ya dice dónde se detiene el movimiento. No preguntes otra vez la posición ni la distancia hasta el cierre. La pregunta pide el impedimento mecánico que se ve: un punto donde se trabe, roce u obstruya."
-  # Live 20261120T231533Z, Otis T3. The guide sentence was stored as an
-  # observation, so the check block never appeared, and the open-question
-  # line let the model repeat front or rear. The photo is the new datum.
-  REFERENCE_GUIDE_NEXT = "La foto de la guía es el dato nuevo y prevalece sobre repetir la pregunta anterior. No pidas ejecutar ajustes mecánicos ni un procedimiento de un operador que no está confirmado. La pregunta pide si la hoja llega al cierre o se detiene antes, o si algo en la guía la traba, roza u obstruye."
   # Flag on: the follow-up field is published under the same reference
   # limits as the prose (Rag::FollowupQuestion drops an operation there).
   REFERENCE_FOLLOWUP = "Eso vale también para la línea de seguimiento: no pide una maniobra, medición ni conexión nueva. Si el técnico trae una lectura nueva, puedes preguntar qué observó en el componente que la explica, siempre que esa observación siga faltando."
@@ -1318,90 +1308,7 @@ class BedrockRagService
     elsif event_missing?(active, raw_question, correlation_id)
       parts << REFERENCE_EVENT_REQUEST
     end
-    parts << REFERENCE_STOP_NEXT if stop_position_reported?(raw_question)
-    parts << REFERENCE_GUIDE_NEXT if guide_just_shown?(raw_question)
     parts.compact.presence&.join(" ")
-  end
-
-  # The technician showed the guide and has not yet said what the leaf does
-  # there, nor that the residue was already removed.
-  # Live 20261120T231926Z, Otis T4. The note already said to ask the
-  # impediment. The draft asked whether DCL is active and left "algo que
-  # trabe o roce en la guía" as a side remark. The question becomes that
-  # clause. Flag off: nil.
-  def impediment_question_result(result, raw_question, locale)
-    return nil unless Rag::CheckOutcomeFlag.enabled? && result && stop_position_reported?(raw_question)
-    return nil unless result[:route_outcome] == :answered
-
-    current = result.dig(:pending_question, "question").to_s
-    current = Rag::PendingQuestion.question_in(result[:answer].to_s, locale: locale).to_s if current.blank?
-    return nil if current.blank? || current.match?(/trab|roz|impedim|obstru|umbral/i)
-    return nil unless current.match?(/\b(?:DCL|DFC|DW)\b/i) && result[:answer].to_s.include?(current)
-
-    clause = result[:answer].to_s[/algo que (?:se )?(?:trabe|roce|obstruya)[^(\n.]{0,80}/i]
-    return nil if clause.blank?
-
-    question = "¿Hay #{clause.squish}?"
-    text = result[:answer].to_s.sub(current, question)
-    pending = Rag::PendingQuestion.from_publication(text, sources: @companion_direct_sources, locale: locale)
-    return nil unless pending
-
-    result.merge(answer: text, pending_question: pending)
-  end
-
-  def suppress_repeated_cycle!(result, raw_question)
-    return unless Rag::CheckOutcomeFlag.enabled? && result
-    return unless Rag::CompanionDirectAnswer.functional_result_reported?(raw_question)
-
-    cleaned = Rag::CompanionDirectAnswer.without_repeated_cycle(result[:answer])
-    return if cleaned.nil?
-
-    result[:answer] = cleaned
-    result[:pending_question] = nil unless cleaned.include?("?")
-  end
-
-  # Live 20261121T003454Z, Thyssen T12. The close was accepted, then the two
-  # cited sentences were unbacked, so the citation list was empty and the
-  # reference path abstained. The fallback reprinted the check this turn had
-  # already settled. The technician's result stays.
-  def keep_functional_close!(result, raw_question)
-    return unless Rag::CheckOutcomeFlag.enabled? && result
-    return unless Rag::CompanionDirectAnswer.functional_result_reported?(raw_question)
-    return if result[:applicability_violation] || result[:companion_contract_invalid]
-    return unless result[:route_outcome] == :abstained && Array(result[:citations]).empty?
-
-    result[:pending_question] = nil unless result[:answer].to_s.include?("?")
-    result[:route_outcome] = :answered
-    result[:companion_reason] = nil
-  end
-
-  # The check was opened, not answered. A question that only asks whether the
-  # fault returns is completed with the maneuver half the note already required.
-  def restore_functional_check!(result, raw_question, locale)
-    return unless Rag::CheckOutcomeFlag.enabled? && result
-    return unless Rag::CompanionDirectAnswer.functional_check_opened?(raw_question)
-
-    cleaned = Rag::CompanionDirectAnswer.with_opened_functional_check(result[:answer])
-    return if cleaned.nil?
-
-    pending = Rag::PendingQuestion.from_publication(cleaned, sources: @companion_direct_sources, locale: locale)
-    return if pending.nil?
-
-    result[:answer] = cleaned
-    result[:pending_question] = pending
-  end
-
-  def guide_just_shown?(raw_question)
-    text = raw_question.to_s
-    text.match?(/gu[ií]a/i) && !text.match?(/retir|residuo|cerr[oó]\s+por\s+completo|no\s+volvi/i) && !stop_position_reported?(text)
-  end
-
-  # "Se detiene antes" already places the stop. A message that also reports
-  # the residue, the correction or the test result is a later turn: that one
-  # closes the check instead of asking for the impediment again.
-  def stop_position_reported?(raw_question)
-    text = raw_question.to_s
-    text.match?(/\bse\s+detiene\s+antes\b/i) && !text.match?(/\b(?:retir|corrig|residuo)/i)
   end
 
   # Stage 1, flag on. The case opened with a symptom and no event, the draft
@@ -1491,7 +1398,6 @@ class BedrockRagService
                               conv_session:, scope_uris:, correlation_id:, attribution:, incompatible: false, photo_evidence: nil)
     locale = effective_response_locale(question, response_locale: response_locale)
     @companion_followup = nil
-    @companion_followup_field = false
     active = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
     controller = active&.fact("controller")
     resolved = controller&.dig("status")
@@ -1536,13 +1442,7 @@ class BedrockRagService
         reference_confirmed: confirmed, episode: episode, parameter_review: prepared.parameter_review,
         conv_session: conv_session
       )
-      # A decided follow-up is already the published question and the pending.
-      # The prose rewrites below are for drafts that ask in the text.
-      restore_functional_check!(result, raw_question, locale) unless @companion_followup_field
-      keep_functional_close!(result, raw_question) unless result[:next_step] || (conv_session.respond_to?(:diagnostic_turn_for) && conv_session.diagnostic_turn_for(correlation_id))
       if result[:route_outcome] == :answered || result[:next_step]
-        promoted = impediment_question_result(result, raw_question, locale) unless @companion_followup_field
-        result = promoted if promoted
         return attach_generation_trace!(result, prepared.user, raw_turn: raw_question, sent_question: question, truncated: prepared.omitted.any?)
       end
     end
@@ -2633,7 +2533,6 @@ class BedrockRagService
       diagnosis = conv_session.diagnostic_turn_for(correlation_id) if next_step
     end
     structured_followup = next_step.present? || field.present? || outcome&.followup_parts.present?
-    @companion_followup_field = structured_followup
     @companion_followup = nil
     if field
       extracted = field.body
@@ -2834,8 +2733,6 @@ class BedrockRagService
         restore_diagnostic_result!(result, diagnosis, question, locale)
       end
       publish_next_step!(result, selected, citations: citations, question: question, passages: passages, locale: locale)
-    elsif @companion_direct_turn && accepted && !parameter_review && !@companion_followup&.valid?
-      suppress_repeated_cycle!(result, question)
     end
     capture_cited_sources(result[:citations])
     attach_direct_case!(result, chunks, correlation_id)
@@ -3083,14 +2980,8 @@ class BedrockRagService
       retain_quotes_still_present!(result) if filtered.removed.any?
       return
     end
-    # Live 20261121T004419Z. The close restated the maneuver the technician
-    # had just reported. Removing that sentence emptied the citations, and
-    # the whole answer was replaced by the identity line plus the check again.
-    # A follow-up Ruby already decided is appended after this filter, so the
-    # turn still has what it asks when the cited sentence goes.
-    if kind == :procedure_application && !filtered.identity &&
-        Rag::CheckOutcomeFlag.enabled? &&
-        (Rag::CompanionDirectAnswer.functional_result_reported?(question) || @companion_followup&.valid?)
+    # A structured follow-up can still be published after filtering.
+    if kind == :procedure_application && Rag::CheckOutcomeFlag.enabled? && @companion_followup&.valid?
       retain_quotes_still_present!(result)
       return
     end

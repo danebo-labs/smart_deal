@@ -32,6 +32,9 @@ module Stage1Live
     SCOPE_STATEMENT = /alcance|resultado|\bvale\b|\baplica\b|solo|[uú]nicamente|\blimita\w*|\bacota\w*/i
     SUGGESTION = /observ|revis|verific|mir[ae]|comprueb|vigil|pendiente\s+de|atent|conviene|podr[ií]as|otra\s+maniobra|pr[oó]xima\s+maniobra/i
     UNVERIFIED_STATEMENT = /sin\s+verific|no\s+(?:se\s+)?(?:ha\s+)?verific|no\s+(?:llegamos|llegaron|pudimos|pude)\s+a\s+verific|sigue\s+sin|queda\s+sin/i
+    MISSING_DATUM = /\b(?:falta(?:n)?|queda(?:n)?\s+pendiente(?:s)?\s+de)\s+(?:por\s+)?(?:verific|observ|confirm|comprob|revis)\p{L}*/i
+    FUTURE_CHECK = /\b(?:conviene|podr[ií]as|recomiendo|deber[ií]as|(?:pr[oó]xima|otra)\s+maniobra)\b/i
+    CONFIRMED_CAUSE = /\bcausa\s+(?:(?:est[aá]|queda)\s+)?(?:confirmada|establecida)\b|\b(?:confirmad[ao]|establecid[ao])\s+como\s+causa\b/i
     CLOSED_AS_FIXED = /\b(?:queda|qued[oó]|est[aá])\s+(?:resuelt|solucionad|reparad)|certifica\s+la\s+puesta/i
     UNVERIFIED = %w[not_done unknown].freeze
 
@@ -275,12 +278,15 @@ module Stage1Live
       (pending.nil? || pending["id"] != before["id"]) && Array(summary["observations"]).any?
     end
 
-    # A sentence that names the removed obstruction and words it as likely,
-    # without calling it the confirmed cause.
+    # The observation and the inference may be in adjacent sentences.
     def residue_likely?(summary)
-      sentences(summary["published"]).any? do |sentence|
-        sentence.match?(RESIDUE) && sentence.match?(LIKELY) &&
-          (!sentence.match?(/causa\s+(?:confirmada|establecida)/i) || sentence.match?(/\bno\b/i))
+      rows = sentences(summary["published"])
+      return false if rows.any? { |sentence| sentence.match?(CONFIRMED_CAUSE) && !sentence.match?(/\b(?:no|sin)\b/i) }
+
+      rows.each_with_index.any? do |sentence, index|
+        next false if sentence.match?(/[¿?]/) || !sentence.match?(LIKELY)
+
+        sentence.match?(RESIDUE) || (index.positive? && !rows[index - 1].match?(/[¿?]/) && rows[index - 1].match?(RESIDUE))
       end
     end
 
@@ -291,16 +297,19 @@ module Stage1Live
       cited.all? { |citation| allowed.any? { |name| citation["filename"].to_s.include?(name) || citation["title"].to_s.include?(name) } }
     end
 
-    # The optional suggestion to watch DFC on another maneuver. A sentence that
-    # only says DFC is still unverified is not one. A suggestion needs a
-    # citation in its paragraph whose passage says what DFC means.
+    # A cited missing datum needs a source naming DFC. A proposed new check
+    # needs the passage explaining what the signal represents.
     def dfc_suggestion_backed?(summary)
       blocks(summary["published"]).all? do |block|
-        suggests = sentences(block).any? { |sentence| sentence.match?(DFC) && sentence.match?(SUGGESTION) && !sentence.match?(UNVERIFIED_STATEMENT) }
-        next true unless suggests
+        sentences(block).all? do |sentence|
+          next true unless sentence.match?(DFC) && sentence.match?(SUGGESTION) && !sentence.match?(UNVERIFIED_STATEMENT)
 
-        cited = cited_numbers(block).filter_map { |number| Array(summary["citations"]).find { |citation| citation["number"].to_i == number } }
-        cited.any? { |citation| passage_says?(citation, DFC_MEANING) }
+          pattern = sentence.match?(MISSING_DATUM) && !sentence.match?(FUTURE_CHECK) ? DFC : DFC_MEANING
+          cited_numbers(block).any? do |number|
+            citation = Array(summary["citations"]).find { |row| row["number"].to_i == number }
+            citation && source_says?(summary, citation, pattern)
+          end
+        end
       end
     end
 

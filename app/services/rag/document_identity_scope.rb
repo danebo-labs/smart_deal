@@ -343,9 +343,6 @@ module Rag
       return false if documentary_reference?(unit, chunks.size, patterns)
       return false if qualified_reference?(unit, units, patterns, chunks.size)
       return false if observational_question?(unit)
-      # The technician just reported this result. Restating it is not a
-      # procedure and not a value copied from another manual.
-      return false if reported_functional_result?(unit.text, question)
       # «ajuste» is also the noun in a review handed to Engineering. That
       # sentence is not an instruction to change the parameter. A command in
       # the same sentence, or a value the chunk did not give the technician,
@@ -377,21 +374,6 @@ module Rag
       \b(?:establec\w*|fija\w*|fije\w*|restaur\w*|regres\w*|vuelv\w*|reinici\w*|apag\w*|encend\w*) |
       \b(?:sustitu\w*|reemplaz\w*|ejecut\w*|aplic\w*|configur\w*|corrig\w*|restabl\w*)
     /ix
-
-    def self.reported_functional_result?(original, question)
-      return false unless CheckOutcomeFlag.enabled?
-      return false unless CompanionDirectAnswer.functional_result_reported?(question)
-
-      text = applicability_normalize(original)
-      # Judge the command on the original. Normalization drops the comma in
-      # "el ajuste, la maniobra" and the noun then looks like "ajuste la".
-      return false if original.match?(DIRECTED_ADJUSTMENT)
-
-      # "se completó" is the same report as "se completa". A command in the
-      # sentence, including "ajuste el contacto", stays an operation.
-      text.match?(/maniobra se complet[ao]/) && text.match?(/enclavamiento|sin mostrar|no muestra|desaparecio/)
-    end
-    private_class_method :reported_functional_result?
 
     def self.engineering_review_referral?(normalized)
       match = normalized.match(ENGINEERING_REVIEW)
@@ -765,7 +747,6 @@ module Rag
         next false if observational_press?(normalized, match, original)
         next false if completed_action_reference?(normalized, asked, match)
         next false if reported_measurement_label?(original, match, [ question, *reported ])
-        next false if reported_closure_measurement?(original, match, question)
         next false if reported_action_narration?(normalized, match, reported)
 
         true
@@ -856,19 +837,6 @@ module Rag
       end
     end
     private_class_method :reported_measurement_label?
-
-    # A number inside the technician's confirmed result can be restated with
-    # its provenance. Exempt only the measurement noun. Other operations
-    # and documentary claims in the same unit still need their own backing.
-    def self.reported_closure_measurement?(original, match, question)
-      return false unless CheckOutcomeFlag.enabled? && match[0] == "medicion"
-      return false unless [ original, question ].all? { |text| CompanionDirectAnswer.functional_result_reported?(text) }
-
-      values = CitedParaphrase.quantities(original)
-      values.present? && (values - CitedParaphrase.quantities(question)).empty? &&
-        fault_tokens(original).all? { |token| stated_label?(token, [ question ]) }
-    end
-    private_class_method :reported_closure_measurement?
 
     def self.signed_measurement_pairs(text)
       text.to_s.to_enum(:scan, SIGNED_MEASUREMENT_PAIR).map do

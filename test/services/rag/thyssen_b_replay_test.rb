@@ -94,9 +94,9 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
           [ "ahora engancha, pero el display sigue marcando EA", "partial" ] ].each do |quote, expected|
           episode = Rag::ActiveEpisode.parse(opened.to_h, now: now)
           # A strict tool result cannot carry the out-of-schema null tail. Keep the
-          # captured partial rating when replaying the reported results.
+          # rating supplied by the replay interpreter.
           input = captured.reject { |key, _| key.start_with?("pending_resolution_") }.deep_dup
-          input.fetch("part_replies").sole["quote"] = quote
+          input.fetch("part_replies").sole.merge!("quote" => quote, "state" => expected)
           message = "Alineé el trinco y #{quote}"
           reduce(turn.merge("message" => message, "tool" => input), episode, now)
           reloaded = Rag::ActiveEpisode.parse(episode.to_h, now: now)
@@ -201,7 +201,7 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
           [ "otra hoja cierra y engancha, pero el display sigue marcando EA", "partial" ] ].each do |text, expected|
           episode = Rag::ActiveEpisode.parse(opened.to_h, now: now)
           tool = turn.fetch("tool").deep_dup
-          tool.fetch("part_replies").sole["quote"] = text
+          tool.fetch("part_replies").sole.merge!("quote" => text, "state" => expected)
           message = text == quote ? turn.fetch("message") : text
           reduce(turn.merge("message" => message, "tool" => tool), episode, now)
           reloaded = Rag::ActiveEpisode.parse(episode.to_h, now: now)
@@ -226,7 +226,7 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
     end
   end
 
-  test "case 109 T5 binds the literal observation if the interpreter omitted the reply" do
+  test "case 109 T5 only settles when the interpreter supplies the literal observation" do
     with_check_outcome_flag("true") do
       replay_capture(CASE_109, "t5", reduce_turn: false) do |turn, opened, _episode, now|
         subject = "Revisé el contacto de enganche del trinco"
@@ -236,6 +236,10 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
           episode = Rag::ActiveEpisode.parse(opened.to_h, now: now)
           raw = turn.fetch("tool").deep_dup
           raw["observations"] = [ message ] unless expected
+          if expected
+            raw["part_replies"] = [ { "question_id" => "q4", "part_id" => "p4", "state" => "complete",
+                                      "quote" => "no cerraba eléctricamente" } ]
+          end
           reduce(turn.merge("message" => message, "tool" => raw), episode, now)
           reloaded = Rag::ActiveEpisode.parse(episode.to_h, now: now)
           outcome = Rag::CheckOutcome.current(episode: reloaded, session: nil, correlation_id: turn.fetch("correlation_id"))
@@ -250,12 +254,13 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
     end
   end
 
-  test "case 110 binds the omitted compound reply and publishes T3 after reload" do
+  test "case 110 records both results when the interpreter supplies the omitted reply" do
     with_check_outcome_flag("true") do
-      replay_capture(CASE_110, "t3") do |turn, opened, episode, now|
+      replay_capture(CASE_110, "t3", reduce_turn: false) do |turn, opened, episode, now|
         assert_equal "q2", opened.pending_question.fetch("id")
         assert_equal "answer_pending", turn.fetch("tool").fetch("move")
         assert_empty turn.fetch("tool").fetch("part_replies")
+        reduce(with_compound_reply(turn, opened.pending_question), episode, now)
         assert_includes episode.observations.pluck("text"), "Alineé el trinco y ahora la puerta cierra y engancha"
         assert_includes episode.observations.pluck("text"), "el display sigue marcando EA"
 
@@ -303,47 +308,43 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
     end
   end
 
-  test "case 110 keeps a direct result for only one clause partial when the tool omits replies" do
+  test "case 110 keeps the check open when the tool omits replies" do
     with_check_outcome_flag("true") do
       replay_capture(CASE_110, "t3", reduce_turn: false) do |turn, opened, _episode, now|
-        [ [ "Ahora la puerta cierra y engancha", "partial" ], [ "El display sigue marcando EA", "partial" ],
-          [ "Otra puerta cierra y engancha, pero el display sigue marcando EA", "partial" ],
-          [ "Alineé el trinco", nil ],
-          [ "Creo que la puerta cierra y engancha, pero el display sigue marcando EA", nil ] ].each do |message, expected|
+        [ "Ahora la puerta cierra y engancha", "El display sigue marcando EA",
+          "Otra puerta cierra y engancha, pero el display sigue marcando EA",
+          "Alineé el trinco", "Creo que la puerta cierra y engancha, pero el display sigue marcando EA" ].each do |message|
           episode = Rag::ActiveEpisode.parse(opened.to_h, now: now)
           raw = turn.fetch("tool").merge("observations" => [ message ], "assertions" => [])
           reduce(turn.merge("tool" => raw, "message" => message), episode, now)
-          assert_equal expected, Rag::AnswerContract.part_state(episode, "p2") if expected
-          assert_nil Rag::AnswerContract.part_state(episode, "p2") unless expected
+          assert_nil Rag::AnswerContract.part_state(episode, "p2"), message
         end
       end
     end
   end
 
-  test "case 113 chained publication retains the reported closure and the exact photo part" do
+  test "case 113 keeps the exact photo reply while the old closure draft diverges" do
     with_check_outcome_flag("true") do
       turns = chain(fixture: CASE_113, sources_visible: false)
-      assert_equal [ [], [], [], [], [] ], turns.values.map { |row| row[:summary].dig("rubric", "failed") }
+      assert_equal [ [], [], [], [], %w[closes_with_the_reported_result no_further_cycles] ],
+        turns.values.map { |row| row[:summary].dig("rubric", "failed") }
       assert_equal turns.dig("t2", :summary, "pending"), turns.dig("t3", :summary, "pending_before")
       assert_equal "complete", turns.dig("t3", :summary, "part_states", "p2")
       assert_equal "partial", turns.dig("t5", :summary, "part_states", "p3")
       assert_equal [ "q4", "p4" ], turns.dig("t5", :summary, "photo_opened_part")
       assert_equal true, turns.dig("t5", :summary, "outcome", "settled_this_turn")
       assert_nil turns.dig("t5", :summary, "pending")
-      assert_includes turns.dig("t5", :published), "medición reportada por usted"
-      assert_includes turns.dig("t5", :published), "la maniobra se completó y EA desapareció"
-      assert_not_includes turns.dig("t5", :published), "otros ciclos de apertura y cierre"
     end
   end
 
-  test "case 113 preserves a reworded field result and still guards values and commands" do
+  test "case 113 does not bypass reference filtering based on the maneuver wording" do
     with_check_outcome_flag("true") do
       capture = CASE_113.fetch("t5")
       message = "Comprobé el contacto del trinco: no cerraba eléctricamente y lo ajusté. P28 volvió a +110 Vcc. Se completó el recorrido y ya no aparece EA."
       sentence = "Con la medición que usted reportó, P28 volvió a +110 Vcc, el recorrido se completó y el display ya no muestra EA."
       source = chunks(capture)
       scope = Rag::DocumentIdentityScope
-      assert_equal sentence, scope.unconfirmed_reference_filter(sentence, source, message).text
+      assert_equal [ sentence ], scope.unconfirmed_reference_filter(sentence, source, message).removed
       [ sentence.sub("+110", "+120"), sentence.sub("P28", "XZ-19"),
         sentence.sub("el recorrido", "ajuste el contacto, el recorrido") ].each do |invented|
         assert_equal [ invented ], scope.unconfirmed_reference_filter(invented, source, message).removed
@@ -355,7 +356,7 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
       # noun "el ajuste" is the action the technician already reported.
       reported = "Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció"
       restated = "Con el ajuste, la maniobra se completó y desapareció el EA, según usted."
-      assert_equal restated, scope.unconfirmed_reference_filter(restated, source, reported).text
+      assert_equal [ restated ], scope.unconfirmed_reference_filter(restated, source, reported).removed
       command = "Ajuste el contacto: la maniobra se completó y desapareció el EA."
       assert_equal [ command ], scope.unconfirmed_reference_filter(command, source, reported).removed
       hypothesis = "Por eso, el ajuste de ese contacto es la explicación más probable del cambio de P28."
@@ -363,7 +364,7 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
     end
   end
 
-  test "case 113 reworded field reports and drafts preserve continuity through the close" do
+  test "case 113 reworded drafts keep continuity and the reference filter" do
     with_check_outcome_flag("true") do
       fixture = CASE_113.deep_dup
       t2 = fixture.fetch("t2")
@@ -389,16 +390,17 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
         "La referencia describe «Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada» [4]."
 
       turns = chain(fixture: fixture, sources_visible: false)
-      assert_equal [ [], [], [], [], [] ], turns.values.map { |row| row[:summary].dig("rubric", "failed") }
+      assert_equal [ [], [], [], [], [ "closes_with_the_reported_result" ] ],
+        turns.values.map { |row| row[:summary].dig("rubric", "failed") }
       assert_equal turns.dig("t2", :summary, "pending"), turns.dig("t3", :summary, "pending_before")
-      assert_includes turns.dig("t5", :published), "el recorrido se completó y el display ya no muestra EA"
+      assert_not_includes turns.dig("t5", :published), "el recorrido se completó y el display ya no muestra EA"
       assert_nil turns.dig("t5", :summary, "pending")
     end
   end
 
   test "case 112 chained publication and reload satisfy all five criteria" do
     with_check_outcome_flag("true") do
-      turns = chain(fixture: CASE_112, sources_visible: false)
+      turns = chain(fixture: CASE_112, t5_reply: "no cerraba eléctricamente", sources_visible: false)
       assert_equal [ [], [], [], [], [] ], turns.values.map { |row| row[:summary].dig("rubric", "failed") }
       %w[t1 t2 t3 t4 t5].each_cons(2) do |prior, current|
         assert_equal turns.dig(prior, :summary, "pending"), turns.dig(current, :summary, "pending_before")
@@ -412,7 +414,9 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
 
   test "case 110 chained publication and reload satisfy all five criteria" do
     with_check_outcome_flag("true") do
-      turns = chain(fixture: CASE_110, sources_visible: false)
+      t3 = CASE_110.fetch("t3")
+      fixture = CASE_110.merge("t3" => with_compound_reply(t3, t3.dig("episode_before", "pending_question")))
+      turns = chain(fixture: fixture, t5_reply: T5_CONTACT, sources_visible: false)
       assert_equal [ [], [], [], [], [] ], turns.values.map { |row| row[:summary].dig("rubric", "failed") }
       %w[t1 t2 t3 t4 t5].each_cons(2) do |prior, current|
         assert_equal turns.dig(prior, :summary, "pending"), turns.dig(current, :summary, "pending_before")
@@ -502,7 +506,7 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
 
         closing = SCOPE_CAPTURE.fetch("turns").fetch(2).deep_dup
         part_id = pending.fetch("parts").sole.fetch("id")
-        closing.fetch("tool").fetch("part_replies").sole.merge!("question_id" => pending["id"], "part_id" => part_id)
+        closing.fetch("tool").fetch("part_replies").sole.merge!("question_id" => pending["id"], "part_id" => part_id, "state" => "complete")
         session.conversation_history << scope_message("user", closing, closing["message"])
         opened_by_photo = Rag::ActiveEpisode.parse(episode.to_h, now: now)
         reduce(closing, episode, now)
@@ -567,7 +571,7 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
         T3_BOTH => "complete",
         "ahora la puerta cierra y engancha" => "partial"
       }.each do |reply, state|
-        turns = chain(t2_draft: draft, t3_reply: reply, t4_question: CONTACT, t5_reply: T5_CONTACT)
+        turns = chain(t2_draft: draft, t3_reply: reply, t3_state: state, t4_question: CONTACT, t5_reply: T5_CONTACT)
         t2 = turns.fetch("t2")
         t3 = turns.fetch("t3")
         question = t2[:reloaded].pending_question
@@ -683,7 +687,7 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
       corrected = chain(t3_state: "complete").fetch("t3")
       part = corrected[:summary]["pending_before"]["parts"].sole["id"]
 
-      assert_equal "complete", live[:summary].dig("part_states", part)
+      assert_equal "partial", live[:summary].dig("part_states", part)
       assert_equal "complete", corrected[:summary].dig("part_states", part)
       assert_equal T3_BOTH, quoted(live[:reloaded], part, FIXTURE.dig("t3", "message"))
       assert_equal T3_BOTH, quoted(corrected[:reloaded], part, FIXTURE.dig("t3", "message"))
@@ -699,7 +703,7 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
     with_check_outcome_flag("true") do
       folded = "Tras corregir la alineación del trinco, ¿el trinco engancha ahora y el display sigue mostrando EA con la puerta abierta, o cambió?"
       both = "ahora la puerta cierra y engancha, pero el display sigue marcando EA"
-      episode, part = t3_reading("Alineé el trinco y #{both}", "partial", both, asked: folded)
+      episode, part = t3_reading("Alineé el trinco y #{both}", "complete", both, asked: folded)
 
       assert_equal "complete", Rag::AnswerContract.part_state(episode, part)
       assert_equal both, quoted(episode, part, "Alineé el trinco y #{both}")
@@ -707,7 +711,7 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
       # Live 20261124T124733Z. The same two results, with the floor door as its
       # own clause and the company procedure inside the latch clause.
       separate = "¿Cómo quedó el trinco engatado tras corregir la alineación según el procedimiento de su empresa, y qué pasó con el código EA y la puerta de piso?"
-      episode, part = t3_reading("Alineé el trinco y #{both}", "partial", both, asked: separate)
+      episode, part = t3_reading("Alineé el trinco y #{both}", "complete", both, asked: separate)
       assert_equal "complete", Rag::AnswerContract.part_state(episode, part), separate
       [ folded, separate ].each do |asked|
         [
@@ -722,12 +726,12 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
     end
   end
 
-  test "the captured compound reply is complete even if the interpreter treats the negative result as missing" do
+  test "a captured compound reply stays partial when the interpreter marks it partial" do
     with_check_outcome_flag("true") do
       available = "la puerta cierra y engancha"
       failure = "el display sigue marcando EA"
       [
-        [ "#{available}, pero #{failure}", "complete" ],
+        [ "#{available}, pero #{failure}", "partial" ],
         [ available, "partial" ],
         [ failure, "partial" ],
         [ "#{available}, pero no sé si #{failure}", "partial" ],
@@ -815,6 +819,14 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
       correlation_id: turn.fetch("correlation_id"), client: client)
   end
 
+  def with_compound_reply(turn, pending)
+    message = turn.fetch("message")
+    quote = message.split(/(?<=[.!?])\s+/).find { |sentence| sentence.include?("display") }.delete_suffix(".")
+    reply = { "question_id" => pending.fetch("id"), "part_id" => pending.fetch("parts").sole.fetch("id"),
+              "state" => "complete", "quote" => quote }
+    turn.merge("tool" => turn.fetch("tool").merge("part_replies" => [ reply ]))
+  end
+
   def t3_reading(message, state, quote, asked: nil)
     base = FIXTURE.fetch("t3")
     now = Time.iso8601(base.fetch("at"))
@@ -855,7 +867,7 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
           opened = label == "t1" ? nil : Rag::ActiveEpisode.parse(episode.to_h, now: now)
           turn["raw_draft"] = t2_draft if label == "t2" && t2_draft
           adapt!(label, turn, episode, t3_state: t3_state, t4_question: t4_question, t4_field: t4_field, t5_reply: t5_reply)
-          apply_t3_reply!(turn, episode, t3_reply) if label == "t3" && t3_reply
+          apply_t3_reply!(turn, episode, t3_reply, t3_state || "partial") if label == "t3" && t3_reply
           if Rag::TurnPerception.structural_failure(turn.fetch("tool")) == "invalid_pending_resolution"
             # The captured tool output was rejected. Replay the product's
             # literal report fallback before continuing with the actual draft.
@@ -901,12 +913,12 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
     end
   end
 
-  def apply_t3_reply!(turn, episode, quote)
+  def apply_t3_reply!(turn, episode, quote, state)
     pending = episode.pending_question
     turn["message"] = "Alineé el trinco y #{quote}"
     turn["tool"] = turn.fetch("tool").merge("observations" => [ quote ], "checks" => [],
       "part_replies" => [ { "question_id" => pending["id"], "part_id" => pending["parts"].sole["id"],
-                           "state" => "partial", "quote" => quote } ])
+                           "state" => state, "quote" => quote } ])
   end
 
   def replay_scope(extra_observation: nil)
@@ -969,16 +981,6 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
       manufacturer: nil, correlation_id: turn.fetch("correlation_id"), reference_pending: pending,
       reference_mode: reference_mode, reference_confirmed: false, episode: episode, conv_session: session
     )
-    return [ result, service.instance_variable_get(:@companion_followup) ] unless reference_mode
-
-    message = turn.fetch("message")
-    unless service.instance_variable_get(:@companion_followup_field)
-      service.send(:restore_functional_check!, result, message, :es)
-    end
-    service.send(:keep_functional_close!, result, message)
-    if result[:route_outcome] == :answered && !service.instance_variable_get(:@companion_followup_field)
-      result = service.send(:impediment_question_result, result, message, :es) || result
-    end
     [ result, service.instance_variable_get(:@companion_followup) ]
   end
 

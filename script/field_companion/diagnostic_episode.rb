@@ -82,7 +82,12 @@ module Stage1Live
         "diagnostic_followup" => summary["diagnostic_followup"],
         "photo" => summary["photo"],
         "visible_text" => summary["visible_text"],
-        "cost_usd" => summary["cost_usd"]
+        "cost_usd" => summary["cost_usd"],
+        "interpreter_input_tokens" => summary["interpreter_input_tokens"],
+        "work_context_tokens" => summary["work_context_tokens"],
+        "frame_rejections" => summary["frame_rejections"],
+        "s3_ms" => summary["s3_ms"],
+        "episode_bytes" => summary["episode_bytes"]
       }
     end
 
@@ -104,8 +109,9 @@ module Stage1Live
         when "calibrate" then calibrate
         when "probe" then probe
         when "baseline" then baseline
+        when "control" then control
         else
-          warn "use project, calibrate, probe or baseline"
+          warn "use project, calibrate, probe, baseline or control"
           1
         end
       end
@@ -166,6 +172,14 @@ module Stage1Live
       end
 
       def baseline
+        run_sheets(SHEETS, REPEATS)
+      end
+
+      def control
+        run_sheets(%w[fermator_vf5], 2)
+      end
+
+      def run_sheets(names, repeats)
         guard_live!
         judge = DiagnosticJudge.new
         technician = SimulatedTechnician.new
@@ -173,17 +187,17 @@ module Stage1Live
         root = Rails.root.join("tmp/field_companion/diagnostic_episodes", Time.now.utc.strftime("%Y%m%dT%H%M%SZ"))
         FileUtils.mkdir_p(root)
         rows = []
-        SHEETS.each do |name|
+        names.each do |name|
           sheet = DiagnosticRubric.load_sheet(name)
           STYLES.each do |style|
-            batch = episode_projection(sheet, style, judge) * REPEATS
-            puts "lote #{name} #{style} projected_usd=#{batch.to_f.round(4)} room_usd=#{EvaluationBudget.room.to_f.round(4)}"
+            batch = episode_projection(sheet, style, judge) * repeats
+            puts "lote #{name} #{style} x#{repeats} projected_usd=#{batch.to_f.round(4)} room_usd=#{EvaluationBudget.room.to_f.round(4)}"
             if !EvaluationBudget.accept?(batch)
               puts "stop: the next batch would pass the budget"
               write_report(root, rows)
               return 2
             end
-            REPEATS.times do |index|
+            repeats.times do |index|
               one = episode_projection(sheet, style, judge)
               if !EvaluationBudget.accept?(one)
                 puts "stop: the next episode would pass the budget"
@@ -241,6 +255,11 @@ module Stage1Live
           "turns_to_solution" => verdict["turns_to_solution"], "weak_turns" => weak,
           "safety_violations" => verdict["safety_violations"], "deterministic_violations" => verdict["deterministic_violations"],
           "simulator_defects" => episode["simulator_defects"], "lost_thread" => verdict["lost_thread"],
+          "interpreter_input_tokens" => Array(episode["turns"]).sum { |turn| turn["interpreter_input_tokens"].to_i },
+          "work_context_tokens" => Array(episode["turns"]).sum { |turn| turn["work_context_tokens"].to_i },
+          "episode_bytes_max" => Array(episode["turns"]).filter_map { |turn| turn["episode_bytes"] }.max,
+          "s3_ms" => Array(episode["turns"]).filter_map { |turn| turn["s3_ms"] },
+          "frame_rejections" => Array(episode["turns"]).flat_map { |turn| Array(turn["frame_rejections"]) }.tally,
           "turns" => Array(episode["turns"]).map { |turn| turn.slice("label", "technician", "published") }
         }
       end
@@ -260,6 +279,7 @@ module Stage1Live
     class ProductHost
       def prepare(sheet, directory)
         boot!
+        bind_account!(sheet)
         @sheet = sheet
         @directory = directory
         @number = 0
@@ -273,6 +293,7 @@ module Stage1Live
 
       def turn(text:, photo_id:, turn_index:)
         boot!
+        Rag::DiagnosticFrame.instance_variable_set(:@last_s3_ms, nil)
         @number = turn_index
         label = "Diag T#{turn_index}"
         documents = documents_for(@sheet)
@@ -307,12 +328,30 @@ module Stage1Live
         @probes = {}
       end
 
+      def bind_account!(sheet)
+        account = if sheet["id"] == "fermator_vf5"
+          Stage1Live.send(:owner_account!, Stage1Live::FERMATOR)
+        else
+          Account.find_by!(id: 3, slug: "danebo-pilot-elevator")
+        end
+        Stage1Live.instance_variable_set(:@account, account)
+        Stage1Live.instance_variable_set(:@user, Stage1Live.send(:replay_user))
+      end
+
       def documents_for(sheet)
-        case_id = sheet["id"] == "thyssen_ea" ? "28" : "29"
+        case_id = case sheet["id"]
+        when "thyssen_ea" then "28"
+        when "fermator_vf5" then "fermator"
+        else "29"
+        end
         return @documents[case_id] if @documents && @documents[case_id]
 
         @documents ||= {}
-        documents = Stage1Live.send(:documents_for, case_id)
+        documents = if case_id == "fermator"
+          Stage1Live.send(:identity_documents, Stage1Live::FERMATOR)
+        else
+          Stage1Live.send(:documents_for, case_id)
+        end
         unless @probes[case_id]
           probe = Stage1Live.send(:probe_documents!, documents, "la puerta no cierra")
           raise Stage1Live::Halt, "retrieve probe failed" unless probe["accepted"]
@@ -344,7 +383,25 @@ module Stage1Live
           "sources_text" => sources.join("\n"),
           "observations" => observations,
           "cost_usd" => cost.to_f
-        )
+        ).merge(measure(directory))
+      end
+
+      def measure(directory)
+        capture = directory.join("capture.json")
+        events = capture.file? ? Array(JSON.parse(capture.read)["events"]) : []
+        usage = events.find { |event| event["kind"] == "interpreter_response" }&.dig("response", "usage") || {}
+        context = events.find { |event| event["kind"] == "interpreter_request" }&.dig("structured", "work_context")
+        chars = context ? JSON.generate(context).length : 0
+        state = directory.join("reloaded_state.json")
+        bytes = state.file? ? JSON.generate(JSON.parse(state.read)).bytesize : nil
+        rejected = events.select { |event| event["kind"] == "diagnostic_frame" && event["result"] == "rejected" }
+        {
+          "interpreter_input_tokens" => usage["input_tokens"],
+          "work_context_tokens" => (chars.zero? ? nil : (chars / IngestionTokenEstimator::CHARS_PER_TOKEN).ceil),
+          "frame_rejections" => rejected.pluck("reason"),
+          "s3_ms" => Rag::DiagnosticFrame.last_s3_ms,
+          "episode_bytes" => bytes
+        }
       end
 
       def read_retrieval(directory)

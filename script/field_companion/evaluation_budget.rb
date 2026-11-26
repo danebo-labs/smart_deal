@@ -11,7 +11,9 @@ module Stage1Live
   module EvaluationBudget
     module_function
 
-    CAP = BigDecimal("2.50")
+    # 16 USD covers the ledger already spent plus the acceptance run:
+    # 24 episodes, two reruns of the failing styles, and one final pass.
+    CAP = BigDecimal("16")
     PATH = File.expand_path("../../tmp/field_companion/diagnostic_evaluation_budget.json", __dir__)
 
     def spent

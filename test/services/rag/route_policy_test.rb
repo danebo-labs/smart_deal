@@ -126,6 +126,59 @@ class Rag::RoutePolicyTest < ActiveSupport::TestCase
     assert_equal stored["question"], Rag::PendingQuestion.question_in(decision.clarification, locale: :es)
   end
 
+  test "an open pending is what an unclear turn answers" do
+    episode = open_episode
+    pending = { "type" => "documented_context", "question" => "¿El trinco engancha?" }
+    episode.pending_question = pending
+
+    decision = Rag::RoutePolicy.call(
+      previous: episode,
+      perception: perception("unclear", target: "referent"),
+      focus_count: 1,
+      locale: :es
+    )
+
+    assert_equal "clarify_first", decision.decision
+    assert_equal "¿El trinco engancha?", decision.clarification
+    assert_equal pending, decision.pending_question
+    assert_not_equal I18n.t("rag.clarify_referent", locale: :es), decision.clarification
+    assert_not decision.performs_retrieval?
+  end
+
+  test "the same clarification is not published on the next unclear turn" do
+    text = I18n.t("rag.clarify_referent", locale: :es)
+    episode = open_episode
+    episode.pending_question = { "type" => "referent", "question" => text }
+
+    decision = Rag::RoutePolicy.call(
+      previous: episode,
+      perception: perception("unclear", target: "referent"),
+      focus_count: 0,
+      locale: :es
+    )
+
+    assert_not_equal text, decision.clarification
+    assert_not decision.clarify_first?
+  end
+
+  test "flag off still repeats the clarification" do
+    text = I18n.t("rag.clarify_referent", locale: :es)
+    episode = open_episode
+    episode.pending_question = { "type" => "referent", "question" => text }
+
+    decision = with_check_outcome_flag("false") do
+      Rag::RoutePolicy.call(
+        previous: episode,
+        perception: perception("unclear", target: "referent"),
+        focus_count: 0,
+        locale: :es
+      )
+    end
+
+    assert_equal "clarify_first", decision.decision
+    assert_equal text, decision.clarification
+  end
+
   test "fallback on a correction target repeats that question and keeps carry" do
     episode = open_episode
     episode.assign_goal!("la puerta no cierra", correlation_id: "seed")

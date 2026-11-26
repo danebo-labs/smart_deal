@@ -63,30 +63,60 @@ module Rag
         return finish("meta", outside_discovery: false, owns_query: false, clarification: I18n.t("rag.meta_continue", locale: @locale), capture: true, condition: "move_meta")
       end
       if unresolved_referent?
-        text = I18n.t("rag.clarify_referent", locale: @locale)
-        return finish(
-          "clarify_first",
-          outside_discovery: false,
-          owns_query: false,
-          clarification: text,
-          pending_subject: "referent",
-          pending_question: published_pending(@previous.pending_question, text),
-          capture: true,
-          condition: "referent_unresolved"
-        )
+        held = open_pending_line("referent")
+        if held
+          return finish(
+            "clarify_first",
+            outside_discovery: false,
+            owns_query: false,
+            clarification: held,
+            pending_subject: @previous.pending_question["type"],
+            pending_question: @previous.pending_question,
+            capture: true,
+            condition: "unclear_against_pending"
+          )
+        end
+        unless repeated_clarification?("referent")
+          text = I18n.t("rag.clarify_referent", locale: @locale)
+          return finish(
+            "clarify_first",
+            outside_discovery: false,
+            owns_query: false,
+            clarification: text,
+            pending_subject: "referent",
+            pending_question: published_pending(@previous.pending_question, text),
+            capture: true,
+            condition: "referent_unresolved"
+          )
+        end
       end
       if @perception.move == "unclear" && @perception.clarification_target.present?
         target = @perception.clarification_target
-        return finish(
-          "clarify_first",
-          outside_discovery: false,
-          owns_query: false,
-          clarification: I18n.t("rag.clarify_#{target}", locale: @locale),
-          pending_subject: target,
-          pending_question: conversational_pending(target),
-          capture: true,
-          condition: "unclear_with_target"
-        )
+        held = open_pending_line(target)
+        if held
+          return finish(
+            "clarify_first",
+            outside_discovery: false,
+            owns_query: false,
+            clarification: held,
+            pending_subject: @previous.pending_question["type"],
+            pending_question: @previous.pending_question,
+            capture: true,
+            condition: "unclear_against_pending"
+          )
+        end
+        unless repeated_clarification?(target)
+          return finish(
+            "clarify_first",
+            outside_discovery: false,
+            owns_query: false,
+            clarification: I18n.t("rag.clarify_#{target}", locale: @locale),
+            pending_subject: target,
+            pending_question: conversational_pending(target),
+            capture: true,
+            condition: "unclear_with_target"
+          )
+        end
       end
       if thin_new_work?
         return finish(
@@ -200,6 +230,34 @@ module Rag
 
     def thin_new_work?
       @perception.move == "new_work" && !@perception.technical_payload?
+    end
+
+    # An open documented question is what this turn is about. The generic
+    # clarification does not replace it. Flag off keeps the previous route.
+    def open_pending_line(target)
+      return nil unless CheckOutcomeFlag.enabled?
+
+      pending = @previous.pending_question
+      return nil unless pending.is_a?(Hash)
+
+      text = pending["question"].to_s.squish
+      return nil if text.blank? || text == clarification_text(target)
+
+      text
+    end
+
+    # The same clarification was already the pending, so this turn does not
+    # publish it again. The route continues with the rest of the episode.
+    def repeated_clarification?(target)
+      return false unless CheckOutcomeFlag.enabled?
+
+      pending = @previous.pending_question
+      text = pending.is_a?(Hash) ? pending["question"].to_s.squish : ""
+      text.present? && text == clarification_text(target)
+    end
+
+    def clarification_text(target)
+      I18n.t("rag.clarify_#{target}", locale: @locale)
     end
 
     # An open referent stays open until one declared choice answers it.

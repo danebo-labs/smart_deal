@@ -36,6 +36,11 @@ class Rag::DiagnosticFrameTest < ActiveSupport::TestCase
 
     assert_equal [ URI, 0 ], frame["cands"].sole.values_at("uri", "row")
     assert_empty Rag::DiagnosticFrame.rejections
+
+    again = consume(episode, source(URI, BODY), "cand 1 0\n| AX1 abierto extra\nstage identificacion")
+    assert_equal [ URI, 0 ], again["cands"].sole.values_at("uri", "row")
+    assert_equal "unknown", again["equip"]
+    assert_empty Rag::DiagnosticFrame.rejections
   end
 
   test "a branch without a line in the chunk keeps the previous frame" do

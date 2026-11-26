@@ -278,7 +278,7 @@ module Rag
 
           commands << [ :stage, words[1] ]
         else
-          return nil
+          next
         end
       end
       commands

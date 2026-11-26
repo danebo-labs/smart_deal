@@ -5,6 +5,14 @@ module Rag
   # A document whose confirmed identity matches the equipment never gets it.
   # The episode stores the document token. The sentence itself is not compared.
   class ReferenceWarning
+    def self.confirmed_equipment?(episode, chunk)
+      active = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
+      return false if active.nil? || active.blank?
+
+      entry = catalog_entry(chunk)
+      entry.present? && equipment_matches?(active, entry)
+    end
+
     def self.notice(episode:, chunks:, locale: I18n.locale)
       active = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
       return nil if active.nil? || active.blank?

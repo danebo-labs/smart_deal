@@ -40,27 +40,96 @@ module Rag
 
       Thread.current[:diagnostic_frame] = nil
       body, inner = extract_marco(raw)
-      return body if inner.nil?
+      return pin_and_body(episode, chunks, body) if inner.nil?
 
       commands = parse_lines(inner)
       if commands.nil?
         note("row_index")
-        return body
+        return pin_and_body(episode, chunks, body)
       end
       unless commands.any? { |command| %i[cand fijar rama].include?(command[0]) }
-        return body
+        return pin_and_body(episode, chunks, body)
       end
 
       built = build(episode, commands, chunks, diagnosis, correlation_id)
-      return body if built.nil?
-      if JSON.generate(built).bytesize > MAX_BYTES
-        note("frame_budget")
-        return body
+      if built.nil? || JSON.generate(built).bytesize > MAX_BYTES
+        note("frame_budget") if built
+        return pin_and_body(episode, chunks, body)
       end
 
       episode.frame = built
       Thread.current[:diagnostic_frame] = { "episode_id" => episode.episode_id.to_s, "frame" => built }
+      pin_and_body(episode, chunks, body)
+    end
+
+    def self.pin_and_body(episode, chunks, body)
+      pin_cited_entry!(episode, chunks, body)
       body
+    end
+
+    def self.pin_cited_entry!(episode, chunks, text)
+      frame = coerce(episode.frame)
+      updated = frame && cite_entry(frame, episode, chunks, text)
+      return if updated.nil?
+      return note("frame_budget") if JSON.generate(updated).bytesize > MAX_BYTES
+
+      episode.frame = updated
+      Thread.current[:diagnostic_frame] = { "episode_id" => episode.episode_id.to_s, "frame" => updated }
+    end
+
+    def self.cite_entry(frame, episode, chunks, text)
+      return nil if frame["entry"].is_a?(Hash)
+
+      cands = Array(frame["cands"])
+      return nil if cands.empty?
+
+      uris = cited_numbers(text).filter_map { |number|
+        chunk = chunk_numbered(chunks, number)
+        chunk_uri(chunk).presence if chunk
+      }.uniq
+      cited = cands.select { |cand| uris.include?(cand["uri"].to_s) }
+      return nil if cited.empty?
+
+      if equipment_known?(episode)
+        owned = cited.select { |cand|
+          chunk = find_uri(chunks, cand["uri"])
+          chunk && !reference_only?(chunk) && ReferenceWarning.confirmed_equipment?(episode, chunk)
+        }
+        return nil unless owned.one?
+
+        install_entry(frame, owned.first, reference: false)
+      elsif cands.one?
+        install_entry(frame, cands.first, reference: true)
+      end
+    end
+
+    def self.install_entry(frame, triple, reference:)
+      entry = triple.dup
+      if reference
+        entry["ref"] = true
+        frame["equip"] = "unknown"
+      else
+        entry.delete("ref")
+        frame["equip"] = "known" unless frame["equip"] == "guidance"
+      end
+      frame["entry"] = entry
+      frame.delete("cands")
+      frame
+    end
+
+    def self.cited_numbers(text)
+      numbers = []
+      rest = text.to_s
+      while (open = rest.index("["))
+        rest = rest[(open + 1)..]
+        close = rest.index("]")
+        break unless close
+
+        number = integer(rest[0...close])
+        numbers << number if number&.positive?
+        rest = rest[(close + 1)..]
+      end
+      numbers.uniq
     end
 
     def self.take!(episode_id)
@@ -298,15 +367,12 @@ module Rag
       frame["stage"] ||= "identificacion"
       proposed = []
       fijar = nil
-      ramas = []
       commands.each do |command|
         case command[0]
         when :cand
           proposed << command
         when :fijar
           fijar = command
-        when :rama
-          ramas << command
         when :stage
           if command[1] == "comprobacion" && !diagnosis&.cleared_in_test?
             note("stage_without_evidence")
@@ -362,42 +428,6 @@ module Rag
           frame["equip"] = "guidance" if known && frame["equip"] == "guidance"
           frame["equip"] = "unknown" unless known
         end
-      end
-
-      if ramas.any?
-        entry = frame["entry"]
-        unless entry.is_a?(Hash)
-          note("row_index")
-          return nil
-        end
-        chunk = find_uri(chunks, entry["uri"])
-        numbered = chunk ? lines(chunk_body(chunk)) : []
-        stored = Array(frame["branches"])
-        ramas.each do |_, line_raw, status, kind, raw, span|
-          line_no = integer(line_raw)
-          if line_no.nil? || line_no.negative? || numbered[line_no].nil?
-            note("row_index")
-            return nil
-          end
-          located = locate_span(numbered[line_no], span)
-          unless located
-            note("span")
-            return nil
-          end
-          obs = resolve_observation(episode, kind, raw, correlation_id)
-          unless obs.is_a?(Integer)
-            note("observation_index")
-            return nil
-          end
-          row = located.merge("line" => line_no, "status" => status, "obs" => obs)
-          previous = stored.index { |item| item["line"] == line_no && item["start"] == row["start"] && item["len"] == row["len"] }
-          if previous
-            stored[previous] = row
-          else
-            stored << row
-          end
-        end
-        frame["branches"] = stored
       end
 
       pack(frame)
@@ -617,7 +647,8 @@ module Rag
     def self.space_char?(char)
       char == " " || char == "\n" || char == "\t" || char == "\r" || char == "\f" || char == "\u00A0"
     end
-    private_class_method :extract_marco, :parse_lines, :build, :backed?, :resolve_observation, :resolve_triple,
+    private_class_method :pin_and_body, :pin_cited_entry!, :cite_entry, :install_entry, :cited_numbers,
+      :extract_marco, :parse_lines, :build, :backed?, :resolve_observation, :resolve_triple,
       :locate_span, :chunk_numbered, :find_uri, :reference_only?, :chunk_uri, :chunk_body, :page_of, :metadata,
       :canonical_name, :integer_page, :integer, :s3_key, :triple, :branch_row, :pack, :delete_token, :space_char?,
       :note

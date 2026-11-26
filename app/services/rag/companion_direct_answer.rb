@@ -48,7 +48,7 @@ module Rag
     FOLLOWUP_CONTRACT = "#{FOLLOWUP_FORMAT}\n#{LEGACY_FOLLOWUP_RULES}".freeze
     OPEN_CAUSES_SENTENCE = "Si abre varias causas documentadas, pide comprobar una."
     DIAGNOSTIC_FOLLOWUP = <<~TEXT.strip
-      Si hay ramas abiertas, la pregunta es una de ellas, la que el técnico puede observar o medir ahora. Propón candidata, rama o descarte con el índice de fila, el tramo literal de esa fila y el índice de observación; Ruby comprueba el tramo. Si el equipo sigue desconocido y hay más de una candidata, no fijes entrada.
+      Si hay ramas abiertas, la pregunta es una de ellas, la que el técnico puede observar o medir ahora. Si el equipo sigue desconocido y hay más de una candidata, no fijes entrada.
       No repitas una pregunta por inercia. Escribe la prosa sin preguntas. Usa como máximo una etiqueta final de las formas ofrecidas para este turno.
       Para repetir explica en la prosa qué dato falta. Para cerrar limita el resultado a la prueba reportada por el técnico. Conserva las verificaciones de seguridad. En la pregunta nueva usa motivo_pregunta="…" para explicar qué permitirá distinguir.
       Una pregunta de terreno pide lo observado, medido o hecho por el técnico. Una pregunta de manual cita su fuente y usa solo datos de esa fuente o del técnico. Si pide medir, conectar o ajustar, la fuente debe indicar la acción. Separa el estado observable de un componente del estado eléctrico de otro. Mantén la corrección como condición hasta que el técnico confirme que ocurrió. Si citas una condición o valor de una tabla, enuncia el punto y la condición de la fila en la misma afirmación.
@@ -453,11 +453,9 @@ module Rag
         lines << "fijar N FILA evidencia K"
         lines << "fijar N FILA obs I"
         lines << "fijar N FILA identidad SLOT"
-        lines << "rama FILA open evidencia K"
-        lines << "TRAMO"
         lines << "stage identificacion"
         lines << "</marco>"
-        lines << "N es la fuente. FILA es el índice de línea. Copia el tramo de esa línea, hasta 120 caracteres. evidencia K es la lista de este turno. obs I es el índice 0 de una observación del episodio. Con el equipo desconocido y una sola candidata, fijar es referencia: manual, página y que no es la instrucción de este equipo."
+        lines << "N es la fuente. FILA es el índice de línea. evidencia K es la lista de este turno. obs I es el índice 0 de una observación del episodio. Con el equipo desconocido y una sola candidata, fijar es referencia: manual, página y que no es la instrucción de este equipo."
         lines.join("\n")
       end
 

@@ -44,6 +44,7 @@ class Rag::DiagnosticFrameTest < ActiveSupport::TestCase
   end
 
   test "a branch without a line in the chunk keeps the previous frame" do
+    skip "la etiqueta de rama del generador está inactiva"
     episode = known_episode
     episode.append_observation!("AX1 en 12", correlation_id: "older")
     chunk = source(URI, BODY)
@@ -59,6 +60,7 @@ class Rag::DiagnosticFrameTest < ActiveSupport::TestCase
   end
 
   test "a span that is not in the line is rejected without a pattern" do
+    skip "la etiqueta de rama del generador está inactiva"
     episode = known_episode
     episode.append_observation!("AX1 en 12", correlation_id: "older")
     chunk = source(URI, "AX1  abierto\nBX2 cerrado")
@@ -142,9 +144,95 @@ class Rag::DiagnosticFrameTest < ActiveSupport::TestCase
     assert_equal URI, first.last[:location_uri]
     assert_empty second
     assert_kind_of Integer, Rag::DiagnosticFrame.last_s3_ms
+  end
+
+  test "a reread chunk used to store the copied branch span" do
+    skip "la etiqueta de rama del generador está inactiva"
+    episode = known_episode
+    episode.append_observation!("AX1 en 12", correlation_id: "older")
+    episode.frame = {
+      "equip" => "known", "stage" => "prueba",
+      "entry" => { "uri" => URI, "page" => 12, "row" => 1 }
+    }
+    first = Rag::DiagnosticFrame.attach_entry([], episode, downloader: ->(*) { BODY })
 
     frame = consume(episode, first, "rama 1 open obs 0\nBX2 cerrado")
     assert_equal "BX2 cerrado".length, frame["branches"].sole["len"]
+  end
+
+  test "a generator branch tag does not write a branch" do
+    episode = known_episode
+    episode.append_observation!("AX1 en 12", correlation_id: "older")
+    chunk = source(URI, BODY)
+    accepted = consume(episode, chunk, "fijar 1 0 obs 0")
+    Rag::DiagnosticFrame.reset_rejections!
+
+    consume(episode, chunk, "rama 0 open obs 0\nAX1 abierto")
+
+    assert_nil episode.frame["branches"]
+    assert_equal accepted["entry"], episode.frame["entry"]
+    assert_empty Rag::DiagnosticFrame.rejections
+  end
+
+  test "a cited candidate of the confirmed equipment becomes the entry" do
+    episode = open_episode
+    episode.facts["manufacturer"] = {
+      "status" => "known", "value" => "Nadir", "source" => "user", "correlation_id" => "seed"
+    }
+    episode.identifiers = [ { "value" => "ZX9" } ]
+    uri = "s3://bucket/manuals/zx9.pdf"
+    episode.frame = candidate_frame(uri)
+    chunk = cited_source(uri)
+
+    with_identity(uri, "Nadir", [ "ZX9" ]) do
+      Rag::DiagnosticFrame.consume!(episode: episode, text: "El manual indica el punto [1].", chunks: [ chunk ])
+    end
+
+    assert_equal [ uri, 12, 0 ], episode.frame["entry"].values_at("uri", "page", "row")
+    assert_nil episode.frame["entry"]["ref"]
+    assert_nil episode.frame["cands"]
+    assert_equal "known", episode.frame["equip"]
+  end
+
+  test "a cited candidate of another equipment stays a candidate" do
+    episode = open_episode
+    episode.facts["manufacturer"] = {
+      "status" => "known", "value" => "Pylon", "source" => "user", "correlation_id" => "seed"
+    }
+    episode.identifiers = [ { "value" => "QQ1" } ]
+    uri = "s3://bucket/manuals/zx9.pdf"
+    episode.frame = candidate_frame(uri)
+
+    with_identity(uri, "Nadir", [ "ZX9" ]) do
+      Rag::DiagnosticFrame.consume!(episode: episode, text: "El manual indica el punto [1].", chunks: [ cited_source(uri) ])
+    end
+
+    assert_nil episode.frame["entry"]
+    assert_equal uri, episode.frame["cands"].sole["uri"]
+  end
+
+  test "unknown equipment fixes one cited candidate as a reference and leaves two open" do
+    episode = open_episode
+    uri = "s3://bucket/manuals/zx9.pdf"
+    episode.frame = candidate_frame(uri)
+
+    Rag::DiagnosticFrame.consume!(episode: episode, text: "El manual indica el punto [1].", chunks: [ cited_source(uri) ])
+    assert_equal true, episode.frame.dig("entry", "ref")
+    assert_equal "unknown", episode.frame["equip"]
+    assert_nil episode.frame["cands"]
+
+    episode = open_episode
+    other = "s3://bucket/manuals/other.pdf"
+    episode.frame = {
+      "equip" => "unknown", "stage" => "identificacion",
+      "cands" => [ { "uri" => uri, "page" => 12, "row" => 0 }, { "uri" => other, "page" => 4, "row" => 0 } ]
+    }
+    Rag::DiagnosticFrame.consume!(
+      episode: episode, text: "El manual indica el punto [1].",
+      chunks: [ cited_source(uri), cited_source(other) ]
+    )
+    assert_nil episode.frame["entry"]
+    assert_equal 2, episode.frame["cands"].size
   end
 
   test "the frame and a reading stay inside the episode cap" do
@@ -217,6 +305,25 @@ class Rag::DiagnosticFrameTest < ActiveSupport::TestCase
   def consume(episode, chunks, inner, correlation_id: "seed")
     consume_text(episode, chunks, inner, correlation_id: correlation_id)
     episode.frame
+  end
+
+  def candidate_frame(uri)
+    { "equip" => "unknown", "stage" => "identificacion", "cands" => [ { "uri" => uri, "page" => 12, "row" => 0 } ] }
+  end
+
+  def cited_source(uri)
+    source(uri, BODY).tap { |chunk| chunk[:metadata]["original_source_uri"] = uri }
+  end
+
+  def with_identity(uri, brand, designators)
+    key = uri.delete_prefix("s3://bucket/")
+    catalog = Rag::DocumentIdentityCatalog.new({ "documents" => [ {
+      "account_id" => "1", "document_id" => "doc-#{brand}", "s3_key" => key,
+      "display_name" => brand, "brands" => [ brand ], "designators" => designators,
+      "confirmed" => true, "evidence_page" => 1, "evidence_text" => "texto de la placa",
+      "role" => "equipment"
+    } ] })
+    Rag::DocumentIdentityCatalog.with_catalog(catalog) { yield }
   end
 
   def consume_text(episode, chunks, inner, correlation_id: "seed")

@@ -131,12 +131,14 @@ class Rag::RoutePolicyTest < ActiveSupport::TestCase
     pending = { "type" => "documented_context", "question" => "¿El trinco engancha?" }
     episode.pending_question = pending
 
-    decision = Rag::RoutePolicy.call(
-      previous: episode,
-      perception: perception("unclear", target: "referent"),
-      focus_count: 1,
-      locale: :es
-    )
+    decision = with_check_outcome_flag("true") do
+      Rag::RoutePolicy.call(
+        previous: episode,
+        perception: perception("unclear", target: "referent"),
+        focus_count: 1,
+        locale: :es
+      )
+    end
 
     assert_equal "clarify_first", decision.decision
     assert_equal "¿El trinco engancha?", decision.clarification
@@ -150,12 +152,14 @@ class Rag::RoutePolicyTest < ActiveSupport::TestCase
     episode = open_episode
     episode.pending_question = { "type" => "referent", "question" => text }
 
-    decision = Rag::RoutePolicy.call(
-      previous: episode,
-      perception: perception("unclear", target: "referent"),
-      focus_count: 0,
-      locale: :es
-    )
+    decision = with_check_outcome_flag("true") do
+      Rag::RoutePolicy.call(
+        previous: episode,
+        perception: perception("unclear", target: "referent"),
+        focus_count: 0,
+        locale: :es
+      )
+    end
 
     assert_nil decision.clarification
     assert_equal "clarify_first", decision.decision

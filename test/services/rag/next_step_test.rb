@@ -207,7 +207,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     assert blocked.repeat?
     assert_equal QUESTION, blocked.line
 
-    decision = step_for(field, prose: true)
+    decision = with_check_outcome_flag("true") { step_for(field, prose: true) }
     assert_nil decision.reason
     assert_equal :new, decision.action
     assert_equal question, decision.line
@@ -232,7 +232,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
   test "an unknown reply closes a diagnostic pending and a safety one stays open" do
     reply = { "id" => "r1", "q" => "q1", "p" => "p1", "state" => "unknown", "cid" => "query:result", "a" => 0, "b" => 8, "purpose" => "diagnostic" }
     @episode.replies = [ reply ]
-    closed = select_step(nil, nil)
+    closed = with_check_outcome_flag("true") { select_step(nil, nil) }
     assert closed.closes?
     assert_nil closed.line
     assert_nil apply(closed)
@@ -252,7 +252,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
       "Quedó abierta", correlation_id: "query:result",
       answers: { "q" => QUESTION, "t" => [ { "item" => "válvula" } ], "r" => "yes" }
     )
-    decision = select_step(nil, nil)
+    decision = with_check_outcome_flag("true") { select_step(nil, nil) }
     assert decision.closes?
     assert_nil decision.line
     assert_nil apply(decision)

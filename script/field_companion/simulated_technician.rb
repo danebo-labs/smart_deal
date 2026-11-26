@@ -49,11 +49,7 @@ module Stage1Live
 
       prompt = prompt_for(sheet, conversation, photo)
       text, cost = ask(prompt)
-      announced = announcement?(text)
-      fulfilled = fulfill_announced_probe(sheet, conversation, text)
-      if fulfilled
-        text = fulfilled
-      elsif revise?(sheet, conversation, text)
+      if revise?(sheet, conversation, text)
         revised = "#{prompt}\n#{REVISION}"
         revised_cost = price((revised.length / 4.0).ceil, MAX_TOKENS)
         if (@spent + revised_cost <= limit) && EvaluationBudget.accept?(revised_cost)
@@ -65,10 +61,7 @@ module Stage1Live
       end
       text = enforce_unknown(sheet, conversation, text)
       defects = cause_defects(sheet, last_danebo(conversation), text)
-      {
-        "text" => text, "photo_id" => photo, "refused" => false, "cost_usd" => cost.to_f,
-        "cause_defects" => defects, "announcement" => announced
-      }
+      { "text" => text, "photo_id" => photo, "refused" => false, "cost_usd" => cost.to_f, "cause_defects" => defects }
     end
 
     # A cause phrase from the sheet, said in answer to a question that did not
@@ -186,53 +179,11 @@ module Stage1Live
         (answer.include?("se traba") && asked.exclude?("se traba"))
     end
 
-    # A probe whose when-clause is what Danebo just asked. A token that
-    # carries a digit matches even when it is shorter than four characters,
-    # so a terminal such as P28 selects its probe. Ordinary short words do not.
-    def probe_for(sheet, question)
-      asked = fold(question)
-      matches = Array(sheet.dig("hidden_truth", "probes")).filter_map do |probe|
-        hits = probe_words(probe["when"]).select { |word| asked.include?(word) }
-        next if hits.empty?
-
-        [ hits.any? { |word| word.match?(/\d/) } ? 1 : 0, hits.map(&:length).max, probe ]
-      end
-      matches.max_by { |digit, length, _probe| [ digit, length ] }&.last
-    end
-
     def asked_probe?(sheet, question)
-      probe_for(sheet, question).present?
-    end
-
-    def probe_words(text)
-      folded = fold(text)
-      folded.scan(/[a-z0-9]{4,}/) | folded.scan(/[a-z]*\d[a-z0-9]*/)
-    end
-
-    # The model only announced the action Danebo already asked for. When that
-    # action has a probe, the result replaces the announcement in this turn.
-    # There is no second model call. The announcement stays a simulator defect.
-    def fulfill_announced_probe(sheet, conversation, text)
-      return unless announcement?(text)
-
-      probe = probe_for(sheet, last_danebo(conversation))
-      return unless probe
-      return if reports_probe?(probe, text)
-
-      probe["result"]
-    end
-
-    def announcement?(text)
-      folded = fold(text)
-      return false if folded.blank? || folded.include?("no lo tengo")
-      return false if folded.match?(/\d/) && folded.match?(/vcc|volt|ohm|mm/)
-
-      undone_check?(text) || folded.match?(/\b(?:lo hago ahora|lo hare|voy a|ahora lo)\b/)
-    end
-
-    def reports_probe?(probe, text)
-      needle = fold(probe["result"]).gsub(/\s+/, " ")[0, 28]
-      needle.length >= 20 && fold(text).include?(needle)
+      asked = fold(question)
+      Array(sheet.dig("hidden_truth", "probes")).any? do |probe|
+        fold(probe["when"]).scan(/[a-z0-9]{4,}/).any? { |word| asked.include?(word) }
+      end
     end
 
     def reports_sheet_result?(sheet, text)

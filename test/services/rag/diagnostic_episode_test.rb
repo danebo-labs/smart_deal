@@ -94,7 +94,7 @@ class DiagnosticEpisodeTest < ActiveSupport::TestCase
     assert_equal 1, technician.calls.size
   end
 
-  test "an undone probe is the sheet result in the same turn and is an announcement defect" do
+  test "a repeated message and an undone check are sent back once" do
     sheet = Stage1Live::DiagnosticRubric.load_sheet("thyssen_ea")
     probe = sheet.dig("hidden_truth", "probes").find { |row| row["when"].include?("P28") }
     repeated = "Todavía no he medido P28."
@@ -109,44 +109,8 @@ class DiagnosticEpisodeTest < ActiveSupport::TestCase
     )
 
     assert_equal probe["result"], reply["text"]
-    assert_equal 1, technician.calls.size
-    assert_equal true, reply["announcement"]
-    assert_empty reply["cause_defects"]
-  end
-
-  test "an intention after a probed action reports the probe in the same turn" do
-    sheet = Stage1Live::DiagnosticRubric.load_sheet("thyssen_ea")
-    probe = sheet.dig("hidden_truth", "probes").find { |row| row["when"].include?("P28") }
-    model = ScriptedModel.new([ "Lo hago ahora." ])
-    technician = Stage1Live::SimulatedTechnician.new(client: model)
-    reply = technician.reply(
-      sheet: sheet, style: "normal", turn_index: 8,
-      conversation: [
-        { "role" => "technician", "text" => sheet.dig("openings", "normal") },
-        { "role" => "danebo", "text" => "Mida P28 con la puerta cerrada y trabada." }
-      ]
-    )
-
-    assert_equal probe["result"], reply["text"]
-    assert_equal 1, technician.calls.size
-    assert_equal true, reply["announcement"]
-  end
-
-  test "an intention outside the sheet is not replaced with a probe result" do
-    model = ScriptedModel.new([ "Lo hago ahora." ])
-    technician = Stage1Live::SimulatedTechnician.new(client: model)
-    reply = technician.reply(
-      sheet: OTIS, style: "vago", turn_index: 2,
-      conversation: [
-        { "role" => "technician", "text" => OTIS.dig("openings", "vago") },
-        { "role" => "danebo", "text" => "¿Cómo está el encoder?" }
-      ]
-    )
-
-    assert_equal "Lo hago ahora.", reply["text"]
-    assert_equal true, reply["announcement"]
-    assert_equal 1, technician.calls.size
-    assert_empty reply["cause_defects"]
+    assert_equal 2, technician.calls.size
+    assert_includes technician.last_prompt, "hazlo ahora y reporta ese resultado"
   end
 
   test "a dodge about something outside the sheet is sent back to no lo tengo" do

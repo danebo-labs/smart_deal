@@ -19,7 +19,7 @@ module Stage1Live
     def spent
       return BigDecimal("0") unless File.file?(PATH)
 
-      BigDecimal(JSON.parse(File.read(PATH)).fetch("spent_usd", 0).to_s)
+      BigDecimal(read_body.fetch("spent_usd", 0).to_s)
     end
 
     def room
@@ -29,6 +29,22 @@ module Stage1Live
 
     def accept?(projected)
       spent + BigDecimal(projected.to_s) <= CAP
+    end
+
+    def read_body
+      File.open(PATH, File::RDONLY) do |file|
+        file.flock(File::LOCK_SH)
+        raw = file.read.to_s
+        raise JSON::ParserError, "empty ledger" if raw.strip.empty?
+
+        JSON.parse(raw)
+      end
+    rescue JSON::ParserError
+      sleep 0.05
+      File.open(PATH, File::RDONLY) do |file|
+        file.flock(File::LOCK_SH)
+        JSON.parse(file.read)
+      end
     end
 
     def commit(amount, source:, meta: nil)

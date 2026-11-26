@@ -92,7 +92,7 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
       now: Time.iso8601(turn.fetch("at")), correlation_id: turn.fetch("correlation_id"),
       pending_question: { "type" => "documented_context", "question" => question, "targets" => [ { "item" => question } ] })
     assert_equal question, outcome.state.dig("pending_question", "question"), outcome.reason
-    assert_operator JSON.generate(outcome.state).bytesize, :<=, Rag::ActiveEpisode::MAX_BYTES
+    assert_operator JSON.generate(outcome.state).bytesize, :<=, Rag::ActiveEpisode.max_bytes
 
     last = at(28, 12).deep_dup
     pending = outcome.state.fetch("pending_question")

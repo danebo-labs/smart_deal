@@ -886,7 +886,7 @@ class Rag::AnswerContractTest < ActiveSupport::TestCase
       pid = part_id(episode, "main")
       12.times do |index|
         episode.append_observation!(
-          format("Falla %02d ", index) + ("m#{index}" * 40),
+          format("Falla %02d ", index) + ("m#{index}" * 55),
           correlation_id: "pad-o-#{index}"
         )
       end
@@ -928,7 +928,7 @@ class Rag::AnswerContractTest < ActiveSupport::TestCase
       assert_includes session.conversation_history.map { |message| message["full_content"].presence || message["content"] }, refused
       assert_includes lines, kept_text
       persisted = JSON.generate(session.active_episode)
-      assert_operator persisted.bytesize, :<=, Rag::ActiveEpisode::MAX_BYTES
+      assert_operator persisted.bytesize, :<=, Rag::ActiveEpisode.max_bytes
     end
   end
 

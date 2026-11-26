@@ -27,11 +27,12 @@ module Rag
     MAX_REJECTED = 4
     REJECTED_SLOTS = %w[manufacturer model controller fault_code identifier].freeze
     MAX_BYTES = 4096
+    FRAME_MAX_BYTES = 4608
 
     attr_accessor :episode_id, :status, :opened_at, :updated_at, :opened_by,
                   :goal, :facts, :identifiers, :pending_fact, :pending_question, :active_photo, :conflicts,
                   :observations, :checks, :rejected, :excerpts, :qc, :id_seq, :replies, :answer_report,
-                  :next_check_note
+                  :next_check_note, :frame
     attr_reader :reason
 
     def initialize
@@ -86,7 +87,16 @@ module Rag
       episode.qc = data["qc"].to_i == AnswerContract::VERSION ? AnswerContract::VERSION : nil
       episode.id_seq = sanitize_id_seq(data["id_seq"])
       episode.replies = episode.qc == AnswerContract::VERSION ? sanitize_replies(data["replies"]) : []
+      episode.frame = DiagnosticFrame.coerce(data["frame"]) if CheckOutcomeFlag.enabled?
       episode
+    end
+
+    def self.max_bytes
+      CheckOutcomeFlag.enabled? ? FRAME_MAX_BYTES : MAX_BYTES
+    end
+
+    def self.reading_text?(text)
+      text.to_s.each_char.any? { |char| char >= "0" && char <= "9" }
     end
 
     def self.open(correlation_id:, now:, contract: AnswerContract::VERSION)
@@ -127,6 +137,7 @@ module Rag
       copy.qc = qc
       copy.id_seq = id_seq.deep_dup
       copy.replies = replies.deep_dup
+      copy.frame = frame.deep_dup if CheckOutcomeFlag.enabled?
       copy
     end
 
@@ -244,6 +255,7 @@ module Rag
       candidates = rows.each_index.reject do |index|
         ObservationText.covered_by?(goal_text, rows[index]["text"])
       end
+      return reading_eviction_index(candidates, rows) if CheckOutcomeFlag.enabled?
 
       # Prefer compacting fragments covered by another observation of the
       # same turn, including the opening report in a contextual case.
@@ -256,6 +268,16 @@ module Rag
         return unlinked if unlinked
       end
       candidates.find { |index| covered_observation?(index, rows) } || candidates.first
+    end
+
+    # A redundant copy yields even when the goal covers it. Among the rest,
+    # an observation that is not a reading yields before a reading.
+    def reading_eviction_index(candidates, rows)
+      redundant = rows.each_index.find { |index| covered_observation?(index, rows) }
+      return redundant if redundant
+
+      plain = candidates.find { |index| !self.class.reading_text?(rows[index]["text"]) }
+      plain || candidates.first
     end
 
     def covered_observation?(index, rows = observations)
@@ -343,6 +365,8 @@ module Rag
         "qc" => (qc == AnswerContract::VERSION ? AnswerContract::VERSION : nil),
         "id_seq" => (qc == AnswerContract::VERSION ? id_seq : nil),
         "replies" => (qc == AnswerContract::VERSION ? replies.presence : nil)
+      }.tap { |payload|
+        payload["frame"] = frame if CheckOutcomeFlag.enabled? && frame.present?
       }
     end
 
@@ -654,8 +678,8 @@ module Rag
     end
     private_class_method :sanitize_rejected
 
-    def self.budget_refused?(payload, limit: MAX_BYTES)
-      JSON.generate(payload).bytesize > limit
+    def self.budget_refused?(payload, limit: nil)
+      JSON.generate(payload).bytesize > (limit || max_bytes)
     end
 
     def self.sanitize_operation(raw)
@@ -709,35 +733,87 @@ module Rag
     end
 
     def shrink_to_budget!(payload)
-      return if json_bytes(payload) <= MAX_BYTES
+      limit = self.class.max_bytes
+      return if json_bytes(payload) <= limit
+      return shrink_legacy!(payload, limit) unless CheckOutcomeFlag.enabled?
 
+      drop_list(payload, "excerpts", limit)
+      return if json_bytes(payload) <= limit
+
+      payload["conflicts"] = []
+      return if json_bytes(payload) <= limit
+
+      drop_matching_observations(payload, limit) { |rows| redundant_observation_index(rows) }
+      return if json_bytes(payload) <= limit
+
+      drop_list(payload, "checks", limit)
+      return if json_bytes(payload) <= limit
+
+      drop_matching_observations(payload, limit) { |rows|
+        rows.index { |row| !self.class.reading_text?(row["text"]) }
+      }
+      return if json_bytes(payload) <= limit
+
+      drop_movable_identifiers(payload, limit)
+    end
+
+    def shrink_legacy!(payload, limit)
       stored_excerpts = payload["excerpts"]
       if stored_excerpts.is_a?(Array)
-        stored_excerpts.shift while stored_excerpts.any? && json_bytes(payload) > MAX_BYTES
+        stored_excerpts.shift while stored_excerpts.any? && json_bytes(payload) > limit
         payload.delete("excerpts") if stored_excerpts.empty?
-        return if json_bytes(payload) <= MAX_BYTES
+        return if json_bytes(payload) <= limit
       end
 
       payload["conflicts"] = []
-      return if json_bytes(payload) <= MAX_BYTES
+      return if json_bytes(payload) <= limit
 
       stored_checks = payload["checks"]
       if stored_checks.is_a?(Array)
-        stored_checks.shift while stored_checks.any? && json_bytes(payload) > MAX_BYTES
+        stored_checks.shift while stored_checks.any? && json_bytes(payload) > limit
         payload.delete("checks") if stored_checks.empty?
-        return if json_bytes(payload) <= MAX_BYTES
+        return if json_bytes(payload) <= limit
       end
 
       stored_observations = payload["observations"]
       if stored_observations.is_a?(Array)
-        while stored_observations.any? && json_bytes(payload) > MAX_BYTES
+        while stored_observations.any? && json_bytes(payload) > limit
           index = observation_eviction_index(stored_observations) if contextual_observations?
           stored_observations.delete_at(index || 0)
         end
         payload.delete("observations") if stored_observations.empty?
-        return if json_bytes(payload) <= MAX_BYTES
+        return if json_bytes(payload) <= limit
       end
 
+      drop_movable_identifiers(payload, limit)
+    end
+
+    def drop_list(payload, key, limit)
+      stored = payload[key]
+      return unless stored.is_a?(Array)
+
+      stored.shift while stored.any? && json_bytes(payload) > limit
+      payload.delete(key) if stored.empty?
+    end
+
+    def drop_matching_observations(payload, limit)
+      stored = payload["observations"]
+      return unless stored.is_a?(Array)
+
+      while stored.any? && json_bytes(payload) > limit
+        index = yield(stored)
+        break if index.nil?
+
+        stored.delete_at(index)
+      end
+      payload.delete("observations") if stored.empty?
+    end
+
+    def redundant_observation_index(rows)
+      rows.each_index.find { |index| covered_observation?(index, rows) }
+    end
+
+    def drop_movable_identifiers(payload, limit)
       identifiers = payload["identifiers"]
       return unless identifiers.is_a?(Array)
 
@@ -745,7 +821,7 @@ module Rag
       # fields dropped above, are the bounded context that yields first.
       movable = identifiers.reject { |row| self.class.equipment_identifier?(row["value"]) }
       movable.each do |row|
-        break if json_bytes(payload) <= MAX_BYTES
+        break if json_bytes(payload) <= limit
 
         index = identifiers.index(row)
         identifiers.delete_at(index) if index

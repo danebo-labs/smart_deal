@@ -90,7 +90,7 @@ class Rag::PendingBudgetTest < ActiveSupport::TestCase
     assert_equal CHECKS.pluck("subject"), stored["checks"].pluck("subject")
     assert_equal CHECKS.pluck("status"), stored["checks"].pluck("status")
     assert_equal OBSERVATIONS, episode.observations.pluck("text")
-    assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode::MAX_BYTES
+    assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode.max_bytes
   end
 
   def build_episode(excerpts:)

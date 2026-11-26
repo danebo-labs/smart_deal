@@ -1,0 +1,204 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+class Rag::DiagnosticFrameTest < ActiveSupport::TestCase
+  BODY = "AX1 abierto\nBX2 cerrado\nZX3 suelto"
+  URI = "s3://bucket/bulk_chunks/1/abc/chunk_a.txt"
+
+  setup do
+    @now = Time.utc(2026, 11, 26, 12, 0, 0)
+    @flag = ENV["FIELD_CHECK_OUTCOME"]
+    ENV["FIELD_CHECK_OUTCOME"] = "true"
+    Rag::DiagnosticFrame.reset_rejections!
+  end
+
+  teardown do
+    @flag.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = @flag
+  end
+
+  test "a branch without a line in the chunk keeps the previous frame" do
+    episode = known_episode
+    episode.append_observation!("AX1 en 12", correlation_id: "older")
+    chunk = source(URI, BODY)
+    accepted = consume(episode, chunk, "fijar 1 0 obs 0")
+    assert_equal URI, accepted.dig("entry", "uri")
+
+    Rag::DiagnosticFrame.reset_rejections!
+    text = consume_text(episode, chunk, "rama 9 open obs 0\nZX3 suelto")
+    assert_not_includes text, "<marco>"
+    assert_equal accepted, episode.frame
+    assert_equal 1, Rag::DiagnosticFrame.rejections["row_index"]
+    assert_nil episode.frame["branches"]
+  end
+
+  test "a span that is not in the line is rejected without a pattern" do
+    episode = known_episode
+    episode.append_observation!("AX1 en 12", correlation_id: "older")
+    chunk = source(URI, "AX1  abierto\nBX2 cerrado")
+    consume(episode, chunk, "fijar 1 0 obs 0")
+    Rag::DiagnosticFrame.reset_rejections!
+
+    consume_text(episode, chunk, "rama 0 open obs 0\nZX3 suelto")
+    assert_nil episode.frame["branches"]
+    assert_equal 1, Rag::DiagnosticFrame.rejections["span"]
+
+    consume(episode, chunk, "rama 0 open obs 0\nAX1 abierto")
+    branch = episode.frame["branches"].sole
+    assert_equal [ 0, 0, "AX1 abierto".length, "open", 0 ], branch.values_at("line", "start", "len", "status", "obs")
+    assert_nil branch["text"]
+  end
+
+  test "an observation from another turn can fix the entry" do
+    episode = known_episode
+    episode.append_observation!("AX1 en 12", correlation_id: "older")
+    chunk = source(URI, BODY)
+
+    frame = consume(episode, chunk, "fijar 1 0 obs 0", correlation_id: "query:now")
+    assert_equal [ URI, 12, 0 ], frame["entry"].values_at("uri", "page", "row")
+    assert_nil frame["entry"]["ref"]
+    assert_nil frame["cands"]
+  end
+
+  test "unknown equipment with one candidate fixes a reference and several stay open" do
+    episode = open_episode
+    episode.append_observation!("AX1 en 12", correlation_id: "older")
+    one = consume(episode, source(URI, BODY), "fijar 1 0 obs 0", correlation_id: "query:now")
+    assert_equal true, one.dig("entry", "ref")
+    assert_equal "unknown", one["equip"]
+
+    episode = open_episode
+    episode.append_observation!("AX1 en 12", correlation_id: "older")
+    chunks = [ source(URI, BODY), source("s3://bucket/bulk_chunks/1/abc/chunk_b.txt", "BX2 cerrado") ]
+    Rag::DiagnosticFrame.reset_rejections!
+    text = <<~TAG
+      cand 1 0
+      cand 2 0
+      fijar 1 0 obs 0
+    TAG
+    frame = consume(episode, chunks, text, correlation_id: "query:now")
+    assert_nil frame["entry"]
+    assert_equal 2, frame["cands"].size
+    assert_equal 1, Rag::DiagnosticFrame.rejections["equipment_unknown"]
+  end
+
+  test "known equipment does not fix a reference only passage" do
+    episode = known_episode
+    episode.append_observation!("AX1 en 12", correlation_id: "older")
+    chunk = source(URI, BODY).merge(reference_only: true)
+    Rag::DiagnosticFrame.reset_rejections!
+
+    frame = consume(episode, chunk, "fijar 1 0 obs 0")
+    assert_equal "guidance", frame["equip"]
+    assert_nil frame["entry"]
+    assert_equal 1, Rag::DiagnosticFrame.rejections["other_equipment"]
+  end
+
+  test "a missing entry is read once and a second call does not download" do
+    episode = known_episode
+    episode.append_observation!("AX1 en 12", correlation_id: "older")
+    episode.frame = {
+      "equip" => "known", "stage" => "prueba",
+      "entry" => { "uri" => URI, "page" => 12, "row" => 1 }
+    }
+    calls = 0
+    reader = lambda { |key|
+      calls += 1
+      assert_equal "bulk_chunks/1/abc/chunk_a.txt", key
+      BODY
+    }
+
+    first = Rag::DiagnosticFrame.attach_entry([], episode, downloader: reader)
+    second = Rag::DiagnosticFrame.attach_entry([], episode, downloader: reader)
+
+    assert_equal 1, calls
+    assert_equal BODY, first.last[:content]
+    assert_equal URI, first.last[:location_uri]
+    assert_empty second
+    assert_kind_of Integer, Rag::DiagnosticFrame.last_s3_ms
+
+    frame = consume(episode, first, "rama 1 open obs 0\nBX2 cerrado")
+    assert_equal "BX2 cerrado".length, frame["branches"].sole["len"]
+  end
+
+  test "the frame and a reading stay inside the episode cap" do
+    episode = known_episode
+    episode.append_observation!("AX1 en 12", correlation_id: "seed")
+    episode.append_observation!("la hoja no cierra", correlation_id: "seed")
+    episode.append_identifier!("AX1", correlation_id: "seed")
+    episode.append_identifier!("hoja", correlation_id: "seed")
+    episode.excerpts = [ { "text" => "BX2" } ]
+    episode.frame = { "equip" => "known", "stage" => "prueba" }
+    skeleton = episode.serial_hash.compact
+    skeleton.delete("excerpts")
+    skeleton.delete("checks")
+    skeleton["conflicts"] = []
+    skeleton["observations"] = [ { "text" => "AX1 en 12", "correlation_id" => "seed" } ]
+    skeleton["replies"] = [ { "id" => "r1", "text" => "" } ]
+    overflow = Rag::ActiveEpisode.max_bytes - JSON.generate(skeleton).bytesize
+    episode.replies = [ { "id" => "r1", "text" => "y" * (overflow + 40) } ]
+
+    stored = episode.to_h
+
+    assert_equal "known", stored.dig("frame", "equip")
+    assert_equal [ "AX1 en 12" ], stored["observations"].pluck("text")
+    assert_nil stored["excerpts"]
+    assert_equal [ "AX1" ], stored["identifiers"].pluck("value")
+    assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode.max_bytes
+  end
+
+  test "the flag off path neither reads nor writes the frame" do
+    with_check_outcome_flag("false") do
+      episode = open_episode
+      episode.frame = { "equip" => "known", "stage" => "prueba" }
+      assert_nil episode.to_h["frame"]
+      assert_operator JSON.generate(episode.to_h).bytesize, :<=, Rag::ActiveEpisode::MAX_BYTES
+
+      calls = 0
+      listed = Rag::DiagnosticFrame.attach_entry([], episode, downloader: ->(*) { calls += 1; BODY })
+      assert_equal 0, calls
+      assert_empty listed
+
+      text = "<marco>\nfijar 1 0 obs 0\n</marco>"
+      assert_equal text, Rag::DiagnosticFrame.consume!(episode: episode, text: text, chunks: [ source(URI, BODY) ])
+      assert_equal "known", episode.frame["equip"]
+      assert_nil episode.frame["entry"]
+    end
+  end
+
+  private
+
+  def open_episode
+    Rag::ActiveEpisode.open(correlation_id: "seed", now: @now)
+  end
+
+  def known_episode
+    episode = open_episode
+    episode.facts["manufacturer"] = {
+      "status" => "known", "value" => "AX1", "source" => "user", "correlation_id" => "seed"
+    }
+    episode
+  end
+
+  def source(uri, body, page: 12)
+    {
+      content: body,
+      location_uri: uri,
+      metadata: { "page_number" => page, "canonical_name" => File.basename(uri) }
+    }
+  end
+
+  def consume(episode, chunks, inner, correlation_id: "seed")
+    consume_text(episode, chunks, inner, correlation_id: correlation_id)
+    episode.frame
+  end
+
+  def consume_text(episode, chunks, inner, correlation_id: "seed")
+    Rag::DiagnosticFrame.consume!(
+      episode: episode,
+      text: "Prosa.\n<marco>\n#{inner.strip}\n</marco>",
+      chunks: chunks.is_a?(Array) ? chunks : [ chunks ],
+      correlation_id: correlation_id
+    )
+  end
+end

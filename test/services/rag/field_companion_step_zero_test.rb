@@ -140,7 +140,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
       _last, _before, final_text, final_state, _events, client = replay(121, "t6", prior: reloaded, outputs: [ output ])
       assert_equal 1, client.requests.size
       bytes = JSON.generate(final_state.to_h).bytesize
-      assert_operator bytes, :<=, 4096
+      assert_operator bytes, :<=, Rag::ActiveEpisode.max_bytes
       assert_equal 1, final_state.replies.count { |item| item["state"] == "deferred" }
       assert_nil Rag::PendingQuestion.question_in(final_text)
       assert_nil final_state.pending_question

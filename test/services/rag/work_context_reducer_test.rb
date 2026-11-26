@@ -730,12 +730,12 @@ class Rag::WorkContextReducerTest < ActiveSupport::TestCase
     skeleton.delete("observations")
     skeleton["conflicts"] = []
     skeleton["replies"] = [ { "id" => "r1", "text" => "" } ]
-    overflow = Rag::ActiveEpisode::MAX_BYTES - JSON.generate(skeleton).bytesize
+    overflow = Rag::ActiveEpisode.max_bytes - JSON.generate(skeleton).bytesize
     episode.replies = [ { "id" => "r1", "text" => "x" * (overflow + 40) } ]
     stored = episode.to_h
 
     assert_equal %w[AX1 BX2 ZX3], stored["identifiers"].pluck("value")
-    assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode::MAX_BYTES
+    assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode.max_bytes
   end
 
   private

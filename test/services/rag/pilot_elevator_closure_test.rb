@@ -21,7 +21,7 @@ class Rag::PilotElevatorClosureTest < Minitest::Test
     assert_empty episode.answer_report["refused"]
     assert_equal "complete", Rag::AnswerContract.part_state(episode, "p9")
     assert_empty Rag::AnswerContract.open_parts(episode)
-    assert_operator JSON.generate(episode.to_h).bytesize, :<=, Rag::ActiveEpisode::MAX_BYTES
+    assert_operator JSON.generate(episode.to_h).bytesize, :<=, Rag::ActiveEpisode.max_bytes
   end
 
   def test_marker_and_dependent_claim_do_not_block_captured_field_report

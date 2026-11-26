@@ -726,7 +726,7 @@ module Rag
       payload["id_seq"] = seq
       payload["replies"] = Array(episode.replies) + [ reply ]
       payload.compact!
-      return true if JSON.generate(payload).bytesize <= ActiveEpisode::MAX_BYTES
+      return true if JSON.generate(payload).bytesize <= ActiveEpisode.max_bytes
 
       # An unindexed sentence does not crowd out a reply. The save drops
       # excerpts before it drops a check or an observation.
@@ -736,7 +736,9 @@ module Rag
       # A complete answer to an open part may displace older bounded context
       # in the same order as serialization. Other proposals keep the existing
       # reservation rule so a partial or unrelated reply cannot evict it.
-      return false unless (reply["state"] == "complete" && open_parts(episode).any? { |part| part["id"] == reply["p"] }) || reply["state"] == "obsolete"
+      displace = (reply["state"] == "complete" && open_parts(episode).any? { |part| part["id"] == reply["p"] }) ||
+        reply["state"] == "obsolete" || (reply["state"] == "deferred" && reply["src"] == "status")
+      return false unless displace
 
       candidate = episode.fork
       candidate.id_seq = seq

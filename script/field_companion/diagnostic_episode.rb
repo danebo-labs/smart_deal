@@ -44,6 +44,7 @@ module Stage1Live
           break if reply["refused"]
 
           defects << { "turn" => index, "phrases" => reply["cause_defects"] } if Array(reply["cause_defects"]).any?
+          defects << { "turn" => index, "announcement" => true } if reply["announcement"]
           summary = deliver(reply["text"], reply["photo_id"], index, conversation, turns, defects)
           break if stop?(summary)
         end

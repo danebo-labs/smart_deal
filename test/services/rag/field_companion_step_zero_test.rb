@@ -70,7 +70,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
       assert_not_equal old_question, candidate
       veto = events.find { |row| row["kind"] == "companion_followup" && row["question"] == candidate }
       assert_equal [ false, "invalid_action", "repeat" ], veto.values_at("accepted", "reason", "action")
-      assert_includes published, I18n.t("rag.next_step_missing", locale: :es)
+      assert_not_includes published, I18n.t("rag.next_step_missing", locale: :es)
       assert_equal old_question, turn.dig("live", "asked_again")
       assert_equal old_question, Rag::PendingQuestion.question_in(published)
       assert_equal before.pending_question.values_at("id", "question"), reloaded.pending_question.values_at("id", "question")
@@ -192,7 +192,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
       assert_nil Rag::PendingQuestion.question_in(turn.fetch("raw_draft"))
       assert_equal question, turn.dig("live", "asked_again")
       assert_equal question, Rag::PendingQuestion.question_in(published)
-      assert_includes published, I18n.t("rag.next_step_missing", locale: :es)
+      assert_not_includes published, I18n.t("rag.next_step_missing", locale: :es)
       assert_equal before.pending_question.values_at("id", "question"), reloaded.pending_question.values_at("id", "question")
       assert_equal turn.fetch("correlation_id"), reloaded.pending_question.fetch("asked_cid")
     end

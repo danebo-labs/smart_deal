@@ -13,8 +13,7 @@ module Rag
       end
 
       def publish(text, locale:)
-        missing = I18n.t("rag.next_step_missing", locale: locale, default: "The open check still needs an answer.") if repeat? && reason
-        [ text, missing, line ].compact_blank.join("\n\n")
+        [ text, line ].compact_blank.join("\n\n")
       end
     end
 

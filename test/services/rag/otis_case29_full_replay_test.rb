@@ -196,7 +196,7 @@ class Rag::OtisCase29FullReplayTest < ActiveSupport::TestCase
       assert_nil row[:episode_before].fact("controller"), "the controller was never confirmed"
       assert_includes row[:published], question
       assert_includes row[:published], "[12]", "the DFC table is cited"
-      assert_match(/no confirma la placa/, row[:published], "and it keeps the applicability limit")
+      assert_no_match(/no confirma la placa/, row[:published])
       assert_equal "controller", row[:reloaded].pending_question["type"]
       assert_equal question, row[:reloaded].pending_question["question"]
     end

@@ -2713,21 +2713,21 @@ class BedrockRagService
       if result[:applicability_violation]
         result[:route_outcome] = :abstained
       elsif next_step
-        notice = I18n.t("rag.controller_reference_boundary", locale: locale)
-        result[:answer] = [ result[:answer], notice ].join("\n\n")
+        notice = reference_boundary(episode, chunks, locale)
+        result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n") if notice
       elsif result[:citations].empty? && !@companion_followup&.valid?
         unless published_photo_observation?(result[:answer], visual_observation, episode: photo_episode, admitted_observation:)
           result[:route_outcome] = :abstained
         end
       else
-        notice = I18n.t("rag.controller_reference_boundary", locale: locale)
+        notice = reference_boundary(episode, chunks, locale)
         if parameter_review
-          result[:answer] = [ result[:answer], notice ].join("\n\n")
+          result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n") if notice
         elsif structured_followup
           publish_followup!(result, sources: sources, locale: locale, citations: citations, question: question, passages: passages)
-          result[:answer] = [ result[:answer], notice ].join("\n\n")
+          result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n") if notice
         elsif result[:answer].to_s.include?("?")
-          result[:answer] = [ result[:answer], notice ].join("\n\n")
+          result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n") if notice
           # Off: nil here, and TurnContext#capture_pending! reads the final text
           # on a case turn. On: the one writer reads that same final text now.
           result[:pending_question] = if Rag::CheckOutcomeFlag.enabled? && @companion_direct_turn
@@ -2737,7 +2737,7 @@ class BedrockRagService
           followup = Rag::PendingQuestion.followup_line(result[:answer], locale: locale)
           plate = reference_pending&.dig("question")
           if followup.present? && plate.present? && followup != plate
-            result[:answer] = [ result[:answer], notice ].join("\n\n")
+            result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n") if notice
           else
             result[:answer] = [ result[:answer], notice, plate ].compact.join("\n\n")
             result[:pending_question] = reference_pending
@@ -2754,7 +2754,7 @@ class BedrockRagService
       end
       publish_next_step!(result, selected, citations: citations, question: question, passages: passages, locale: locale)
       notice = Rag::DiagnosticFrame.reference_notice(diagnostic_episode, chunks) if diagnostic_episode
-      if notice && result[:answer].to_s.exclude?(notice)
+      if notice
         result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n")
       end
     end
@@ -2808,6 +2808,10 @@ class BedrockRagService
   # The decided follow-up is appended to the published text and the pending is
   # read from that same line. A field Ruby dropped leaves the turn without a
   # question and without a pending.
+  def reference_boundary(episode, chunks, locale)
+    Rag::ReferenceWarning.notice(episode: episode, chunks: chunks, locale: locale)
+  end
+
   def publish_followup!(result, sources:, locale:, citations:, question:, passages:)
     decision = @companion_followup
     published = Rag::FollowupQuestion.publish(result[:answer], decision)

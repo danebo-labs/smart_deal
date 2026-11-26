@@ -135,6 +135,7 @@ module FieldCases
       episode = Rag::ActiveEpisode.parse(active_episode)
       return if episode.blank?
 
+      Rag::ReferenceWarning.keep!(episode)
       error = Rag::ActiveEpisodeTurn.write_pending!(episode, text.to_s, correlation_id:, pending_question: question, next_step:)
       return error if next_step && error
 

@@ -73,6 +73,7 @@ module Rag
     end
 
     def self.keep!(episode)
+      ReferenceWarning.keep!(episode)
       return nil unless episode.respond_to?(:frame=)
 
       frame = take!(episode.episode_id)
@@ -161,7 +162,9 @@ module Rag
       name = chunk && canonical_name(chunk)
       page = entry["page"]
       head = [ name.presence, ("página #{page}" if page) ].compact.join(", ")
-      boundary = I18n.t("rag.controller_reference_boundary")
+      boundary = ReferenceWarning.notice(episode: episode, chunks: chunks)
+      return nil if boundary.nil?
+
       [ head.presence, boundary ].compact.join(". ")
     end
 

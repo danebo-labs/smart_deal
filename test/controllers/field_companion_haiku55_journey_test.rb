@@ -175,7 +175,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
     response, cassette = ask_text_case(kase, followup, document, "cea-field-followup")
     assert_revision_scope(cassette, document)
     published = response.fetch("answer")
-    assert PilotNov19Rubric.claim?(PilotNov19Rubric.field_text(published), SOURCE_REFERENCE, PLATE, APPLICABILITY_PENDING), published
+    assert PilotNov19Rubric.claim?(PilotNov19Rubric.field_text(published), SOURCE_REFERENCE), published
     assert PilotNov19Rubric.claim?(published, /\bsa\b/, /\b1\b/, /\bpatin\b/, RETRACTED, CONDITION, without: NOT_RETRACTED), published
     assert_empty PilotNov19Rubric.language_findings(published)
     saved = read_text_case(kase)
@@ -331,7 +331,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
     answer = body.fetch("answer")
     assert_match(/24 Vcc.*0 Vcc/m, answer)
     assert_no_match(/Mi lectura|no encontr/i, answer)
-    assert_includes answer, I18n.t("rag.controller_reference_boundary", locale: :es)
+    assert_not_includes answer, I18n.t("rag.controller_reference_boundary", locale: :es)
     assert_equal [ 24 ], body.fetch("citations").pluck("page")
   end
 

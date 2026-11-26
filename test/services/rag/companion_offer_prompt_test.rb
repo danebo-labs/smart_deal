@@ -9,6 +9,8 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     assert_not_includes prompt.user, "aplaza="
     assert_not_includes prompt.user, 'accion="repetir"'
     assert_includes prompt.user, "si no corresponde ninguna, no escribas la etiqueta"
+    assert_includes prompt.user, "Escribe el marco antes del seguimiento."
+    assert_not_includes prompt.user, "o ninguno"
   end
 
   test "a diagnostic check offers repeat and a new question with the actual reference" do

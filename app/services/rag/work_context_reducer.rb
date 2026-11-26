@@ -640,6 +640,7 @@ module Rag
 
       write_checks unless @perception.move == "unclear"
       write_equipment_mentions
+      write_reading_mentions
       @contract_at_entry = AnswerContract.active?(@episode)
       bind_documented_answer unless resolve_indicator_reply! || @contract_at_entry
       remember_referent_choice if remember_referent_choice?
@@ -842,6 +843,22 @@ module Rag
         next unless designator_token?(value)
 
         remember_identifier(value)
+      end
+    end
+
+    # A mention that carries a digit is a reading. The designator path skips a
+    # bare number. Stored as an observation, the budget keeps it.
+    def write_reading_mentions
+      return unless CheckOutcomeFlag.enabled?
+      return unless @perception.respond_to?(:mentions)
+
+      @perception.mentions.each do |item|
+        value = item.value.to_s.squish
+        value = item.span.to_s.squish if value.blank?
+        next if value.blank? || designator_token?(value)
+        next unless ActiveEpisode.reading_text?(value)
+
+        @episode.append_observation!(value, correlation_id: @correlation_id)
       end
     end
 

@@ -447,7 +447,7 @@ module Rag
           lines << "#{CLOSURE_PROMPT.strip}\n#{LIKELY_RESULT}"
         end
         lines << "si no corresponde ninguna, no escribas la etiqueta"
-        lines << "Marco, antes del seguimiento, o ninguno:"
+        lines << "Escribe el marco antes del seguimiento. Si no hay candidata ni rama, déjalo vacío."
         lines << "<marco>"
         lines << "cand N FILA"
         lines << "fijar N FILA evidencia K"

@@ -720,6 +720,33 @@ class Rag::WorkContextReducerTest < ActiveSupport::TestCase
 
     assert_equal %w[AX1 BX2 ZX3], episode.identifiers.pluck("value")
 
+    reading = open_episode
+    mentioned = Rag::TurnPerception::Identity.new(
+      span: "7", act: "mention", kind: "mention", slot: nil, value: "7", source: nil, manufacturer: nil
+    )
+    reading_perception = Rag::TurnPerception::Result.new(
+      valid: true, move: "report", observations: [], identities: [ mentioned ],
+      checks: [], adjustments: [], field_rejections: [], ambiguities: [],
+      correction: Rag::ObservationCorrection.none
+    )
+    ready = Struct.new(:decision, :pending_question) { def performs_retrieval? = true }.new("ready", nil)
+    previous = ENV["FIELD_CHECK_OUTCOME"]
+    ENV["FIELD_CHECK_OUTCOME"] = "true"
+    Rag::WorkContextReducer.apply!(
+      episode: reading, perception: reading_perception, decision: ready,
+      turn: "marca 7", correlation_id: "seed", now: @now
+    )
+    assert_includes reading.observations.pluck("text"), "7"
+    ENV["FIELD_CHECK_OUTCOME"] = "false"
+    silent = open_episode
+    Rag::WorkContextReducer.apply!(
+      episode: silent, perception: reading_perception, decision: ready,
+      turn: "marca 7", correlation_id: "seed", now: @now
+    )
+    assert_empty silent.observations
+  ensure
+    previous.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = previous
+
     episode.append_identifier!("marco", correlation_id: "seed")
     # Size the reply so that, once excerpts, checks, conflicts and observations
     # are gone, the payload is still over the cap by less than one designator.

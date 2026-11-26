@@ -150,8 +150,8 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
         assert_equal "partial", Rag::AnswerContract.part_state(episode, "p1")
         bad, = publish_turn(turn, episode, reference_mode: true)
         bad_state = reload_reference(turn, episode, bad, now)
-        assert_includes Stage1Live::ThyssenRubric.t2(summarize(turn, bad, bad_state, opened), blank_key: false)["failed"],
-          "asks_result_after_correction"
+        smoke = Stage1Live::ThyssenRubric.t2(summarize(turn, bad, bad_state, opened), blank_key: false)
+        assert_not smoke["checks"].key?("asks_result_after_correction")
 
         prepared = Rag::CompanionDirectAnswer.prepare(raw_question: turn.fetch("message"), chunks: chunks(turn),
           episode: episode, session: nil, correlation_id: turn.fetch("correlation_id"), reference_context: reference_context(turn, episode))
@@ -326,7 +326,7 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
   test "case 113 keeps the exact photo reply while the old closure draft diverges" do
     with_check_outcome_flag("true") do
       turns = chain(fixture: CASE_113, sources_visible: false)
-      assert_equal [ [], [], [], [], %w[closes_with_the_reported_result no_further_cycles] ],
+      assert_equal [ [], [], [], [], [] ],
         turns.values.map { |row| row[:summary].dig("rubric", "failed") }
       assert_equal turns.dig("t2", :summary, "pending"), turns.dig("t3", :summary, "pending_before")
       assert_equal "complete", turns.dig("t3", :summary, "part_states", "p2")
@@ -390,7 +390,7 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
         "La referencia describe «Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada» [4]."
 
       turns = chain(fixture: fixture, sources_visible: false)
-      assert_equal [ [], [], [], [], [ "closes_with_the_reported_result" ] ],
+      assert_equal [ [], [], [], [], [] ],
         turns.values.map { |row| row[:summary].dig("rubric", "failed") }
       assert_equal turns.dig("t2", :summary, "pending"), turns.dig("t3", :summary, "pending_before")
       assert_not_includes turns.dig("t5", :published), "el recorrido se completó y el display ya no muestra EA"
@@ -442,7 +442,7 @@ class Rag::ThyssenBReplayTest < ActiveSupport::TestCase
       assert_equal turns.dig("t3", :reloaded).pending_question, t4[:reloaded].pending_question
       assert_match(/\b0 Vcc\b/, t4[:published])
       assert_includes t4[:published], "+110 Vcc [3]"
-      assert_equal %w[published_question_is_the_pending contact_part_opened asks_contact], t4[:summary].dig("rubric", "failed")
+      assert_equal %w[published_question_is_the_pending contact_part_opened], t4[:summary].dig("rubric", "failed")
     end
   end
 

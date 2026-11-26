@@ -25,17 +25,16 @@ class Rag::OtisCase29FullReplayTest < ActiveSupport::TestCase
   FIXTURE = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/otis_case29_live_20261120T121417Z.json").read).fetch("turns")
   ALLOWED = Stage1Live::OTIS.map { |_uid, key| File.basename(key, ".pdf") }.freeze
 
-  test "with the flag on T2, T4, T5 and T6 are accepted and T1 and T3 fail only on what the model drafted" do
+  test "with the flag on the structural smoke rubric accepts T1 to T6" do
     with_check_outcome_flag("true") do
       turns = replay
       verdicts = turns.to_h { |label, row| [ label, row[:summary].dig("rubric", "failed") ] }
 
       assert_equal(
-        { "t1" => [ "history_event_or_equivalent_requested" ], "t2" => [], "t3" => [ "advances_from_photo_and_report" ],
-          "t4" => [], "t5" => [], "t6" => [] },
+        { "t1" => [], "t2" => [], "t3" => [], "t4" => [], "t5" => [], "t6" => [] },
         verdicts
       )
-      assert_equal %w[t2 t4 t5 t6], turns.select { |_label, row| row[:summary]["accepted"] }.keys
+      assert_equal %w[t1 t2 t3 t4 t5 t6], turns.select { |_label, row| row[:summary]["accepted"] }.keys
     end
   end
 

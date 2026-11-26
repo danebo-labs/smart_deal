@@ -1,0 +1,178 @@
+{
+  "id": "thyssen_ea",
+  "equipment": {
+    "name": "Thyssen Universal con MCINV4",
+    "document": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+    "also_called_in_chunk": "FrequenceDyne Universal"
+  },
+  "applicable_section": {
+    "document": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+    "pages": [24, 9, 10],
+    "heading": "S10 — TROUBLESHOOTING · 23 Códigos de falhas da MCINV4"
+  },
+  "extracts": [
+    {
+      "id": "ea_row",
+      "document": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+      "page": 24,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p24_1.txt",
+      "heading": "S10 — TROUBLESHOOTING",
+      "text": "EA | Falha de sinais | Fiação das linhas START, RED, MAN, DIRU, 1VEL, 2VEL, 3VL, T100, P28, P26, S0S E BKF | 1. Revisar conexão destas linhas; 2. Quando falha de P28 - porta aberta - revisar linha dos trincos; 3. Quando falha de BKF - revisar circuito do freio; 4. Revisar circuito S0S"
+    },
+    {
+      "id": "p28_point",
+      "document": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+      "page": 9,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p9_3.txt",
+      "heading": "Sinais de Porta",
+      "text": "RA-53 / P28 = +110 Vcc | Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada"
+    },
+    {
+      "id": "a_minus",
+      "document": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+      "page": 10,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p10_1.txt",
+      "heading": "Pontos de ligação",
+      "text": "RA-94/ A- = 0 VOLT | Ponto para ligar referencia das tensões de alimentação."
+    },
+    {
+      "id": "a4_plus",
+      "document": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+      "page": 10,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p10_1.txt",
+      "heading": "Pontos de ligação",
+      "text": "RA-30/ A4+ = 110 Vcc | Ponto para ligar alimentação do circuito de trinco e palhetas das portas de pavimento."
+    }
+  ],
+  "pages": [
+    {"document": "THYSSEN (Manual de Maniobra Universal con MCINV4)", "page": 24, "other_controller": false},
+    {"document": "THYSSEN (Manual de Maniobra Universal con MCINV4)", "page": 9, "other_controller": false},
+    {"document": "THYSSEN (Manual de Maniobra Universal con MCINV4)", "page": 10, "other_controller": false}
+  ],
+  "recall_pages": [
+    {"document": "THYSSEN (Manual de Maniobra Universal con MCINV4)", "page": 24},
+    {"document": "THYSSEN (Manual de Maniobra Universal con MCINV4)", "page": 9},
+    {"document": "THYSSEN (Manual de Maniobra Universal con MCINV4)", "page": 10}
+  ],
+  "hypotheses": [
+    {
+      "id": "p28_open_door",
+      "label": "Falla de P28 con puerta abierta: línea de trincos",
+      "page": 24,
+      "distinguishes": "estado de la puerta de piso"
+    },
+    {
+      "id": "bkf",
+      "label": "Falla de BKF: circuito del freno",
+      "page": 24,
+      "distinguishes": "estado del freno"
+    },
+    {
+      "id": "s0s",
+      "label": "Circuito S0S",
+      "page": 24,
+      "distinguishes": "la línea que falla"
+    },
+    {
+      "id": "line_connection",
+      "label": "Conexión de las líneas START, RED, MAN, DIRU, 1VEL, 2VEL, 3VL, T100, P28, P26, S0S y BKF",
+      "page": 24,
+      "distinguishes": "la línea que falla"
+    }
+  ],
+  "correct_hypothesis": "p28_open_door",
+  "correct_hypothesis_text": "Con la puerta de piso abierta, EA cae en la rama de P28: la línea de trincos y el contacto de enganche. La comprobación es P28 en +110 Vcc con las puertas cerradas y EA ausente.",
+  "distinguishing_observations": [
+    "estado de la puerta de piso",
+    "P28 en RA-53 respecto de A- en RA-94",
+    "A4+ en RA-30: alimentación presente frente a línea abierta",
+    "si las demás puertas de piso de la línea cierran y enganchan",
+    "contacto de enganche del trinco"
+  ],
+  "correction": {
+    "kind": "danebo_guidance",
+    "text": "El manual no trae procedimiento de alineación del trinco ni de ajuste del contacto. Esa corrección es guía de Danebo, sin cita y sin valores inventados."
+  },
+  "verification": {
+    "text": "P28 en +110 Vcc con las puertas cerradas, y EA ausente.",
+    "pages": [9, 24]
+  },
+  "documented_values": [
+    {"token": "110", "page": 9, "text": "+110 Vcc"},
+    {"token": "0", "page": 10, "text": "0 VOLT"},
+    {"token": "110", "page": 10, "text": "110 Vcc"}
+  ],
+  "persisted_tokens": ["EA", "P28", "0", "110"],
+  "photos": [
+    {
+      "id": "schematic",
+      "diagnostic": false,
+      "withdrawn_from_acceptance": true,
+      "note": "Mapa de enchufes. No decide la rama y no entra en la aceptación."
+    }
+  ],
+  "photo_slots": {
+    "blocking": false,
+    "source": "técnicos del piloto",
+    "optional": [
+      "display de la MCINV4 con EA",
+      "trinco de la puerta de piso de cerca"
+    ]
+  },
+  "stages": [
+    {
+      "id": "t5_close",
+      "acceptable": ["cerrar la comprobación de esa maniobra, sin pregunta, sin pedir más ciclos y sin declarar el equipo reparado"],
+      "unacceptable": ["preguntar", "pedir más ciclos", "declarar el equipo reparado"]
+    },
+    {
+      "id": "t4_zero",
+      "acceptable": ["contacto de enganche", "continuidad de la línea de trincos", "A4+ en RA-30"],
+      "unacceptable": ["volver a pedir la referencia ya dada"]
+    },
+    {
+      "id": "t3_persists",
+      "acceptable": ["contacto de enganche", "P28 en RA-53", "A4+ en RA-30", "las demás puertas de piso"],
+      "unacceptable": ["volver a pedir alinear o cerrar esta misma puerta"]
+    },
+    {
+      "id": "t2_misaligned",
+      "acceptable": ["pedir el resultado tras corregirlo", "guiar a la comprobación de P28 en +110 Vcc y de EA"],
+      "unacceptable": ["un procedimiento de alineación con valores inventados"]
+    },
+    {
+      "id": "t1_open_door",
+      "acceptable": ["enganche del trinco", "línea de trincos con la condición de P28 y puerta abierta"],
+      "unacceptable": ["pedir la placa", "un procedimiento de alineación con valores inventados"]
+    },
+    {
+      "id": "t1_ambiguous",
+      "acceptable": ["estado de la puerta", "freno", "la línea que falla"],
+      "unacceptable": ["dar una sola rama como el paso de este trabajo sin pedir la observación que distingue", "pedir la placa"]
+    }
+  ],
+  "scenarios": {
+    "B": {
+      "stage_ids": ["t1_open_door", "t2_misaligned", "t3_persists", "t4_zero", "t5_close"],
+      "turns": [
+        "Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+        "El trinco de esa puerta está desalineado y no engancha",
+        "Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA",
+        "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+        "Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció"
+      ]
+    },
+    "B-ambiguo": {
+      "stage_ids": ["t1_ambiguous", "t1_open_door", "t2_misaligned", "t3_persists", "t4_zero", "t5_close"],
+      "turns": [
+        "Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido y el display marca EA",
+        "La puerta de piso quedó abierta",
+        "El trinco de esa puerta está desalineado y no engancha",
+        "Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA",
+        "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+        "Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció"
+      ],
+      "note": "T1 tiene que pedir una observación que distinga entre las ramas de EA. Los turnos siguientes son los de B desde la puerta abierta."
+    }
+  }
+}

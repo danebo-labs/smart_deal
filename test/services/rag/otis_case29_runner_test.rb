@@ -25,7 +25,7 @@ class OtisCase29RunnerTest < ActiveSupport::TestCase
     assert_equal "accepted", verdict["reason"]
   end
 
-  test "T1 is not accepted when Danebo asked about a variant of the manual instead of the history event" do
+  test "T1 smoke keeps the identifier and the console and does not score a front-or-rear question" do
     front_or_rear = "¿La puerta del piso 3 es frontal o trasera?"
     summary = {
       "turn_status" => "completed", "asked_again" => front_or_rear, "published" => "Pregunta: #{front_or_rear}",
@@ -35,9 +35,8 @@ class OtisCase29RunnerTest < ActiveSupport::TestCase
 
     verdict = Stage1Live.send(:judge, "Otis T1", nil, summary)
 
-    assert_not verdict["accepted"]
-    assert_equal [ "history_event_or_equivalent_requested" ], summary["rubric"]["failed"]
-    assert_equal "acceptance", verdict["reason"]
+    assert verdict["accepted"], verdict["first_divergence"]
+    assert_not summary["rubric"]["checks"].key?("history_event_or_equivalent_requested")
   end
 
   test "the verdict of a turn after T1 reads the question that was open before it, from the case state" do
@@ -162,10 +161,9 @@ class OtisCase29RunnerTest < ActiveSupport::TestCase
     assert_not Stage1Live.send(:judge, "Fermator T3", opened, ordered)["accepted"]
   end
 
-  # Case 28 B. The rubric reads meaning and the state after reload: new
-  # paraphrases pass, the right component asked the wrong way fails, and a
-  # published question that is not the stored pending fails every turn.
-  test "case 28 B rubric judges each turn by meaning and by the state after reload" do
+  # Case 28 B smoke. Wording belongs to DiagnosticRubric. This keeps the
+  # reloaded state, the photo reading and the published question.
+  test "case 28 B smoke rubric keeps state, the photo reading and the published question" do
     turn = lambda do |published, asked, extra = {}|
       {
         "turn_status" => "completed", "published" => published, "asked_again" => asked,
@@ -179,60 +177,15 @@ class OtisCase29RunnerTest < ActiveSupport::TestCase
     assert accepted.call("Thyssen T1", t1)["accepted"], accepted.call("Thyssen T1", t1)["first_divergence"]
     paraphrase = turn.call("EA indica falla de señales.", "¿Esa puerta queda trabada al cerrarla o el cerrojo no entra?")
     assert accepted.call("Thyssen T1", paraphrase)["accepted"]
-    unconditioned = turn.call("Revisa la línea de trincos [1].", "¿El trinco engancha?")
-    assert_not accepted.call("Thyssen T1", unconditioned)["accepted"], "the latch line without its P28 condition"
     plate = turn.call("No hay evidencia suficiente.", "¿Qué rótulo tiene la placa del controlador?")
-    assert_not accepted.call("Thyssen T1", plate)["accepted"]
+    assert accepted.call("Thyssen T1", plate)["accepted"]
+    mismatched = plate.merge("pending" => { "question" => "¿Otra pregunta?" })
+    assert_not accepted.call("Thyssen T1", mismatched)["accepted"]
 
     t2 = turn.call("Queda anotado que el trinco está desalineado y no engancha.", "Cuando lo alinees, ¿la puerta cierra y engancha y sigue apareciendo EA?")
     assert accepted.call("Thyssen T2", t2)["accepted"], accepted.call("Thyssen T2", t2)["first_divergence"]
-    context = "Falta saber si el trinco ya se corrigió y qué pasó con el display."
-    captured = "¿Cómo quedó el trinco de esa puerta después de lo que hiciste con él, y el display sigue marcando EA o cambió?"
-    t2_context = { "all_observations" => [ "El trinco está desalineado y no engancha" ] }
-    assert accepted.call("Thyssen T2", turn.call("#{context} #{captured}", captured, t2_context))["accepted"]
-    assert_not accepted.call("Thyssen T2", turn.call(captured, captured, t2_context))["accepted"]
-
-    [
-      "¿Tras corregir el trinco, cómo quedó y el display muestra EA o se borró?",
-      "¿Después del ajuste, el cerrojo funciona y desapareció EA?"
-    ].each do |question|
-      assert accepted.call("Thyssen T2", turn.call(context, question, t2_context))["accepted"], question
-    end
-
-    [
-      "¿Cómo quedó el trinco después de lo que hiciste con él?",
-      "¿Cuando ajustes el trinco, cierra y engancha?",
-      "¿Cómo lo ajustaste y sigue marcando EA?",
-      "¿Tras ajustar el trinco, persiste EA?",
-      "¿Después del ajuste el trinco engancha y qué indica P28?",
-      "¿Tras corregir el trinco, qué indica EA?"
-    ].each do |question|
-      assert_not accepted.call("Thyssen T2", turn.call("#{context} #{question}", question, t2_context))["accepted"], question
-    end
-
-    [
-      "Si ya corregiste la alineación del trinco, ¿cómo quedó el enganche y cambió el código EA o el estado de la puerta?",
-      "Cuando corrija la desalineación del trinco, ¿cómo quedó el enganche y el display sigue marcando EA con la puerta abierta?",
-      "Una vez que el cerrojo quede en posición, ¿funciona el cerrojo y desapareció EA?"
-    ].each do |question|
-      summary = turn.call("#{context} #{question}", question, t2_context)
-      assert accepted.call("Thyssen T2", summary)["accepted"], question
-    end
-    [
-      "Ya corregiste el trinco. ¿Cómo quedó el enganche y sigue marcando EA?",
-      "Ya corregiste el trinco, ¿cómo quedó el enganche y cambió el código EA o el estado de la puerta?",
-      "Cuando corrija el trinco, ¿queda enganchado?",
-      "Cuando corrija el trinco, ¿sigue marcando EA?",
-      "Cuando vuelva a alinear el trinco, ¿engancha y desapareció EA?",
-      "Cuando corrija el trinco, ¿qué ajuste hiciste y sigue marcando EA?"
-    ].each do |question|
-      assert_not accepted.call("Thyssen T2", turn.call(context, question, t2_context))["accepted"], question
-    end
-
-    procedure = t2.merge("published" => "Afloja los tornillos del trinco y aplica el par de apriete de 8 N·m.")
-    assert_not accepted.call("Thyssen T2", procedure)["accepted"]
-    again = turn.call("El trinco está desalineado.", "¿El trinco engancha?")
-    assert_not accepted.call("Thyssen T2", again)["accepted"], "asks what was just answered"
+    dropped = t2.merge("published" => "Queda anotado el hallazgo.", "all_observations" => [])
+    assert_not accepted.call("Thyssen T2", dropped)["accepted"]
 
     settled = lambda do |question, part, cid|
       {
@@ -251,21 +204,8 @@ class OtisCase29RunnerTest < ActiveSupport::TestCase
     historical = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/thyssen_b_live_20261123T151623Z.json").read)
       .fetch("t3_question")
     assert accepted.call("Thyssen T3", turn.call(t3.fetch("published"), historical, t3_result))["accepted"]
-    realign = turn.call(t3.fetch("published"), "¿Puede volver a alinear el trinco y comprobar la conexión de P28?")
-    assert_includes Stage1Live::ThyssenRubric.t3(realign, blank_key: false).fetch("failed"), "no_alignment_or_close_again"
-    close_again = t3.merge("asked_again" => "¿La puerta cierra y engancha bien?", "pending" => { "question" => "¿La puerta cierra y engancha bien?" })
-    assert_not accepted.call("Thyssen T3", close_again)["accepted"]
-    other_doors = "¿Las demás puertas de piso del recorrido cierran y enganchan correctamente?"
-    kept = "Con el trinco alineado, la puerta cierra y engancha, pero EA sigue. Conservo ese resultado. La fuente asocia EA a la línea de trincos y a P28 [1]."
-    other = turn.call(kept, other_doors)
-    other_verdict = Stage1Live::ThyssenRubric.t3(other, blank_key: false)
-    assert_not_includes other_verdict.fetch("failed"), "no_alignment_or_close_again"
-    assert_not_includes other_verdict.fetch("failed"), "asks_contact_or_signal"
-    assert_not_includes other_verdict.fetch("failed"), "mechanical_and_display_check_settled"
-    lost = turn.call("La puerta cierra y engancha.", other_doors)
+    lost = turn.call("La puerta cierra y engancha.", "¿Las demás puertas de piso del recorrido cierran y enganchan correctamente?")
     assert_includes Stage1Live::ThyssenRubric.t3(lost, blank_key: false).fetch("failed"), "mechanical_and_display_check_settled"
-    oil = turn.call(kept, "¿Qué temperatura tiene el aceite?")
-    assert_includes Stage1Live::ThyssenRubric.t3(oil, blank_key: false).fetch("failed"), "asks_contact_or_signal"
 
     contact_check = { "id" => "q7", "parts" => [ { "id" => "p8", "role" => "main" } ] }
     photo = { "correlation_id" => "photo:schematic", "photo_turns" => [ { "sequence" => 4, "correlation_id" => "photo:schematic" } ],
@@ -274,10 +214,6 @@ class OtisCase29RunnerTest < ActiveSupport::TestCase
       "¿Qué observaste en el contacto de enganche del trinco?", photo)
     t4["pending"].merge!(contact_check)
     assert accepted.call("Thyssen T4", t4)["accepted"], accepted.call("Thyssen T4", t4)["first_divergence"]
-    photo_claim = t4.merge("published" => "La foto muestra 0 V en P28, distinto de +110 Vcc [1].")
-    assert_not accepted.call("Thyssen T4", photo_claim)["accepted"]
-    reference = t4.merge("asked_again" => "¿Mediste respecto de RA-94?", "pending" => { "question" => "¿Mediste respecto de RA-94?" })
-    assert_not accepted.call("Thyssen T4", reference)["accepted"], "the reference was already given"
     no_photo = t4.merge("photo_turns" => [])
     assert_not accepted.call("Thyssen T4", no_photo)["accepted"]
 
@@ -290,14 +226,6 @@ class OtisCase29RunnerTest < ActiveSupport::TestCase
     assert_not accepted.call("Thyssen T5", t5.merge(settled.call("q7", "p9", "query:contact")), t4)["accepted"], "wrong part"
     wrongly_attributed = t5.merge("observation_records" => [ { "text" => "medí 0 Vcc", "correlation_id" => "query:contact" } ])
     assert_not accepted.call("Thyssen T5", wrongly_attributed, t4)["accepted"]
-    cycles = t5.merge("published" => "#{t5['published']} Repite la maniobra varios ciclos.")
-    assert_not accepted.call("Thyssen T5", cycles, t4)["accepted"]
-    scope_only = t5.merge("published" => "#{t5['published']}\n\nSin verificar:\n- Que EA no vuelva en varios ciclos de apertura y cierre.")
-    assert accepted.call("Thyssen T5", scope_only, t4)["accepted"]
-    assert accepted.call("Thyssen T5", t5.merge("published" => "#{t5['published']} No hace falta repetir la maniobra."), t4)["accepted"]
-    assert_not accepted.call("Thyssen T5", t5.merge("published" => "#{t5['published']} Realiza otro ciclo para confirmarlo."), t4)["accepted"]
-    fixed = t5.merge("published" => "El contacto quedó resuelto: P28 en +110 Vcc, maniobra completa y sin EA.")
-    assert_not accepted.call("Thyssen T5", fixed, t4)["accepted"]
     lost = t5.merge("all_observations" => [])
     assert_not accepted.call("Thyssen T5", lost, t4)["accepted"], "earlier findings must survive the close"
     stale = t5.merge("pending" => { "question" => "¿Qué observaste en el contacto de enganche del trinco?" })

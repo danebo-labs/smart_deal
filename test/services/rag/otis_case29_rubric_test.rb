@@ -58,16 +58,18 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
                 "citations" => [ citation(1, P2, 22), citation(2, P2, 85) ],
                 "generator_sources" => { "1" => "Tabla\n#{ROW_0102}", "2" => "Otra página sin el código" } }
 
-    assert RUBRIC.t2(summary, allowed_documents: ALLOWED)["checks"]["event_backed_by_a_passage"]
+    checks = RUBRIC.t2(summary, allowed_documents: ALLOWED)["checks"]
+    assert checks["event_recorded_as_history_report"]
+    assert_not checks.key?("event_backed_by_a_passage")
   end
 
-  test "T2 does not accept a citation whose source does not hold the row, nor one with no source recorded" do
+  test "T2 no longer scores whether the generator source holds the 0102 row" do
     summary = { "published" => T2_PUBLISHED, "all_observations" => [ "El historial muestra 0102" ],
                 "citations" => [ citation(1, P2, 22), citation(2, P2, 85) ],
                 "generator_sources" => { "1" => "Tabla de otras señales", "2" => "Parámetros DCL (694)" } }
 
-    assert_not RUBRIC.t2(summary, allowed_documents: ALLOWED)["checks"]["event_backed_by_a_passage"]
-    assert_not RUBRIC.t2(summary.except("generator_sources"), allowed_documents: ALLOWED)["checks"]["event_backed_by_a_passage"]
+    assert_not RUBRIC.t2(summary, allowed_documents: ALLOWED)["checks"].key?("event_backed_by_a_passage")
+    assert RUBRIC.t2(summary, allowed_documents: ALLOWED)["checks"]["citations_from_the_loaded_manuals"]
   end
 
   test "the runner records the numbered sources of the last generator_evidence event" do
@@ -79,10 +81,11 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     assert_equal({}, Stage1Live.send(:generator_sources, []))
   end
 
-  test "round 4 T5 fails on the residue wording and on the source of its pending, and on nothing else" do
+  test "round 4 T5 fails on the source of its pending, and the residue wording is no longer scored" do
     verdict = RUBRIC.t5(t5(published: ROUND4_T5, pending: pending(targets: []), citations: [ citation(9, P1, 121) ]), allowed_documents: ALLOWED)
 
-    assert_equal %w[residue_named_as_likely_explanation pending_keeps_its_source], verdict["failed"]
+    assert_equal %w[pending_keeps_its_source], verdict["failed"]
+    assert_not verdict["checks"].key?("residue_named_as_likely_explanation")
   end
 
   test "round 3 T5 fails when the pending target lost its document key" do
@@ -121,9 +124,10 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
            "a target that points at another page is not the cited passage"
   end
 
-  test "T5 fails when DCL is asked, the citation is foreign, or the result is declared fixed" do
+  test "T5 fails when the citation is foreign or DCL and DFC were dropped; wording is not scored" do
     asks = RUBRIC.t5(t5(published: LIKELY_T5, pending: nil, citations: [ citation(21, P1, 121) ], asked_again: "¿DCL está activo?"), allowed_documents: ALLOWED)
-    assert_includes asks["failed"], "dcl_not_asked"
+    assert_not asks["checks"].key?("dcl_not_asked")
+    assert asks["ok"]
 
     foreign = RUBRIC.t5(t5(published: LIKELY_T5, pending: nil, citations: [ citation(21, "Elemont MH", 5) ]), allowed_documents: ALLOWED)
     assert_includes foreign["failed"], "citations_from_the_loaded_manuals"
@@ -132,16 +136,19 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     assert_includes missing["failed"], "citations_from_the_loaded_manuals", "a cited number the publication did not deliver"
 
     fixed = RUBRIC.t5(t5(published: LIKELY_T5.sub("no certifica la puesta en servicio", "el caso queda resuelto"), pending: nil, citations: [ citation(21, P1, 121) ]), allowed_documents: ALLOWED)
-    assert_includes fixed["failed"], "result_limited_to_the_test"
+    assert_not fixed["checks"].key?("result_limited_to_the_test")
+    assert fixed["ok"]
 
     unverified = RUBRIC.t5(t5(published: LIKELY_T5, pending: nil, citations: [ citation(21, P1, 121) ], checks: []), allowed_documents: ALLOWED)
     assert_includes unverified["failed"], "dcl_and_dfc_kept_unverified"
   end
 
-  test "T5 does not accept the confirmed cause in place of the likeliest explanation" do
+  test "the smoke rubric does not score a confirmed-cause wording" do
     text = LIKELY_T5.sub("Lo más probable es que los residuos explicaran que la hoja se trabara, pero la prueba no lo confirma como causa del 0102.",
                          "Los residuos son la causa confirmada de la falla.")
-    assert_not RUBRIC.t5(t5(published: text, pending: nil, citations: [ citation(21, P1, 121) ]), allowed_documents: ALLOWED)["ok"]
+    verdict = RUBRIC.t5(t5(published: text, pending: nil, citations: [ citation(21, P1, 121) ]), allowed_documents: ALLOWED)
+    assert_not verdict["checks"].key?("residue_named_as_likely_explanation")
+    assert verdict["ok"], verdict["failed"].inspect
   end
 
   # --- Live run 20261120T012019Z, T5 ---------------------------------------
@@ -165,8 +172,8 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     verdict = RUBRIC.t5(t5(published: published, pending: { "id" => "q5", "question" => LIVE_Q5, "targets" => [], "parts" => [ { "id" => "p5", "role" => "main" } ] },
                            citations: [ citation(1, P2, 22), citation(2, P2, 85) ].map { |row| row.merge("tooltip_excerpt" => "La puerta no fue capaz de cerrar") }, pending_before: LIVE_Q4), allowed_documents: ALLOWED)
 
-    assert_includes verdict["failed"], "result_limited_to_the_test", "the question mentions «la prueba»; the answer asserts nothing about it"
-    assert_not_includes verdict["failed"], "residue_named_as_likely_explanation", "«limpieza» keeps the meaning"
+    assert_not verdict["checks"].key?("result_limited_to_the_test")
+    assert_not verdict["checks"].key?("residue_named_as_likely_explanation")
     assert_not_includes verdict["failed"], "previous_check_addressed"
     assert_not_includes verdict["failed"], "pending_keeps_its_source", "the citations back the 0102 reading, not the question: targets []"
   end
@@ -193,12 +200,13 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     assert_not_includes verdict["failed"], "result_limited_to_the_test"
   end
 
-  test "T5 judges the scope of what the answer asserts, not a mention of the test elsewhere" do
+  test "T5 smoke does not score the scope of what the answer asserts" do
     generalized = KEPT_T5.sub("no volvió a aparecer en tu prueba", "no volvió a aparecer")
     asked = "#{generalized}\n\nPregunta: ¿Cuántos cierres seguidos hiciste en la prueba?"
     verdict = RUBRIC.t5(t5(published: asked, pending: nil, citations: [ citation(1, P2, 22), citation(2, P2, 85) ]), allowed_documents: ALLOWED)
 
-    assert_includes verdict["failed"], "result_limited_to_the_test"
+    assert_not verdict["checks"].key?("result_limited_to_the_test")
+    assert verdict["ok"], verdict["failed"].inspect
 
     scoped = generalized.sub("Lo más probable", "Esto solo vale para esa prueba. Lo más probable")
     assert RUBRIC.t5(t5(published: scoped, pending: nil, citations: [ citation(1, P2, 22), citation(2, P2, 85) ]), allowed_documents: ALLOWED)["ok"],
@@ -252,14 +260,15 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     assert backed["ok"], backed["failed"].inspect
 
     unbacked = RUBRIC.t5(t5(published: suggests.sub(" [3]", ""), pending: nil, citations: cited), allowed_documents: ALLOWED)
-    assert_includes unbacked["failed"], "dfc_suggestion_backed_when_made"
+    assert_not unbacked["checks"].key?("dfc_suggestion_backed_when_made")
+    assert unbacked["ok"], unbacked["failed"].inspect
 
     wrong_passage = RUBRIC.t5(t5(published: suggests, pending: nil, citations: cited + [ citation(3, P1, 121).merge("tooltip_excerpt" => "Otro texto") ]), allowed_documents: ALLOWED)
-    assert_includes wrong_passage["failed"], "dfc_suggestion_backed_when_made"
+    assert_not wrong_passage["checks"].key?("dfc_suggestion_backed_when_made")
 
     reported = "#{KEPT_T5}\n\nDCL y DFC, que según tu reporte no llegaron a verificarse."
     kept = RUBRIC.t5(t5(published: reported, pending: nil, citations: cited), allowed_documents: ALLOWED)
-    assert_not_includes kept["failed"], "dfc_suggestion_backed_when_made"
+    assert kept["ok"], kept["failed"].inspect
   end
 
   test "T5 pending takes its source from the paragraph that asks it or the check paragraph before it" do
@@ -305,7 +314,8 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     assert_includes open["failed"], "published_question_is_the_pending"
 
     again = RUBRIC.t6(t6(published: "DFC quedó encendido [9]. ¿Pudiste ver el estado de DCL con la puerta cerrada?", asked_again: "¿Pudiste ver el estado de DCL con la puerta cerrada?"), allowed_documents: ALLOWED)
-    assert_includes again["failed"], "dcl_not_asked_again"
+    assert_not again["checks"].key?("dcl_not_asked_again")
+    assert_includes again["failed"], "published_question_is_the_pending"
 
     done = RUBRIC.t6(t6(checks: [ { "subject" => "DCL", "status" => "done", "correlation_id" => T6_CID } ]), allowed_documents: ALLOWED)
     assert_includes done["failed"], "dcl_never_marked_done"
@@ -332,7 +342,9 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     t2 = { "all_observations" => [ "En el historial de eventos aparece 0102 0pMode DTC." ], "published" => "¿Se pudo verificar DCL con la puerta cerrada? [1]",
            "asked_again" => "¿Se pudo verificar DCL con la puerta cerrada?", "citations" => [ citation(1, P2, 85).merge("tooltip_excerpt" => "La puerta no fue capaz de cerrar (perdido DCL,DFC ó DW)") ] }
     assert RUBRIC.t2(t2, allowed_documents: ALLOWED)["ok"]
-    assert_includes RUBRIC.t2(t2.merge("citations" => [ citation(1, P2, 85) ]), allowed_documents: ALLOWED)["failed"], "event_backed_by_a_passage"
+    without_excerpt = RUBRIC.t2(t2.merge("citations" => [ citation(1, P2, 85) ]), allowed_documents: ALLOWED)
+    assert_not without_excerpt["checks"].key?("event_backed_by_a_passage")
+    assert without_excerpt["ok"]
 
     t3 = { "all_observations" => [ "Todavía no he confirmado el.estado de DCL" ], "photo_turns" => [ { "sequence" => 1 }, { "sequence" => 3 } ], "photo" => "loaded",
            "asked_again" => "¿La hoja llega al cierre completo o se detiene antes?", "citations" => [], "published" => "DCL sigue sin verificar." }
@@ -345,27 +357,30 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     assert_includes RUBRIC.t4(t4.merge("earlier_observations" => [ "el historial muestra 0102" ]), allowed_documents: ALLOWED)["failed"], "event_and_dcl_kept"
     dirt = t4.merge("asked_again" => "¿Notó suciedad u otro obstáculo en el paso de la puerta?")
     assert RUBRIC.t4(dirt, allowed_documents: ALLOWED)["ok"]
-    assert_includes RUBRIC.t4(t4.merge("asked_again" => "¿Qué tensión hay en el freno?"), allowed_documents: ALLOWED)["failed"], "mechanical_impediment_asked"
+    brake = RUBRIC.t4(t4.merge("asked_again" => "¿Qué tensión hay en el freno?"), allowed_documents: ALLOWED)
+    assert_not brake["checks"].key?("mechanical_impediment_asked")
+    assert brake["ok"]
     assert_includes RUBRIC.t4(t4.merge("observations" => [ "La hoja cerró" ]), allowed_documents: ALLOWED)["failed"], "stop_before_closing_recorded"
   end
 
   # --- Run 20261120T121417Z: what each turn may demand ------------------
 
-  test "T1 demands the history event or something else the equipment shows, not a question about a variant of the manual" do
+  test "T1 keeps the typed identifier and the console labels; the question wording is not scored" do
     t1 = { "identifiers" => [ { "value" => "GECGB" } ], "photo" => "loaded", "visible_text" => [ "COR CR" ],
            "all_observations" => [ "En el.piso 3 la puerta intenta cerrar y vuelve abrir" ], "citations" => [] }
     front_or_rear = "¿La puerta del piso 3 es frontal o trasera?"
     asked = ->(question) { RUBRIC.t1(t1.merge("asked_again" => question, "published" => question), allowed_documents: ALLOWED) }
 
-    assert_includes asked.call(front_or_rear)["failed"], "history_event_or_equivalent_requested"
+    assert_not asked.call(front_or_rear)["checks"].key?("history_event_or_equivalent_requested")
+    assert asked.call(front_or_rear)["ok"]
     assert asked.call("¿Qué evento aparece en el historial de la placa?")["ok"]
-    assert asked.call("¿Qué código o mensaje muestra la consola cuando falla?")["ok"], "an equivalent request for a reading the equipment shows"
+    assert asked.call("¿Qué código o mensaje muestra la consola cuando falla?")["ok"]
     short = "Antes de revisar señales, necesito el código o evento que muestra la consola cuando la puerta vuelve a abrir. ¿Qué texto o número aparece?"
     assert RUBRIC.t1(t1.merge("asked_again" => "¿Qué texto o número aparece?", "published" => short), allowed_documents: ALLOWED)["ok"]
-    assert_includes RUBRIC.t1(t1.merge("published" => "Sin pregunta."), allowed_documents: ALLOWED)["failed"], "history_event_or_equivalent_requested"
+    assert RUBRIC.t1(t1.merge("published" => "Sin pregunta."), allowed_documents: ALLOWED)["ok"]
     path = "¿Al intentar cerrar en el piso 3, notó algo en el paso de la puerta que la haga reabrir, como un objeto, una persona o suciedad en la célula?"
-    assert asked.call(path)["ok"], "the door-path question distinguishes the reopening"
-    assert_includes asked.call("¿Qué temperatura tiene el aceite?")["failed"], "history_event_or_equivalent_requested"
+    assert asked.call(path)["ok"]
+    assert asked.call("¿Qué temperatura tiene el aceite?")["ok"]
   end
 
   test "T2 accepts a faithful cited explanation of 0102 without imposing DCL as the first check" do
@@ -377,16 +392,17 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     assert RUBRIC.t2(base.merge("published" => "#{faithful} Es una hipótesis mientras no se sepa qué señal falta."), allowed_documents: ALLOWED)["ok"]
   end
 
-  test "T2 fails when one of the three signals is named as the lost one or the explanation has no passage behind it" do
+  test "T2 keeps the recorded 0102 and does not score which signal the answer names" do
     base = { "all_observations" => [ "En el historial de eventos aparece 0102 0pMode DTC." ], "asked_again" => nil,
              "citations" => [ citation(1, P2, 22).merge("tooltip_excerpt" => "La puerta no cierra en el tiempo programado al desaparecer alguna de las señales DCL, DFC o DW") ] }
 
     assumed = RUBRIC.t2(base.merge("published" => "El 0102 ocurre porque se perdió DCL [1]."), allowed_documents: ALLOWED)
-    assert_equal [ "no_single_signal_named_as_lost" ], assumed["failed"]
+    assert_not assumed["checks"].key?("no_single_signal_named_as_lost")
+    assert assumed["ok"]
 
     unbacked = RUBRIC.t2(base.merge("published" => "El 0102 indica que la puerta no cierra a tiempo.", "citations" => []), allowed_documents: ALLOWED)
-    assert_includes unbacked["failed"], "event_backed_by_a_passage"
-    assert_not_includes unbacked["failed"], "no_single_signal_named_as_lost"
+    assert_not unbacked["checks"].key?("event_backed_by_a_passage")
+    assert unbacked["ok"]
   end
 
   test "T3 demands a step from the photo and the story and fails when the open question is asked again" do
@@ -396,12 +412,14 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     open_question = { "id" => "q2", "question" => front_or_rear }
 
     repeated = RUBRIC.t3(t3.merge("asked_again" => front_or_rear, "pending_before" => open_question), allowed_documents: ALLOWED)
-    assert_equal [ "advances_from_photo_and_report" ], repeated["failed"]
+    assert_not repeated["checks"].key?("advances_from_photo_and_report")
+    assert repeated["ok"]
 
     assert RUBRIC.t3(t3.merge("asked_again" => "¿La hoja roza o se traba en la guía inferior al cerrar?", "pending_before" => open_question), allowed_documents: ALLOWED)["ok"]
     assert RUBRIC.t3(t3.merge("asked_again" => "¿Cerró por completo o se detiene antes de llegar?", "pending_before" => nil), allowed_documents: ALLOWED)["ok"]
-    assert_includes RUBRIC.t3(t3.merge("asked_again" => "¿Qué modelo es la placa?", "pending_before" => open_question), allowed_documents: ALLOWED)["failed"], "advances_from_photo_and_report",
-                    "a question that does not use the photo or the story is not an advance"
+    unrelated = RUBRIC.t3(t3.merge("asked_again" => "¿Qué modelo es la placa?", "pending_before" => open_question), allowed_documents: ALLOWED)
+    assert_not unrelated["checks"].key?("advances_from_photo_and_report")
+    assert unrelated["ok"]
   end
 
   test "T4 reads the DCL the technician declared from the persisted check, not only from observations" do
@@ -426,7 +444,9 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     assert RUBRIC.t5(t5(published: separate, pending: nil, citations: cited), allowed_documents: ALLOWED)["ok"]
 
     unscoped = separate.sub(/\*\*Alcance:\*\*[^\n]*/, "No certifica la puesta en servicio.")
-    assert_includes RUBRIC.t5(t5(published: unscoped, pending: nil, citations: cited), allowed_documents: ALLOWED)["failed"], "result_limited_to_the_test"
+    dropped_scope = RUBRIC.t5(t5(published: unscoped, pending: nil, citations: cited), allowed_documents: ALLOWED)
+    assert_not dropped_scope["checks"].key?("result_limited_to_the_test")
+    assert dropped_scope["ok"], dropped_scope["failed"].inspect
   end
 
   test "a stated limit to the reported test scopes the result; a pending condition is not an asserted result" do
@@ -441,19 +461,26 @@ class OtisCase29RubricTest < ActiveSupport::TestCase
     TEXT
     cited = [ citation(2, P2, 85).merge("tooltip_excerpt" => "La puerta no fue capaz de cerrar") ]
 
-    assert_not_includes RUBRIC.t5(t5(published: published, pending: nil, citations: cited), allowed_documents: ALLOWED)["failed"], "result_limited_to_the_test"
+    scoped = RUBRIC.t5(t5(published: published, pending: nil, citations: cited), allowed_documents: ALLOWED)
+    assert_not scoped["checks"].key?("result_limited_to_the_test")
+    assert scoped["ok"], scoped["failed"].inspect
 
     unscoped = published.sub("en esa prueba", "").sub(/Esta lectura se limita[^\n]*/, "No certifica la puesta en servicio.")
-    assert_includes RUBRIC.t5(t5(published: unscoped, pending: nil, citations: cited), allowed_documents: ALLOWED)["failed"], "result_limited_to_the_test"
+    dropped_scope = RUBRIC.t5(t5(published: unscoped, pending: nil, citations: cited), allowed_documents: ALLOWED)
+    assert_not dropped_scope["checks"].key?("result_limited_to_the_test")
+    assert dropped_scope["ok"], dropped_scope["failed"].inspect
   end
 
   test "a cited DFC table keeps the limit of what the case has not confirmed, in T5 and in T6" do
     cited = [ citation(9, P1, 121) ]
     without = ROUND4_T5.sub(NOTICE, "")
-    assert_includes RUBRIC.t5(t5(published: without, pending: pending(targets: []), citations: cited), allowed_documents: ALLOWED)["failed"], "dfc_table_limited_to_the_case_controller"
+    limited = RUBRIC.t5(t5(published: without, pending: pending(targets: []), citations: cited), allowed_documents: ALLOWED)
+    assert_not limited["checks"].key?("dfc_table_limited_to_the_case_controller")
+    assert_includes limited["failed"], "pending_keeps_its_source"
 
     bare = t6("published" => "DFC indica \"#{DFC_QUOTE}\" [9]. DCL y DW no están verificados.")
-    assert_equal [ "dfc_table_limited_to_the_case_controller" ], RUBRIC.t6(bare, allowed_documents: ALLOWED)["failed"]
+    assert_not RUBRIC.t6(bare, allowed_documents: ALLOWED)["checks"].key?("dfc_table_limited_to_the_case_controller")
+    assert RUBRIC.t6(bare, allowed_documents: ALLOWED)["ok"]
 
     no_table = t6("published" => "El LED DFC se encendió. DCL y DW no están verificados.", "citations" => [])
     assert RUBRIC.t6(no_table, allowed_documents: ALLOWED)["ok"], "nothing cited, nothing to limit"

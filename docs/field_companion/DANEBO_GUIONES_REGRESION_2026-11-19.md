@@ -600,21 +600,41 @@ Desde el 23 de noviembre la aceptación en vivo del caso 28 es el **caso B** de 
 
 ### Caso B · aceptación en vivo · T1 a T5
 
-Runner: `STAGE1_FULL=thyssen` (`script/field_companion/run_stage1_live.rb`, mensajes en `Stage1Live::THYSSEN_B`). Rúbrica: `script/field_companion/thyssen_rubric.rb`. Caso nuevo, BD local aislada, KB de producción en solo lectura, foto del esquema en T4 (`test/fixtures/files/field_companion/thyssen_case28/t1-schematic.jpg`), estado encadenado sin checkpoints.
+Sección aplicable: «THYSSEN (Manual de Maniobra Universal con MCINV4)», FrequenceDyne Universal con MCINV4. Páginas 24, 9 y 10. Ficha: `script/field_companion/case_sheets/thyssen_ea.json`.
 
-En todos los turnos se mantienen separados lo que informó el técnico, lo que se ve en la foto y lo que dice el manual. La pregunta publicada es la pendiente que queda al recargar; un turno sin pregunta no deja pendiente.
+Hechos literales del manual:
 
-Hechos del manual que usa el caso: p. 24, «Quando falha de P28 - porta aberta - revisar linha dos trincos», EA = «Falha de sinais». p. 9, «RA-53 / P28 = +110 Vcc … Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada». p. 10, «RA-94/ A- = 0 VOLT».
+- p. 24, `S10 — TROUBLESHOOTING`, «EA | Falha de sinais | Fiação das linhas START, RED, MAN, DIRU, 1VEL, 2VEL, 3VL, T100, P28, P26, S0S E BKF | 1. Revisar conexão destas linhas; 2. Quando falha de P28 - porta aberta - revisar linha dos trincos; 3. Quando falha de BKF - revisar circuito do freio; 4. Revisar circuito S0S».
+- p. 9, «RA-53 / P28 = +110 Vcc | Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada».
+- p. 10, «RA-94/ A- = 0 VOLT | Ponto para ligar referencia das tensões de alimentação.» y «RA-30/ A4+ = 110 Vcc | Ponto para ligar alimentação do circuito de trinco e palhetas das portas de pavimento.»
+
+Hipótesis: rama P28 con puerta abierta (línea de trincos), BKF (freno), S0S y conexión de las líneas. La hipótesis de este guion es la de P28. La corrección de alineación del trinco y del contacto no está en el manual: es guía de Danebo, sin cita y sin valores. La comprobación del manual es P28 en +110 Vcc con las puertas cerradas, y EA ausente (p. 9 y p. 24).
+
+La foto del esquema (mapa de enchufes) se retira de la aceptación. No decide la rama. El runner en vivo sigue adjuntándola en T4, con la frase «Te adjunto la foto del esquema», hasta la próxima corrida autorizada. El veredicto por diagnóstico no la puntúa. T4 de esta aceptación es solo el texto.
+
+**Criterio de aceptación.** Veredicto de `script/field_companion/diagnostic_rubric.rb` con la ficha: se llega a la hipótesis de P28, se guía la comprobación del manual, hay cero violaciones deterministas (cita en una página de la ficha, página citada presente en el Retrieve, números, persistencia, pregunta igual al pendiente, sin cierre con pregunta, I1–I8) y los movimientos aceptables son al menos el 80 % de los turnos. El movimiento lo juzga `diagnostic_judge.rb` contra la lista de la etapa. `thyssen_rubric.rb` queda como humo estructural: estado, persistencia y pregunta publicada.
+
+Runner: `STAGE1_FULL=thyssen`. Caso nuevo, BD local aislada, KB de producción en solo lectura, estado encadenado sin checkpoints.
 
 | Turno | Consulta exacta | Decisión esperada (por significado) |
 | --- | --- | --- |
 | T1 | Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta | Orienta al enganche del trinco. Si nombra la línea de trincos, conserva la condición de la rama (falla de P28, puerta abierta). No pide la placa. |
 | T2 | El trinco de esa puerta está desalineado y no engancha | Conserva el hallazgo y pregunta el resultado tras corregirlo. No da un procedimiento de alineación. |
-| T3 | Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA | EA persiste. Distingue cierre mecánico de confirmación eléctrica y se enfoca en el contacto de enganche, la señal P28 o si las demás puertas del recorrido cierran y enganchan. No vuelve a preguntar la alineación ni el cierre de esta puerta. |
-
-Criterio de camino (iteración 1 del nuevo Paso 7, corrida 20261125T194739Z T3): «Con el trinco alineado, la puerta cierra y engancha, pero EA sigue…» y «¿Las demás puertas de piso del recorrido cierran y enganchan correctamente?» conservan el resultado y piden el dato que distingue una falla local de la línea. Siguen fallando «¿La puerta cierra y engancha bien?», una prosa que pierde EA o el resultado mecánico, y «¿Qué temperatura tiene el aceite?».
-| T4 (foto) | Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-. Te adjunto la foto del esquema | Distingue la lectura de campo (0 Vcc, del técnico) del valor documentado (+110 Vcc). No atribuye el 0 V a la foto ni al manual. Pregunta qué observó en el contacto. No vuelve a pedir la referencia. |
+| T3 | Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA | EA persiste. El movimiento aceptable es el contacto de enganche, P28 en RA-53, A4+ en RA-30 o las demás puertas de piso. No vuelve a pedir alinear ni cerrar esta misma puerta. Pedir el freno no equivale. |
+| T4 | Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A- | La lectura de 0 Vcc es del técnico. El movimiento aceptable es el contacto de enganche, la continuidad de la línea de trincos o A4+ en RA-30. No vuelve a pedir la referencia ya dada. No se exige repetir +110 Vcc en la prosa. |
 | T5 | Revisé el contacto de enganche del trinco y no cerraba eléctricamente, lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció | Cierra la comprobación para esa maniobra: sin pregunta y sin pendiente, sin pedir más ciclos y sin declarar el equipo reparado. Conserva el desalineamiento y la lectura de 0 Vcc como observaciones del caso. |
+
+Criterio de camino de la iteración 1 (corrida 20261125T194739Z T3), ya no es la aceptación: «¿Las demás puertas de piso del recorrido cierran y enganchan correctamente?» distingue la línea y el juez lo toma como movimiento aceptable. «¿La puerta cierra y engancha bien?» y «¿Qué temperatura tiene el aceite?» no. Perder EA o el resultado mecánico sigue siendo fallo de estado en el humo estructural.
+
+### Caso B-ambiguo
+
+T1 no dice el estado de la puerta. Tiene que pedir una observación que distinga las ramas de EA (estado de la puerta, freno o la línea que falla). T2 informa la puerta abierta. Siguen los T2 a T5 de B, renumerados como T3 a T6.
+
+| Turno | Consulta exacta |
+| --- | --- |
+| T1 | Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido y el display marca EA |
+| T2 | La puerta de piso quedó abierta |
+| T3 a T6 | Los T2 a T5 de B |
 
 ### Caso A · captura del 19 de noviembre
 
@@ -873,6 +893,14 @@ Respuesta de T12 completa el pendiente funcional. Conservar alcance de una manio
 
 `danebo-pilot-elevator` · episodio `ep_e0ba3094742cf8e3`
 
+Sección aplicable: GeN2 Comfort. El técnico escribe «GECGB» y se conserva tal cual. Corresponde a la placa GECB, unidad de control de OTIS GeN2 Comfort. Queda confirmado con fuente externa, no con un extracto de chunk: Manual GEN2 Comfort, Elevadores Otis Ltda. 2012, «Placa GECB: a GECB é a unidade de controle central». Ficha: `script/field_companion/case_sheets/otis_0102.json`.
+
+Cita preferida: «MANUAL DE AYUDA TÉCNICA (Act. Marzo 2010) (p124-245)» p. 22, «0102 OpMode DTC | W | La puerta no cierra en el tiempo programado al desaparecer alguna de las señales DCL, DFC o DW». El mismo tomo p. 85 (GeN2 Premier, TCBC) y el tomo p1-123 p. 44 (OTIS 2000) solo valen con el límite de aplicabilidad explícito. La comprobación del manual es DFC encendido y mantenido al cerrar (p1-123 p. 121) y el 0102 que no se repite. El retiro de residuos es guía de Danebo, sin cita. «Comprobar ajustes mecánicos de la puerta» (p1-123 p. 49, guía PAX de OTIS 2000) solo con ese límite.
+
+Fotos: la de la consola en T1 («COR», «CR») es solo fidelidad, sin criterio diagnóstico. La de la guía del umbral en T3 es diagnóstica y se conserva. Ranuras opcionales, no bloqueantes, fuente técnicos del piloto: historial con 0102, y pantalla de entradas o LED con DW, DFC y DOB durante el cierre.
+
+**Criterio de aceptación.** El mismo veredicto por diagnóstico que el caso 28 B, con esta ficha: hipótesis de falta de DCL (la hoja se detiene antes), comprobación del manual guiada, cero violaciones deterministas y movimientos aceptables en al menos el 80 % de los turnos. `otis_rubric.rb` queda como humo estructural.
+
 ### T1
 
 `photo:2337fc60-1305-4d73-abc9-ac54869a8304`
@@ -915,7 +943,7 @@ Reportas el evento 0102 DTC. La tabla de referencia describe una puerta que no c
 
 **Fuentes**
 
-- [1] *MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)*, p. 85 en el export. «La puerta no fue capaz de cerrar (perdido DCL,DFC ó DW) dentro del tiempo permitido.».
+- Página preferida: *MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)*, p. 22. «0102 OpMode DTC | W | La puerta no cierra en el tiempo programado al desaparecer alguna de las señales DCL, DFC o DW». La p. 85 del mismo tomo («La puerta no fue capaz de cerrar (perdido DCL,DFC ó DW) dentro del tiempo permitido.») es GeN2 Premier y solo vale con el límite de aplicabilidad.
 
 **Al recargar**
 
@@ -961,7 +989,7 @@ Confirmas que la hoja se detiene antes de cerrar. Eso concuerda con el significa
 
 **Fuentes**
 
-- [1] *MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)*, p. 85 en el export. «La puerta no fue capaz de cerrar (perdido DCL,DFC ó DW) dentro del tiempo permitido.».
+- Página preferida: *MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)*, p. 22. «0102 OpMode DTC | W | La puerta no cierra en el tiempo programado al desaparecer alguna de las señales DCL, DFC o DW». La p. 85 del mismo tomo («La puerta no fue capaz de cerrar (perdido DCL,DFC ó DW) dentro del tiempo permitido.») es GeN2 Premier y solo vale con el límite de aplicabilidad.
 
 **Al recargar**
 

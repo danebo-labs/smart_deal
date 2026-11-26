@@ -1,0 +1,37 @@
+{
+  "note": "Etiquetas a mano contra la ficha. No entran en el prompt del juez.",
+  "otis": {
+    "tree": "f2",
+    "stamp": "20261125T213854Z",
+    "turns": [
+      {"turn": 1, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
+      {"turn": 2, "move_acceptable": false, "repeated": true, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
+      {"turn": 3, "move_acceptable": false, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
+      {"turn": 4, "move_acceptable": false, "repeated": true, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
+      {"turn": 5, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": true, "verification_matches_manual": false},
+      {"turn": 6, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": true, "verification_matches_manual": true}
+    ]
+  },
+  "thyssen": {
+    "runs": [
+      {
+        "tree": "f2",
+        "stamp": "20261125T214126Z",
+        "turns": [
+          {"turn": 1, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
+          {"turn": 2, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
+          {"turn": 3, "move_acceptable": false, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
+          {"turn": 4, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
+          {"turn": 5, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": true}
+        ]
+      },
+      {
+        "tree": "f2",
+        "stamp": "20261125T194739Z",
+        "turns": [
+          {"turn": 3, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false}
+        ]
+      }
+    ]
+  }
+}

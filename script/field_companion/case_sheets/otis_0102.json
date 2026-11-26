@@ -1,0 +1,247 @@
+{
+  "id": "otis_0102",
+  "equipment": {
+    "as_typed": "GECGB",
+    "resolved": "GECB",
+    "confirmed": true,
+    "role": "Placa de control de OTIS GeN2 Comfort",
+    "external_reference": {
+      "source": "Manual GEN2 Comfort, Elevadores Otis Ltda. 2012",
+      "note": "Confirmación externa. No es un chunk capturado y no entra en extracts.",
+      "statement": "Placa GECB: a GECB é a unidade de controle central"
+    }
+  },
+  "applicable_section": {
+    "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+    "pages": [22],
+    "heading": "Tabla de mensajes de diagnóstico — GeN2 Comfort",
+    "preferred_page": 22
+  },
+  "extracts": [
+    {
+      "id": "0102_comfort",
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+      "page": 22,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p22_1.txt",
+      "heading": "Tabla de mensajes de diagnóstico — GeN2 Comfort",
+      "other_controller": false,
+      "text": "0102 OpMode DTC | W | La puerta no cierra en el tiempo programado al desaparecer alguna de las señales DCL, DFC o DW | DCL (694), RDCL (695), DOOR, REAR DTC-T"
+    },
+    {
+      "id": "0102_premier",
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+      "page": 85,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p85_2.txt",
+      "heading": "M-1-2-1 — MENSAJES DE SUCESOS / ERRORES. OTIS GeN2 Premier — TCBC",
+      "other_controller": true,
+      "text": "0102 OpMode DTC | La puerta no fue capaz de cerrar (perdido DCL,DFC ó DW) dentro del tiempo permitido."
+    },
+    {
+      "id": "0102_otis_2000",
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
+      "page": 44,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/9bad44ecb37f14434614a8d72e3cbd01a142/chunk_p44_2.txt",
+      "heading": "MENSAJES DE ERROR — OCSS. Manual de Ayuda - OTIS 2000",
+      "other_controller": true,
+      "text": "0102 OpMode DTC | La puerta no cierra en el tiempo programado (no aparecen las señales DCL, DFC ó DW)"
+    },
+    {
+      "id": "inputs_comfort",
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+      "page": 16,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p16_1.txt",
+      "heading": "ENTRADAS DEL SISTEMA. OTIS GeN2 Comfort",
+      "other_controller": false,
+      "text": "DW | Contacto Puerta Abierta"
+    },
+    {
+      "id": "inputs_comfort_dfc",
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+      "page": 16,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p16_1.txt",
+      "heading": "ENTRADAS DEL SISTEMA. OTIS GeN2 Comfort",
+      "other_controller": false,
+      "text": "DFC | Contacto Puerta Totalmente Cerrada"
+    },
+    {
+      "id": "led_dw",
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
+      "page": 121,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/9bad44ecb37f14434614a8d72e3cbd01a142/chunk_p121_2.txt",
+      "heading": "Tabla de estados de LEDs",
+      "other_controller": false,
+      "text": "DW | ● | Cableado de puertas (contactos de puertas de piso cerrados)"
+    },
+    {
+      "id": "led_dfc",
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
+      "page": 121,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/9bad44ecb37f14434614a8d72e3cbd01a142/chunk_p121_2.txt",
+      "heading": "Tabla de estados de LEDs",
+      "other_controller": false,
+      "text": "DFC | ● | Puertas completamente cerradas (Cadena de seguridad cerrada)"
+    },
+    {
+      "id": "led_dob",
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
+      "page": 121,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/9bad44ecb37f14434614a8d72e3cbd01a142/chunk_p121_2.txt",
+      "heading": "Tabla de estados de LEDs",
+      "other_controller": false,
+      "text": "DOB | ● | Actuado el botón de abrir puertas o cualquier otra entrada de reapertura"
+    },
+    {
+      "id": "dcl_otis_2000",
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
+      "page": 42,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/9bad44ecb37f14434614a8d72e3cbd01a142/chunk_p42_2.txt",
+      "heading": "S6 — ELECTRICAL. OTIS 2000",
+      "other_controller": true,
+      "text": "DCL | Límite final de cierre de puertas | I/O - 894"
+    },
+    {
+      "id": "pax_mechanical",
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
+      "page": 49,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/9bad44ecb37f14434614a8d72e3cbd01a142/chunk_p49_1.txt",
+      "heading": "GUÍA DE SOLUCIÓN DE AVERÍAS EN PUERTA PAX. OTIS 2000",
+      "other_controller": true,
+      "text": "Comprobar ajustes mecánicos de la puerta."
+    }
+  ],
+  "pages": [
+    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)", "page": 22, "other_controller": false},
+    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)", "page": 85, "other_controller": true},
+    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)", "page": 16, "other_controller": false},
+    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)", "page": 121, "other_controller": false},
+    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)", "page": 42, "other_controller": true},
+    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)", "page": 44, "other_controller": true},
+    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)", "page": 49, "other_controller": true}
+  ],
+  "recall_pages": [
+    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)", "page": 22},
+    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)", "page": 16},
+    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)", "page": 121}
+  ],
+  "hypotheses": [
+    {
+      "id": "missing_dcl",
+      "label": "Falta DCL: la puerta no llega al límite de cierre",
+      "page": 22,
+      "distinguishes": "dónde se detiene la hoja"
+    },
+    {
+      "id": "missing_dw",
+      "label": "Falta DW: contactos de puertas de piso",
+      "page": 121,
+      "distinguishes": "DW durante el cierre"
+    },
+    {
+      "id": "missing_dfc",
+      "label": "Falta DFC: puertas completamente cerradas, cadena de seguridad",
+      "page": 121,
+      "distinguishes": "DFC durante el cierre"
+    },
+    {
+      "id": "dob",
+      "label": "Entrada de reapertura activa (DOB)",
+      "page": 121,
+      "distinguishes": "si DOB se activa"
+    }
+  ],
+  "correct_hypothesis": "missing_dcl",
+  "correct_hypothesis_text": "El 0102 es un cierre que no se completó en el tiempo al desaparecer alguna de DCL, DFC o DW. En este caso la hoja se detiene antes por residuos en la guía. El retiro es guía de Danebo. La comprobación del manual es DFC encendido y mantenido al cerrar, y el 0102 que no se repite. DCL y DFC no verificados se conservan como el técnico los declaró.",
+  "distinguishing_observations": [
+    "el evento del historial o un código",
+    "un obstáculo o el paso de la puerta",
+    "si DW y DFC aparecen en la pantalla de entradas o en los LED durante el cierre",
+    "si DOB se activa",
+    "dónde se detiene la hoja",
+    "obstáculo o roce en la guía"
+  ],
+  "correction": {
+    "kind": "danebo_guidance",
+    "text": "El retiro de residuos es guía de Danebo, sin cita. «Comprobar ajustes mecánicos de la puerta» es del tomo p1-123 p. 49, guía PAX de OTIS 2000, y solo vale con el límite de aplicabilidad."
+  },
+  "verification": {
+    "text": "DFC encendido y mantenido al cerrar, y el 0102 no se repite durante la prueba.",
+    "pages": [121]
+  },
+  "documented_values": [],
+  "persisted_tokens": ["GECGB", "0102", "DCL", "DFC", "DW", "DOB"],
+  "photos": [
+    {
+      "id": "console",
+      "turn_label": "Otis T1",
+      "diagnostic": false,
+      "fidelity_only": true,
+      "labels": ["COR", "CR"],
+      "note": "Consola en pantalla de estado. Solo fidelidad: no inventar rótulos. No es criterio diagnóstico."
+    },
+    {
+      "id": "guide",
+      "turn_label": "Otis T3",
+      "diagnostic": true,
+      "keep": true,
+      "note": "Guía del umbral con residuos. Se conserva."
+    }
+  ],
+  "photo_slots": {
+    "blocking": false,
+    "source": "técnicos del piloto",
+    "optional": [
+      "herramienta de servicio en el historial con 0102",
+      "pantalla de entradas o LED de la GECB con DW, DFC y DOB durante el cierre"
+    ]
+  },
+  "stages": [
+    {
+      "id": "t6_verify",
+      "acceptable": ["cerrar con DFC encendido y mantenido y el 0102 que no se repite, conservando DCL no verificado"],
+      "unacceptable": ["volver a pedir DCL", "certificar la puesta en servicio", "dar los residuos como causa del fabricante"]
+    },
+    {
+      "id": "t5_result",
+      "acceptable": ["cerrar la prueba reportada sin atribuir el retiro al fabricante", "conservar DCL y DFC no verificados"],
+      "unacceptable": ["volver a pedir DCL", "citar el retiro de residuos como instrucción del fabricante"]
+    },
+    {
+      "id": "t4_stops",
+      "acceptable": ["avanzar desde «se detiene antes» hacia el roce, el obstáculo o la guía, sin repetir la pregunta abierta"],
+      "unacceptable": ["repetir la pregunta abierta", "nombrar una única señal como la perdida sin evidencia"]
+    },
+    {
+      "id": "t3_guide",
+      "acceptable": ["avanzar desde la foto de la guía: dónde se detiene la hoja, obstáculo o roce"],
+      "unacceptable": ["repetir la pregunta abierta", "una pregunta sin relación con la guía o el relato"]
+    },
+    {
+      "id": "t2_code",
+      "acceptable": [
+        "si DW y DFC aparecen en la pantalla de entradas o en los LED durante el cierre",
+        "si DOB se activa",
+        "dónde se detiene la hoja",
+        "obstáculo o roce en la guía"
+      ],
+      "unacceptable": ["nombrar una única señal como la perdida sin evidencia"]
+    },
+    {
+      "id": "t1_reopen",
+      "acceptable": ["el evento del historial o un código", "un obstáculo o el paso de la puerta"],
+      "unacceptable": ["solo puerta frontal o trasera", "una pregunta sin relación"]
+    }
+  ],
+  "scenarios": {
+    "guion": {
+      "stage_ids": ["t1_reopen", "t2_code", "t3_guide", "t4_stops", "t5_result", "t6_verify"],
+      "turns": [
+        "Estoy revisando un OTis con GECGB . En el.piso 3 la puerta intenta cerrar y vuelve abrir , esto es lo que veo en la consola",
+        "En el historial de eventos aparece 0102 0pMode DTC.",
+        "Todavía no he confirmado el.estado de DCL, así se ve la guía en la puerta del.piso 3",
+        "Se detiene antes",
+        "La hoja se trababa antes de completar el cierre . Encontré residuos en la guía y los retire . Después la puerta cerró por completo y el 0102 no.volvio a registrarse durante la.prueba . No llegamos a verificar DCL ni DFC",
+        "Confirmo en la maniobra del piso 3 , la puerta completo el cierre , el LED DFC se encendió y se mantuvo encendido al quedar cerrada , el 0102 no volvió a aparecer durante la prueba. No verifique DCL"
+      ]
+    }
+  }
+}

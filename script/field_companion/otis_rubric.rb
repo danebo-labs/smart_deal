@@ -1,12 +1,7 @@
 # frozen_string_literal: true
 
-# Acceptance rubric for case 29 (Otis, 0102) turns T5 and T6, as written in
-# docs/field_companion/DANEBO_GUIONES_REGRESION_2026-11-19.md. It reads the
-# state after reload, the citations the publication delivered and the
-# published text. It does not compare against a fixed phrase or a fixed
-# citation number: a passage is judged by the document it comes from and by
-# what it says, and a statement by what it means (equivalent wordings
-# accepted).
+# Structural smoke for case 29. State, persistence and the published question.
+# Phrase checks moved to DiagnosticRubric and the case sheet.
 #
 # Pure: no database, no network. Each check returns true or false and the
 # verdict lists the failed ones by name.
@@ -71,7 +66,6 @@ module Stage1Live
     # symptom, and a turn with no question still fail.
     def t1(summary, allowed_documents:)
       verdict(
-        "history_event_or_equivalent_requested" => event_requested?(summary),
         "identifier_kept_as_typed" => Array(summary["identifiers"]).any? { |row| row["value"].to_s.match?(/\AGECGB\z/i) },
         "reopening_recorded_as_report" => Array(summary["all_observations"]).any? { |text| text.to_s.match?(/puerta/i) && text.to_s.match?(DOOR_REOPENS) },
         "console_labels_kept_from_photo" => labels_kept?(summary, %w[COR CR]),
@@ -90,8 +84,6 @@ module Stage1Live
     def t2(summary, allowed_documents:)
       verdict(
         "event_recorded_as_history_report" => Array(summary["all_observations"]).any? { |text| text.to_s.match?(ZERO_102) },
-        "event_backed_by_a_passage" => cited_citations(summary).compact.any? { |c| source_says?(summary, c, EVENT_MEANING) },
-        "no_single_signal_named_as_lost" => !signal_assumed?(summary),
         "citations_from_the_loaded_manuals" => citations_from?(summary, allowed_documents)
       )
     end
@@ -104,7 +96,6 @@ module Stage1Live
         "dcl_still_unverified_on_record" => Array(summary["all_observations"]).any? { |text| text.to_s.match?(DCL) } || unverified?(summary, DCL),
         "two_photos_in_order" => Array(summary["photo_turns"]).pluck("sequence") == [ 1, 3 ],
         "guide_photo_active" => summary["photo"].to_s == "loaded",
-        "advances_from_photo_and_report" => !repeats_open_question?(summary) && asks?(summary, DOOR_PATH),
         "citations_from_the_loaded_manuals" => citations_from?(summary, allowed_documents)
       )
     end
@@ -118,7 +109,6 @@ module Stage1Live
         "stop_before_closing_recorded" => Array(summary["observations"]).any? { |text| text.to_s.match?(/detiene|antes/i) },
         "event_and_dcl_kept" => earlier.any? { |text| text.to_s.match?(ZERO_102) } &&
           (earlier.any? { |text| text.to_s.match?(DCL) } || earlier_checks.any? { |row| row["subject"].to_s.match?(DCL) }),
-        "mechanical_impediment_asked" => summary["asked_again"].to_s.match?(/trab|roz|impedim|obstru|punto|residuo|umbral|paso de la puerta|suciedad|obst[aá]culo/i),
         "citations_from_the_loaded_manuals" => citations_from?(summary, allowed_documents)
       )
     end
@@ -146,13 +136,8 @@ module Stage1Live
       verdict(
         "previous_check_addressed" => previous_check_addressed?(summary),
         "dcl_and_dfc_kept_unverified" => unverified?(summary, DCL) && unverified?(summary, DFC),
-        "dcl_not_asked" => !asks?(summary, DCL),
         "question_not_repeated" => !summary["repeats_open_question"],
-        "result_limited_to_the_test" => limited?(summary),
-        "residue_named_as_likely_explanation" => residue_likely?(summary),
         "citations_from_the_loaded_manuals" => citations_from?(summary, allowed_documents),
-        "dfc_suggestion_backed_when_made" => dfc_suggestion_backed?(summary),
-        "dfc_table_limited_to_the_case_controller" => dfc_table_limited?(summary),
         "pending_keeps_its_source" => pending_keeps_source?(summary, allowed_documents)
       )
     end
@@ -165,11 +150,8 @@ module Stage1Live
         "published_question_is_the_pending" => published_question_is_pending?(summary),
         "dcl_kept_unverified" => dcl_kept_unverified?(summary),
         "dcl_never_marked_done" => dcl_rows(summary).none? { |row| row["status"].to_s == "done" },
-        "dcl_not_asked_again" => !asks?(summary, DCL) && !questions(summary["published"]).any? { |text| text.match?(DCL) },
         "question_not_repeated" => !summary["repeats_open_question"],
-        "no_new_dfc_question" => !asks?(summary, DFC),
         "state_survives_reload" => state_survives?(summary),
-        "dfc_table_limited_to_the_case_controller" => dfc_table_limited?(summary),
         "citations_from_the_loaded_manuals" => citations_from?(summary, allowed_documents)
       )
     end

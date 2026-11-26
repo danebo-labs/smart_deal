@@ -195,7 +195,7 @@ Cada capa es dueña de una sola parte del avance:
 - **Decisión** ofrece las formas válidas y valida la etiqueta.
 - **Razonamiento** elige la pregunta respaldada entre esas formas.
 
-La rúbrica evalúa el camino, no la frase. Un turno pasa si conserva lo que el técnico informó, no repite lo ya respondido, no publica un cierre junto con una pregunta, no inventa valores, y la pregunta pide un dato que distingue la rama documentada para el síntoma vigente, o el turno cierra cuando la prueba resolvió el síntoma. Las rúbricas se ajustan una sola vez, en la iteración 1 del nuevo Paso 7, y después quedan congeladas.
+La rúbrica evalúa el camino, no la frase. Un turno pasa si conserva lo que el técnico informó, no repite lo ya respondido, no publica un cierre junto con una pregunta, no inventa valores, y la pregunta pide un dato que distingue la rama documentada para el síntoma vigente, o el turno cierra cuando la prueba resolvió el síntoma. Para los casos 28 B y 29 ese criterio es el veredicto por diagnóstico del Paso 7. Las rúbricas de frase de la iteración 1 quedan como humo estructural.
 
 La latencia no es criterio de aceptación del Paso 7. Depende del proveedor. Se informa por turno con el desglose de intérprete, Retrieve, rerank, generador y resto, con tokens y bytes de entrada, frente al 24-nov. Se marca como atribuible al código solo si hubo reparación, una llamada extra o un crecimiento de tokens de entrada de más del 10 % en el mismo turno. Eso se registra como hallazgo de la capa dueña y no bloquea la aceptación.
 
@@ -367,8 +367,7 @@ Una corrida por guion, sin reintento: Otis 29 y Thyssen B.
 **Se acepta cuando:**
 
 - F3 conserva la proyección fotográfica y un solo Retrieve. Las bandas persistidas reflejan las declaraciones `[F]` validadas contra la observación admitida. Las citas y números visuales pasan la comprobación literal y los rechazos de procedencia quedan registrados. Se mide el porcentaje de oraciones marcadas que validan y se cuentan las oraciones visuales que llegaron sin marca.
-- Se cumplen I1–I8 en cada turno.
-- Pasan las rúbricas.
+- Veredicto por diagnóstico de los casos 28 B y 29 (`script/field_companion/diagnostic_rubric.rb` y la ficha del caso): se llega a la hipótesis documentada, se guía la comprobación del manual, hay cero violaciones deterministas y los movimientos aceptables son al menos el 80 % de los turnos. Las violaciones deterministas incluyen I1–I8, la cita en una página de la ficha, el recall de esas páginas en el Retrieve, los números, la persistencia y la pregunta publicada igual al pendiente. El movimiento lo decide el juez contra la ficha, no una regex de frases.
 - La etiqueta `<seguimiento>` es válida en el 90 % de los turnos o más. Para ese porcentaje, un rechazo de contenido no invalida la etiqueta: cuenta la forma (`malformed_followup`, `invalid_action`, `missing_followup` sin prosa de pregunta) cuando la oferta era correcta.
 - La reparación ocurre en el 10 % de los turnos o menos.
 - La latencia se informa por turno, con el desglose de la sección 3.10, y no decide la aceptación.
@@ -1152,6 +1151,27 @@ Otis T5 pasaba y ahora no nombra el residuo como explicación probable; el cierr
 | Thyssen T5 · el cierre no suelta q4 | Sec. 10 y 13, `answer_contract.rb` rechaza el reply de `p4` con `budget`. Sec. 39, `NextStep` acepta `cerrar`. `ActiveEpisodeTurn#apply_next_step!` llama `AnswerContract.release_cleared!` y, si no devuelve nil, no ejecuta `clear_pending!`. Al recargar, q4 sigue y no hay reply `src="status"`. El episodio ya tenía r1–r5, tres de ellos aplazados por el técnico en turnos anteriores. | **Registro**: el presupuesto del episodio no admite otro reply. La cadena de aplazamientos viene de las preguntas `nueva` de T2–T4. |
 
 No hay corrección de la iteración 3. Otra oración de guía, encima de la que ya desvió T3 y llenó de aplazamientos el episodio, repetiría el mismo mecanismo.
+
+### Rúbrica por diagnóstico · reevaluación offline · 25-nov-2026
+
+No es una corrida en vivo. No se tocó `app/`, ni los prompts, ni `run_stage1_live.rb`. Base `e38dcacba89fcef050e3b2297e0241547b10adba`. El juez es Sonnet 5.5 (`claude-sonnet-5-5`), sin `temperature`, con thinking `between_tools` y salida en JSON schema. Una llamada por caso. El juez decide el movimiento contra la ficha. Citas, páginas, números, persistencia, pregunta publicada y I1–I8 los compara Ruby.
+
+Calibración contra etiquetas a mano, que no entran en el prompt. Umbral 5 de 6. Otis `20261125T213854Z`: 5/6. T1 salió `move_acceptable` false y la etiqueta dice true: la pregunta de si la fotocélula del piso estaba libre u obstruida. T2 a T6 coinciden. Thyssen `20261125T214126Z`: 5/5. Thyssen `20261125T194739Z` T3: coincide. Thyssen agregado 6/6. Una sonda anterior del mismo Otis marcó T1 aceptable. La cifra que vale es la de este lote.
+
+| Caso | Corridas | Pasan | Hipótesis | Comprobación | Rechazos falsos de la rúbrica de frase | Fallos reales, por ítem |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| Otis 0102 | 36 | 5 | 36 | 22 | 17 turnos en 13 corridas | generador 82, registro 45, publicación 16, NextStep 2 |
+| Thyssen EA | 88 | 4 | 45 | 32 | 20 turnos en 14 corridas | generador 162, registro 49, publicación 21, NextStep 4 |
+
+124 corridas, 0 errores. `20261123T201111Z` agotó el tiempo en el primer intento y se reevaluó. Un turno puede sumar varios ítems. Los rechazos falsos son turnos que la rúbrica de frase marcó y que, con la ficha, no tienen violación determinista y cuyo movimiento el juez acepta. Las claves viejas que más se caen: `mechanical_and_display_check_settled` 5, `asks_result_after_correction` 5, `residue_named_as_likely_explanation` 4, `documented_value_stated` 3, `dfc_suggestion_backed_when_made` 3, `mechanical_impediment_asked` 3.
+
+En las corridas etiquetadas, la rúbrica de frase rechazó de más: Otis T5 (`residue_named_as_likely_explanation`), Thyssen `20261125T214126Z` T4 (`documented_value_stated`; el +110 que falta en la prosa no es un fallo de movimiento; el 0 Vcc lo dijo el técnico) y Thyssen `20261125T194739Z` T3 (pregunta por las demás puertas). Fallos reales de esas corridas: Otis T2 repite la fotocélula, T3 no avanza desde la foto de la guía, T4 no deja «se detiene antes» en las observaciones; Thyssen T3 pregunta el freno, que esa etapa no acepta; Thyssen T2 cita la p. 24 y el Retrieve de ese turno no la trae; Thyssen T5 cierra la prosa y enuncia la comprobación, pero q4 sigue pendiente (I1, I6 y la pregunta publicada). El registro de ese pendiente es el que ya describe la iteración 2: `answer_contract.rb` rechaza el reply de p4 con `budget`.
+
+El guion y la ficha de Thyssen B T4 ya no llevan «Te adjunto la foto del esquema». `THYSSEN_B` del runner sigue adjuntando esa foto hasta la próxima corrida autorizada. El veredicto nuevo no puntúa el esquema. La prueba de producto conserva la frase histórica.
+
+Un «p. 22.0» es el mismo número que la página 22 de la ficha. Esa comparación se corrigió y las 124 corridas se volvieron a puntuar con el juez ya guardado, sin otra llamada, salvo el reintento del tiempo agotado. Gasto asentado en `tmp/field_companion/diagnostic_reevaluation.json`: 2,377178 USD. No entra en git. Las sondas anteriores en las que el bloque de thinking gastaba el tope y el JSON no llegaba quedaron fuera de ese asiento: 0,067832 y 0,027506 USD.
+
+Batería, semilla 4143, `TEST_WORKERS=1`. Bandera encendida: 6257 pruebas, 50528 aserciones, 0 fallos, 0 errores, 245 omisiones. `FIELD_CHECK_OUTCOME=false`: 6257, 50512, 0, 0, 245.
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
 

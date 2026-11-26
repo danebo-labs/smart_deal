@@ -639,6 +639,7 @@ module Rag
       return @episode if @decision&.decision == "meta"
 
       write_checks unless @perception.move == "unclear"
+      write_equipment_mentions
       @contract_at_entry = AnswerContract.active?(@episode)
       bind_documented_answer unless resolve_indicator_reply! || @contract_at_entry
       remember_referent_choice if remember_referent_choice?
@@ -827,13 +828,29 @@ module Rag
       elsif @perception.move == "answer_pending" && @perception.pending_resolution == "absent"
         @episode.write_fact!("fault_code", status: "absent_confirmed", source: "user", correlation_id: @correlation_id, at: @now.iso8601)
       end
-      @perception.identifiers.each do |item|
-        next unless durable_identifier?(item.value)
-        next if identifier_repeats_check_result?(item.value)
+      @perception.identifiers.each { |item| remember_identifier(item.value) }
+    end
 
-        @episode.delete_rejected!("identifier", item.value)
-        @episode.append_identifier!(item.value, correlation_id: @correlation_id, source: "user")
+    # A designator the technician named, even as a mention, is the equipment
+    # token. An unindexed sentence is the first thing the byte budget drops.
+    def write_equipment_mentions
+      return unless @perception.respond_to?(:identities) && @perception.identities
+
+      @perception.mentions.each do |item|
+        value = item.value.to_s.squish
+        value = item.span.to_s.squish if value.blank?
+        next unless designator_token?(value)
+
+        remember_identifier(value)
       end
+    end
+
+    def remember_identifier(value)
+      return unless durable_identifier?(value)
+      return if identifier_repeats_check_result?(value)
+
+      @episode.delete_rejected!("identifier", value)
+      @episode.append_identifier!(value, correlation_id: @correlation_id, source: "user")
     end
 
     def identifier_repeats_check_result?(value)

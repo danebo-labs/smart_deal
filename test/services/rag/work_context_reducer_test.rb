@@ -691,6 +691,53 @@ class Rag::WorkContextReducerTest < ActiveSupport::TestCase
     ENV["FIELD_CHECK_OUTCOME"] = previous
   end
 
+  test "a mentioned equipment designator stays when bounded context is dropped" do
+    episode = open_episode
+    perception = Rag::TurnPerception::Result.new(
+      valid: true,
+      move: "report",
+      observations: [ "la hoja no termina de cerrar" ],
+      identities: %w[AX1 BX2 ZX3].map { |span|
+        Rag::TurnPerception::Identity.new(
+          span: span, act: "mention", kind: "mention", slot: nil, value: span, source: nil, manufacturer: nil
+        )
+      } + [
+        Rag::TurnPerception::Identity.new(
+          span: "puerta", act: "mention", kind: "mention", slot: nil, value: "puerta", source: nil, manufacturer: nil
+        )
+      ],
+      checks: [],
+      adjustments: [],
+      field_rejections: [],
+      ambiguities: [],
+      correction: Rag::ObservationCorrection.none
+    )
+    decision = Struct.new(:decision, :pending_question) { def performs_retrieval? = true }.new("ready", nil)
+    Rag::WorkContextReducer.apply!(
+      episode: episode, perception: perception, decision: decision,
+      turn: "AX1 con BX2 y ZX3, la hoja no termina de cerrar", correlation_id: "seed", now: @now
+    )
+
+    assert_equal %w[AX1 BX2 ZX3], episode.identifiers.pluck("value")
+
+    episode.append_identifier!("marco", correlation_id: "seed")
+    # Size the reply so that, once excerpts, checks, conflicts and observations
+    # are gone, the payload is still over the cap by less than one designator.
+    # The non-designator is what yields.
+    skeleton = episode.serial_hash.compact
+    skeleton.delete("excerpts")
+    skeleton.delete("checks")
+    skeleton.delete("observations")
+    skeleton["conflicts"] = []
+    skeleton["replies"] = [ { "id" => "r1", "text" => "" } ]
+    overflow = Rag::ActiveEpisode::MAX_BYTES - JSON.generate(skeleton).bytesize
+    episode.replies = [ { "id" => "r1", "text" => "x" * (overflow + 40) } ]
+    stored = episode.to_h
+
+    assert_equal %w[AX1 BX2 ZX3], stored["identifiers"].pluck("value")
+    assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode::MAX_BYTES
+  end
+
   private
 
   def settle(episode, raw, turn)

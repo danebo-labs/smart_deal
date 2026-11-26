@@ -63,13 +63,14 @@ module Rag
         return finish("meta", outside_discovery: false, owns_query: false, clarification: I18n.t("rag.meta_continue", locale: @locale), capture: true, condition: "move_meta")
       end
       if unresolved_referent?
+        text = I18n.t("rag.clarify_referent", locale: @locale)
         return finish(
           "clarify_first",
           outside_discovery: false,
           owns_query: false,
-          clarification: I18n.t("rag.clarify_referent", locale: @locale),
+          clarification: text,
           pending_subject: "referent",
-          pending_question: @previous.pending_question,
+          pending_question: published_pending(@previous.pending_question, text),
           capture: true,
           condition: "referent_unresolved"
         )
@@ -217,13 +218,14 @@ module Rag
       type = question.is_a?(Hash) ? question["type"].to_s : ""
       return nil unless PendingQuestion::CONVERSATIONAL_TYPES.include?(type)
 
+      text = I18n.t("rag.clarify_#{type}", locale: @locale)
       finish(
         "clarify_first",
         outside_discovery: false,
         owns_query: false,
-        clarification: I18n.t("rag.clarify_#{type}", locale: @locale),
+        clarification: text,
         pending_subject: type,
-        pending_question: question,
+        pending_question: published_pending(question, text),
         fallback: true,
         capture: true,
         condition: "fallback_conversational_pending"
@@ -231,9 +233,18 @@ module Rag
     end
 
     def conversational_pending(target)
-      question = { "type" => target }
+      text = I18n.t("rag.clarify_#{target}", locale: @locale)
+      question = published_pending({ "type" => target }, text)
       carry = conversational_carry
       question["carry"] = carry if carry.any?
+      question
+    end
+
+    # The question published for a conversational pending is the pending.
+    # A type without that text cannot match the line the technician saw.
+    def published_pending(pending, text)
+      question = pending.is_a?(Hash) ? pending.deep_dup : {}
+      question["question"] = text if question["question"].to_s.strip.empty?
       question
     end
 

@@ -106,7 +106,24 @@ class Rag::RoutePolicyTest < ActiveSupport::TestCase
     assert_nil decision.retrieval_query
     assert_equal "¿A qué equipo o elemento te refieres?", decision.clarification
     assert_equal "referent", decision.pending_question["type"]
+    assert_equal decision.clarification, decision.pending_question["question"]
     assert_equal [ 4 ], decision.focus_document_ids
+  end
+
+  test "an unclear referent stores the question it publishes" do
+    decision = Rag::RoutePolicy.call(
+      previous: open_episode,
+      perception: perception("unclear", target: "referent"),
+      focus_count: 1,
+      locale: :es,
+      turn: "puede ser cualquiera"
+    )
+
+    assert_equal "clarify_first", decision.decision
+    assert_equal decision.clarification, decision.pending_question["question"]
+    stored = Rag::PendingQuestion.coerce_stored(decision.pending_question)
+    assert_equal decision.clarification, stored["question"]
+    assert_equal stored["question"], Rag::PendingQuestion.question_in(decision.clarification, locale: :es)
   end
 
   test "fallback on a correction target repeats that question and keeps carry" do

@@ -741,7 +741,22 @@ module Rag
       identifiers = payload["identifiers"]
       return unless identifiers.is_a?(Array)
 
-      identifiers.shift while identifiers.any? && json_bytes(payload) > MAX_BYTES
+      # A designator the technician stated stays. Other identifiers, and the
+      # fields dropped above, are the bounded context that yields first.
+      movable = identifiers.reject { |row| self.class.equipment_identifier?(row["value"]) }
+      movable.each do |row|
+        break if json_bytes(payload) <= MAX_BYTES
+
+        index = identifiers.index(row)
+        identifiers.delete_at(index) if index
+      end
+    end
+
+    def self.equipment_identifier?(value)
+      tokens = value.to_s.scan(/[\p{L}\d][\p{L}\d\-]*/)
+      return false if tokens.empty? || tokens.any? { |token| token.match?(/\A\d+\z/) }
+
+      TechnicalReferentResolver.designator_only?(value)
     end
 
     def json_bytes(payload)

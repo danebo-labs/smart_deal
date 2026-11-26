@@ -1359,6 +1359,9 @@ module Rag
           next
         end
 
+        paired = paired_manufacturer(item, assertions)
+        identities << paired if paired
+
         found = draft[index] || remainder_identity(item, context)
         if found.is_a?(Ambiguity)
           ambiguities << found
@@ -1413,6 +1416,42 @@ module Rag
       return false unless fact.is_a?(Hash) && fact["value"].present?
 
       FollowupQueryRewriter.normalize_label(fact["value"]) == FollowupQueryRewriter.normalize_label(brand)
+    end
+
+    # The brand and the designator arrived as two asserts. The brand token
+    # sits inside a longer span, so the exact-brand path does not see it.
+    # The manufacturer is known only when that designator belongs to the brand.
+    def paired_manufacturer(item, assertions)
+      return nil unless item["act"] == "assert"
+      return nil if lookup_brand(item["span"])&.status == :exact
+
+      brand = asserted_brand(item["span"])
+      return nil unless brand
+      return nil unless assertions.any? { |other|
+        other["act"] == "assert" && !other.equal?(item) && designator_of_brand?(other["span"], brand)
+      }
+
+      fact(item["span"], "assert", "manufacturer", brand, declared_source(item["span"], brand), brand)
+    end
+
+    def asserted_brand(span)
+      brands = span.to_s.squish.split(/\s+/).filter_map { |token|
+        match = lookup_brand(token)
+        match.manufacturer if match&.status == :exact
+      }
+      brands = brands.uniq { |brand| FollowupQueryRewriter.normalize_label(brand) }
+      return nil unless brands.one?
+
+      brands.first
+    end
+
+    def designator_of_brand?(span, brand)
+      match = lookup_designator(span)
+      return false unless match&.status == :exact
+
+      label = FollowupQueryRewriter.normalize_label(brand)
+      owner = match.manufacturer.presence || @catalog&.sole_confirmed_brand(span, viewer_account: @viewer_account)
+      owner.present? && FollowupQueryRewriter.normalize_label(owner) == label
     end
 
     def lookup_compound(span)

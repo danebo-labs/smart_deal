@@ -2114,18 +2114,38 @@ documents:
   document_id: 9437fc07-4430-4c61-80cb-3dd7b6bc69ae
   s3_key: bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123).pdf
   display_name: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)
-  brands: []
-  designators: []
+  brands:
+  - Otis
+  designators:
+  - value: OTIS 2000
+    type: model
+  - value: LCB_II
+    type: controller
   generic: false
-  confirmed: false
+  confirmed: true
+  role: equipment
+  evidence_page: 44
+  evidence_text: Manual de Ayuda - OTIS 2000. Página 14/20.
 - account_id: '3'
   document_id: 8ef7b20c-b73a-4da9-a920-bdc34fb60747
   s3_key: bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf
   display_name: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)
-  brands: []
-  designators: []
+  brands:
+  - Otis
+  designators:
+  - value: GeN2 Comfort
+    type: model
+  - value: GECB
+    type: controller
+  - value: GeN2 Premier
+    type: model
+  - value: TCBC
+    type: controller
   generic: false
-  confirmed: false
+  confirmed: true
+  role: equipment
+  evidence_page: 84
+  evidence_text: Tabla de mensajes intermitentes del control OTIS GeN2 Premier (Manual de Ayuda, Página 13/38, F.Emisión Abril 2006).
 - account_id: '3'
   document_id: c72f88e4-09bb-499f-a18b-8a0fd49b3a2f
   s3_key: bulk_uploads/3/2026-08-24/MMR (p38-74).pdf

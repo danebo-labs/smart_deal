@@ -270,7 +270,9 @@ class Rag::PhotoQuestionAnswerServiceTest < ActiveSupport::TestCase
 
     build_service(question: "Que muestra el GECB?").call
 
-    assert_equal "Que muestra el GECB?", captured[:question]
+    # The designator is already in the question, so it is not repeated. Its
+    # confirmed brand is still added to the retrieval query.
+    assert_equal "Que muestra el GECB? Otis", captured[:question]
   end
 
   test "without an account, the anchor is skipped and the resolver is never called" do

@@ -110,6 +110,23 @@ module Rag
       chosen.first
     end
 
+    # One brand across the confirmed entries that list this designator.
+    # Two brands, or none, return nil. The caller still has to see the brand
+    # in the technician's own words before it becomes a known manufacturer.
+    def sole_confirmed_brand(token, viewer_account: nil)
+      norm = designator_label(token)
+      return nil if norm.blank?
+
+      rows = visible_rows(
+        designator_rows.select { |row| row[:norm] == norm && row[:entry].confirmed },
+        viewer_account
+      )
+      brands = rows.flat_map { |row| Array(row[:entry].brands) }.compact_blank.uniq { |brand| brand.downcase }
+      return nil unless brands.one?
+
+      brands.first
+    end
+
     # Exact brand only. No prefix and no fuzzy match. One canonical brand
     # (downcase) is one manufacturer. Two canonical strings are ambiguous.
     def resolve_brand(token, viewer_account: nil)

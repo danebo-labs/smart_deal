@@ -2247,6 +2247,61 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
     previous.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = previous
   end
 
+  test "a brand inside a longer span and its designator become the manufacturer" do
+    turn = "Estoy con MONARCH caja y NICE3000"
+    result = perceive(report([
+      assert_span("MONARCH caja", "equipment_model"),
+      assert_span("NICE3000", "model_or_controller")
+    ]), turn)
+
+    manufacturer = result.facts.find { |item| item.slot == "manufacturer" && item.act == "assert" }
+    assert_equal "MONARCH", manufacturer.value
+    assert_equal "user", manufacturer.source
+    assert result.facts.any? { |item| item.slot == "controller" && item.value == "NICE3000" }
+  end
+
+  test "a designator without a type still names its brand when the turn says that brand" do
+    catalog = equipment_catalog([
+      equipment_row(brand: "Nadir", designators: [ "ZX9" ], display_name: "Manual ZX9")
+    ])
+    turn = "Equipo Nadir caja con ZX9"
+    result = perceive_with(catalog, report([
+      assert_span("Nadir caja"),
+      assert_span("ZX9")
+    ]), turn)
+
+    manufacturer = result.facts.find { |item| item.slot == "manufacturer" && item.act == "assert" }
+    assert_equal "Nadir", manufacturer.value
+    assert_equal "user", manufacturer.source
+  end
+
+  test "a designator of another brand does not become this manufacturer" do
+    catalog = equipment_catalog([
+      equipment_row(brand: "Nadir", designators: [ "ZX9" ], display_name: "Manual ZX9")
+    ])
+    turn = "Equipo Otro caja con ZX9"
+    result = perceive_with(catalog, report([
+      assert_span("Otro caja"),
+      assert_span("ZX9")
+    ]), turn)
+
+    assert result.facts.none? { |item| item.slot == "manufacturer" }
+  end
+
+  test "a designator confirmed for two brands does not name a manufacturer" do
+    catalog = equipment_catalog([
+      equipment_row(brand: "Nadir", designators: [ "ZX9" ], display_name: "Manual ZX9"),
+      equipment_row(brand: "Pylon", designators: [ "ZX9" ], display_name: "Manual Pylon ZX9")
+    ])
+    turn = "Equipo Nadir caja con ZX9"
+    result = perceive_with(catalog, report([
+      assert_span("Nadir caja"),
+      assert_span("ZX9")
+    ]), turn)
+
+    assert result.facts.none? { |item| item.slot == "manufacturer" }
+  end
+
   def perceive(raw, turn, episode: Rag::ActiveEpisode.new, viewer: @owner)
     Rag::TurnPerception.build(
       raw, turn: turn, episode: episode, catalog: @catalog, viewer_account: viewer

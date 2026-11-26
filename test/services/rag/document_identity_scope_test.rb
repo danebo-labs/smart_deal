@@ -3247,6 +3247,25 @@ class Rag::DocumentIdentityScopeTest < ActiveSupport::TestCase
     end
   end
 
+  test "a named designator keeps its manual and leaves a different manual as reference" do
+    identity = Rag::EquipmentIdentity.new(
+      manufacturer: "Nadir",
+      needles: [ "Nadir", "ZX9" ],
+      facts: [
+        { "slot" => "manufacturer", "value" => "Nadir", "source" => "user", "correlation_id" => "turn:1" },
+        { "slot" => "identifier", "value" => "ZX9", "source" => "user", "correlation_id" => "turn:1" }
+      ]
+    )
+    own = chunk("zx9", "procedimiento propio", canonical_name: "Manual ZX9")
+    foreign = chunk("ajeno", "procedimiento ajeno", canonical_name: "Manual AJENO")
+    result = Rag::DocumentIdentityScope.apply([ own, foreign ], identity)
+
+    assert_equal "THIS JOB'S EQUIPMENT: Manual ZX9", result.labels[0]
+    assert_equal "REFERENCE ONLY — OTHER EQUIPMENT: Manual AJENO", result.labels[1]
+    assert_includes result.chunks[0][:content], "procedimiento propio"
+    assert_not_includes result.chunks[1][:content], "procedimiento ajeno"
+  end
+
   def chunk(document_id, content, account_id: "1", canonical_name: document_id, page: 1,
             section_identity: nil, original_filename: nil, aliases: nil)
     metadata = {

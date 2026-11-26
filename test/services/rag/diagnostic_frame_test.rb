@@ -17,6 +17,19 @@ class Rag::DiagnosticFrameTest < ActiveSupport::TestCase
     @flag.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = @flag
   end
 
+  test "an empty marco keeps the frame already stored" do
+    episode = open_episode
+    episode.frame = { "equip" => "unknown", "stage" => "identificacion", "cands" => [ { "uri" => URI, "page" => 12, "row" => 0 } ] }
+    kept = episode.frame.deep_dup
+
+    consume_text(episode, source(URI, BODY), "")
+    assert_equal kept, episode.frame
+
+    consume_text(episode, source(URI, BODY), "stage identificacion")
+    assert_equal kept, episode.frame
+    assert_empty Rag::DiagnosticFrame.rejections
+  end
+
   test "a candidate line may repeat the row after the index" do
     episode = open_episode
     frame = consume(episode, source(URI, BODY), "cand 1 0 | AX1 abierto")

@@ -10,6 +10,8 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     assert_not_includes prompt.user, 'accion="repetir"'
     assert_includes prompt.user, "si no corresponde ninguna, no escribas la etiqueta"
     assert_includes prompt.user, "Escribe el marco antes del seguimiento."
+    assert_includes prompt.user, "incluye una línea cand o fijar"
+    assert_not_includes prompt.user, "déjalo vacío"
     assert_not_includes prompt.user, "o ninguno"
   end
 

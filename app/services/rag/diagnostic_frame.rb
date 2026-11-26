@@ -47,6 +47,9 @@ module Rag
         note("row_index")
         return body
       end
+      unless commands.any? { |command| %i[cand fijar rama].include?(command[0]) }
+        return body
+      end
 
       built = build(episode, commands, chunks, diagnosis, correlation_id)
       return body if built.nil?

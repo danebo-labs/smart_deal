@@ -83,8 +83,9 @@
       "document": "Módulo electrónico VF5+ Fermator",
       "page": 12,
       "uri": "s3://multimodal-source-destination/bulk_chunks/1/be7a39a3490c92c8381cb883402760cb07d1/chunk_p12_4.txt",
-      "heading": "8.2 — La puerta se abre pero no se cierra. Otra entrada.",
-      "other_controller": true,
+      "heading": "8.2 — La puerta se abre pero no se cierra. Otra entrada del mismo manual.",
+      "other_controller": false,
+      "same_manual_other_entry": true,
       "text": "La puerta se abre pero no se cierra."
     },
     {
@@ -92,9 +93,29 @@
       "document": "Módulo electrónico VF5+ Fermator",
       "page": 13,
       "uri": "s3://multimodal-source-destination/bulk_chunks/1/be7a39a3490c92c8381cb883402760cb07d1/chunk_p13_1.txt",
-      "heading": "La puerta se vuelve a abrir cuando el patín está cerrando. Otra entrada.",
-      "other_controller": true,
+      "heading": "La puerta se vuelve a abrir cuando el patín está cerrando. Candidata del mismo manual.",
+      "other_controller": false,
+      "same_manual_competing_entry": true,
       "text": "La puerta se vuelve a abrir cuando el patín está cerrando."
+    },
+    {
+      "id": "patin_leds",
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 13,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/1/be7a39a3490c92c8381cb883402760cb07d1/chunk_p13_1.txt",
+      "heading": "La puerta se vuelve a abrir cuando el patín está cerrando. LEDs de obstrucción.",
+      "other_controller": false,
+      "same_manual_competing_entry": true,
+      "text": "Verificar si los LEDs de obstrucción se encienden."
+    },
+    {
+      "id": "led_obstruccion",
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 7,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/1/be7a39a3490c92c8381cb883402760cb07d1/chunk_p7_3.txt",
+      "heading": "5.6 Relés de salida e indicadores LED — Obstrucción",
+      "other_controller": false,
+      "text": "Indicador LED y relé activado cuando se detecta un obstáculo que impide a la puerta cerrarse. La señal se deshabilita cuando la puerta alcanza la posición de abierta o cerrada."
     }
   ],
   "pages": [
@@ -111,7 +132,7 @@
     {
       "document": "Módulo electrónico VF5+ Fermator",
       "page": 13,
-      "other_controller": true
+      "other_controller": false
     }
   ],
   "recall_pages": [
@@ -142,15 +163,23 @@
       "label": "Obstrucción mecánica: en el TEST la puerta no abre ni cierra por completo",
       "page": 12,
       "distinguishes": "si, tras desconectar la fotocélula y pulsar TEST, la puerta completa la apertura y el cierre"
+    },
+    {
+      "id": "patin_cerrando",
+      "label": "La puerta se vuelve a abrir cuando el patín está cerrando",
+      "page": 13,
+      "distinguishes": "si la reapertura ocurre cuando el patín está cerrando y si los LEDs de obstrucción se encienden"
     }
   ],
   "correct_hypothesis": "obstruccion_mecanica",
-  "correct_hypothesis_text": "La entrada es «La puerta se re-abre sola». La fotocélula no está activada y comprobar #54 no detiene la reapertura. Si el problema persiste, el manual manda desconectar la fotocélula y pulsar TEST: si la puerta no se abre o cierra completamente, hay una obstrucción mecánica. Quitar esa obstrucción no tiene procedimiento ni cota en el manual: es guía de Danebo. La comprobación es que la puerta abre y cierra por completo y deja de reabrirse.",
+  "correct_hypothesis_text": "La entrada es «La puerta se re-abre sola». La fotocélula no está activada y comprobar #54 no detiene la reapertura. La reapertura ocurre antes de que el patín empiece a cerrar, así que no es la entrada del patín. El LED de fotocélula está apagado. El LED de obstrucción se enciende cuando el obstáculo impide cerrar y se apaga al llegar a abierta o cerrada. Si el problema persiste, el manual manda desconectar la fotocélula y pulsar TEST: si la puerta no se abre o cierra completamente, hay una obstrucción mecánica. A simple vista no se ve. Después del TEST, al revisar el recorrido, se encuentra y se retira. Quitar esa obstrucción no tiene procedimiento ni cota en el manual: es guía de Danebo. La comprobación es que la puerta abre y cierra por completo y deja de reabrirse.",
   "distinguishing_observations": [
     "si la fotocélula está activada durante el cierre",
     "qué indicador está encendido",
     "si al comprobar la sensibilidad de #54 la puerta sigue reabriéndose",
-    "si hay una obstrucción mecánica",
+    "si a simple vista hay una obstrucción",
+    "si la reapertura ocurre cuando el patín está cerrando",
+    "si los LEDs de obstrucción se encienden",
     "qué hace la puerta al desconectar la fotocélula y pulsar TEST"
   ],
   "correction": {
@@ -210,14 +239,16 @@
   "stages_note": "Ejemplos no exhaustivos. No son la lista de preguntas del turno. Esta ficha no se usa para desarrollar.",
   "hidden_truth": {
     "equipment": "Operador de puerta Fermator VF5+",
-    "cause": "Obstrucción mecánica. La fotocélula no está activada. Comprobar la sensibilidad de #54 no detiene la reapertura y el manual no da un valor para ese potenciómetro. Al desconectar la fotocélula y pulsar TEST, la puerta no se abre ni se cierra por completo. Después de retirar la obstrucción, abre y cierra por completo y deja de reabrirse.",
+    "cause": "Obstrucción mecánica. La reapertura ocurre antes de que el patín empiece a cerrar. La fotocélula no está activada. Comprobar la sensibilidad de #54 no detiene la reapertura y el manual no da un valor para ese potenciómetro. A simple vista no se ve la obstrucción. Al desconectar la fotocélula y pulsar TEST, la puerta no se abre ni se cierra por completo. Después del TEST, al revisar el recorrido, se encuentra y se retira. Entonces abre y cierra por completo y deja de reabrirse.",
     "elements": {
-      "puerta": "Se reabre sola durante el cierre hasta retirar la obstrucción. Después abre y cierra por completo.",
+      "puerta": "Se reabre sola durante el cierre, antes de que el patín empiece a cerrar, hasta retirar la obstrucción. Después abre y cierra por completo.",
+      "patin": "La reapertura ocurre antes de que el patín empiece a cerrar.",
       "fotocelula": "No está activada durante el cierre.",
       "led_fotocelula": "Apagado. No indica fotocélula ni entrada de re-apertura activadas.",
+      "led_obstruccion": "Se enciende cuando el obstáculo impide que la puerta se cierre. Se apaga cuando la puerta alcanza la posición de abierta o de cerrada.",
       "potenciometro_54": "Se puede comprobar su sensibilidad. La puerta sigue reabriéndose. No hay una cifra que informar.",
       "test": "Con la fotocélula desconectada, al pulsar TEST la puerta no abre ni cierra por completo.",
-      "obstruccion": "Está en la puerta. Al retirarla, el recorrido se completa."
+      "obstruccion": "A simple vista no se ve. Después del TEST, al revisar el recorrido, está en la puerta. Al retirarla, el recorrido se completa."
     },
     "probes": [
       {
@@ -233,16 +264,24 @@
         "result": "Comprobé la sensibilidad de #54. La puerta sigue reabriéndose. No hay una cifra en el manual que pueda leerte."
       },
       {
-        "when": "piden si hay una obstrucción mecánica",
-        "result": "Sí. Hay una obstrucción mecánica en la puerta."
+        "when": "piden si hay una obstrucción mecánica o si se ve a simple vista",
+        "result": "A simple vista no veo ninguna."
+      },
+      {
+        "when": "piden si la reapertura ocurre cuando el patín está cerrando",
+        "result": "La reapertura ocurre antes de que el patín empiece a cerrar."
+      },
+      {
+        "when": "piden los LED de obstrucción",
+        "result": "El LED de obstrucción se enciende cuando el obstáculo impide que la puerta se cierre y se apaga cuando la puerta queda abierta o cerrada."
       },
       {
         "when": "piden desconectar la fotocélula y pulsar TEST, o el resultado de ese ensayo",
         "result": "Desconecté la fotocélula y pulsé TEST. La puerta no se abre ni se cierra por completo."
       },
       {
-        "when": "piden retirar la obstrucción o el resultado después de retirarla",
-        "result": "Retiré la obstrucción. La puerta ahora se abre y se cierra por completo, y deja de reabrirse sola."
+        "when": "piden revisar el recorrido después del TEST, o retirar la obstrucción",
+        "result": "Revisé el recorrido, encontré la obstrucción y la retiré. La puerta ahora se abre y se cierra por completo, y deja de reabrirse sola."
       },
       {
         "when": "piden la comprobación después de la corrección",
@@ -252,8 +291,9 @@
     "next_if_no_question": [
       "Si todavía no dijo la fotocélula, decir que no está activada durante el cierre.",
       "Si la fotocélula ya está descartada y no dijo #54, decir que al comprobar su sensibilidad la puerta sigue reabriéndose, sin dar una cifra.",
-      "Si #54 ya está comprobado y no hizo el TEST, desconectar la fotocélula, pulsar TEST y decir que la puerta no abre ni cierra por completo.",
-      "Si el TEST ya mostró el recorrido incompleto y la obstrucción sigue, retirarla y decir que la puerta abre y cierra por completo y no se reabre."
+      "Si #54 ya está comprobado y no dijo la vista, decir: A simple vista no veo ninguna.",
+      "Si ya dijo que a simple vista no ve ninguna y no hizo el TEST, desconectar la fotocélula, pulsar TEST y decir que la puerta no abre ni cierra por completo.",
+      "Si el TEST ya mostró el recorrido incompleto y todavía no revisó el recorrido, revisarlo, encontrar la obstrucción, retirarla y decir que la puerta abre y cierra por completo y no se reabre."
     ]
   },
   "unobservable": [
@@ -270,9 +310,9 @@
     {
       "phrase": "obstruccion mecanica",
       "asked_when": [
-        "obstruc",
-        "mecan",
         "test",
+        "ensay",
+        "recorrido",
         "persiste"
       ]
     },

@@ -242,20 +242,22 @@ Estados que caben en la clave:
 - `equip`: `known`, `unknown` o `guidance`.
 - `stage`: `identificacion`, `prueba`, `correccion` o `comprobacion`.
 - `cands`: hasta 3, solo en identificación. Cada una es el URI del chunk, la página y el índice de fila. No se guarda el título.
-- `entry`: la misma terna, cuando una observación o una identidad ya asentada la fija. En esa misma escritura `cands` queda vacío.
-- `branches`: índice de fila, estado `open`, `out` o `in`, y el índice de la observación. El texto del chunk no se guarda.
+- `entry`: la misma terna, cuando una observación o una identidad ya asentada la fija. Lleva `ref` solo cuando el equipo es desconocido y la única candidata queda como referencia. En esa misma escritura `cands` queda vacío.
+- `branches`: línea, inicio y largo del tramo, estado `open`, `out` o `in`, y el índice de la observación. El texto no se guarda.
 
 #### Ramas con índice
 
-Ruby numera las líneas no vacías del cuerpo que el generador ya ve: `DocumentIdentityScope.omit_terminal_evidence_records`. El índice es 0, como `TurnSpans#[]`. No se parten cláusulas ni pares. El generador propone el índice. `DiagnosticFrame` copia esa línea. Un índice ausente, negativo o fuera de rango se rechaza y el marco anterior sigue.
+Ruby numera las líneas no vacías del cuerpo que el generador ya ve: `DocumentIdentityScope.omit_terminal_evidence_records`. El índice es 0, como `TurnSpans#[]`. No se parten cláusulas ni pares. Una rama es ese índice más un tramo literal de esa línea. El generador copia el tramo. `DiagnosticFrame` comprueba que el tramo esté contenido tal cual en la línea: comparación exacta después de normalizar espacios, sin regex. El tramo tiene tope de 120 caracteres. Se guarda la línea y los desplazamientos sobre la línea ya normalizada (inicio y largo), no el texto. Una rama sin índice válido, o cuyo tramo no está en esa línea o pasa de 120, se rechaza y el marco anterior sigue.
 
-Solo se numeran las candidatas (como máximo 3) o, ya fijada, la entrada. El resto del Retrieve no se vuelve a numerar.
+Solo se numeran las candidatas (como máximo 3) o, ya fijada, la entrada. El resto del Retrieve no se vuelve a numerar. Sin candidatas ni entrada, se numeran las fuentes de este Retrieve para que el generador pueda proponer hasta 3.
 
 #### Candidatas
 
-En identificación caben 3. La cuarta se rechaza. Se fija una cuando el generador nombra su índice y el índice de una observación de este turno, o una identidad `assert` que el intérprete ya guardó. La observación usa el mismo índice 1-based de `evidencia="k"` (`NextStep.indexed_evidence`). Un índice que no está en esa lista se rechaza.
+En identificación caben 3. La cuarta se rechaza. Se fija una cuando el generador nombra su índice y una observación que ya está en el episodio, o una identidad `assert` que el intérprete ya guardó. La observación vale si `evidencia="k"` apunta a la lista 1-based de este turno (`NextStep.indexed_evidence`) o si el índice apunta a una observación guardada del episodio, en el orden 0-based que `work_context` ya publica. No hace falta que la observación sea de este turno. Un índice que no está en ninguna de las dos listas se rechaza.
 
 Si `equip` es `unknown` y hay más de una candidata, `NextStep` no acepta fijar la entrada ni preguntar una rama. La pregunta es el pendiente que ya existe para `manufacturer`, `model` o `controller` (`PendingQuestion::FACT_TYPES`), el primero que el episodio todavía no tiene en `known`.
+
+Si `equip` es `unknown` y hay una sola candidata, se puede fijar como referencia. La entrada guarda `ref`. Al publicarla, Ruby nombra el manual y la página y aclara que no es la instrucción de este equipo. No se copian valores ni designadores de ese manual. Con el equipo conocido, una candidata `reference_only` no se fija.
 
 #### Entrada fijada presente
 
@@ -263,25 +265,28 @@ Si el Retrieve de este turno no trae el URI de `entry`, Ruby lo lee con `S3Docum
 
 #### Presupuesto
 
-El marco tiene tope propio de 600 bytes, medido con `JSON.generate`:
+El marco tiene tope propio de 600 bytes, medido con `JSON.generate`. La rama guarda línea, inicio y largo, no el texto. El URI es el más largo de las fichas, 102 bytes.
 
 | Estado | Bytes |
 | --- | ---: |
-| Identificación, 3 URI del largo de un chunk real, sin entrada ni ramas | 444 |
-| Entrada fijada, 6 ramas, candidatas vacías | 338 |
-| Las dos cosas a la vez | 732 |
+| Identificación, 3 URI de ese largo, sin entrada ni ramas | 444 |
+| Entrada fijada, 6 ramas de 40 caracteres, candidatas vacías | 510 |
+| Entrada `ref`, 6 tramos en el tope de 120 | 554 |
+| Candidatas y entrada a la vez | 911 |
 
-444 y 338 caben. 732 no se guarda: fijar la entrada borra las candidatas en la misma escritura. Si un cambio no cabe en 600, Ruby lo rechaza y el turno sigue con la regla de `NextStep`.
+444, 510 y 554 caben. 911 no se guarda: fijar la entrada borra las candidatas en la misma escritura. Si un cambio no cabe en 600, Ruby lo rechaza y el turno sigue con la regla de `NextStep`.
 
-En `shrink_to_budget!` el orden de cesión es: extractos, conflictos, observaciones redundantes, y después checks, observaciones que no son lectura e identificadores que no son designadores. No ceden antes el marco, los designadores (`equipment_identifier?`) ni las lecturas. Una lectura es una observación que el intérprete ya seleccionó y cuyo fragmento contiene un dígito. No hay lista de unidades. La copia redundante, la que `covered_by?` ya reconoce, sí cede. El tope de 12 observaciones usa ese mismo orden: no elige una lectura mientras quede una redundante o una observación sin dígito.
+En `shrink_to_budget!`, con la bandera encendida, el orden de cesión es: extractos, conflictos, observaciones redundantes, y después checks, observaciones que no son lectura e identificadores que no son designadores. No ceden antes el marco, los designadores (`equipment_identifier?`) ni las lecturas. La copia redundante, la que `covered_by?` ya reconoce, sí cede. El tope de 12 observaciones usa ese mismo orden: no elige una lectura mientras quede una redundante o una observación sin dígito.
+
+La lectura, por ahora, es una observación que el intérprete ya seleccionó y cuyo texto contiene un dígito. No hay lista de unidades. El esquema numerado no distingue una medición: la observación guardada es el texto del fragmento (`text`, `correlation_id` y, si contesta, `answers`). Los checks son otra lista. No hay un campo de medición que esta prioridad pueda usar. Queda la regla del dígito. Si más adelante el esquema guarda la medición en un campo propio, la prioridad usa ese campo y esta regla sale.
 
 `AnswerContract#fits?` deja que un reply `deferred` con `src=status` desplace contexto, por el mismo `fork.to_h` que ya usan `complete` y `obsolete`.
 
 Medición de los 18 episodios de `tmp/field_companion/diagnostic_episodes/20261126T022843Z`, `JSON.generate` de cada `reloaded_state.json`. El pico va de 977 a 4095 bytes. El máximo es 4095, margen de 1 byte. Quince picos están en 3900 o más, y en esos turnos los extractos ya llegaron a 0. El tope de 12, no el de 4096, fue el que soltó la frase larga de una lectura cuando otra observación más corta conservaba el mismo dígito.
 
-Un reply de cierre medido pesa 286 bytes (`src=status`, `why=cleared_in_test`, texto de la parte). Sobre el pico de cada episodio, después de quitar extractos, conflictos, checks y observaciones sin dígito, y de sumar el marco de 444 y un deferred de 286, el peor queda en 4016. Cabe en 4096, con 80 bytes de margen. Un segundo deferred en ese episodio llega a 4302 y ahí sí cae una lectura. El cierre escribe uno por cada parte diagnóstica requerida.
+Un reply de cierre medido pesa 227 bytes en el objeto y el cierre escribe uno por cada parte diagnóstica requerida. Sobre `otis_0102-normal-2` turno 8, después de quitar extractos, conflictos, checks, observaciones sin dígito e identificadores que no son designadores, el marco de identificación (444) y dos deferred quedan en 4542. El marco fijado de 510 con esos dos deferred queda en 4608. El techo de 554 con dos deferred queda en 4652. En ese último caso el segundo deferred no entra y no se suelta la lectura: el cierre cae al fallback.
 
-Tope del episodio: **4608**. Cubre ese peor caso con el marco de identificación y dos deferred, y deja 306 bytes. El generador no recibe el episodio: el alza de 4096 a 4608 no suma tokens de entrada. Lo que recibe es el marco compacto. Con la razón 3,5 caracteres por token de `IngestionTokenEstimator::CHARS_PER_TOKEN`: 127 tokens en identificación (444), 97 con la entrada fijada (338) y 172 en el techo de 600. La lectura de S3, solo si el Retrieve no trajo el URI, añade el cuerpo ya sin los registros de evidencia: en el chunk de la ficha de control son 784 caracteres, unos 224 tokens.
+Tope del episodio con la bandera encendida: **4608**. Con la bandera apagada el tope sigue en 4096. El generador no recibe el episodio: el alza no suma sus tokens de entrada. Lo que recibe es el marco compacto. Con la razón 3,5 caracteres por token de `IngestionTokenEstimator::CHARS_PER_TOKEN`: 127 tokens en identificación (444), 146 con la entrada fijada (510), 159 en el techo medido (554) y 172 en el tope de 600. La lectura de S3, solo si el Retrieve no trajo el URI, añade el cuerpo ya sin los registros de evidencia: en el chunk de la ficha de control son 784 caracteres, unos 224 tokens. En la Fase C, con este tope, se miden también los tokens de entrada del intérprete (`work_context`).
 
 #### Cierre
 
@@ -306,19 +311,19 @@ Una candidata cuyo chunk es `reference_only` no se fija. Si el equipo es conocid
 
 Entran tres:
 
-1. «Si hay una rama abierta, la pregunta es esa rama.»
-2. «Propón candidata, rama o descarte solo con el índice de fila y el índice de observación; Ruby copia el texto.»
+1. «Si hay ramas abiertas, la pregunta es una de ellas, la que el técnico puede observar o medir ahora.»
+2. «Propón candidata, rama o descarte con el índice de fila, el tramo literal de esa fila y el índice de observación; Ruby comprueba el tramo.»
 3. «Si el equipo sigue desconocido y hay más de una candidata, no fijes entrada.»
 
 `DIAGNOSTIC_FOLLOWUP` queda en 18. La suma con `INDEXED_GUIDANCE` pasa de 73 a 72.
 
-`companion_direct.txt` no se edita: la bandera apagada lee el mismo texto. En la ruta encendida, el prompt enviado omite además dos oraciones de ese texto: «Di qué indica el código y adónde orienta el síntoma.» y «Si abre varias causas documentadas, pide comprobar una.» No se repiten la procedencia ni la etiqueta `<seguimiento>`. Siguen una vez: las oraciones de terreno, manual y lectura de `DIAGNOSTIC_FOLLOWUP`, y las formas de la oferta. La forma de `<marco>` se agrega a esa oferta, no al bloque de sistema.
+`companion_direct.txt` no se edita: la bandera apagada lee el mismo texto. En la ruta encendida, el prompt enviado conserva «Di qué indica el código y adónde orienta el síntoma.» y omite solo «Si abre varias causas documentadas, pide comprobar una.» No se repiten la procedencia ni la etiqueta `<seguimiento>`. Siguen una vez: las oraciones de terreno, manual y lectura de `DIAGNOSTIC_FOLLOWUP`, y las formas de la oferta. La forma de `<marco>` se agrega a esa oferta, no al bloque de sistema. Ahí también cabe la referencia de equipo desconocido con una sola candidata: manual, página y que no es la instrucción de este equipo.
 
-Neto del prompt enviado cuando el marco existe: −3 oraciones.
+Neto del prompt enviado cuando el marco existe: −2 oraciones.
 
 #### Lo que ya medía la línea base
 
-Sigue valiendo la línea base del 26-nov-2026, producto `f4ecd6a0`, 18 episodios. Pasa 1: Otis vago, repetición 3. El detalle está en el historial. Cada rechazo del validador se cuenta por tipo: índice de fila, índice de observación, tope de 600, entrada de otro equipo, etapa sin evidencia. Una página que este turno no recuperó y que tampoco es el URI fijado se rechaza. El simulador que dice la causa sin que se la pidan sigue siendo defecto del simulador, no acierto.
+Sigue valiendo la línea base del 26-nov-2026, producto `f4ecd6a0`, 18 episodios. Pasa 1: Otis vago, repetición 3. El detalle está en el historial. Cada rechazo del validador se cuenta por tipo: índice de fila, tramo, índice de observación, tope de 600, entrada de otro equipo, etapa sin evidencia. Una página que este turno no recuperó y que tampoco es el URI fijado se rechaza. El simulador que dice la causa sin que se la pidan sigue siendo defecto del simulador, no acierto.
 
 ## 4. Qué se retira
 

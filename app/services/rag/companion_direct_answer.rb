@@ -46,14 +46,14 @@ module Rag
       No preguntes lo que el técnico ya informó ni lo que declaró no verificado. Si cierras la comprobación y nada cambia la orientación, no escribas esa línea.
     TEXT
     FOLLOWUP_CONTRACT = "#{FOLLOWUP_FORMAT}\n#{LEGACY_FOLLOWUP_RULES}".freeze
+    OPEN_CAUSES_SENTENCE = "Si abre varias causas documentadas, pide comprobar una."
     DIAGNOSTIC_FOLLOWUP = <<~TEXT.strip
-      Elige la comprobación que más ayuda a distinguir entre las causas que las fuentes asocian a este síntoma, con la evidencia del caso. Si la comprobación abierta ya no ayuda a distinguir, aplázala y di por qué, con una fuente o con lo que reportó el técnico. No repitas una pregunta por inercia.
-      Escribe la prosa sin preguntas. Usa como máximo una etiqueta final de las formas ofrecidas para este turno.
+      Si hay ramas abiertas, la pregunta es una de ellas, la que el técnico puede observar o medir ahora. Propón candidata, rama o descarte con el índice de fila, el tramo literal de esa fila y el índice de observación; Ruby comprueba el tramo. Si el equipo sigue desconocido y hay más de una candidata, no fijes entrada.
+      No repitas una pregunta por inercia. Escribe la prosa sin preguntas. Usa como máximo una etiqueta final de las formas ofrecidas para este turno.
       Para repetir explica en la prosa qué dato falta. Para cerrar limita el resultado a la prueba reportada por el técnico. Conserva las verificaciones de seguridad. En la pregunta nueva usa motivo_pregunta="…" para explicar qué permitirá distinguir.
       Una pregunta de terreno pide lo observado, medido o hecho por el técnico. Una pregunta de manual cita su fuente y usa solo datos de esa fuente o del técnico. Si pide medir, conectar o ajustar, la fuente debe indicar la acción. Separa el estado observable de un componente del estado eléctrico de otro. Mantén la corrección como condición hasta que el técnico confirme que ocurrió. Si citas una condición o valor de una tabla, enuncia el punto y la condición de la fila en la misma afirmación.
       La lectura que reporta el técnico va en su propia oración, atribuida a él y sin [n]; el valor del manual va en otra oración con [n].
       Si el técnico reporta una condición que todavía no corrigió, la pregunta nueva pide el resultado de la función y el del síntoma después de esa corrección, sin describir el procedimiento.
-      Si la observación de este turno no contesta la comprobación abierta y deja abierto otro dato que distingue la rama, elige nueva y pon evidencia="k" con el índice de esa observación. Usa repetir solo cuando este turno no aporta ese dato.
     TEXT
     PHOTO_READING_FOLLOWUP = <<~TEXT.strip
       Si este turno incluye un esquema y una lectura de terreno, separa la lectura y su condición de lo que muestra la imagen. Si la lectura no concuerda con la señal documentada y falta el estado del componente que entrega esa señal, prioriza preguntar qué observó o ya comprobó el técnico en ese componente, bajo la misma condición. Usa seguimiento de terreno. Distingue ese componente de los puntos que solo alimentan el circuito. No transformes su función documentada en una nueva medición ni le pidas repetir la lectura. Si el técnico ya informó el resultado funcional, aplica el cierre.
@@ -148,9 +148,10 @@ module Rag
           chunks, delivered: CompanionCaseRecord.ledger_identities(session, episode_id)
         )
         merged = CompanionCaseRecord.sources(session, episode_id, kept, scope_uris: scope_uris, viewer_account: viewer_account)
+        contextual = CheckOutcomeFlag.enabled? && session.is_a?(FieldCases::TurnContext)
+        merged = DiagnosticFrame.attach_entry(merged, episode) if contextual && episode
         allowed = scope_uris.nil? ? nil : merged.each_index.filter_map { |index| index + 1 unless CompanionCaseRecord.gap?(merged[index]) }
         turns = history_turns(session, correlation_id, episode, allowed_numbers: allowed)
-        contextual = CheckOutcomeFlag.enabled? && session.is_a?(FieldCases::TurnContext)
         technician_turn = session.case_turn_number(correlation_id) if contextual
         technician_turn ||= turns.count { |turn| turn[:role] == "user" } + 1
         referent = CompanionSequence.referent_context(raw_question, episode)
@@ -180,7 +181,8 @@ module Rag
         evidence = NextStep.indexed_evidence(episode, correlation_id, photo) if contextual
         offer = NextStep.offer(episode: episode, outcome: outcome, diagnosis: diagnosis, evidence: evidence) if contextual
         current = current_text(raw_question, merged, technician_turn, context: context, outcome: outcome,
-                               note: note, photo_followup: photo_followup, diagnosis: diagnosis, offer: offer)
+                               note: note, photo_followup: photo_followup, diagnosis: diagnosis, offer: offer,
+                               episode: episode, number_lines: contextual)
         messages = converse_messages(history, current)
         system = system_prompt(contextual: contextual)
         Prepared.new(
@@ -242,8 +244,11 @@ module Rag
 
         # The closure paragraph varies with the offer, so it stays out of the
         # cached system prompt. The follow-up contract does not.
+        # Flag off keeps BASE_PROMPT intact, including the open-causes sentence.
+        base = BASE_PROMPT.rstrip
+        base = base.sub(" #{OPEN_CAUSES_SENTENCE}", "") if contextual
         followup = contextual ? DIAGNOSTIC_FOLLOWUP : FOLLOWUP_CONTRACT
-        "#{BASE_PROMPT.rstrip}\n\n#{followup}"
+        "#{base}\n\n#{followup}"
       end
 
       def provider
@@ -402,17 +407,18 @@ module Rag
         fields
       end
 
-      def current_text(raw_question, chunks, technician_turn = 1, context: nil, outcome: nil, note: nil, photo_followup: nil, diagnosis: nil, offer: nil)
+      def current_text(raw_question, chunks, technician_turn = 1, context: nil, outcome: nil, note: nil, photo_followup: nil, diagnosis: nil, offer: nil, episode: nil, number_lines: false)
         [
           "Mensaje de este turno:\n#{raw_question.to_s.strip}",
           context,
           note,
           (referral_note(technician_turn, outcome: outcome) unless diagnosis),
           outcome&.symptom_context(diagnosis),
+          (DiagnosticFrame.prompt_block(episode) if number_lines),
           (followup_offer(offer) if offer),
           photo_followup,
           (outcome&.followup_context unless offer),
-          sources_block(chunks)
+          sources_block(chunks, episode: episode, number_lines: number_lines)
         ].compact_blank.join("\n\n")
       end
 
@@ -441,6 +447,17 @@ module Rag
           lines << "#{CLOSURE_PROMPT.strip}\n#{LIKELY_RESULT}"
         end
         lines << "si no corresponde ninguna, no escribas la etiqueta"
+        lines << "Marco, antes del seguimiento, o ninguno:"
+        lines << "<marco>"
+        lines << "cand N FILA"
+        lines << "fijar N FILA evidencia K"
+        lines << "fijar N FILA obs I"
+        lines << "fijar N FILA identidad SLOT"
+        lines << "rama FILA open evidencia K"
+        lines << "TRAMO"
+        lines << "stage identificacion"
+        lines << "</marco>"
+        lines << "N es la fuente. FILA es el índice de línea. Copia el tramo de esa línea, hasta 120 caracteres. evidencia K es la lista de este turno. obs I es el índice 0 de una observación del episodio. Con el equipo desconocido y una sola candidata, fijar es referencia: manual, página y que no es la instrucción de este equipo."
         lines.join("\n")
       end
 
@@ -480,7 +497,7 @@ module Rag
           "turno y cita esa fuente [n]. #{handoff}"
       end
 
-      def sources_block(chunks)
+      def sources_block(chunks, episode: nil, number_lines: false)
         lines = [ "Fuentes de este turno:" ]
         delivered = [] if ValidationCapture.active?
         Array(chunks).each_with_index do |chunk, index|
@@ -492,6 +509,7 @@ module Rag
           lines << "" if lines.size > 1
           lines << CompanionPlan.source_heading(chunk, number)
           body = DocumentIdentityScope.omit_terminal_evidence_records(chunk_body(chunk)).strip
+          body = DiagnosticFrame.with_line_numbers(body) if number_lines && DiagnosticFrame.number_chunk?(episode, chunk)
           lines << body
           delivered&.push(
             "n" => number, "text" => body,

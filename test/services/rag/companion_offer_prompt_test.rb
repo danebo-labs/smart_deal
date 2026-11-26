@@ -104,9 +104,11 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     with_check_outcome_flag("true") do
       contextual = Rag::CompanionDirectAnswer.system_prompt(contextual: true)
       result = "después de esa corrección, sin describir el procedimiento"
-      indexed = 'elige nueva y pon evidencia="k"'
+      indexed = "Si hay ramas abiertas, la pregunta es una de ellas"
       assert_includes contextual, result
       assert_includes contextual, indexed
+      assert_includes contextual, "Di qué indica el código y adónde orienta el síntoma."
+      assert_not_includes contextual, "Si abre varias causas documentadas, pide comprobar una."
       assert_not_includes Rag::CompanionDirectAnswer::BASE_PROMPT, result
       assert_not_includes Rag::CompanionDirectAnswer.system_prompt, result
       assert_not_includes Rag::CompanionDirectAnswer.system_prompt, indexed

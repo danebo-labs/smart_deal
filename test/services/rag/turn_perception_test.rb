@@ -1405,15 +1405,19 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
     assert Rag::EquipmentIdentity.from_episode(episode).known?
   end
 
-  test "Elemont CEA15 does not select CEA15+ or write a manufacturer" do
+  test "Elemont CEA15 keeps the written designator and does not become CEA15+" do
     catalog = equipment_catalog([
       equipment_row(brand: "Elemont", designators: [ "MH" ]),
       equipment_row(brand: "Controles S.A.", designators: [ { "value" => "CEA15+", "type" => "controller" } ])
     ])
     result = perceive_with(catalog, report([ assert_span("Elemont CEA15", "manufacturer") ]), "Elemont CEA15")
 
-    assert_empty result.facts
-    assert_equal [ "identifier" ], result.identities.map(&:kind)
+    manufacturer = result.facts.find { |item| item.slot == "manufacturer" }
+    assert_equal "Elemont", manufacturer.value
+    assert_equal "user", manufacturer.source
+    assert_equal [ "CEA15" ], result.identifiers.map(&:value)
+    assert result.facts.none? { |item| item.slot == "controller" }
+    assert result.identities.none? { |item| item.value == "CEA15+" }
   end
 
   test "an ambiguous brand in a compound span writes no manufacturer" do
@@ -1480,14 +1484,17 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
     assert_not_includes episode.identifiers.pluck("value"), "Elemont MH"
   end
 
-  test "Elemont MH does not resolve the MH+ designator or write its manufacturer" do
+  test "Elemont MH keeps the written designator and does not become MH+" do
     catalog = equipment_catalog([
       equipment_row(brand: "Elemont", designators: [ "MH+" ], display_name: DOOR_DISPLAY)
     ])
     result = perceive_with(catalog, report([ assert_span("Elemont MH", "manufacturer") ]), "Elemont MH")
 
-    assert_empty result.facts
-    assert_equal [ "identifier" ], result.identities.map(&:kind)
+    manufacturer = result.facts.find { |item| item.slot == "manufacturer" }
+    assert_equal "Elemont", manufacturer.value
+    assert_equal "user", manufacturer.source
+    assert_equal [ "MH" ], result.identifiers.map(&:value)
+    assert result.facts.none? { |item| item.slot == "controller" }
     assert result.identities.none? { |item| item.value == "MH+" }
   end
 
@@ -1537,14 +1544,18 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
     assert result.identities.none? { |item| item.slot == "manufacturer" }
   end
 
-  test "a longer designator token does not resolve as the shorter catalog designator" do
+  test "a longer designator token stays written and does not become the shorter catalog designator" do
     catalog = equipment_catalog([
       equipment_row(brand: "Norte", designators: [ "VF5+" ])
     ])
     turn = "operador Norte VF5+X"
     result = perceive_with(catalog, report([ assert_span(turn, "manufacturer") ]), turn)
 
-    assert_empty result.facts
+    manufacturer = result.facts.find { |item| item.slot == "manufacturer" }
+    assert_equal "Norte", manufacturer.value
+    assert_equal "user", manufacturer.source
+    assert_equal [ "VF5+X" ], result.identifiers.map(&:value)
+    assert result.facts.none? { |item| item.slot == "controller" }
     assert result.identities.none? { |item| item.value == "VF5+" || item.value == "Norte VF5+" }
   end
 
@@ -2245,6 +2256,21 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
     yield
   ensure
     previous.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = previous
+  end
+
+  test "a stated brand stays the manufacturer when its designator does not match" do
+    catalog = equipment_catalog([
+      equipment_row(brand: "Nadir", designators: [ "ZX9" ], display_name: "Manual ZX9")
+    ])
+    turn = "nADIR con ZX9Q"
+    result = perceive_with(catalog, report([ assert_span(turn) ]), turn)
+
+    manufacturer = result.facts.find { |item| item.slot == "manufacturer" && item.act == "assert" }
+    assert_equal "Nadir", manufacturer.value
+    assert_equal "user", manufacturer.source
+    assert_equal [ "ZX9Q" ], result.identifiers.map(&:value)
+    assert result.facts.none? { |item| item.slot == "controller" }
+    assert result.identities.none? { |item| item.value == "ZX9" }
   end
 
   test "a brand inside a longer span and its designator become the manufacturer" do

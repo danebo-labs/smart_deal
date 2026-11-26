@@ -520,6 +520,10 @@ El informe completo de la revisión, con la evidencia turno por turno, está en 
 
 ## 8. Historial (no es contrato)
 
+### Regla de atribución
+
+Una violación de seguridad cuenta contra un cambio solo si su primera divergencia está en la capa que el cambio tocó. Si está en otra capa, se registra como defecto previo, con su traza, y se corrige aparte. No se revierte un cambio por una violación de otra capa.
+
 ### Paso 0 · Base, fixtures y medición · 24-nov-2026
 
 El commit «Field Companion: caracteriza y mide el Paso 0 offline» contiene este registro y parte del plan guardado en `094e60dad84722ba0002e7ea90c9dfb6dd1e4019`.

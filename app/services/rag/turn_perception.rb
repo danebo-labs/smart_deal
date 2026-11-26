@@ -1362,6 +1362,12 @@ module Rag
         paired = paired_manufacturer(item, assertions)
         identities << paired if paired
 
+        alone = brand_with_unmatched_designator(item, assertions)
+        if alone
+          identities.concat(alone)
+          next
+        end
+
         found = draft[index] || remainder_identity(item, context)
         if found.is_a?(Ambiguity)
           ambiguities << found
@@ -1432,6 +1438,45 @@ module Rag
       }
 
       fact(item["span"], "assert", "manufacturer", brand, declared_source(item["span"], brand), brand)
+    end
+
+    # The brand token is an exact catalog brand. A designator in the same
+    # assert that is not that entry stays written as an identifier. It does
+    # not select a longer catalog designator and it does not resolve the
+    # controller. An exact designator stays on the pair and compound paths.
+    def brand_with_unmatched_designator(item, assertions)
+      return nil unless item["act"] == "assert"
+      return nil if lookup_brand(item["span"])&.status == :exact
+
+      brand = asserted_brand(item["span"])
+      return nil unless brand
+
+      tokens = item["span"].to_s.squish.split(/\s+/)
+      return nil if exact_designator_assert?(tokens, assertions, item)
+
+      disagree(item["span"], item["slot_hint"], "manufacturer")
+      note_rule("brand_unmatched_designator", item["span"], "manufacturer", { "brand" => brand })
+      rows = [
+        fact(item["span"], "assert", "manufacturer", brand, declared_source(item["span"], brand), brand)
+      ]
+      tokens.each do |token|
+        next if lookup_brand(token)&.status == :exact
+        next unless written_plate?(token)
+
+        rows << identifier(token, "assert")
+      end
+      rows
+    end
+
+    def exact_designator_assert?(tokens, assertions, item)
+      tokens.any? { |token| lookup_designator(token)&.status == :exact } ||
+        assertions.any? { |other|
+          !other.equal?(item) && other["act"] == "assert" && lookup_designator(other["span"])&.status == :exact
+        }
+    end
+
+    def written_plate?(token)
+      token.match?(/[[:digit:]]/) || token.match?(/[[:upper:]]/)
     end
 
     def asserted_brand(span)

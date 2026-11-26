@@ -45,7 +45,9 @@ module Rag
 
       question = { "type" => type }
       text = raw["question"].to_s.squish.first(240)
-      question["question"] = text if text.present? && (type == "controller" || CONVERSATIONAL_TYPES.include?(type))
+      kept = type == "controller" || CONVERSATIONAL_TYPES.include?(type)
+      kept ||= CheckOutcomeFlag.enabled? && %w[manufacturer model].include?(type)
+      question["question"] = text if text.present? && kept
       carry = sanitize_carry(raw["carry"])
       question["carry"] = carry if carry.any?
       return question unless type == "choice"

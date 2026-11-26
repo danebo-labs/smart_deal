@@ -70,13 +70,18 @@ module Rag
     end
 
     def call(field)
-      if equipment_first?
-        decision = equipment_decision
-        record_decision(field, decision, decision.reason)
+      decision, reason = proposed(field)
+      if decision && reason.nil? && decision.line.present?
+        record_decision(field, decision, nil)
         return decision
       end
 
-      decision, reason = proposed(field)
+      if equipment_first?
+        chosen = equipment_decision
+        record_decision(field, chosen, chosen.reason)
+        return chosen
+      end
+
       decision ||= fallback(reason)
       record_decision(field, decision, reason)
       decision

@@ -74,6 +74,40 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     assert_equal [ "r0" ], @episode.replies.pluck("id")
   end
 
+  test "an accepted documented question is published when the manufacturer is unknown" do
+    @episode = Rag::ActiveEpisode.open(correlation_id: "query:open", now: Time.current)
+    @episode.frame = unknown_frame
+    decision = with_check_outcome_flag("true") { select_step('accion="nueva" origen="terreno"', NEW_QUESTION) }
+
+    assert_nil decision.reason
+    assert_equal :new, decision.action
+    assert_equal NEW_QUESTION, decision.line
+    assert_nil apply(decision)
+    reloaded = with_check_outcome_flag("true") { Rag::ActiveEpisode.parse(@episode.to_h) }
+    assert_equal "documented_context", reloaded.pending_question["type"]
+    assert_equal NEW_QUESTION, reloaded.pending_question["question"]
+    assert_equal NEW_QUESTION, decision.publish("La guía no confirma el equipo.", locale: :es).split("\n\n").last
+  end
+
+  test "an identity question is stored as its pending when no documented question was accepted" do
+    @episode = Rag::ActiveEpisode.open(correlation_id: "query:open", now: Time.current)
+    @episode.frame = unknown_frame
+    decision = with_check_outcome_flag("true") { select_step(nil, nil) }
+
+    assert_nil decision.reason
+    assert_equal :new, decision.action
+    assert_equal "manufacturer", decision.pending["type"]
+    assert_equal "¿Qué fabricante dice el rótulo del equipo?", decision.line
+    assert_nil apply(decision)
+    reloaded = with_check_outcome_flag("true") { Rag::ActiveEpisode.parse(@episode.to_h) }
+    assert_equal "manufacturer", reloaded.pending_question["type"]
+    assert_equal decision.line, reloaded.pending_question["question"]
+    assert_includes decision.publish("La guía no confirma el equipo.", locale: :es), reloaded.pending_question["question"]
+    stripped = with_check_outcome_flag("false") { Rag::ActiveEpisode.parse(@episode.to_h) }
+    assert_nil stripped.pending_question["question"]
+    assert_equal "manufacturer", stripped.pending_question["type"]
+  end
+
   test "unknown equipment with several candidates asks for the manufacturer" do
     @episode.frame = {
       "equip" => "unknown", "stage" => "identificacion",
@@ -191,6 +225,16 @@ class Rag::NextStepTest < ActiveSupport::TestCase
 
   def apply(decision)
     with_check_outcome_flag("true") { Rag::ActiveEpisodeTurn.apply_next_step!(@episode, decision, "query:result") }
+  end
+
+  def unknown_frame
+    {
+      "equip" => "unknown", "stage" => "identificacion",
+      "cands" => [
+        { "uri" => "s3://bucket/a.txt", "page" => 1, "row" => 0 },
+        { "uri" => "s3://bucket/b.txt", "page" => 2, "row" => 0 }
+      ]
+    }
   end
 
   def cleared

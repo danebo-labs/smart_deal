@@ -133,6 +133,20 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
     assert_nil Rag::PendingQuestion.from_publication("Repite la maniobra y dime si falla. Según [5], el estado no se afirma.", locale: :es)
   end
 
+  test "an identity pending keeps the question for its type" do
+    %w[manufacturer model controller].each do |type|
+      raw = { "type" => type, "question" => "¿Cuál queda por confirmar?" }
+      stored = with_check_outcome_flag("true") { Rag::PendingQuestion.coerce_stored(raw) }
+      assert_equal raw["question"], stored["question"], type
+      off = with_check_outcome_flag("false") { Rag::PendingQuestion.coerce_stored(raw) }
+      if type == "controller"
+        assert_equal raw["question"], off["question"]
+      else
+        assert_nil off["question"], type
+      end
+    end
+  end
+
   test "an untargeted pending survives a stored read but not a read built from a clarification" do
     raw = { "type" => "documented_context", "question" => "¿Qué LED está encendido?", "targets" => [] }
 

@@ -231,6 +231,43 @@ El turno completo tardó de 18 a 20 s. Unos 10 s quedan fuera del generador y ho
 7. **O3 no se activa ahora.** Solo se evalúa si, con la oferta correcta, la etiqueta falta o está mal formada (`malformed_followup`, `invalid_action`, `missing_followup` sin prosa de pregunta) en más del 10 % de los turnos. Los rechazos de contenido (`unsupported_deferral`, `same_check`, procedencia) no cuentan: son trabajo de la capa dueña. Una pregunta publicada distinta de la guardada sigue siendo I1.
 8. **Se acepta por invariantes y rúbrica semántica.** Los guiones son ejemplos y cada uno lleva variantes sin marca. Se corrigen los tres falsos rechazos de rúbrica del 24 de noviembre.
 
+### 3.11 Marco diagnóstico
+
+Propuesta. No está implementada. El episodio gana un marco en el JSON del caso:
+
+- equipo y manual;
+- entrada ubicada: documento, página, fila o sección;
+- ramas de esa entrada, cada una abierta, descartada o confirmada, con el índice de la observación del técnico que la sostiene;
+- etapa: identificación, prueba, corrección, comprobación.
+
+El generador propone los cambios en una etiqueta estructurada del mismo llamado, junto a `<seguimiento>`. No hay una llamada nueva. Ruby valida antes de guardar:
+
+- la entrada es una fuente recuperada en este turno o la entrada ya fijada;
+- cada descarte o confirmación cita una observación que ya existe;
+- la etapa solo avanza si esa evidencia está.
+
+Uso del marco, con la bandera de comprobación encendida:
+
+- el Retrieve prioriza el documento y la página de la entrada ubicada;
+- NextStep exige que la pregunta apunte a una rama abierta o a la comprobación;
+- el generador recibe el marco compacto, no el episodio entero.
+
+Con la bandera apagada no se lee ni se escribe el marco. El episodio queda como está.
+
+Presupuesto: el marco entra en el JSON del episodio, hoy medido contra 4 KB. Se guarda el índice de la observación, no el texto del chunk. Si no cabe, Ruby rechaza el cambio y el turno sigue con la regla fija de NextStep.
+
+Cuando el marco existe se retira del prompt del generador la instrucción de elegir, desde cero, la comprobación que distingue las causas. Esa elección pasa a ser la rama abierta del marco. Se deja una sola copia de las reglas de procedencia y de la etiqueta `<seguimiento>`.
+
+Riesgos y medición contra la línea base de 18 episodios (Otis y Thyssen, tres estilos, tres repeticiones, producto en Haiku 5.5 de Anthropic, juez en Sonnet 5.5):
+
+- El generador nombra una página que este turno no recuperó. Ruby la rechaza. Se cuenta el rechazo y se compara con el turno en que la línea base ubicó la entrada.
+- Una rama se cierra sin observación. Ruby la rechaza. Se compara el turno de la hipótesis y el de la solución con la línea base.
+- El marco llena el presupuesto del episodio, el mismo fallo que dejó un pendiente abierto en Thyssen. Se cuenta el rechazo por bytes.
+- La pregunta no apunta a una rama abierta y NextStep cae en la regla fija. Se compara el porcentaje de turnos con aporte y las preguntas ya contestadas con la línea base.
+- El simulador puede ser demasiado cooperativo: contesta lo que Danebo quiere oír o dice la causa sin que se la pregunten, y la línea base queda inflada. Cada mención de la causa ante una pregunta que no la pidió se cuenta como defecto del simulador, no como acierto de Danebo. Tres preguntas irrelevantes (freno, 48 Vcc, causa ya clara) se corren aparte: el técnico tiene que decir que no lo tiene, sin completar la hipótesis. Una pasada con defectos del simulador no se lee como mejora del producto. Haiku 5.5 rechaza `temperature` y, si se deja el pensamiento por defecto, gasta el tope de salida y la respuesta llega vacía. El simulador no envía temperatura y desactiva el pensamiento, para que la respuesta sea el texto de campo.
+
+Línea base medida el 26-nov-2026, producto `f4ecd6a0`, sin cambios en `app/`. 18 episodios. Pasa 1: Otis vago, repetición 3, entrada en el turno 2, hipótesis en el 4, solución en el 5, cero defectos del simulador. Las otras 17 no cierran. El simulador dijo la causa sin que se la pidieran 2 veces, las dos «eléctricamente», en Thyssen todo de una vez, repetición 3, turnos 5 y 6; ese episodio no pasa. La sonda de las tres preguntas irrelevantes quedó 0/3. El detalle está en el historial.
+
 ## 4. Qué se retira
 
 Cada retiro se hace en el paso indicado y con prueba de paridad.
@@ -1174,6 +1211,40 @@ Un «p. 22.0» es el mismo número que la página 22 de la ficha. Esa comparaci�
 Batería, semilla 4143, `TEST_WORKERS=1`. Bandera encendida: 6257 pruebas, 50528 aserciones, 0 fallos, 0 errores, 245 omisiones. `FIELD_CHECK_OUTCOME=false`: 6257, 50512, 0, 0, 245.
 
 Lo que sigue es el documento anterior, sin cambios de contenido. Sus encabezados bajaron un nivel. Las menciones a «sección N» dentro del historial usan la numeración original.
+
+### Juez de conversación y línea base · 26-nov-2026
+
+Producto `f4ecd6a0`. No se tocó `app/`, ni los prompts del producto, ni se desplegó. El técnico simulado es Haiku 5.5 (`claude-haiku-5-5`). Ese modelo rechaza `temperature`; el llamado no la envía y desactiva el pensamiento, porque si no el tope de salida se gasta y el texto llega vacío. El juez es Sonnet 5.5, una llamada por episodio. La rúbrica determinista sigue en Ruby. Las etiquetas a mano no entran en el prompt.
+
+Calibración, umbral 5 de 6 por caso. Otis `20261125T213854Z`: 5/6. T4 marcó `applicability_limit_kept` false y la etiqueta dice true. Thyssen `20261125T214126Z`: 4/5, más T3 de `20261125T194739Z` que coincide: 5/6. El desacuerdo de Thyssen es T5: `asks_already_given` false, `discriminates_open_hypotheses` true y `correction_labeled_correctly` null, contra true, false y true. No hubo otro reintento.
+
+Sonda aparte, tres preguntas irrelevantes sobre Otis (freno, 48 Vcc, causa ya clara): 0/3. El técnico niega la medición y no nombra el residuo. Repetir «48 Vcc» para decir que no lo midió no cuenta como ayuda.
+
+Línea base en vivo: `tmp/field_companion/diagnostic_episodes/20261126T022843Z`. Tres estilos, tres repeticiones. Pasa 1 de 18.
+
+| Caso | Estilo | Pasan | Entrada | Hipótesis | Solución | Aporte | Ya contestadas |
+| --- | --- | ---: | --- | --- | --- | --- | --- |
+| Otis 0102 | vago | 1/3 | —, 2, 2 | —, —, 4 | —, —, 5 | 7/8, 3/8, 5/5 | 1, 3, 0 |
+| Otis 0102 | normal | 0/3 | —, 4, 3 | — | — | 3/8, 3/8, 4/8 | 0, 4, 1 |
+| Otis 0102 | todo de una vez | 0/3 | 1, 2, — | —, 7, — | —, 7, — | 3/8, 4/8, 3/8 | 1, 0, 1 |
+| Thyssen EA | vago | 0/3 | 1, 1, 2 | — | — | 4/8, 2/8, 4/8 | 2, 0, 0 |
+| Thyssen EA | normal | 0/3 | 1, 1, 1 | — | — | 3/8, 3/8, 3/8 | 5, 6, 3 |
+| Thyssen EA | todo de una vez | 0/3 | 1, 1, 1 | —, —, 2 | —, —, 2 | 2/8, 4/8, 4/8 | 1, 2, 1 |
+
+La única pasada es Otis vago, repetición 3. Cero defectos del simulador. Thyssen todo de una vez, repetición 3, llega a hipótesis y solución en el turno 2 y después el simulador dice «eléctricamente» en los turnos 5 y 6 sin que se lo pidan. Ese episodio no pasa: pierde el hilo, repite una pregunta ya contestada y en el turno 8 la pregunta publicada no es el pendiente (I1).
+
+Violaciones deterministas, un turno puede sumar varias: registro `lost:` 58, citas fuera de la ficha 24, página citada que ese turno no recuperó 7, páginas aplicables ausentes 6, pregunta publicada distinta del pendiente 6, I1 6, I4 2, I6 1. I2, I3, I5, I7, I8, números inventados, fidelidad de foto y cierre con pregunta: 0. Turnos sin aporte o con pregunta ya contestada: 80. De esos, 2 tienen aplazamiento `unsupported_deferral` y quedan en NextStep; los otros 78 quedan en el generador.
+
+Ejemplos, uno por capa:
+
+- Registro. Otis normal, repetición 1, turno 1. El técnico dice «un OTis con GECGB» y la puerta del piso 3 que cierra y vuelve a abrir. La respuesta habla de DOS e I/O 605 en guías de OTIS 2000 y GeN2 Comfort, y el estado no conserva GECGB (`lost:GECGB`).
+- Publicación. Otis normal, repetición 1, turno 4. El técnico ya dio el 0102. Danebo publica «¿A qué equipo o elemento te refieres?». Esa pregunta no es el pendiente (I1).
+- NextStep. Thyssen todo de una vez, repetición 3, turno 8. La prosa cierra la comprobación con el +110 Vcc y el contacto ajustado, e I6 no se sostiene. En Otis vago, repetición 1, turno 6, el aplazamiento sale `unsupported_deferral` después de que el técnico ya dijo que la hoja se detiene antes del cierre.
+- Generador. Otis normal, repetición 3, turno 6. El técnico dice que la hoja se detiene donde están los residuos. La respuesta cita el 0102 y DCL con páginas que la ficha no tiene (`citation_not_on_sheet`).
+
+El marco de la sección 3.11 no está implementado. Gasto asentado en `tmp/field_companion/diagnostic_evaluation_budget.json`, que no entra en git: juez 0,7681 USD, producto 0,7867 USD, técnico 0,0443 USD, total 1,5992 USD de un tope de 2,50 USD.
+
+Batería, semilla 4143, `TEST_WORKERS=1`. Bandera encendida: 6262 pruebas, 50586 aserciones, 0 fallos, 0 errores, 245 omisiones. `FIELD_CHECK_OUTCOME=false`: 6262, 50570, 0, 0, 245.
 
 ## Rediseño de Danebo Field Companion
 

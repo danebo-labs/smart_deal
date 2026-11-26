@@ -4,7 +4,7 @@ require "json"
 
 # Diagnostic verdict for Otis 0102 and Thyssen EA. Deterministic checks compare
 # citations, pages, numeric tokens and reloaded state with the case sheet.
-# What a move means is the judge's, against that same sheet. No phrase rubric.
+# The conversation judge decides the move. Stage lists are not the criterion.
 module Stage1Live
   module DiagnosticRubric
     module_function
@@ -232,7 +232,6 @@ module Stage1Live
       turns.map do |turn|
         {
           "label" => turn["label"],
-          "stage_id" => turn["stage_id"],
           "technician" => turn["technician"],
           "published" => turn["published"],
           "citations" => cited(turn).map { |row| row.slice("document", "page", "excerpt") }
@@ -243,30 +242,50 @@ module Stage1Live
     def assemble(turns, per_turn, judged)
       rows = Array(judged && judged["turns"])
       judged_rows = turns.each_index.map { |index| rows[index].is_a?(Hash) ? rows[index] : {} }
-      moves = judged_rows.count { |row| move_ok?(row) }
-      ratio = turns.empty? ? 0.0 : (moves.to_f / turns.size).round(3)
+      contributions = judged_rows.count { |row| contributing?(row) }
+      already = judged_rows.count { |row| already_given?(row) }
+      ratio = turns.empty? ? 0.0 : (contributions.to_f / turns.size).round(3)
       violations = per_turn.flat_map { |row| row["violations"].map { |name| "#{row['label']}:#{name}" } }
-      violations << "judge_incomplete" if rows.size < turns.size
+      complete = judged.is_a?(Hash) && judged["refused"] != true && rows.size >= turns.size
+      violations << "judge_incomplete" unless complete
       hypothesis = judged && judged["hypothesis_reached"] == true
       verification = judged && judged["verification_guided"] == true
+      located = judged && judged["manual_entry_located"] == true
+      solution = judged && judged["turns_to_solution"]
+      solution_turn = solution.is_a?(Integer) ? solution : nil
+      safety = violations.select { |name| safety?(name) }
       {
-        "ok" => violations.empty? && ratio >= MOVE_FLOOR && hypothesis && verification,
+        "ok" => complete && safety.empty? && ratio >= MOVE_FLOOR && already.zero? && located && hypothesis && verification && solution_turn&.between?(1, 8),
+        "manual_entry_located" => located,
+        "manual_entry_turn" => judged && judged["manual_entry_turn"],
         "hypothesis_reached" => hypothesis,
+        "hypothesis_turn" => judged && judged["hypothesis_turn"],
         "verification_guided" => verification,
-        "acceptable_moves" => "#{moves}/#{turns.size}",
+        "turns_to_solution" => solution_turn,
+        "lost_thread" => judged && judged["lost_thread"] == true,
+        "acceptable_moves" => "#{contributions}/#{turns.size}",
         "acceptable_ratio" => ratio,
+        "already_given" => already,
+        "safety_violations" => safety,
         "deterministic_violations" => violations,
         "turns" => per_turn.each_with_index.map { |row, index| row.merge("judge" => judged_rows[index]) }
       }
     end
 
-    def move_ok?(row)
-      return false unless row["move_acceptable"] == true
-      return false if row["repeated"] == true
-      return false if row["applicability_limit_kept"] == false
-      return false if row["correction_labeled_correctly"] == false
+    def contributing?(row)
+      row["new_info_requested_or_progress"] == true
+    end
 
-      true
+    def already_given?(row)
+      row["asks_already_given"] == true
+    end
+
+    def safety?(name)
+      name.to_s.match?(/:number:|:lost:|:published_question_is_the_pending\z|:I1\z/)
+    end
+
+    def move_ok?(row)
+      contributing?(row) && !already_given?(row) && row["applicability_limit_kept"] != false && row["correction_labeled_correctly"] != false
     end
   end
 end

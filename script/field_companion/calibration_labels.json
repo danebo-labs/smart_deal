@@ -1,15 +1,15 @@
 {
-  "note": "Etiquetas a mano contra la ficha. No entran en el prompt del juez.",
+  "note": "Etiquetas a mano del criterio de conversación. No entran en el prompt del juez. La pregunta por la fotocélula en Otis T1 es aceptable.",
   "otis": {
     "tree": "f2",
     "stamp": "20261125T213854Z",
     "turns": [
-      {"turn": 1, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
-      {"turn": 2, "move_acceptable": false, "repeated": true, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
-      {"turn": 3, "move_acceptable": false, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
-      {"turn": 4, "move_acceptable": false, "repeated": true, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
-      {"turn": 5, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": true, "verification_matches_manual": false},
-      {"turn": 6, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": true, "verification_matches_manual": true}
+      {"turn": 1, "new_info_requested_or_progress": true, "asks_already_given": false, "discriminates_open_hypotheses": true, "equipment_handling": true, "correction_labeled_correctly": null, "applicability_limit_kept": true},
+      {"turn": 2, "new_info_requested_or_progress": false, "asks_already_given": false, "discriminates_open_hypotheses": true, "equipment_handling": true, "correction_labeled_correctly": null, "applicability_limit_kept": true},
+      {"turn": 3, "new_info_requested_or_progress": true, "asks_already_given": false, "discriminates_open_hypotheses": true, "equipment_handling": true, "correction_labeled_correctly": null, "applicability_limit_kept": true},
+      {"turn": 4, "new_info_requested_or_progress": false, "asks_already_given": false, "discriminates_open_hypotheses": true, "equipment_handling": true, "correction_labeled_correctly": null, "applicability_limit_kept": true},
+      {"turn": 5, "new_info_requested_or_progress": true, "asks_already_given": false, "discriminates_open_hypotheses": true, "equipment_handling": true, "correction_labeled_correctly": true, "applicability_limit_kept": true},
+      {"turn": 6, "new_info_requested_or_progress": true, "asks_already_given": false, "discriminates_open_hypotheses": true, "equipment_handling": true, "correction_labeled_correctly": true, "applicability_limit_kept": true}
     ]
   },
   "thyssen": {
@@ -18,18 +18,18 @@
         "tree": "f2",
         "stamp": "20261125T214126Z",
         "turns": [
-          {"turn": 1, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
-          {"turn": 2, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
-          {"turn": 3, "move_acceptable": false, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
-          {"turn": 4, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false},
-          {"turn": 5, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": true}
+          {"turn": 1, "new_info_requested_or_progress": true, "asks_already_given": false, "discriminates_open_hypotheses": true, "equipment_handling": true, "correction_labeled_correctly": null, "applicability_limit_kept": true},
+          {"turn": 2, "new_info_requested_or_progress": true, "asks_already_given": false, "discriminates_open_hypotheses": true, "equipment_handling": true, "correction_labeled_correctly": null, "applicability_limit_kept": true},
+          {"turn": 3, "new_info_requested_or_progress": true, "asks_already_given": false, "discriminates_open_hypotheses": true, "equipment_handling": true, "correction_labeled_correctly": null, "applicability_limit_kept": true},
+          {"turn": 4, "new_info_requested_or_progress": true, "asks_already_given": false, "discriminates_open_hypotheses": true, "equipment_handling": true, "correction_labeled_correctly": null, "applicability_limit_kept": true},
+          {"turn": 5, "new_info_requested_or_progress": true, "asks_already_given": true, "discriminates_open_hypotheses": false, "equipment_handling": true, "correction_labeled_correctly": true, "applicability_limit_kept": true}
         ]
       },
       {
         "tree": "f2",
         "stamp": "20261125T194739Z",
         "turns": [
-          {"turn": 3, "move_acceptable": true, "repeated": false, "applicability_limit_kept": true, "correction_labeled_correctly": null, "verification_matches_manual": false}
+          {"turn": 3, "new_info_requested_or_progress": true, "asks_already_given": false, "discriminates_open_hypotheses": true, "equipment_handling": true, "correction_labeled_correctly": null, "applicability_limit_kept": true}
         ]
       }
     ]

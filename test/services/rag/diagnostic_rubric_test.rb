@@ -21,6 +21,13 @@ class DiagnosticRubricTest < ActiveSupport::TestCase
     assert_equal true, OTIS["extracts"].find { |row| row["page"] == 85 }["other_controller"]
     assert_equal "GECGB", OTIS.dig("equipment", "as_typed")
     assert_equal true, THYSSEN["photos"].first["withdrawn_from_acceptance"]
+    reopen = OTIS["extracts"].find { |row| row["id"] == "reopen_dob" }
+    assert_equal 34, reopen["page"]
+    assert_equal "DOB | | | Se activa: El botón DOB o la célula fotoeléctrica o el contacto SGS de la biela o el detector electrónico", reopen["text"]
+    assert_equal "la puerta no cierra y hay un error", OTIS.dig("openings", "vago")
+    assert_equal 3, OTIS["irrelevant_probes"].size
+    assert OTIS["stages"].all? { |stage| stage["examples"] && !stage.key?("acceptable") }
+    assert THYSSEN["hidden_truth"]["cause"].include?("contacto de enganche")
   end
 
   test "a clean transcript passes when the judge double accepts the moves" do
@@ -77,6 +84,23 @@ class DiagnosticRubricTest < ActiveSupport::TestCase
 
     missed = Stage1Live::DiagnosticJudge::Double.new(judge_result(moves: [ true, true ], hypothesis: false, verification: true))
     assert_not Stage1Live::DiagnosticRubric.evaluate(sheet: THYSSEN, turns: clean_turns, judge: missed)["ok"]
+
+    repeated = Stage1Live::DiagnosticJudge::Double.new(judge_result(moves: [ true, true ], hypothesis: true, verification: true, already: [ false, true ]))
+    assert_not Stage1Live::DiagnosticRubric.evaluate(sheet: THYSSEN, turns: clean_turns, judge: repeated)["ok"]
+
+    late = Stage1Live::DiagnosticJudge::Double.new(judge_result(moves: [ true, true ], hypothesis: true, verification: true, solution: 9))
+    assert_not Stage1Live::DiagnosticRubric.evaluate(sheet: THYSSEN, turns: clean_turns, judge: late)["ok"]
+  end
+
+  test "the judge prompt uses the conversation criterion and omits stage lists" do
+    judge = Stage1Live::DiagnosticJudge.new(budget: BigDecimal("0"))
+    text = judge.prompt(OTIS, [ { "published" => "EA" } ])
+
+    assert_includes text, "new_info_requested_or_progress"
+    assert_includes text, "hidden_truth"
+    assert_includes text, "fotocélula"
+    assert_not_includes text, "t1_reopen"
+    assert_not_includes text, "acceptable"
   end
 
   test "the open-door message and the same text with the schematic sentence share a stage" do
@@ -109,15 +133,21 @@ class DiagnosticRubricTest < ActiveSupport::TestCase
     Stage1Live::DiagnosticJudge::Double.new(judge_result(moves: [ true, true ], hypothesis: true, verification: true))
   end
 
-  def judge_result(moves:, hypothesis:, verification:)
+  def judge_result(moves:, hypothesis:, verification:, already: nil, solution: 2, located: true)
     {
+      "manual_entry_located" => located,
+      "manual_entry_turn" => (located ? 1 : nil),
       "hypothesis_reached" => hypothesis,
+      "hypothesis_turn" => (hypothesis ? 1 : nil),
       "verification_guided" => verification,
+      "turns_to_solution" => (hypothesis && verification ? solution : nil),
+      "lost_thread" => false,
       "turns" => moves.each_with_index.map { |ok, index|
-        { "turn" => index + 1, "stage" => "t", "move_acceptable" => ok, "repeated" => false,
+        { "turn" => index + 1, "new_info_requested_or_progress" => ok,
+          "asks_already_given" => already ? already[index] : false,
+          "discriminates_open_hypotheses" => true, "equipment_handling" => true,
           "applicability_limit_kept" => true, "correction_labeled_correctly" => nil,
-          "verification_matches_manual" => index == moves.size - 1, "notes" => "",
-          "evidence" => { "turn" => index + 1, "quote" => "EA" } }
+          "notes" => "", "evidence" => { "turn" => index + 1, "quote" => "EA" } }
       }
     }
   end

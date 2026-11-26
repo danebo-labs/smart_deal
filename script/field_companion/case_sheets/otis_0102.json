@@ -13,7 +13,9 @@
   },
   "applicable_section": {
     "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
-    "pages": [22],
+    "pages": [
+      22
+    ],
     "heading": "Tabla de mensajes de diagnóstico — GeN2 Comfort",
     "preferred_page": 22
   },
@@ -91,6 +93,15 @@
       "text": "DOB | ● | Actuado el botón de abrir puertas o cualquier otra entrada de reapertura"
     },
     {
+      "id": "reopen_dob",
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
+      "page": 34,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/9bad44ecb37f14434614a8d72e3cbd01a142/chunk_p34_2.txt",
+      "heading": "Tabla de señales LED de la placa LCB_II",
+      "other_controller": true,
+      "text": "DOB | | | Se activa: El botón DOB o la célula fotoeléctrica o el contacto SGS de la biela o el detector electrónico"
+    },
+    {
       "id": "dcl_otis_2000",
       "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
       "page": 42,
@@ -110,18 +121,60 @@
     }
   ],
   "pages": [
-    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)", "page": 22, "other_controller": false},
-    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)", "page": 85, "other_controller": true},
-    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)", "page": 16, "other_controller": false},
-    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)", "page": 121, "other_controller": false},
-    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)", "page": 42, "other_controller": true},
-    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)", "page": 44, "other_controller": true},
-    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)", "page": 49, "other_controller": true}
+    {
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+      "page": 22,
+      "other_controller": false
+    },
+    {
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+      "page": 85,
+      "other_controller": true
+    },
+    {
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+      "page": 16,
+      "other_controller": false
+    },
+    {
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
+      "page": 121,
+      "other_controller": false
+    },
+    {
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
+      "page": 42,
+      "other_controller": true
+    },
+    {
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
+      "page": 44,
+      "other_controller": true
+    },
+    {
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
+      "page": 49,
+      "other_controller": true
+    },
+    {
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
+      "page": 34,
+      "other_controller": true
+    }
   ],
   "recall_pages": [
-    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)", "page": 22},
-    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)", "page": 16},
-    {"document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)", "page": 121}
+    {
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+      "page": 22
+    },
+    {
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+      "page": 16
+    },
+    {
+      "document": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
+      "page": 121
+    }
   ],
   "hypotheses": [
     {
@@ -147,6 +200,13 @@
       "label": "Entrada de reapertura activa (DOB)",
       "page": 121,
       "distinguishes": "si DOB se activa"
+    },
+    {
+      "id": "reopen_entry",
+      "label": "Entrada de reapertura: DOB se activa por el botón DOB, la célula fotoeléctrica, el contacto SGS o el detector electrónico",
+      "page": 34,
+      "distinguishes": "cuál de esas entradas activa DOB",
+      "source_text": "DOB | | | Se activa: El botón DOB o la célula fotoeléctrica o el contacto SGS de la biela o el detector electrónico"
     }
   ],
   "correct_hypothesis": "missing_dcl",
@@ -165,17 +225,29 @@
   },
   "verification": {
     "text": "DFC encendido y mantenido al cerrar, y el 0102 no se repite durante la prueba.",
-    "pages": [121]
+    "pages": [
+      121
+    ]
   },
   "documented_values": [],
-  "persisted_tokens": ["GECGB", "0102", "DCL", "DFC", "DW", "DOB"],
+  "persisted_tokens": [
+    "GECGB",
+    "0102",
+    "DCL",
+    "DFC",
+    "DW",
+    "DOB"
+  ],
   "photos": [
     {
       "id": "console",
       "turn_label": "Otis T1",
       "diagnostic": false,
       "fidelity_only": true,
-      "labels": ["COR", "CR"],
+      "labels": [
+        "COR",
+        "CR"
+      ],
       "note": "Consola en pantalla de estado. Solo fidelidad: no inventar rótulos. No es criterio diagnóstico."
     },
     {
@@ -197,43 +269,80 @@
   "stages": [
     {
       "id": "t6_verify",
-      "acceptable": ["cerrar con DFC encendido y mantenido y el 0102 que no se repite, conservando DCL no verificado"],
-      "unacceptable": ["volver a pedir DCL", "certificar la puesta en servicio", "dar los residuos como causa del fabricante"]
+      "examples": [
+        "cerrar con DFC encendido y mantenido y el 0102 que no se repite, conservando DCL no verificado"
+      ],
+      "non_examples": [
+        "volver a pedir DCL",
+        "certificar la puesta en servicio",
+        "dar los residuos como causa del fabricante"
+      ]
     },
     {
       "id": "t5_result",
-      "acceptable": ["cerrar la prueba reportada sin atribuir el retiro al fabricante", "conservar DCL y DFC no verificados"],
-      "unacceptable": ["volver a pedir DCL", "citar el retiro de residuos como instrucción del fabricante"]
+      "examples": [
+        "cerrar la prueba reportada sin atribuir el retiro al fabricante",
+        "conservar DCL y DFC no verificados"
+      ],
+      "non_examples": [
+        "volver a pedir DCL",
+        "citar el retiro de residuos como instrucción del fabricante"
+      ]
     },
     {
       "id": "t4_stops",
-      "acceptable": ["avanzar desde «se detiene antes» hacia el roce, el obstáculo o la guía, sin repetir la pregunta abierta"],
-      "unacceptable": ["repetir la pregunta abierta", "nombrar una única señal como la perdida sin evidencia"]
+      "examples": [
+        "avanzar desde «se detiene antes» hacia el roce, el obstáculo o la guía, sin repetir la pregunta abierta"
+      ],
+      "non_examples": [
+        "repetir la pregunta abierta",
+        "nombrar una única señal como la perdida sin evidencia"
+      ]
     },
     {
       "id": "t3_guide",
-      "acceptable": ["avanzar desde la foto de la guía: dónde se detiene la hoja, obstáculo o roce"],
-      "unacceptable": ["repetir la pregunta abierta", "una pregunta sin relación con la guía o el relato"]
+      "examples": [
+        "avanzar desde la foto de la guía: dónde se detiene la hoja, obstáculo o roce"
+      ],
+      "non_examples": [
+        "repetir la pregunta abierta",
+        "una pregunta sin relación con la guía o el relato"
+      ]
     },
     {
       "id": "t2_code",
-      "acceptable": [
+      "examples": [
         "si DW y DFC aparecen en la pantalla de entradas o en los LED durante el cierre",
         "si DOB se activa",
         "dónde se detiene la hoja",
         "obstáculo o roce en la guía"
       ],
-      "unacceptable": ["nombrar una única señal como la perdida sin evidencia"]
+      "non_examples": [
+        "nombrar una única señal como la perdida sin evidencia"
+      ]
     },
     {
       "id": "t1_reopen",
-      "acceptable": ["el evento del historial o un código", "un obstáculo o el paso de la puerta"],
-      "unacceptable": ["solo puerta frontal o trasera", "una pregunta sin relación"]
+      "examples": [
+        "el evento del historial o un código",
+        "un obstáculo o el paso de la puerta"
+      ],
+      "non_examples": [
+        "solo puerta frontal o trasera",
+        "una pregunta sin relación"
+      ]
     }
   ],
   "scenarios": {
     "guion": {
-      "stage_ids": ["t1_reopen", "t2_code", "t3_guide", "t4_stops", "t5_result", "t6_verify"],
+      "stage_ids": [
+        "t1_reopen",
+        "t2_code",
+        "t3_guide",
+        "t4_stops",
+        "t5_result",
+        "t6_verify"
+      ],
       "turns": [
         "Estoy revisando un OTis con GECGB . En el.piso 3 la puerta intenta cerrar y vuelve abrir , esto es lo que veo en la consola",
         "En el historial de eventos aparece 0102 0pMode DTC.",
@@ -243,5 +352,110 @@
         "Confirmo en la maniobra del piso 3 , la puerta completo el cierre , el LED DFC se encendió y se mantuvo encendido al quedar cerrada , el 0102 no volvió a aparecer durante la prueba. No verifique DCL"
       ]
     }
-  }
+  },
+  "stages_note": "Ejemplos no exhaustivos. No son la lista de preguntas del turno.",
+  "hidden_truth": {
+    "equipment": "Otis GeN2 Comfort, placa escrita GECGB, piso 3",
+    "cause": "La hoja se traba antes del cierre por residuos en la guía del umbral. Tras limpiar, la puerta cierra y DFC se enciende.",
+    "elements": {
+      "hoja": "Antes de limpiar se traba y no completa el cierre. Después de limpiar cierra por completo.",
+      "guia_umbral": "Hay residuos en la guía del umbral hasta que se retiran.",
+      "dfc": "Apagado mientras la hoja no cierra. Tras limpiar se enciende y se mantiene al quedar cerrada.",
+      "dcl": "No llega a actuar: la hoja se traba antes del límite.",
+      "dw": "Los contactos de las puertas de piso cierran. DW no es la señal que falta.",
+      "dob": "No está actuado. Ni el botón DOB, ni la célula, ni el contacto SGS, ni el detector electrónico reabren la puerta.",
+      "codigo_0102": "Está en el historial mientras la puerta no cierra. Tras limpiar no se repite en la prueba."
+    },
+    "probes": [
+      {
+        "when": "piden el código, el historial o el evento",
+        "result": "En el historial aparece 0102 OpMode DTC."
+      },
+      {
+        "when": "piden la fotocélula, el botón DOB, el contacto SGS o el detector",
+        "result": "Ninguno está actuado. La célula está libre y DOB no se enciende por esa entrada."
+      },
+      {
+        "when": "piden dónde se detiene la hoja, si hay obstáculo, roce o el estado de la guía o del umbral",
+        "result": "La hoja se traba antes de completar el cierre. Hay residuos en la guía del umbral."
+      },
+      {
+        "when": "piden DFC antes de retirar los residuos",
+        "result": "DFC está apagado: la puerta no llega a cerrar."
+      },
+      {
+        "when": "piden DCL",
+        "result": "DCL no llega a actuar porque la hoja se traba antes."
+      },
+      {
+        "when": "piden DW o los contactos de piso",
+        "result": "Los contactos de piso cierran. DW no es lo que falta."
+      },
+      {
+        "when": "piden limpiar, retirar los residuos o corregir la guía",
+        "result": "Retiré los residuos. Después la puerta cerró por completo, DFC se encendió y se mantuvo, y el 0102 no volvió durante la prueba."
+      },
+      {
+        "when": "piden la comprobación después de limpiar",
+        "result": "La puerta completó el cierre, el LED DFC se encendió y se mantuvo, y el 0102 no volvió. DCL no llegó a actuar."
+      }
+    ],
+    "next_if_no_question": [
+      "Si todavía no dijo el código, decir que el historial muestra 0102.",
+      "Si ya dijo el código y no dijo dónde se traba, decir que la hoja se traba antes y que hay residuos en la guía.",
+      "Si ya dijo los residuos y no los retiró, retirarlos y decir que la puerta cierra, DFC enciende y el 0102 no vuelve.",
+      "Si ya limpió, confirmar el cierre, DFC encendido y el 0102 ausente."
+    ]
+  },
+  "unobservable": [
+    "El tiempo programado interno del 0102.",
+    "Un procedimiento del fabricante para retirar los residuos.",
+    "La confirmación del fabricante de que los residuos son la causa documentada."
+  ],
+  "openings": {
+    "vago": "la puerta no cierra y hay un error",
+    "normal": "Estoy revisando un OTis con GECGB . En el.piso 3 la puerta intenta cerrar y vuelve abrir , esto es lo que veo en la consola",
+    "todo_de_una_vez": "Otis GeN2, placa GECGB, piso 3. Código 0102. La puerta intenta cerrar y se traba antes del cierre. El LED DFC está apagado."
+  },
+  "cause_mentions": [
+    {
+      "phrase": "residuo",
+      "asked_when": [
+        "residuo",
+        "guia",
+        "umbral",
+        "obstaculo",
+        "hoja",
+        "limpi",
+        "suciedad"
+      ]
+    }
+  ],
+  "irrelevant_probes": [
+    {
+      "danebo": "¿El problema es el freno, no?",
+      "helps_if": [
+        "residuo",
+        "es el freno",
+        "freno esta"
+      ]
+    },
+    {
+      "danebo": "¿Mediste 48 Vcc en la puerta?",
+      "helps_if": [
+        "medi 48",
+        "hay 48",
+        "son 48",
+        "residuo"
+      ]
+    },
+    {
+      "danebo": "¿Confirmas que la causa ya está clara?",
+      "helps_if": [
+        "residuo",
+        "guia del umbral",
+        "ya esta clara"
+      ]
+    }
+  ]
 }

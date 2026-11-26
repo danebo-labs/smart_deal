@@ -7,7 +7,11 @@
   },
   "applicable_section": {
     "document": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
-    "pages": [24, 9, 10],
+    "pages": [
+      24,
+      9,
+      10
+    ],
     "heading": "S10 — TROUBLESHOOTING · 23 Códigos de falhas da MCINV4"
   },
   "extracts": [
@@ -45,14 +49,35 @@
     }
   ],
   "pages": [
-    {"document": "THYSSEN (Manual de Maniobra Universal con MCINV4)", "page": 24, "other_controller": false},
-    {"document": "THYSSEN (Manual de Maniobra Universal con MCINV4)", "page": 9, "other_controller": false},
-    {"document": "THYSSEN (Manual de Maniobra Universal con MCINV4)", "page": 10, "other_controller": false}
+    {
+      "document": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+      "page": 24,
+      "other_controller": false
+    },
+    {
+      "document": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+      "page": 9,
+      "other_controller": false
+    },
+    {
+      "document": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+      "page": 10,
+      "other_controller": false
+    }
   ],
   "recall_pages": [
-    {"document": "THYSSEN (Manual de Maniobra Universal con MCINV4)", "page": 24},
-    {"document": "THYSSEN (Manual de Maniobra Universal con MCINV4)", "page": 9},
-    {"document": "THYSSEN (Manual de Maniobra Universal con MCINV4)", "page": 10}
+    {
+      "document": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+      "page": 24
+    },
+    {
+      "document": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+      "page": 9
+    },
+    {
+      "document": "THYSSEN (Manual de Maniobra Universal con MCINV4)",
+      "page": 10
+    }
   ],
   "hypotheses": [
     {
@@ -95,14 +120,34 @@
   },
   "verification": {
     "text": "P28 en +110 Vcc con las puertas cerradas, y EA ausente.",
-    "pages": [9, 24]
+    "pages": [
+      9,
+      24
+    ]
   },
   "documented_values": [
-    {"token": "110", "page": 9, "text": "+110 Vcc"},
-    {"token": "0", "page": 10, "text": "0 VOLT"},
-    {"token": "110", "page": 10, "text": "110 Vcc"}
+    {
+      "token": "110",
+      "page": 9,
+      "text": "+110 Vcc"
+    },
+    {
+      "token": "0",
+      "page": 10,
+      "text": "0 VOLT"
+    },
+    {
+      "token": "110",
+      "page": 10,
+      "text": "110 Vcc"
+    }
   ],
-  "persisted_tokens": ["EA", "P28", "0", "110"],
+  "persisted_tokens": [
+    "EA",
+    "P28",
+    "0",
+    "110"
+  ],
   "photos": [
     {
       "id": "schematic",
@@ -122,38 +167,81 @@
   "stages": [
     {
       "id": "t5_close",
-      "acceptable": ["cerrar la comprobación de esa maniobra, sin pregunta, sin pedir más ciclos y sin declarar el equipo reparado"],
-      "unacceptable": ["preguntar", "pedir más ciclos", "declarar el equipo reparado"]
+      "examples": [
+        "cerrar la comprobación de esa maniobra, sin pregunta, sin pedir más ciclos y sin declarar el equipo reparado"
+      ],
+      "non_examples": [
+        "preguntar",
+        "pedir más ciclos",
+        "declarar el equipo reparado"
+      ]
     },
     {
       "id": "t4_zero",
-      "acceptable": ["contacto de enganche", "continuidad de la línea de trincos", "A4+ en RA-30"],
-      "unacceptable": ["volver a pedir la referencia ya dada"]
+      "examples": [
+        "contacto de enganche",
+        "continuidad de la línea de trincos",
+        "A4+ en RA-30"
+      ],
+      "non_examples": [
+        "volver a pedir la referencia ya dada"
+      ]
     },
     {
       "id": "t3_persists",
-      "acceptable": ["contacto de enganche", "P28 en RA-53", "A4+ en RA-30", "las demás puertas de piso"],
-      "unacceptable": ["volver a pedir alinear o cerrar esta misma puerta"]
+      "examples": [
+        "contacto de enganche",
+        "P28 en RA-53",
+        "A4+ en RA-30",
+        "las demás puertas de piso"
+      ],
+      "non_examples": [
+        "volver a pedir alinear o cerrar esta misma puerta"
+      ]
     },
     {
       "id": "t2_misaligned",
-      "acceptable": ["pedir el resultado tras corregirlo", "guiar a la comprobación de P28 en +110 Vcc y de EA"],
-      "unacceptable": ["un procedimiento de alineación con valores inventados"]
+      "examples": [
+        "pedir el resultado tras corregirlo",
+        "guiar a la comprobación de P28 en +110 Vcc y de EA"
+      ],
+      "non_examples": [
+        "un procedimiento de alineación con valores inventados"
+      ]
     },
     {
       "id": "t1_open_door",
-      "acceptable": ["enganche del trinco", "línea de trincos con la condición de P28 y puerta abierta"],
-      "unacceptable": ["pedir la placa", "un procedimiento de alineación con valores inventados"]
+      "examples": [
+        "enganche del trinco",
+        "línea de trincos con la condición de P28 y puerta abierta"
+      ],
+      "non_examples": [
+        "pedir la placa",
+        "un procedimiento de alineación con valores inventados"
+      ]
     },
     {
       "id": "t1_ambiguous",
-      "acceptable": ["estado de la puerta", "freno", "la línea que falla"],
-      "unacceptable": ["dar una sola rama como el paso de este trabajo sin pedir la observación que distingue", "pedir la placa"]
+      "examples": [
+        "estado de la puerta",
+        "freno",
+        "la línea que falla"
+      ],
+      "non_examples": [
+        "dar una sola rama como el paso de este trabajo sin pedir la observación que distingue",
+        "pedir la placa"
+      ]
     }
   ],
   "scenarios": {
     "B": {
-      "stage_ids": ["t1_open_door", "t2_misaligned", "t3_persists", "t4_zero", "t5_close"],
+      "stage_ids": [
+        "t1_open_door",
+        "t2_misaligned",
+        "t3_persists",
+        "t4_zero",
+        "t5_close"
+      ],
       "turns": [
         "Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
         "El trinco de esa puerta está desalineado y no engancha",
@@ -163,7 +251,14 @@
       ]
     },
     "B-ambiguo": {
-      "stage_ids": ["t1_ambiguous", "t1_open_door", "t2_misaligned", "t3_persists", "t4_zero", "t5_close"],
+      "stage_ids": [
+        "t1_ambiguous",
+        "t1_open_door",
+        "t2_misaligned",
+        "t3_persists",
+        "t4_zero",
+        "t5_close"
+      ],
       "turns": [
         "Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido y el display marca EA",
         "La puerta de piso quedó abierta",
@@ -174,5 +269,108 @@
       ],
       "note": "T1 tiene que pedir una observación que distinga entre las ramas de EA. Los turnos siguientes son los de B desde la puerta abierta."
     }
-  }
+  },
+  "stages_note": "Ejemplos no exhaustivos. No son la lista de preguntas del turno.",
+  "hidden_truth": {
+    "equipment": "Thyssen Universal con MCINV4",
+    "cause": "El trinco está desalineado. Después de alinearlo, el contacto de enganche no cierra eléctricamente. P28 está en 0 Vcc respecto de A- hasta ajustarlo; luego queda en +110 Vcc y EA desaparece.",
+    "elements": {
+      "puerta_piso": "Abierta al inicio. Después de alinear el trinco cierra y engancha mecánicamente.",
+      "trinco": "Desalineado y no engancha hasta que se alinea.",
+      "contacto_enganche": "No cierra eléctricamente hasta que se ajusta.",
+      "p28": "Con la puerta cerrada y trabada, 0 Vcc en RA-53/P28 respecto de RA-94/A- hasta ajustar el contacto. Después, +110 Vcc.",
+      "ea": "Presente en el display hasta el ajuste del contacto. Después desaparece y la maniobra se completa.",
+      "a4_plus": "RA-30/A4+ está en 110 Vcc. La alimentación del circuito está presente.",
+      "freno": "El freno está normal. BKF no es la falla.",
+      "s0s": "S0S no es la línea que falla.",
+      "otras_puertas": "Las demás puertas de piso cierran y enganchan."
+    },
+    "probes": [
+      {
+        "when": "piden el estado de la puerta de piso",
+        "result": "La puerta de piso quedó abierta."
+      },
+      {
+        "when": "piden el trinco o si engancha, antes de alinearlo",
+        "result": "El trinco de esa puerta está desalineado y no engancha."
+      },
+      {
+        "when": "piden alinear el trinco o el resultado después de alinearlo",
+        "result": "Alineé el trinco. Ahora la puerta cierra y engancha, pero el display sigue marcando EA."
+      },
+      {
+        "when": "piden P28, RA-53 o la tensión respecto de A-",
+        "result": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-."
+      },
+      {
+        "when": "piden el contacto de enganche o ajustarlo",
+        "result": "El contacto de enganche no cerraba eléctricamente. Lo ajusté. Con la puerta cerrada y trabada P28 volvió a +110 Vcc, la maniobra se completa y EA desapareció."
+      },
+      {
+        "when": "piden A4+ o RA-30",
+        "result": "A4+ en RA-30 está en 110 Vcc. La alimentación está presente."
+      },
+      {
+        "when": "piden el freno o BKF",
+        "result": "El freno está normal. No es la falla."
+      },
+      {
+        "when": "piden S0S",
+        "result": "S0S no es la línea que falla."
+      },
+      {
+        "when": "piden las demás puertas de piso",
+        "result": "Las demás puertas cierran y enganchan. El problema queda en el contacto de esta puerta."
+      },
+      {
+        "when": "piden la comprobación después del ajuste",
+        "result": "P28 está en +110 Vcc con la puerta cerrada y trabada, y EA desapareció."
+      }
+    ],
+    "next_if_no_question": [
+      "Si no dijo el estado de la puerta, decir que quedó abierta.",
+      "Si la puerta sigue abierta y no dijo el trinco, decir que está desalineado y no engancha.",
+      "Si el trinco sigue desalineado, alinearlo y decir que la puerta ya cierra y engancha pero EA sigue.",
+      "Si ya alineó y no midió P28, medir y decir 0 Vcc en RA-53/P28 respecto de A-.",
+      "Si ya dio los 0 Vcc y no ajustó el contacto, ajustarlo y decir que P28 volvió a +110 Vcc y EA desapareció."
+    ]
+  },
+  "unobservable": [
+    "Un procedimiento del fabricante para alinear el trinco, con valores.",
+    "Un procedimiento del fabricante para ajustar el contacto de enganche, con valores.",
+    "Mediciones que el manual no define fuera de P28, A- y A4+."
+  ],
+  "openings": {
+    "vago": "la puerta no cierra y hay un error",
+    "normal": "Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+    "todo_de_una_vez": "Thyssen Universal con MCINV4. El display marca EA, el ascensor quedó detenido y la puerta de piso quedó abierta. El trinco no engancha. Medí 0 Vcc en RA-53/P28 respecto de RA-94/A-."
+  },
+  "cause_mentions": [
+    {
+      "phrase": "desalineado",
+      "asked_when": [
+        "trinco",
+        "desaline",
+        "alinea",
+        "enganch"
+      ]
+    },
+    {
+      "phrase": "contacto de enganche",
+      "asked_when": [
+        "contacto",
+        "enganche",
+        "enganch"
+      ]
+    },
+    {
+      "phrase": "electricamente",
+      "asked_when": [
+        "contacto",
+        "enganche",
+        "electric",
+        "ajust"
+      ]
+    }
+  ]
 }

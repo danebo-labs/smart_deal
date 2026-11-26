@@ -20,7 +20,7 @@ module Stage1Live
 
     LEDGER = Rails.root.join("tmp/field_companion/diagnostic_reevaluation.json")
     LABELS = JSON.parse(File.read(File.expand_path("calibration_labels.json", __dir__)))
-    FIELDS = %w[move_acceptable repeated applicability_limit_kept correction_labeled_correctly verification_matches_manual].freeze
+    FIELDS = %w[new_info_requested_or_progress asks_already_given discriminates_open_hypotheses equipment_handling correction_labeled_correctly applicability_limit_kept].freeze
     BUDGET = BigDecimal("4.00")
 
     def run(argv)

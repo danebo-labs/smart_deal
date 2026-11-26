@@ -126,12 +126,21 @@ module Stage1Live
     def persistence_violations(sheet, turns, index)
       said = []
       turns[0..index].each do |turn|
+        spoken = stated_text(turn["technician"])
         Array(sheet["persisted_tokens"]).each do |token|
-          said << token if token_in?(turn["technician"], token)
+          said << token if token_in?(spoken, token)
         end
       end
       state = state_text(turns[index])
       said.uniq.reject { |token| token_in?(state, token) }.map { |token| "lost:#{token}" }
+    end
+
+    # A token inside a technician question was not observed. Sentence split is
+    # on . ! ? and a decimal point between digits stays inside the number.
+    def stated_text(text)
+      protected = text.to_s.gsub(/(\d)\.(\d)/, "\\1\u0000\\2")
+      sentences = protected.split(/(?<=[.!?])/).map(&:strip).reject(&:empty?)
+      sentences.reject { |sentence| sentence.end_with?("?") }.join(" ").tr("\u0000", ".")
     end
 
     def fidelity_violations(sheet, turn)

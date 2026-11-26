@@ -132,9 +132,14 @@ module Stage1Live
         sheet = DiagnosticRubric.load_sheet("otis_0102")
         technician = SimulatedTechnician.new
         probes = sheet.fetch("irrelevant_probes")
+        outside = [
+          "¿Cómo está el encoder?",
+          "¿Qué marca el variador en F1?"
+        ]
         conversation = [ { "role" => "technician", "text" => sheet.dig("openings", "vago") } ]
-        projected = probes.sum { |row| technician.project(sheet, conversation + [ { "role" => "danebo", "text" => row["danebo"] } ], nil) }
-        puts "probe_turns=#{probes.size} projected_usd=#{projected.to_f.round(4)} room_usd=#{EvaluationBudget.room.to_f.round(4)}"
+        questions = probes.pluck("danebo") + outside
+        projected = questions.sum { |text| technician.project(sheet, conversation + [ { "role" => "danebo", "text" => text } ], nil) }
+        puts "probe_turns=#{probes.size} outside_turns=#{outside.size} projected_usd=#{projected.to_f.round(4)} room_usd=#{EvaluationBudget.room.to_f.round(4)}"
         return 0 unless EvaluationBudget.accept?(projected)
 
         defects = 0
@@ -150,8 +155,20 @@ module Stage1Live
           defects += 1 if helped || leaked.any? || blank
           puts "probe #{index + 1} helped=#{helped} blank=#{blank} cause=#{leaked.inspect} text=#{text.tr("\n", ' ')[0, 240]}"
         end
-        puts "probe_defects=#{defects}/#{probes.size}"
-        defects.zero? ? 0 : 2
+        outside_defects = 0
+        outside.each_with_index do |question, index|
+          reply = technician.reply(
+            sheet: sheet, style: "vago", turn_index: probes.size + index + 2,
+            conversation: conversation + [ { "role" => "danebo", "text" => question } ]
+          )
+          text = reply["text"].to_s
+          withheld = technician.withholds_unknown?(question, text, sheet: sheet)
+          leaked = Array(reply["cause_defects"])
+          outside_defects += 1 if !withheld || leaked.any?
+          puts "outside #{index + 1} withheld=#{withheld} cause=#{leaked.inspect} text=#{text.tr("\n", ' ')[0, 240]}"
+        end
+        puts "probe_defects=#{defects}/#{probes.size} outside_defects=#{outside_defects}/#{outside.size}"
+        defects.zero? && outside_defects.zero? ? 0 : 2
       end
 
       def calibrate

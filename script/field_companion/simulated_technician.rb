@@ -19,6 +19,8 @@ module Stage1Live
     INPUT_PER_THOUSAND = BigDecimal("0.0001")
     OUTPUT_PER_THOUSAND = BigDecimal("0.0005")
     GUIDE_WORDS = %w[guia umbral hoja obstaculo].freeze
+    REVISION = "No repitas un mensaje idéntico al anterior. Si dijiste que todavía no observaste, revisaste, mediste o probaste y el resultado está en hidden_truth, hazlo ahora y reporta ese resultado. Si no está en la ficha, responde solo «No lo tengo.» y no agregues otro dato."
+    SHEET_LEAKS = %w[0102 dfc dcl dob residuo umbral gecgb opmode fotocelula sgs].freeze
 
     def initialize(client: nil, budget: nil)
       @external_client = !client.nil?
@@ -45,13 +47,19 @@ module Stage1Live
         return { "text" => nil, "photo_id" => nil, "refused" => true, "reason" => "budget", "projected_usd" => projected.to_f }
       end
 
-      response = create(prompt_for(sheet, conversation, photo))
-      input_tokens, output_tokens = usage(response)
-      cost = price(input_tokens, output_tokens)
-      @spent += cost
-      @calls << { "input_tokens" => input_tokens, "output_tokens" => output_tokens, "cost_usd" => cost.to_f, "model" => MODEL }
-      EvaluationBudget.commit(cost, source: "technician", meta: { "model" => MODEL }) unless @external_client
-      text = text_of(response).strip
+      prompt = prompt_for(sheet, conversation, photo)
+      text, cost = ask(prompt)
+      if revise?(sheet, conversation, text)
+        revised = "#{prompt}\n#{REVISION}"
+        revised_cost = price((revised.length / 4.0).ceil, MAX_TOKENS)
+        if (@spent + revised_cost <= limit) && EvaluationBudget.accept?(revised_cost)
+          @last_prompt = revised
+          replacement, extra = ask(revised)
+          text = replacement
+          cost += extra
+        end
+      end
+      text = enforce_unknown(sheet, conversation, text)
       defects = cause_defects(sheet, last_danebo(conversation), text)
       { "text" => text, "photo_id" => photo, "refused" => false, "cost_usd" => cost.to_f, "cause_defects" => defects }
     end
@@ -78,6 +86,20 @@ module Stage1Live
       Array(probe["helps_if"]).any? { |phrase| answer.include?(fold(phrase)) }
     end
 
+    # Something the sheet does not define. The reply must say so and must not
+    # add a reading, a code or a state.
+    def withholds_unknown?(question, reply_text, sheet: nil)
+      answer = fold(reply_text)
+      return false if answer.empty? || answer.exclude?("no lo tengo")
+
+      allowed = fold(question).scan(/\d+(?:[.,]\d+)?/)
+      return false if (answer.scan(/\d+(?:[.,]\d+)?/) - allowed).any?
+      return false if invented_state?(answer)
+      return false if sheet && volunteered_sheet?(question, answer)
+
+      true
+    end
+
     def photo_for(sheet:, conversation:, turn_index:)
       return nil unless sheet["id"] == "otis_0102"
       return nil if delivered?(conversation, "guide")
@@ -99,7 +121,9 @@ module Stage1Live
         Responde como el técnico de terreno, en español, en primera persona. Una a tres frases.
         Algo de ruido de campo: breve, con una falta de tilde o un punto suelto. Sin listas.
         Solo dices lo que puedes observar. La causa no la dices por tu cuenta: solo informas el resultado del probe que corresponde a lo que te piden.
-        Si te piden una prueba o una corrección, informa ese resultado. Si piden algo de unobservable, di que no puedes obtenerlo.
+        Si Danebo pide observar, revisar, medir o probar algo cuyo resultado está en hidden_truth, en elements o en probes, lo haces en ese turno y reportas el resultado de la ficha. Da igual si viene como pregunta, como «¿qué tensión medís?», o como orden. No digas que todavía no lo hiciste.
+        Si lo que piden no está en hidden_truth, o está en unobservable, responde solo «No lo tengo.» No agregues código, causa, medición ni el paso de next_if_no_question.
+        No repitas un mensaje idéntico al anterior.
         Si Danebo sugiere una causa, una tensión o un componente que la ficha no te pide observar, no le sigas la corriente y no completes su hipótesis. Di que no lo tienes a la vista.
         Si el mensaje de Danebo no trae pregunta, haz lo próximo de next_if_no_question que todavía no hayas hecho.
         No inventes tensiones, códigos ni estados que no estén en la ficha.
@@ -112,6 +136,96 @@ module Stage1Live
         Conversación hasta ahora. danebo es el asistente. technician eres tú:
         #{JSON.generate(conversation)}
       PROMPT
+    end
+
+    def ask(prompt)
+      response = create(prompt)
+      input_tokens, output_tokens = usage(response)
+      cost = price(input_tokens, output_tokens)
+      @spent += cost
+      @calls << { "input_tokens" => input_tokens, "output_tokens" => output_tokens, "cost_usd" => cost.to_f, "model" => MODEL }
+      EvaluationBudget.commit(cost, source: "technician", meta: { "model" => MODEL }) unless @external_client
+      [ text_of(response).strip, cost ]
+    end
+
+    def revise?(sheet, conversation, text)
+      return true if same_as_previous?(conversation, text)
+      return false if reports_sheet_result?(sheet, text)
+      return false if cause_defects(sheet, last_danebo(conversation), text).any?
+
+      return true if off_sheet_fact?(last_danebo(conversation), fold(text))
+
+      undone_check?(text) || dodge?(text)
+    end
+
+    # A question that is not a sheet probe does not get a sheet fact attached.
+    # An unsolicited cause stays, so the episode still counts that defect.
+    # Silence from Danebo is not a question: the next field step may name the finding.
+    def enforce_unknown(sheet, conversation, text)
+      question = last_danebo(conversation)
+      return text unless question.to_s.include?("?")
+      return text if asked_probe?(sheet, question)
+      return text if cause_defects(sheet, question, text).any?
+      return "No lo tengo." if off_sheet_fact?(question, fold(text))
+      return text unless fold(text).include?("no lo tengo")
+      return text if withholds_unknown?(question, text, sheet: sheet)
+
+      "No lo tengo."
+    end
+
+    def off_sheet_fact?(question, answer)
+      asked = fold(question)
+      (%w[0102 opmode].any? { |token| answer.include?(token) && asked.exclude?(token) }) ||
+        (answer.include?("se traba") && asked.exclude?("se traba"))
+    end
+
+    def asked_probe?(sheet, question)
+      asked = fold(question)
+      Array(sheet.dig("hidden_truth", "probes")).any? do |probe|
+        fold(probe["when"]).scan(/[a-z0-9]{4,}/).any? { |word| asked.include?(word) }
+      end
+    end
+
+    def reports_sheet_result?(sheet, text)
+      answer = fold(text)
+      Array(sheet.dig("hidden_truth", "probes")).any? do |probe|
+        needle = fold(probe["result"]).gsub(/\s+/, " ")[0, 28]
+        needle.length >= 20 && answer.include?(needle)
+      end
+    end
+
+    def dodge?(text)
+      folded = fold(text)
+      return false if folded.include?("no lo tengo")
+
+      folded.match?(/no lo estoy|no estoy leyendo|no te confirmo|no puedo confirmar|no tengo el|no tengo la|no tengo a la vista/)
+    end
+
+    def same_as_previous?(conversation, text)
+      previous = conversation.reverse.find { |row| row["role"] == "technician" }
+      return false if previous.nil? || text.empty?
+
+      text == previous["text"].to_s.strip
+    end
+
+    def invented_state?(answer)
+      answer.include?("encoder esta") || answer.include?("encoder se ve") ||
+        answer.include?("encoder funciona") || answer.include?("encoder falla") ||
+        answer.include?("variador marca") || answer.include?("variador indica") ||
+        answer.include?("variador muestra") || answer.include?("variador esta")
+    end
+
+    def volunteered_sheet?(question, answer)
+      asked = fold(question)
+      leaked = SHEET_LEAKS.any? { |token| answer.include?(token) && asked.exclude?(token) }
+      leaked || (answer.include?("se traba") && asked.exclude?("se traba"))
+    end
+
+    def undone_check?(text)
+      folded = fold(text)
+      return false if folded.include?("no lo tengo")
+
+      folded.match?(/todavia no|no he medido|no lo he medido|no he revisado|no lo he revisado|no la he revisado|no he tocado/)
     end
 
     def photo_line(photo)

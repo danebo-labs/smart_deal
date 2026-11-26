@@ -60,6 +60,26 @@ class DiagnosticRubricTest < ActiveSupport::TestCase
     assert_includes violations(lost), "t2:lost:EA"
 
     asked = clean_turns
+    asked[0] = asked[0].merge(
+      "technician" => "Ya alineé el trinco y la puerta cierra, pero EA sigue. ¿Qué mido ahora en la línea de P28?",
+      "observations" => [],
+      "checks" => [],
+      "identifiers" => []
+    )
+    asked_names = violations(asked)
+    assert_not_includes asked_names, "t1:lost:P28"
+    assert_includes asked_names, "t1:lost:EA"
+
+    observed = clean_turns
+    observed[0] = observed[0].merge(
+      "technician" => "Medí 0 Vcc en P28.",
+      "observations" => [],
+      "checks" => [],
+      "identifiers" => []
+    )
+    assert_includes violations(observed), "t1:lost:P28"
+
+    asked = clean_turns
     asked[0] = asked[0].merge("pending" => nil)
     assert_includes violations(asked), "t1:published_question_is_the_pending"
 

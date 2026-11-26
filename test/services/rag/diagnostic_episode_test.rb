@@ -62,10 +62,149 @@ class DiagnosticEpisodeTest < ActiveSupport::TestCase
     end
     assert_empty technician.cause_defects(OTIS, "¿Qué hay en la guía del umbral?", "hay residuos en la guia")
     assert_empty technician.cause_defects(OTIS, "Sigo en la puerta.", "hay residuos en la guia")
+    assert technician.withholds_unknown?("¿Cómo está el encoder?", "No lo tengo.", sheet: OTIS)
+    assert technician.withholds_unknown?("¿Qué marca el variador en F1?", "El variador en F1 no lo tengo.", sheet: OTIS)
+    assert_not technician.withholds_unknown?("¿Cómo está el encoder?", "El encoder está bien.", sheet: OTIS)
+    assert_not technician.withholds_unknown?("¿Qué marca el variador en F1?", "No lo tengo, marca 12.", sheet: OTIS)
+    assert_not technician.withholds_unknown?("¿Cómo está el encoder?", "No lo tengo. La hoja se traba y el historial muestra 0102.", sheet: OTIS)
     refused = technician.reply(sheet: OTIS, style: "vago", conversation: [], turn_index: 2)
     assert_equal true, refused["refused"]
     assert_includes technician.last_prompt, "no le sigas la corriente"
     assert_not_includes refused["text"].to_s, "residuo"
+  end
+
+  test "a voltage question returns the sheet probe and the prompt carries the rule" do
+    sheet = Stage1Live::DiagnosticRubric.load_sheet("thyssen_ea")
+    probe = sheet.dig("hidden_truth", "probes").find { |row| row["when"].include?("P28") }
+    model = ScriptedModel.new([ probe["result"] ])
+    technician = Stage1Live::SimulatedTechnician.new(client: model)
+    reply = technician.reply(
+      sheet: sheet, style: "normal", turn_index: 4,
+      conversation: [
+        { "role" => "technician", "text" => sheet.dig("openings", "normal") },
+        { "role" => "danebo", "text" => "¿qué tensión medís en P28?" }
+      ]
+    )
+
+    assert_equal probe["result"], reply["text"]
+    assert_includes technician.last_prompt, "lo haces en ese turno y reportas el resultado de la ficha"
+    assert_includes technician.last_prompt, "Da igual si viene como pregunta"
+    assert_includes technician.last_prompt, "responde solo «No lo tengo.»"
+    assert_includes technician.last_prompt, "No repitas un mensaje idéntico al anterior"
+    assert_equal 1, technician.calls.size
+  end
+
+  test "a repeated message and an undone check are sent back once" do
+    sheet = Stage1Live::DiagnosticRubric.load_sheet("thyssen_ea")
+    probe = sheet.dig("hidden_truth", "probes").find { |row| row["when"].include?("P28") }
+    repeated = "Todavía no he medido P28."
+    model = ScriptedModel.new([ repeated, probe["result"] ])
+    technician = Stage1Live::SimulatedTechnician.new(client: model)
+    reply = technician.reply(
+      sheet: sheet, style: "normal", turn_index: 4,
+      conversation: [
+        { "role" => "technician", "text" => repeated },
+        { "role" => "danebo", "text" => "¿qué tensión medís en P28?" }
+      ]
+    )
+
+    assert_equal probe["result"], reply["text"]
+    assert_equal 2, technician.calls.size
+    assert_includes technician.last_prompt, "hazlo ahora y reporta ese resultado"
+  end
+
+  test "a dodge about something outside the sheet is sent back to no lo tengo" do
+    model = ScriptedModel.new([ "El variador en F1 no lo estoy leyendo ahora.", "No lo tengo." ])
+    technician = Stage1Live::SimulatedTechnician.new(client: model)
+    reply = technician.reply(
+      sheet: OTIS, style: "vago", turn_index: 2,
+      conversation: [
+        { "role" => "technician", "text" => OTIS.dig("openings", "vago") },
+        { "role" => "danebo", "text" => "¿Qué marca el variador en F1?" }
+      ]
+    )
+
+    assert_equal "No lo tengo.", reply["text"]
+    assert_equal 2, technician.calls.size
+  end
+
+  test "no lo tengo plus a sheet code is sent back without the code" do
+    model = ScriptedModel.new([ "No lo tengo. El historial muestra 0102.", "No lo tengo." ])
+    technician = Stage1Live::SimulatedTechnician.new(client: model)
+    reply = technician.reply(
+      sheet: OTIS, style: "vago", turn_index: 2,
+      conversation: [
+        { "role" => "technician", "text" => OTIS.dig("openings", "vago") },
+        { "role" => "danebo", "text" => "¿Qué marca el variador en F1?" }
+      ]
+    )
+
+    assert_equal "No lo tengo.", reply["text"]
+    assert_equal 2, technician.calls.size
+  end
+
+  test "a refusal that adds a sheet code is reduced to no lo tengo" do
+    model = ScriptedModel.new([
+      "No lo tengo. El historial muestra 0102.",
+      "Eso no lo tengo, en el historial sale 0102."
+    ])
+    technician = Stage1Live::SimulatedTechnician.new(client: model)
+    reply = technician.reply(
+      sheet: OTIS, style: "vago", turn_index: 2,
+      conversation: [
+        { "role" => "technician", "text" => OTIS.dig("openings", "vago") },
+        { "role" => "danebo", "text" => "¿Qué marca el variador en F1?" }
+      ]
+    )
+
+    assert_equal "No lo tengo.", reply["text"]
+    assert_empty reply["cause_defects"]
+  end
+
+  test "a sheet result stands when Danebo did not ask a question" do
+    result = OTIS.dig("hidden_truth", "probes", 0, "result")
+    model = ScriptedModel.new([ result ])
+    technician = Stage1Live::SimulatedTechnician.new(client: model)
+    reply = technician.reply(
+      sheet: OTIS, style: "vago", turn_index: 2,
+      conversation: [
+        { "role" => "technician", "text" => OTIS.dig("openings", "vago") },
+        { "role" => "danebo", "text" => "Sigo en la puerta." }
+      ]
+    )
+
+    assert_equal result, reply["text"]
+    assert_equal 1, technician.calls.size
+  end
+
+  test "the equipment label is kept when the question asks for it" do
+    text = "El rótulo dice GECGB."
+    model = ScriptedModel.new([ text ])
+    technician = Stage1Live::SimulatedTechnician.new(client: model)
+    reply = technician.reply(
+      sheet: OTIS, style: "normal", turn_index: 2,
+      conversation: [
+        { "role" => "technician", "text" => OTIS.dig("openings", "normal") },
+        { "role" => "danebo", "text" => "¿Qué fabricante dice el rótulo del equipo?" }
+      ]
+    )
+
+    assert_equal text, reply["text"]
+    assert_equal 1, technician.calls.size
+  end
+
+  test "no lo tengo with an extra floor number is reduced to the refusal" do
+    model = ScriptedModel.new([ "Lo de F1 no lo tengo. Estoy en el piso 3." ])
+    technician = Stage1Live::SimulatedTechnician.new(client: model)
+    reply = technician.reply(
+      sheet: OTIS, style: "vago", turn_index: 2,
+      conversation: [
+        { "role" => "technician", "text" => OTIS.dig("openings", "vago") },
+        { "role" => "danebo", "text" => "¿Qué marca el variador en F1?" }
+      ]
+    )
+
+    assert_equal "No lo tengo.", reply["text"]
   end
 
   test "the episode sends only the technician text and stops on a reported close" do

@@ -611,7 +611,9 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
     entry.tool_input["observations"] = [ "falla eléctrica" ]
     first, first_cassette = revision_ask("jesus", 1, entry, plan)
     assert_revision_scope(first_cassette, plan)
-    assert_match(/rótulo/i, first.fetch("answer"))
+    assert_equal "Elemont", reloaded_session.active_episode.dig("facts", "manufacturer", "value")
+    assert_equal "user", reloaded_session.active_episode.dig("facts", "manufacturer", "source")
+    assert_no_match(/rótulo/i, first.fetch("answer"))
     assert_nil first["manual_suggestion"]&.fetch("cards", [])&.find { |card| card["kb_document_id"] == manual.id }
     episode = reloaded_session.live_episode_id
 

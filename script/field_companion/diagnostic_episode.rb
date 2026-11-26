@@ -172,7 +172,11 @@ module Stage1Live
       end
 
       def baseline
-        run_sheets(SHEETS, REPEATS)
+        names = ENV["EPISODE_SHEETS"].to_s.split(",").map(&:strip).reject(&:empty?)
+        names = SHEETS if names.empty?
+        repeats = ENV["EPISODE_REPEATS"].to_i
+        repeats = REPEATS if repeats <= 0
+        run_sheets(names, repeats)
       end
 
       def control
@@ -189,7 +193,9 @@ module Stage1Live
         rows = []
         names.each do |name|
           sheet = DiagnosticRubric.load_sheet(name)
-          STYLES.each do |style|
+          styles = ENV["EPISODE_STYLE"].to_s.split(",").map(&:strip).reject(&:empty?)
+          styles = STYLES if styles.empty?
+          styles.each do |style|
             batch = episode_projection(sheet, style, judge) * repeats
             puts "lote #{name} #{style} x#{repeats} projected_usd=#{batch.to_f.round(4)} room_usd=#{EvaluationBudget.room.to_f.round(4)}"
             if !EvaluationBudget.accept?(batch)

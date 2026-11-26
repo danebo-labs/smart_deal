@@ -90,7 +90,8 @@ module Rag
       return nil if question.blank? || question.match?(/[<>]/)
       return nil unless operation?(body, []) || operation?(question, [])
 
-      extract(%(<seguimiento accion="nueva" origen="terreno">#{question}</seguimiento>))
+      field = extract(%(<seguimiento accion="nueva" origen="terreno">#{question}</seguimiento>))
+      field&.with(body: body, dropped_body_questions: dropped)
     end
 
     # nil when the draft carries no field: the prose path decides.

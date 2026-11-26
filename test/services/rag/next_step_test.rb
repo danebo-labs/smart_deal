@@ -201,6 +201,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     prose = Rag::FollowupQuestion.prose_field("Mida el punto con la puerta cerrada.\n\n#{question}")
     assert_equal question, prose.question
     assert_equal "nueva", prose.action
+    assert_equal "Mida el punto con la puerta cerrada.", prose.body
     field = Rag::FollowupQuestion.extract(%(<seguimiento accion="nueva" origen="terreno">#{question}</seguimiento>))
     blocked = select_step('accion="nueva" origen="terreno"', question)
     assert blocked.repeat?

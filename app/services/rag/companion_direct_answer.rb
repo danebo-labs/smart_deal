@@ -48,8 +48,8 @@ module Rag
     FOLLOWUP_CONTRACT = "#{FOLLOWUP_FORMAT}\n#{LEGACY_FOLLOWUP_RULES}".freeze
     OPEN_CAUSES_SENTENCE = "Si abre varias causas documentadas, pide comprobar una."
     DIAGNOSTIC_FOLLOWUP = <<~TEXT.strip
-      Si hay ramas abiertas, la pregunta es una de ellas, la que el técnico puede observar o medir ahora. Si el equipo sigue desconocido y hay más de una candidata, no fijes entrada.
-      No repitas una pregunta por inercia. Escribe la prosa sin preguntas. Usa como máximo una etiqueta final de las formas ofrecidas para este turno.
+      Cuando la rama del manual es una acción (revisar, comprobar, medir), pide al técnico que la haga y dile qué debe informarte. Si el equipo sigue desconocido y hay más de una candidata, no fijes entrada.
+      Si el técnico dice que todavía no hizo la comprobación pendiente, la siguiente respuesta la indica como acción concreta: qué hacer, dónde, en qué condición y qué informar, en vez de repetir la misma pregunta. Escribe la prosa sin preguntas. Usa como máximo una etiqueta final de las formas ofrecidas para este turno.
       Para repetir explica en la prosa qué dato falta. Para cerrar limita el resultado a la prueba reportada por el técnico. Conserva las verificaciones de seguridad. En la pregunta nueva usa motivo_pregunta="…" para explicar qué permitirá distinguir.
       Una pregunta de terreno pide lo observado, medido o hecho por el técnico. Una pregunta de manual cita su fuente y usa solo datos de esa fuente o del técnico. Si pide medir, conectar o ajustar, la fuente debe indicar la acción. Separa el estado observable de un componente del estado eléctrico de otro. Mantén la corrección como condición hasta que el técnico confirme que ocurrió. Si citas una condición o valor de una tabla, enuncia el punto y la condición de la fila en la misma afirmación.
       La lectura que reporta el técnico va en su propia oración, atribuida a él y sin [n]; el valor del manual va en otra oración con [n].

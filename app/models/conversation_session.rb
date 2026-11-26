@@ -313,9 +313,10 @@ class ConversationSession < ApplicationRecord
           before_state: nil, after_state: nil, dropped: false
         )
         episode = Rag::ActiveEpisode.parse(active_episode)
+        kept_frame = Rag::DiagnosticFrame.keep!(episode) if episode.present?
         Rag::ActiveEpisodeTurn.install_pending!(episode, pending_question, correlation_id) if pending_question && episode.present?
         attrs = { conversation_history: history }
-        attrs[:active_episode] = episode.to_h if pending_question && episode.present?
+        attrs[:active_episode] = episode.to_h if episode.present? && (pending_question || kept_frame)
         attrs[:case_evidence] = case_evidence if case_evidence.is_a?(Hash)
         update!(attrs)
         next

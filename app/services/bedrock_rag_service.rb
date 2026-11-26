@@ -2524,9 +2524,18 @@ class BedrockRagService
     extracted = extract_doc_refs(raw_answer.to_s)[:clean_answer]
     sources = companion_publication_sources(chunks)
     if @companion_direct_turn && Rag::CheckOutcomeFlag.enabled?
+      diagnostic_episode = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
+      if diagnostic_episode
+        diagnosis = conv_session.diagnostic_turn_for(correlation_id) if conv_session.respond_to?(:diagnostic_turn_for)
+        extracted = Rag::DiagnosticFrame.consume!(
+          episode: diagnostic_episode, text: extracted, chunks: chunks, diagnosis: diagnosis, correlation_id: correlation_id
+        )
+      end
+    end
+    if @companion_direct_turn && Rag::CheckOutcomeFlag.enabled?
       field = Rag::FollowupQuestion.extract(extracted)
       outcome = Rag::CheckOutcome.current(episode: episode, session: conv_session, correlation_id: correlation_id) if episode
-      diagnostic_episode = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
+      diagnostic_episode ||= episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
       next_step = case_next_step(
         diagnostic_episode, conv_session, correlation_id, locale, outcome: outcome, sources: sources,
         technician_texts: [ question, *technician_texts ], unconfirmed_reference: reference_mode && !reference_confirmed
@@ -2744,6 +2753,10 @@ class BedrockRagService
         restore_diagnostic_result!(result, diagnosis, question, locale)
       end
       publish_next_step!(result, selected, citations: citations, question: question, passages: passages, locale: locale)
+      notice = Rag::DiagnosticFrame.reference_notice(diagnostic_episode, chunks) if diagnostic_episode
+      if notice && result[:answer].to_s.exclude?(notice)
+        result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n")
+      end
     end
     capture_cited_sources(result[:citations])
     attach_direct_case!(result, chunks, correlation_id, photo_episode: photo_episode)

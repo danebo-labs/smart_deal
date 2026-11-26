@@ -71,16 +71,26 @@ module Rag
     end
 
     def call(field)
+      if equipment_first?
+        decision = equipment_decision
+        record_decision(field, decision, decision.reason)
+        return decision
+      end
+
       decision, reason = proposed(field)
       decision ||= fallback(reason)
-      if ValidationCapture.active?
-        ValidationCapture.record(
-          "companion_followup", "correlation_id" => @cid, "question" => field&.question, "accepted" => reason.nil?, "reason" => reason,
-          "action" => decision.action.to_s, "dropped_body_questions" => field&.dropped_body_questions,
-          "deferral_sources" => (recorded_sources(field) if decision.deferral&.dig("src") == "manual")
-        )
-      end
+      record_decision(field, decision, reason)
       decision
+    end
+
+    def record_decision(field, decision, reason)
+      return unless ValidationCapture.active?
+
+      ValidationCapture.record(
+        "companion_followup", "correlation_id" => @cid, "question" => field&.question, "accepted" => reason.nil?, "reason" => reason,
+        "action" => decision.action.to_s, "dropped_body_questions" => field&.dropped_body_questions,
+        "deferral_sources" => (recorded_sources(field) if decision.deferral&.dig("src") == "manual")
+      )
     end
 
     def self.closable?(diagnosis, required)
@@ -108,18 +118,68 @@ module Rag
 
       case field&.action
       when "cerrar"
-        return [ close, nil ] if field.question.nil? && @offer[:actions].include?("cerrar")
+        return [ nil, "closure_not_supported" ] unless field.question.nil? && @offer[:actions].include?("cerrar")
 
-        [ nil, "closure_not_supported" ]
+        error = ActiveEpisodeTurn.apply_next_step!(@episode.fork, close, @cid)
+        return [ nil, error ] if error
+
+        [ close, nil ]
       when "repetir"
         return [ repeat, nil ] if @offer[:actions].include?("repetir")
 
         [ nil, "no_open_check" ]
       when "nueva"
+        return [ nil, "branch_span" ] unless branch_question?(field)
+
         new_check(field)
       else
         [ nil, field ? "invalid_action" : "missing_followup" ]
       end
+    end
+
+    def equipment_first?
+      return false unless CheckOutcomeFlag.enabled?
+      return false if DiagnosticFrame.equipment_known?(@episode)
+
+      frame = @episode.frame
+      frame.is_a?(Hash) && Array(frame["cands"]).size > 1
+    end
+
+    def equipment_decision
+      slot = %w[manufacturer model controller].find { |key| @episode.fact(key)&.dig("status") != "known" }
+      current = @episode.pending_question
+      if current.is_a?(Hash) && current["type"] == slot
+        line = current["question"].presence || equipment_line(slot)
+        return Decision.new(:repeat, current, line, nil, nil)
+      end
+
+      pending = { "type" => slot, "question" => equipment_line(slot) }
+      decision = Decision.new(:new, pending, pending["question"], nil, nil)
+      error = ActiveEpisodeTurn.apply_next_step!(@episode.fork, decision, @cid)
+      return Decision.new(:repeat, current, current&.dig("question"), nil, error) if error && current.is_a?(Hash)
+
+      error ? Decision.new(:none, nil, nil, nil, error) : decision
+    end
+
+    def equipment_line(slot)
+      key = {
+        "manufacturer" => "rag.manufacturer_label_question",
+        "model" => "rag.model_label_question",
+        "controller" => "rag.controller_label_question"
+      }[slot]
+      I18n.t(key, locale: @locale)
+    end
+
+    def branch_question?(field)
+      branches = Array(@episode.frame.is_a?(Hash) ? @episode.frame["branches"] : nil)
+      open = branches.select { |row| row.is_a?(Hash) && row["status"] == "open" }
+      return true if open.empty?
+
+      spans = open.filter_map { |row| DiagnosticFrame.stored_span(@episode, @sources, row) }
+      return true if spans.empty?
+
+      question = DiagnosticFrame.collapse(field.question.to_s)
+      spans.any? { |span| question.include?(span) }
     end
 
     def new_check(field)

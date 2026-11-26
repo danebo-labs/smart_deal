@@ -75,6 +75,7 @@ module Rag
       episode = coerce_episode(state, now)
       return skipped_result(episode) if episode.blank?
 
+      DiagnosticFrame.keep!(episode)
       before = episode.fork
       reason = write_pending!(episode, text.to_s, correlation_id:, pending_question:, next_step:)
       episode.touch!(now)
@@ -162,8 +163,11 @@ module Rag
       end
       error = install_pending!(working, decision.pending.deep_dup, correlation_id, decided: true)
       return error if error
+      # A documented check needs its part. A fact question, such as the
+      # equipment label, has no parts and is still a complete question.
+      pending = working.pending_question
       return "id_limit" if decision.action == :new && AnswerContract.active?(working) &&
-        working.pending_question&.dig("parts").blank?
+        pending&.dig("type") == "documented_context" && pending&.dig("parts").blank?
 
       episode.pending_question = working.pending_question
       episode.pending_fact = working.pending_fact

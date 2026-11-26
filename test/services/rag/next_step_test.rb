@@ -64,6 +64,32 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     assert_empty Rag::AnswerContract.required_checks(@episode)
   end
 
+  test "a close that does not fit repeats the open check and leaves the episode" do
+    @episode.replies = [ { "id" => "r0", "text" => "x" * 6000 } ]
+    decision = with_check_outcome_flag("true") { select_step('accion="cerrar"', nil, diagnosis: cleared) }
+
+    assert decision.repeat?
+    assert_equal "budget", decision.reason
+    assert_equal QUESTION, @episode.pending_question["question"]
+    assert_equal [ "r0" ], @episode.replies.pluck("id")
+  end
+
+  test "unknown equipment with several candidates asks for the manufacturer" do
+    @episode.frame = {
+      "equip" => "unknown", "stage" => "identificacion",
+      "cands" => [
+        { "uri" => "s3://bucket/a.txt", "page" => 1, "row" => 0 },
+        { "uri" => "s3://bucket/b.txt", "page" => 2, "row" => 0 }
+      ]
+    }
+    decision = with_check_outcome_flag("true") { select_step('accion="nueva" origen="terreno"', NEW_QUESTION) }
+
+    assert_equal :new, decision.action
+    assert_equal "manufacturer", decision.pending["type"]
+    assert_equal "¿Qué fabricante dice el rótulo del equipo?", decision.line
+    assert_equal QUESTION, @episode.pending_question["question"]
+  end
+
   test "a deferral records technician offsets and the same part can be deferred only once" do
     @episode.append_observation!("La válvula vibró dos veces", correlation_id: "query:result")
     attributes = 'accion="nueva" origen="terreno" aplaza="q1.p1" evidencia="1" motivo="Prioriza la indicación."'

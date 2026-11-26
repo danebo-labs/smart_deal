@@ -52,6 +52,8 @@ es:
     unconfirmed_reference_unnamed: "La referencia recuperada no se aplica a este trabajo."
     source_document: "Documento"
     controller_label_question: "¿Qué modelo exacto dice el rótulo de la placa del controlador, incluido el «+» si aparece?"
+    manufacturer_label_question: "¿Qué fabricante dice el rótulo del equipo?"
+    model_label_question: "¿Qué modelo dice el rótulo del equipo?"
     controller_reference_boundary: "La referencia describe el manual; por sí sola no confirma la placa ni la configuración instalada."
     controller_plate_mismatch: "El documento seleccionado corresponde a %{documented} y la placa que reportas dice %{reported}. No lo uso como instrucción para este equipo. Si tienes el manual de %{reported}, selecciónalo para consultarlo."
     focus_evidence_insufficient: "No encontré evidencia suficiente en los documentos seleccionados para responder este punto."

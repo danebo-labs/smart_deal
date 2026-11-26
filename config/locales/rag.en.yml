@@ -52,6 +52,8 @@ en:
     unconfirmed_reference_unnamed: "The retrieved reference is not applied to this job."
     source_document: "Document"
     controller_label_question: "What exact model is printed on the controller nameplate, including the “+” if present?"
+    manufacturer_label_question: "What manufacturer is printed on the equipment nameplate?"
+    model_label_question: "What model is printed on the equipment nameplate?"
     controller_reference_boundary: "This is a reference from the manual; it does not establish the installed board or configuration."
     controller_plate_mismatch: "The selected document covers %{documented} and the plate you report reads %{reported}. I am not using it as an instruction for this equipment. If you have the %{reported} manual, select it to consult it."
     focus_evidence_insufficient: "I did not find enough evidence in the selected documents to answer this point."

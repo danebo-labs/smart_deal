@@ -76,7 +76,7 @@ module Rag
             condition: "unclear_against_pending"
           )
         end
-        unless repeated_clarification?("referent")
+        unless @perception.move == "unclear" && repeated_clarification?("referent")
           text = I18n.t("rag.clarify_referent", locale: @locale)
           return finish(
             "clarify_first",
@@ -105,18 +105,28 @@ module Rag
             condition: "unclear_against_pending"
           )
         end
-        unless repeated_clarification?(target)
+        if repeated_clarification?(target)
           return finish(
             "clarify_first",
             outside_discovery: false,
             owns_query: false,
-            clarification: I18n.t("rag.clarify_#{target}", locale: @locale),
-            pending_subject: target,
-            pending_question: conversational_pending(target),
+            clarification: nil,
+            pending_subject: @previous.pending_question["type"],
+            pending_question: @previous.pending_question,
             capture: true,
-            condition: "unclear_with_target"
+            condition: "clarification_not_repeated"
           )
         end
+        return finish(
+          "clarify_first",
+          outside_discovery: false,
+          owns_query: false,
+          clarification: I18n.t("rag.clarify_#{target}", locale: @locale),
+          pending_subject: target,
+          pending_question: conversational_pending(target),
+          capture: true,
+          condition: "unclear_with_target"
+        )
       end
       if thin_new_work?
         return finish(

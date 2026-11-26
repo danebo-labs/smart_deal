@@ -157,8 +157,30 @@ class Rag::RoutePolicyTest < ActiveSupport::TestCase
       locale: :es
     )
 
-    assert_not_equal text, decision.clarification
-    assert_not decision.clarify_first?
+    assert_nil decision.clarification
+    assert_equal "clarify_first", decision.decision
+    assert_equal false, decision.owns_query
+    assert_equal text, decision.pending_question["question"]
+    assert_equal "referent", decision.pending_question["type"]
+  end
+
+  test "an unknown answer keeps the open referent" do
+    text = I18n.t("rag.clarify_referent", locale: :es)
+    episode = open_episode
+    episode.pending_question = { "type" => "referent", "question" => text, "carry" => [ "tablero norte" ] }
+
+    decision = Rag::RoutePolicy.call(
+      previous: episode,
+      perception: perception("answer_pending", pending_resolution: "unknown"),
+      focus_count: 0,
+      locale: :es,
+      turn: "no lo sé"
+    )
+
+    assert_equal "clarify_first", decision.decision
+    assert_equal text, decision.clarification
+    assert_equal [ "tablero norte" ], decision.pending_question["carry"]
+    assert_not decision.performs_retrieval?
   end
 
   test "flag off still repeats the clarification" do

@@ -255,11 +255,11 @@ module Rag
         words = collapse(line).split(" ")
         case words[0]
         when "cand"
-          return nil unless words.length == 3
+          return nil unless words.length >= 3
 
           commands << [ :cand, words[1], words[2] ]
         when "fijar"
-          return nil unless words.length == 5 && %w[evidencia obs identidad].include?(words[3])
+          return nil unless words.length >= 5 && %w[evidencia obs identidad].include?(words[3])
 
           commands << [ :fijar, words[1], words[2], words[3], words[4] ]
         when "rama"

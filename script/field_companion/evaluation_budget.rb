@@ -32,15 +32,21 @@ module Stage1Live
     end
 
     def commit(amount, source:, meta: nil)
-      body = File.file?(PATH) ? JSON.parse(File.read(PATH)) : { "spent_usd" => 0, "calls" => [] }
-      total = BigDecimal(body.fetch("spent_usd", 0).to_s) + BigDecimal(amount.to_s)
-      call = { "source" => source, "cost_usd" => BigDecimal(amount.to_s).to_f }
-      call["meta"] = meta if meta
-      body["spent_usd"] = total.to_f
-      body["calls"] = Array(body["calls"]) << call
       FileUtils.mkdir_p(File.dirname(PATH))
-      File.write(PATH, JSON.generate(body))
-      total
+      File.open(PATH, File::RDWR | File::CREAT, 0o644) do |file|
+        file.flock(File::LOCK_EX)
+        raw = file.read
+        body = raw.to_s.strip.empty? ? { "spent_usd" => 0, "calls" => [] } : JSON.parse(raw)
+        total = BigDecimal(body.fetch("spent_usd", 0).to_s) + BigDecimal(amount.to_s)
+        call = { "source" => source, "cost_usd" => BigDecimal(amount.to_s).to_f }
+        call["meta"] = meta if meta
+        body["spent_usd"] = total.to_f
+        body["calls"] = Array(body["calls"]) << call
+        file.rewind
+        file.truncate(0)
+        file.write(JSON.generate(body))
+        total
+      end
     end
   end
 end

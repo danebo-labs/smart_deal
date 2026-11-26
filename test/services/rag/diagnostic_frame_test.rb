@@ -17,6 +17,14 @@ class Rag::DiagnosticFrameTest < ActiveSupport::TestCase
     @flag.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = @flag
   end
 
+  test "a candidate line may repeat the row after the index" do
+    episode = open_episode
+    frame = consume(episode, source(URI, BODY), "cand 1 0 | AX1 abierto")
+
+    assert_equal [ URI, 0 ], frame["cands"].sole.values_at("uri", "row")
+    assert_empty Rag::DiagnosticFrame.rejections
+  end
+
   test "a branch without a line in the chunk keeps the previous frame" do
     episode = known_episode
     episode.append_observation!("AX1 en 12", correlation_id: "older")

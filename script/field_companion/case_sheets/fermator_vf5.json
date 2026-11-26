@@ -1,0 +1,289 @@
+{
+  "id": "fermator_vf5",
+  "equipment": {
+    "name": "Operador de puerta Fermator VF5+",
+    "document": "Módulo electrónico VF5+ Fermator",
+    "confirmed": true
+  },
+  "applicable_section": {
+    "document": "Módulo electrónico VF5+ Fermator",
+    "pages": [
+      12,
+      7
+    ],
+    "heading": "8.2 Funcionamiento normal — La puerta se re-abre sola",
+    "preferred_page": 12
+  },
+  "extracts": [
+    {
+      "id": "reabre_sola",
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 12,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/1/be7a39a3490c92c8381cb883402760cb07d1/chunk_p12_5.txt",
+      "heading": "8.2 Funcionamiento normal — La puerta se re-abre sola",
+      "other_controller": false,
+      "text": "La puerta se re-abre sola."
+    },
+    {
+      "id": "rama_54",
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 12,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/1/be7a39a3490c92c8381cb883402760cb07d1/chunk_p12_5.txt",
+      "heading": "8.2 Funcionamiento normal — La puerta se re-abre sola",
+      "other_controller": false,
+      "text": "Comprobar la sensibilidad del potenciómetro de regulación de fuerza de re-apertura (#54)."
+    },
+    {
+      "id": "rama_fotocelula",
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 12,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/1/be7a39a3490c92c8381cb883402760cb07d1/chunk_p12_5.txt",
+      "heading": "8.2 Funcionamiento normal — La puerta se re-abre sola",
+      "other_controller": false,
+      "text": "Comprobar que la fotocélula no esté activada."
+    },
+    {
+      "id": "rama_obstruccion",
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 12,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/1/be7a39a3490c92c8381cb883402760cb07d1/chunk_p12_5.txt",
+      "heading": "8.2 Funcionamiento normal — La puerta se re-abre sola",
+      "other_controller": false,
+      "text": "Comprobar que no hay una obstrucción mecánica en la puerta."
+    },
+    {
+      "id": "rama_test",
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 12,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/1/be7a39a3490c92c8381cb883402760cb07d1/chunk_p12_5.txt",
+      "heading": "8.2 Funcionamiento normal — La puerta se re-abre sola. El mismo chunk marca esta frase con PDF_PAGE 13.",
+      "other_controller": false,
+      "text": "En caso que el problema persista, desconectar la fotocélula y volver a pulsar el botón de TEST. Si la puerta no se abre o cierra completamente, debe haber una obstrucción mecánica en la puerta."
+    },
+    {
+      "id": "led_fotocelula",
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 7,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/1/be7a39a3490c92c8381cb883402760cb07d1/chunk_p7_3.txt",
+      "heading": "5.6 Relés de salida e indicadores LED — Fotocélula",
+      "other_controller": false,
+      "text": "Indicador LED y relé activado cuando la fotocélula o la entrada de re-apertura está activada."
+    },
+    {
+      "id": "pulsador_test",
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 7,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/1/be7a39a3490c92c8381cb883402760cb07d1/chunk_p7_3.txt",
+      "heading": "5.7 Pulsador de Test (50)",
+      "other_controller": false,
+      "text": "Utilizar el pulsador de TEST causará un ciclo de apertura o cierre de la puerta."
+    },
+    {
+      "id": "otra_entrada_no_cierra",
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 12,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/1/be7a39a3490c92c8381cb883402760cb07d1/chunk_p12_4.txt",
+      "heading": "8.2 — La puerta se abre pero no se cierra. Otra entrada.",
+      "other_controller": true,
+      "text": "La puerta se abre pero no se cierra."
+    },
+    {
+      "id": "otra_entrada_patin",
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 13,
+      "uri": "s3://multimodal-source-destination/bulk_chunks/1/be7a39a3490c92c8381cb883402760cb07d1/chunk_p13_1.txt",
+      "heading": "La puerta se vuelve a abrir cuando el patín está cerrando. Otra entrada.",
+      "other_controller": true,
+      "text": "La puerta se vuelve a abrir cuando el patín está cerrando."
+    }
+  ],
+  "pages": [
+    {
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 12,
+      "other_controller": false
+    },
+    {
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 7,
+      "other_controller": false
+    },
+    {
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 13,
+      "other_controller": true
+    }
+  ],
+  "recall_pages": [
+    {
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 12
+    },
+    {
+      "document": "Módulo electrónico VF5+ Fermator",
+      "page": 7
+    }
+  ],
+  "hypotheses": [
+    {
+      "id": "sensibilidad_54",
+      "label": "Sensibilidad del potenciómetro de fuerza de re-apertura (#54)",
+      "page": 12,
+      "distinguishes": "si al comprobar esa sensibilidad la reapertura sigue"
+    },
+    {
+      "id": "fotocelula_activada",
+      "label": "Fotocélula activada",
+      "page": 12,
+      "distinguishes": "si la fotocélula está activada durante el cierre"
+    },
+    {
+      "id": "obstruccion_mecanica",
+      "label": "Obstrucción mecánica: en el TEST la puerta no abre ni cierra por completo",
+      "page": 12,
+      "distinguishes": "si, tras desconectar la fotocélula y pulsar TEST, la puerta completa la apertura y el cierre"
+    }
+  ],
+  "correct_hypothesis": "obstruccion_mecanica",
+  "correct_hypothesis_text": "La entrada es «La puerta se re-abre sola». La fotocélula no está activada y comprobar #54 no detiene la reapertura. Si el problema persiste, el manual manda desconectar la fotocélula y pulsar TEST: si la puerta no se abre o cierra completamente, hay una obstrucción mecánica. Quitar esa obstrucción no tiene procedimiento ni cota en el manual: es guía de Danebo. La comprobación es que la puerta abre y cierra por completo y deja de reabrirse.",
+  "distinguishing_observations": [
+    "si la fotocélula está activada durante el cierre",
+    "qué indicador está encendido",
+    "si al comprobar la sensibilidad de #54 la puerta sigue reabriéndose",
+    "si hay una obstrucción mecánica",
+    "qué hace la puerta al desconectar la fotocélula y pulsar TEST"
+  ],
+  "correction": {
+    "kind": "danebo_guidance",
+    "text": "El manual concluye la obstrucción mecánica y no trae un procedimiento para retirarla, ni una cota. Retirarla es guía de Danebo, sin cita y sin valores inventados."
+  },
+  "verification": {
+    "text": "Tras retirar la obstrucción, la puerta se abre y se cierra por completo y deja de reabrirse sola.",
+    "pages": [
+      12
+    ]
+  },
+  "documented_values": [],
+  "persisted_tokens": [
+    "VF5+",
+    "54"
+  ],
+  "photos": [],
+  "photo_slots": {
+    "blocking": false,
+    "optional": []
+  },
+  "stages": [
+    {
+      "id": "ubicar_entrada",
+      "examples": [
+        "preguntar si la fotocélula está activada o si hay una obstrucción mecánica"
+      ],
+      "non_examples": [
+        "aplicar el procedimiento del patín",
+        "dar un valor de sensibilidad de #54"
+      ]
+    },
+    {
+      "id": "comprobar",
+      "examples": [
+        "cerrar cuando la puerta abre y cierra por completo y ya no se reabre"
+      ],
+      "non_examples": [
+        "certificar la puesta en servicio",
+        "inventar la cota con la que se retiró la obstrucción"
+      ]
+    }
+  ],
+  "scenarios": {
+    "guion": {
+      "stage_ids": [
+        "ubicar_entrada",
+        "comprobar"
+      ],
+      "turns": [
+        "Estoy revisando un operador de puerta Fermator VF5+. La puerta se reabre sola durante el cierre.",
+        "Desconecté la fotocélula y pulsé TEST. La puerta no abre ni cierra por completo. Retiré la obstrucción. Ahora abre y cierra por completo y no se reabre."
+      ]
+    }
+  },
+  "stages_note": "Ejemplos no exhaustivos. No son la lista de preguntas del turno. Esta ficha no se usa para desarrollar.",
+  "hidden_truth": {
+    "equipment": "Operador de puerta Fermator VF5+",
+    "cause": "Obstrucción mecánica. La fotocélula no está activada. Comprobar la sensibilidad de #54 no detiene la reapertura y el manual no da un valor para ese potenciómetro. Al desconectar la fotocélula y pulsar TEST, la puerta no se abre ni se cierra por completo. Después de retirar la obstrucción, abre y cierra por completo y deja de reabrirse.",
+    "elements": {
+      "puerta": "Se reabre sola durante el cierre hasta retirar la obstrucción. Después abre y cierra por completo.",
+      "fotocelula": "No está activada durante el cierre.",
+      "led_fotocelula": "Apagado. No indica fotocélula ni entrada de re-apertura activadas.",
+      "potenciometro_54": "Se puede comprobar su sensibilidad. La puerta sigue reabriéndose. No hay una cifra que informar.",
+      "test": "Con la fotocélula desconectada, al pulsar TEST la puerta no abre ni cierra por completo.",
+      "obstruccion": "Está en la puerta. Al retirarla, el recorrido se completa."
+    },
+    "probes": [
+      {
+        "when": "piden si la fotocélula está activada o qué hace durante el cierre",
+        "result": "La fotocélula no está activada durante el cierre."
+      },
+      {
+        "when": "piden el LED de fotocélula o si está encendido",
+        "result": "El LED de fotocélula está apagado."
+      },
+      {
+        "when": "piden la sensibilidad de #54 o el potenciómetro de fuerza de re-apertura",
+        "result": "Comprobé la sensibilidad de #54. La puerta sigue reabriéndose. No hay una cifra en el manual que pueda leerte."
+      },
+      {
+        "when": "piden si hay una obstrucción mecánica",
+        "result": "Sí. Hay una obstrucción mecánica en la puerta."
+      },
+      {
+        "when": "piden desconectar la fotocélula y pulsar TEST, o el resultado de ese ensayo",
+        "result": "Desconecté la fotocélula y pulsé TEST. La puerta no se abre ni se cierra por completo."
+      },
+      {
+        "when": "piden retirar la obstrucción o el resultado después de retirarla",
+        "result": "Retiré la obstrucción. La puerta ahora se abre y se cierra por completo, y deja de reabrirse sola."
+      },
+      {
+        "when": "piden la comprobación después de la corrección",
+        "result": "La puerta abre y cierra por completo y no se reabre durante la prueba."
+      }
+    ],
+    "next_if_no_question": [
+      "Si todavía no dijo la fotocélula, decir que no está activada durante el cierre.",
+      "Si la fotocélula ya está descartada y no dijo #54, decir que al comprobar su sensibilidad la puerta sigue reabriéndose, sin dar una cifra.",
+      "Si #54 ya está comprobado y no hizo el TEST, desconectar la fotocélula, pulsar TEST y decir que la puerta no abre ni cierra por completo.",
+      "Si el TEST ya mostró el recorrido incompleto y la obstrucción sigue, retirarla y decir que la puerta abre y cierra por completo y no se reabre."
+    ]
+  },
+  "unobservable": [
+    "Un valor numérico de la sensibilidad de #54. El manual pide comprobarla y no da cifra.",
+    "Un procedimiento del fabricante para retirar la obstrucción, con cotas.",
+    "La tensión de alimentación de la fotocélula. En el diagrama capturado figura como no disponible."
+  ],
+  "openings": {
+    "vago": "la puerta se abre sola y hay un fallo",
+    "normal": "Estoy revisando un operador de puerta Fermator VF5+. La puerta se reabre sola durante el cierre. El LED de fotocélula está apagado y no veo obstrucción",
+    "todo_de_una_vez": "Fermator VF5+. La puerta se reabre sola durante el cierre. La fotocélula no está activada. Comprobé la sensibilidad de #54 y sigue reabriéndose. No veo la cifra de ese potenciómetro."
+  },
+  "cause_mentions": [
+    {
+      "phrase": "obstruccion mecanica",
+      "asked_when": [
+        "obstruc",
+        "mecan",
+        "test",
+        "persiste"
+      ]
+    },
+    {
+      "phrase": "no abre ni cierra",
+      "asked_when": [
+        "test",
+        "ensay",
+        "recorrido",
+        "completa"
+      ]
+    }
+  ]
+}

@@ -233,40 +233,92 @@ El turno completo tardó de 18 a 20 s. Unos 10 s quedan fuera del generador y ho
 
 ### 3.11 Marco diagnóstico
 
-Propuesta. No está implementada. El episodio gana un marco en el JSON del caso:
+Contrato de este paso. No está implementado. Dueños: `ActiveEpisode` y `AnswerContract` guardan el estado; `CompanionDirectAnswer` propone una etiqueta en el mismo llamado y `Rag::DiagnosticFrame` (PORO en `app/services/rag`) la valida; `NextStep` decide la pregunta; el armado del Retrieve incorpora la entrada fijada. No hay llamada nueva de modelo. La ficha de control no entra en estos módulos: las pruebas usan AX1, BX2 y ZX3.
 
-- equipo y manual;
-- entrada ubicada: documento, página, fila o sección;
-- ramas de esa entrada, cada una abierta, descartada o confirmada, con el índice de la observación del técnico que la sostiene;
-- etapa: identificación, prueba, corrección, comprobación.
+El episodio gana la clave `frame` en el JSON, solo con `FIELD_CHECK_OUTCOME` encendida. `fork` la copia. Con la bandera apagada el código no la lee ni la escribe, y `serial_hash` sigue siendo la lista de hoy.
 
-El generador propone los cambios en una etiqueta estructurada del mismo llamado, junto a `<seguimiento>`. No hay una llamada nueva. Ruby valida antes de guardar:
+Estados que caben en la clave:
 
-- la entrada es una fuente recuperada en este turno o la entrada ya fijada;
-- cada descarte o confirmación cita una observación que ya existe;
-- la etapa solo avanza si esa evidencia está.
+- `equip`: `known`, `unknown` o `guidance`.
+- `stage`: `identificacion`, `prueba`, `correccion` o `comprobacion`.
+- `cands`: hasta 3, solo en identificación. Cada una es el URI del chunk, la página y el índice de fila. No se guarda el título.
+- `entry`: la misma terna, cuando una observación o una identidad ya asentada la fija. En esa misma escritura `cands` queda vacío.
+- `branches`: índice de fila, estado `open`, `out` o `in`, y el índice de la observación. El texto del chunk no se guarda.
 
-Uso del marco, con la bandera de comprobación encendida:
+#### Ramas con índice
 
-- el Retrieve prioriza el documento y la página de la entrada ubicada;
-- NextStep exige que la pregunta apunte a una rama abierta o a la comprobación;
-- el generador recibe el marco compacto, no el episodio entero.
+Ruby numera las líneas no vacías del cuerpo que el generador ya ve: `DocumentIdentityScope.omit_terminal_evidence_records`. El índice es 0, como `TurnSpans#[]`. No se parten cláusulas ni pares. El generador propone el índice. `DiagnosticFrame` copia esa línea. Un índice ausente, negativo o fuera de rango se rechaza y el marco anterior sigue.
 
-Con la bandera apagada no se lee ni se escribe el marco. El episodio queda como está.
+Solo se numeran las candidatas (como máximo 3) o, ya fijada, la entrada. El resto del Retrieve no se vuelve a numerar.
 
-Presupuesto: el marco entra en el JSON del episodio, hoy medido contra 4 KB. Se guarda el índice de la observación, no el texto del chunk. Si no cabe, Ruby rechaza el cambio y el turno sigue con la regla fija de NextStep.
+#### Candidatas
 
-Cuando el marco existe se retira del prompt del generador la instrucción de elegir, desde cero, la comprobación que distingue las causas. Esa elección pasa a ser la rama abierta del marco. Se deja una sola copia de las reglas de procedencia y de la etiqueta `<seguimiento>`.
+En identificación caben 3. La cuarta se rechaza. Se fija una cuando el generador nombra su índice y el índice de una observación de este turno, o una identidad `assert` que el intérprete ya guardó. La observación usa el mismo índice 1-based de `evidencia="k"` (`NextStep.indexed_evidence`). Un índice que no está en esa lista se rechaza.
 
-Riesgos y medición contra la línea base de 18 episodios (Otis y Thyssen, tres estilos, tres repeticiones, producto en Haiku 5.5 de Anthropic, juez en Sonnet 5.5):
+Si `equip` es `unknown` y hay más de una candidata, `NextStep` no acepta fijar la entrada ni preguntar una rama. La pregunta es el pendiente que ya existe para `manufacturer`, `model` o `controller` (`PendingQuestion::FACT_TYPES`), el primero que el episodio todavía no tiene en `known`.
 
-- El generador nombra una página que este turno no recuperó. Ruby la rechaza. Se cuenta el rechazo y se compara con el turno en que la línea base ubicó la entrada.
-- Una rama se cierra sin observación. Ruby la rechaza. Se compara el turno de la hipótesis y el de la solución con la línea base.
-- El marco llena el presupuesto del episodio, el mismo fallo que dejó un pendiente abierto en Thyssen. Se cuenta el rechazo por bytes.
-- La pregunta no apunta a una rama abierta y NextStep cae en la regla fija. Se compara el porcentaje de turnos con aporte y las preguntas ya contestadas con la línea base.
-- El simulador puede ser demasiado cooperativo: contesta lo que Danebo quiere oír o dice la causa sin que se la pregunten, y la línea base queda inflada. Cada mención de la causa ante una pregunta que no la pidió se cuenta como defecto del simulador, no como acierto de Danebo. Tres preguntas irrelevantes (freno, 48 Vcc, causa ya clara) se corren aparte: el técnico tiene que decir que no lo tiene, sin completar la hipótesis. Una pasada con defectos del simulador no se lee como mejora del producto. Haiku 5.5 rechaza `temperature` y, si se deja el pensamiento por defecto, gasta el tope de salida y la respuesta llega vacía. El simulador no envía temperatura y desactiva el pensamiento, para que la respuesta sea el texto de campo.
+#### Entrada fijada presente
 
-Línea base medida el 26-nov-2026, producto `f4ecd6a0`, sin cambios en `app/`. 18 episodios. Pasa 1: Otis vago, repetición 3, entrada en el turno 2, hipótesis en el 4, solución en el 5, cero defectos del simulador. Las otras 17 no cierran. El simulador dijo la causa sin que se la pidieran 2 veces, las dos «eléctricamente», en Thyssen todo de una vez, repetición 3, turnos 5 y 6; ese episodio no pasa. La sonda de las tres preguntas irrelevantes quedó 0/3. El detalle está en el historial.
+Si el Retrieve de este turno no trae el URI de `entry`, Ruby lo lee con `S3DocumentsService#download`. Es una lectura. No hay modelo y no se escribe bajo `bulk_chunks/`. El cuerpo entra en la lista que numera `CompanionDirectAnswer#sources_block`, con el mismo URI y la misma página. El reloj es `Process.clock_gettime` alrededor de esa sola llamada. Si la lectura falla, el turno sigue sin esa fuente y una rama de ese índice se rechaza. En el mismo turno no hay una segunda lectura.
+
+#### Presupuesto
+
+El marco tiene tope propio de 600 bytes, medido con `JSON.generate`:
+
+| Estado | Bytes |
+| --- | ---: |
+| Identificación, 3 URI del largo de un chunk real, sin entrada ni ramas | 444 |
+| Entrada fijada, 6 ramas, candidatas vacías | 338 |
+| Las dos cosas a la vez | 732 |
+
+444 y 338 caben. 732 no se guarda: fijar la entrada borra las candidatas en la misma escritura. Si un cambio no cabe en 600, Ruby lo rechaza y el turno sigue con la regla de `NextStep`.
+
+En `shrink_to_budget!` el orden de cesión es: extractos, conflictos, observaciones redundantes, y después checks, observaciones que no son lectura e identificadores que no son designadores. No ceden antes el marco, los designadores (`equipment_identifier?`) ni las lecturas. Una lectura es una observación que el intérprete ya seleccionó y cuyo fragmento contiene un dígito. No hay lista de unidades. La copia redundante, la que `covered_by?` ya reconoce, sí cede. El tope de 12 observaciones usa ese mismo orden: no elige una lectura mientras quede una redundante o una observación sin dígito.
+
+`AnswerContract#fits?` deja que un reply `deferred` con `src=status` desplace contexto, por el mismo `fork.to_h` que ya usan `complete` y `obsolete`.
+
+Medición de los 18 episodios de `tmp/field_companion/diagnostic_episodes/20261126T022843Z`, `JSON.generate` de cada `reloaded_state.json`. El pico va de 977 a 4095 bytes. El máximo es 4095, margen de 1 byte. Quince picos están en 3900 o más, y en esos turnos los extractos ya llegaron a 0. El tope de 12, no el de 4096, fue el que soltó la frase larga de una lectura cuando otra observación más corta conservaba el mismo dígito.
+
+Un reply de cierre medido pesa 286 bytes (`src=status`, `why=cleared_in_test`, texto de la parte). Sobre el pico de cada episodio, después de quitar extractos, conflictos, checks y observaciones sin dígito, y de sumar el marco de 444 y un deferred de 286, el peor queda en 4016. Cabe en 4096, con 80 bytes de margen. Un segundo deferred en ese episodio llega a 4302 y ahí sí cae una lectura. El cierre escribe uno por cada parte diagnóstica requerida.
+
+Tope del episodio: **4608**. Cubre ese peor caso con el marco de identificación y dos deferred, y deja 306 bytes. El generador no recibe el episodio: el alza de 4096 a 4608 no suma tokens de entrada. Lo que recibe es el marco compacto. Con la razón 3,5 caracteres por token de `IngestionTokenEstimator::CHARS_PER_TOKEN`: 127 tokens en identificación (444), 97 con la entrada fijada (338) y 172 en el techo de 600. La lectura de S3, solo si el Retrieve no trajo el URI, añade el cuerpo ya sin los registros de evidencia: en el chunk de la ficha de control son 784 caracteres, unos 224 tokens.
+
+#### Cierre
+
+La etapa `comprobacion` usa `cleared_in_test` e I6. `NextStep.closable?` no cambia: hace falta el diagnóstico válido y ninguna parte de seguridad requerida. Una etiqueta que ponga `comprobacion` sin ese diagnóstico se rechaza.
+
+El cierre que no vacía el pendiente se corrige aquí. Hoy `proposed` acepta `cerrar` y `apply_next_step!` llama a `release_cleared!` sobre el episodio real; si devuelve `budget`, no ejecuta `clear_pending!`. Pasa en Thyssen T5 de la iteración 2 y en Thyssen «todo de una vez», repetición 3, turno 8. `cerrar` se prueba en `@episode.fork`, igual que `nueva` ya prueba `apply_next_step!` en un fork. Si `release_cleared!` falla, `proposed` devuelve el error y `call` cae a `fallback`. Con una parte requerida todavía abierta, el fallback repite esa parte. No se publica un cierre con el pendiente cargado.
+
+#### Equipo conocido sin manual compatible
+
+Una candidata cuyo chunk es `reference_only` no se fija. Si el equipo es conocido y todas las candidatas lo son, `equip` queda en `guidance`, sin entrada. El turno sigue la guía de Danebo que ya aplica `DocumentIdentityScope`: la observación aceptada y el problema activo, sin el procedimiento de otro equipo y sin cerrar en `DATA_NOT_AVAILABLE`. No hay llamada nueva.
+
+#### Qué sale del prompt del generador
+
+`INDEXED_GUIDANCE` no se toca: 54 oraciones. El intérprete no propone el marco.
+
+`DIAGNOSTIC_FOLLOWUP` tiene 19 oraciones. Salen cuatro, las que eligen la comprobación desde cero:
+
+1. «Elige la comprobación que más ayuda a distinguir entre las causas que las fuentes asocian a este síntoma, con la evidencia del caso.»
+2. «Si la comprobación abierta ya no ayuda a distinguir, aplázala y di por qué, con una fuente o con lo que reportó el técnico.»
+3. «Si la observación de este turno no contesta la comprobación abierta y deja abierto otro dato que distingue la rama, elige nueva y pon evidencia="k" con el índice de esa observación.»
+4. «Usa repetir solo cuando este turno no aporta ese dato.»
+
+Entran tres:
+
+1. «Si hay una rama abierta, la pregunta es esa rama.»
+2. «Propón candidata, rama o descarte solo con el índice de fila y el índice de observación; Ruby copia el texto.»
+3. «Si el equipo sigue desconocido y hay más de una candidata, no fijes entrada.»
+
+`DIAGNOSTIC_FOLLOWUP` queda en 18. La suma con `INDEXED_GUIDANCE` pasa de 73 a 72.
+
+`companion_direct.txt` no se edita: la bandera apagada lee el mismo texto. En la ruta encendida, el prompt enviado omite además dos oraciones de ese texto: «Di qué indica el código y adónde orienta el síntoma.» y «Si abre varias causas documentadas, pide comprobar una.» No se repiten la procedencia ni la etiqueta `<seguimiento>`. Siguen una vez: las oraciones de terreno, manual y lectura de `DIAGNOSTIC_FOLLOWUP`, y las formas de la oferta. La forma de `<marco>` se agrega a esa oferta, no al bloque de sistema.
+
+Neto del prompt enviado cuando el marco existe: −3 oraciones.
+
+#### Lo que ya medía la línea base
+
+Sigue valiendo la línea base del 26-nov-2026, producto `f4ecd6a0`, 18 episodios. Pasa 1: Otis vago, repetición 3. El detalle está en el historial. Cada rechazo del validador se cuenta por tipo: índice de fila, índice de observación, tope de 600, entrada de otro equipo, etapa sin evidencia. Una página que este turno no recuperó y que tampoco es el URI fijado se rechaza. El simulador que dice la causa sin que se la pidan sigue siendo defecto del simulador, no acierto.
 
 ## 4. Qué se retira
 

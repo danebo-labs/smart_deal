@@ -76,6 +76,23 @@ module Rag
 
     module_function
 
+    # The one question the prose asked, when that prose also instructs the
+    # action. Nil when there is a field, no question, or more than one.
+    # The operation lexicon is the one the field guard already uses.
+    def prose_field(text)
+      raw = text.to_s
+      return nil if raw.match?(TAG)
+
+      body, dropped = without_questions(raw)
+      return nil unless dropped.one?
+
+      question = dropped.first.to_s.gsub(CITATION, "").gsub(/\s+([?？])/, '\1').squish
+      return nil if question.blank? || question.match?(/[<>]/)
+      return nil unless operation?(body, []) || operation?(question, [])
+
+      extract(%(<seguimiento accion="nueva" origen="terreno">#{question}</seguimiento>))
+    end
+
     # nil when the draft carries no field: the prose path decides.
     def extract(text)
       raw = text.to_s

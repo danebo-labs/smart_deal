@@ -2540,6 +2540,11 @@ class BedrockRagService
         diagnostic_episode, conv_session, correlation_id, locale, outcome: outcome, sources: sources,
         technician_texts: [ question, *technician_texts ], unconfirmed_reference: reference_mode && !reference_confirmed
       )
+      prose_followup = false
+      if next_step && field.nil?
+        field = Rag::FollowupQuestion.prose_field(extracted)
+        prose_followup = field.present?
+      end
       diagnosis = conv_session.diagnostic_turn_for(correlation_id) if next_step
     end
     photo_episode = Rag::PhotoProvenance.episode_for(conv_session, diagnostic_episode || episode)
@@ -2747,7 +2752,8 @@ class BedrockRagService
     end
     if next_step
       evidence_guard_passed = accepted || publication.reasons.all? { |row| row["rule"] == "R5" }
-      selected = next_step.call((field if evidence_guard_passed && !result[:applicability_violation] && stop_reason == "end_turn"))
+      usable_field = (field if evidence_guard_passed && !result[:applicability_violation] && stop_reason == "end_turn")
+      selected = next_step.call(usable_field, prose: prose_followup && usable_field.present?)
       result[:next_step] = selected
       if selected.closes? && !result[:applicability_violation]
         restore_diagnostic_result!(result, diagnosis, question, locale)

@@ -209,6 +209,16 @@ module Rag
         return nil unless ActiveEpisode.budget_refused?(payload.except("excerpts"))
       end
 
+      # The episode was already over the budget before this question. Keeping
+      # the question the turn is publishing is the pending the technician
+      # sees. A question that is itself what overflows a fitting episode is
+      # still refused. Flag off and an undecided write keep the previous one.
+      bare = payload.except("excerpts")
+      bare["pending_question"] = nil
+      bare["pending_fact"] = nil
+      bare.compact!
+      return nil if decided && CheckOutcomeFlag.enabled? && ActiveEpisode.budget_refused?(bare)
+
       episode.pending_question = previous_question
       episode.pending_fact = previous_fact
       episode.qc = previous_qc

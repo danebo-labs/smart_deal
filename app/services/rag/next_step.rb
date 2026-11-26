@@ -26,6 +26,7 @@ module Rag
       @cid = correlation_id.to_s
       @locale = locale
       @unconfirmed_reference = unconfirmed_reference
+      @diagnosis = diagnosis
       @episode = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
       evidence = self.class.indexed_evidence(@episode, @cid, @photo_context)
       @offer = self.class.offer(episode: @episode, outcome: outcome, diagnosis: diagnosis, evidence: evidence)
@@ -69,11 +70,17 @@ module Rag
       (rows + photo_labels(photo_context)).uniq
     end
 
-    def call(field)
+    def call(field, prose: false)
       decision, reason = proposed(field)
       if decision && reason.nil? && decision.line.present?
         record_decision(field, decision, nil)
         return decision
+      end
+
+      replaced = replace_open_instruction(field, reason, prose)
+      if replaced
+        record_decision(field, replaced, nil)
+        return replaced
       end
 
       if equipment_first?
@@ -291,7 +298,78 @@ module Rag
       end
     end
 
+    # The prose asked for the result of an action while another check was
+    # still open, or the episode was already over its byte budget. The
+    # published question is that result, and it is the pending that is saved.
+    # A safety check is not replaced. Flag off keeps the previous rejection.
+    def replace_open_instruction(field, reason, prose)
+      return unless CheckOutcomeFlag.enabled? && prose
+      return unless field&.well_formed && field.action == "nueva" && field.question.present?
+      return unless %w[pending_check_unresolved pending_overflow].include?(reason)
+
+      current = @episode.pending_question
+      return unless current.is_a?(Hash)
+      return if current["purpose"] == "safety"
+      return if field.question.to_s.squish == current["question"].to_s.squish
+
+      saved = {
+        question: current.deep_dup, fact: @episode.pending_fact,
+        replies: @episode.replies.deep_dup, seq: @episode.id_seq.deep_dup, qc: @episode.qc
+      }
+      previous_offer = @offer
+      @episode.clear_pending!
+      refresh_offer
+      decision, rejection = proposed(field)
+      restore_pending(saved)
+      @offer = previous_offer
+      decision if decision && rejection.nil? && decision.line.present?
+    end
+
+    def refresh_offer
+      evidence = self.class.indexed_evidence(@episode, @cid, @photo_context)
+      @offer = self.class.offer(episode: @episode, outcome: @outcome, diagnosis: @diagnosis, evidence: evidence)
+    end
+
+    def restore_pending(saved)
+      @episode.pending_question = saved[:question]
+      @episode.pending_fact = saved[:fact]
+      @episode.replies = saved[:replies]
+      @episode.id_seq = saved[:seq]
+      @episode.qc = saved[:qc]
+    end
+
+    # A declined check (every part unknown) or one the observations already
+    # answered is closed. It is not asked again. Safety stays open.
+    def settled_decision(reason)
+      return unless CheckOutcomeFlag.enabled?
+      return unless declined_pending? || answered_in_observations?
+
+      close(reason)
+    end
+
+    def declined_pending?
+      question = @episode.pending_question
+      return false unless question.is_a?(Hash)
+      return false if question["purpose"] == "safety"
+
+      parts = Array(question["parts"]).select { |part| part.is_a?(Hash) && part["role"] != "declared" }
+      parts.any? && parts.all? { |part| AnswerContract.part_state(@episode, part["id"]) == "unknown" }
+    end
+
+    def answered_in_observations?
+      question = @episode.pending_question
+      text = question.is_a?(Hash) ? question["question"].to_s.squish : ""
+      return false if text.blank? || question["purpose"] == "safety"
+
+      @episode.observations.any? do |row|
+        answers = row["answers"]
+        answers.is_a?(Hash) && answers["q"].to_s.squish == text && %w[yes no].include?(answers["r"].to_s)
+      end
+    end
+
     def fallback(reason)
+      settled = settled_decision(reason)
+      return settled if settled
       return repeat(reason) if @offer[:required].any?
       return close(reason) if @offer[:actions].include?("cerrar")
 

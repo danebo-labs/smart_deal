@@ -196,6 +196,95 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     assert_equal [ "technician", 0, "La válvula vibró dos veces".length ], decision.deferral.values_at("src", "a", "b")
   end
 
+  test "an instructed action replaces the open check and that question is the one saved" do
+    question = "¿Qué tensión obtiene?"
+    prose = Rag::FollowupQuestion.prose_field("Mida el punto con la puerta cerrada.\n\n#{question}")
+    assert_equal question, prose.question
+    assert_equal "nueva", prose.action
+    field = Rag::FollowupQuestion.extract(%(<seguimiento accion="nueva" origen="terreno">#{question}</seguimiento>))
+    blocked = select_step('accion="nueva" origen="terreno"', question)
+    assert blocked.repeat?
+    assert_equal QUESTION, blocked.line
+
+    decision = step_for(field, prose: true)
+    assert_nil decision.reason
+    assert_equal :new, decision.action
+    assert_equal question, decision.line
+    assert_equal question, decision.pending["question"]
+    assert_equal QUESTION, @episode.pending_question["question"]
+    assert_nil apply(decision)
+    assert_equal question, @episode.pending_question["question"]
+    assert_equal question, decision.publish("Mida el punto con la puerta cerrada.", locale: :es).split("\n\n").last
+  end
+
+  test "a safety check is not replaced by an instructed action" do
+    @episode.pending_question["purpose"] = "safety"
+    question = "¿Qué tensión obtiene?"
+    field = Rag::FollowupQuestion.extract(%(<seguimiento accion="nueva" origen="terreno">#{question}</seguimiento>))
+    decision = step_for(field, prose: true)
+
+    assert decision.repeat?
+    assert_equal QUESTION, decision.line
+    assert_equal QUESTION, @episode.pending_question["question"]
+  end
+
+  test "an unknown reply closes a diagnostic pending and a safety one stays open" do
+    reply = { "id" => "r1", "q" => "q1", "p" => "p1", "state" => "unknown", "cid" => "query:result", "a" => 0, "b" => 8, "purpose" => "diagnostic" }
+    @episode.replies = [ reply ]
+    closed = select_step(nil, nil)
+    assert closed.closes?
+    assert_nil closed.line
+    assert_nil apply(closed)
+    assert_nil @episode.pending_question
+
+    @episode = Rag::ActiveEpisode.open(correlation_id: "query:open", now: Time.current)
+    install_question
+    @episode.pending_question["purpose"] = "safety"
+    @episode.replies = [ reply.merge("purpose" => "safety") ]
+    held = select_step(nil, nil)
+    assert held.repeat?
+    assert_equal QUESTION, held.line
+  end
+
+  test "an observation that already answers the pending closes it" do
+    @episode.append_observation!(
+      "Quedó abierta", correlation_id: "query:result",
+      answers: { "q" => QUESTION, "t" => [ { "item" => "válvula" } ], "r" => "yes" }
+    )
+    decision = select_step(nil, nil)
+    assert decision.closes?
+    assert_nil decision.line
+    assert_nil apply(decision)
+    assert_nil @episode.pending_question
+
+    repeated = with_check_outcome_flag("false") do
+      @episode.pending_question = { "type" => "documented_context", "question" => QUESTION, "targets" => [], "purpose" => "diagnostic" }
+      Rag::AnswerContract.stamp!(@episode)
+      select_step(nil, nil)
+    end
+    assert repeated.repeat?
+    assert_equal QUESTION, repeated.line
+  end
+
+  test "a question already past the budget stays when it is the one being published" do
+    @episode.observations = [ { "text" => "o" * 5000, "correlation_id" => "query:open" } ]
+    @episode.pending_question = { "type" => "documented_context", "question" => QUESTION, "targets" => [] }
+    replacement = { "type" => "documented_context", "question" => NEW_QUESTION, "targets" => [] }
+
+    assert_nil with_check_outcome_flag("true") {
+      Rag::ActiveEpisodeTurn.install_pending!(@episode, replacement, "query:result", decided: true)
+    }
+    assert_equal NEW_QUESTION, @episode.pending_question["question"]
+
+    fitting = Rag::ActiveEpisode.open(correlation_id: "query:open", now: Time.current)
+    fitting.pending_question = { "type" => "documented_context", "question" => QUESTION, "targets" => [] }
+    huge = { "type" => "documented_context", "question" => "¿#{'x' * 5000}?", "targets" => [] }
+    assert_equal "pending_overflow", with_check_outcome_flag("true") {
+      Rag::ActiveEpisodeTurn.install_pending!(fitting, huge, "query:result", decided: true)
+    }
+    assert_equal QUESTION, fitting.pending_question["question"]
+  end
+
   test "a new question uses the guard for citable sources and defaults to diagnostic" do
     @episode.clear_pending!
     refused = select_step('accion="nueva" origen="manual" fuente="9"', NEW_QUESTION)
@@ -211,10 +300,14 @@ class Rag::NextStepTest < ActiveSupport::TestCase
 
   private
 
-  def select_step(attributes, text, diagnosis: nil, sources: [ MANUAL ], photo: nil)
+  def select_step(attributes, text, diagnosis: nil, sources: [ MANUAL ], photo: nil, prose: false)
     field = Rag::FollowupQuestion.extract("<seguimiento #{attributes}>#{text}</seguimiento>") if attributes
+    step_for(field, diagnosis:, sources:, photo:, prose:)
+  end
+
+  def step_for(field, diagnosis: nil, sources: [ MANUAL ], photo: nil, prose: false)
     Rag::NextStep.new(episode: @episode, outcome: nil, diagnosis:, sources:, technician_texts: [ MESSAGE ],
-      photo_context: photo, correlation_id: "query:result", locale: :es).call(field)
+      photo_context: photo, correlation_id: "query:result", locale: :es).call(field, prose:)
   end
 
   def install_question

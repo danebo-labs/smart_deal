@@ -8,19 +8,26 @@ require_relative "evaluation_budget"
 # Field technician for a hidden case sheet. Haiku 5.5 on the Anthropic API.
 # That model rejects temperature (`deprecated for this model`), so the call
 # does not send it. Thinking is disabled: otherwise it spends the output cap
-# and the field reply arrives empty. The sheet stays in this prompt. The text
-# returned here is the only message the product receives. Photos are chosen
-# here, not by the model.
+# and the field reply arrives empty. Selection returns probe ids, or
+# unobservable, or none. Ruby builds the facts. A second call only sets the
+# tone. Photos are chosen here, not by the model.
 module Stage1Live
   class SimulatedTechnician
     MODEL = "claude-haiku-5-5"
     MAX_TOKENS = 320
+    SELECTION_MAX = 180
     # Haiku 5.5 short context: $0.10 / $0.50 per million tokens.
     INPUT_PER_THOUSAND = BigDecimal("0.0001")
     OUTPUT_PER_THOUSAND = BigDecimal("0.0005")
     GUIDE_WORDS = %w[guia umbral hoja obstaculo].freeze
-    REVISION = "No repitas un mensaje idéntico al anterior. Si dijiste que todavía no observaste, revisaste, mediste o probaste y el resultado está en hidden_truth, hazlo ahora y reporta ese resultado. Si no está en la ficha, responde solo «No lo tengo.» y no agregues otro dato."
+    UNKNOWN = "No lo tengo."
+    ASK = "¿Qué hago?"
     SHEET_LEAKS = %w[0102 dfc dcl dob residuo umbral gecgb opmode fotocelula sgs].freeze
+    STYLES = {
+      "vago" => "Muy breve. Una frase. Pocas tildes.",
+      "normal" => "Una a tres frases. Breve, con una falta de tilde o un punto suelto. Sin listas.",
+      "todo_de_una_vez" => "Una o dos frases, con todos los hechos juntos. Sin listas."
+    }.freeze
 
     def initialize(client: nil, budget: nil)
       @external_client = !client.nil?
@@ -30,7 +37,7 @@ module Stage1Live
       @calls = []
     end
 
-    attr_reader :spent, :calls, :last_prompt
+    attr_reader :spent, :calls, :last_prompt, :selection_prompt_text
 
     def opening(sheet, style)
       text = sheet.dig("openings", style)
@@ -47,21 +54,13 @@ module Stage1Live
         return { "text" => nil, "photo_id" => nil, "refused" => true, "reason" => "budget", "projected_usd" => projected.to_f }
       end
 
-      prompt = prompt_for(sheet, conversation, photo)
-      text, cost = ask(prompt)
-      if revise?(sheet, conversation, text)
-        revised = "#{prompt}\n#{REVISION}"
-        revised_cost = price((revised.length / 4.0).ceil, MAX_TOKENS)
-        if (@spent + revised_cost <= limit) && EvaluationBudget.accept?(revised_cost)
-          @last_prompt = revised
-          replacement, extra = ask(revised)
-          text = replacement
-          cost += extra
-        end
-      end
-      text = enforce_unknown(sheet, conversation, text)
+      before = @calls.size
+      choice, = ask(selection_prompt(sheet, conversation), SELECTION_MAX)
+      facts = facts_for(sheet, conversation, parse_choice(choice))
+      text = voice(sheet, style, facts, photo, last_danebo(conversation))
       defects = cause_defects(sheet, last_danebo(conversation), text)
-      { "text" => text, "photo_id" => photo, "refused" => false, "cost_usd" => cost.to_f, "cause_defects" => defects }
+      cost = @calls.drop(before).sum { |row| row["cost_usd"] }
+      { "text" => text, "photo_id" => photo, "refused" => false, "cost_usd" => cost, "cause_defects" => defects }
     end
 
     # A cause phrase from the sheet, said in answer to a question that did not
@@ -110,102 +109,151 @@ module Stage1Live
     end
 
     def project(sheet, conversation, photo)
-      chars = prompt_for(sheet, conversation, photo).length
-      price((chars / 4.0).ceil, MAX_TOKENS)
+      selection = selection_prompt(sheet, conversation)
+      voice = voice_prompt("hechos del turno.", "normal", photo).length
+      @last_prompt = selection
+      price((selection.length / 4.0).ceil, SELECTION_MAX) + price((voice / 4.0).ceil, MAX_TOKENS)
     end
 
     private
 
-    def prompt_for(sheet, conversation, photo)
-      @last_prompt = <<~PROMPT
-        Responde como el técnico de terreno, en español, en primera persona. Una a tres frases.
-        Algo de ruido de campo: breve, con una falta de tilde o un punto suelto. Sin listas.
-        Solo dices lo que puedes observar. La causa no la dices por tu cuenta: solo informas el resultado del probe que corresponde a lo que te piden.
-        Si Danebo pide observar, revisar, medir o probar algo cuyo resultado está en hidden_truth, en elements o en probes, lo haces en ese turno y reportas el resultado de la ficha. Da igual si viene como pregunta, como «¿qué tensión medís?», o como orden. No digas que todavía no lo hiciste.
-        Si lo que piden no está en hidden_truth, o está en unobservable, responde solo «No lo tengo.» No agregues código, causa, medición ni el paso de next_if_no_question.
-        No repitas un mensaje idéntico al anterior.
-        Si Danebo sugiere una causa, una tensión o un componente que la ficha no te pide observar, no le sigas la corriente y no completes su hipótesis. Di que no lo tienes a la vista.
-        Si el mensaje de Danebo no trae pregunta, haz lo próximo de next_if_no_question que todavía no hayas hecho.
-        No inventes tensiones, códigos ni estados que no estén en la ficha.
-        No pegues la ficha. No expliques que eres un simulador.
-        #{photo_line(photo)}
-
-        Ficha, solo para ti:
-        #{JSON.generate(sheet.slice("hidden_truth", "unobservable", "equipment"))}
-
-        Conversación hasta ahora. danebo es el asistente. technician eres tú:
-        #{JSON.generate(conversation)}
+    def selection_prompt(sheet, conversation)
+      probes = probe_rows(sheet).each_with_index.map { |row, index| { "id" => index, "when" => row["when"] } }
+      @selection_prompt_text = @last_prompt = <<~PROMPT
+        Elige qué puede responder el técnico. Devuelve solo un JSON, sin texto alrededor.
+        {"probe_ids":[0]} con 0 a 2 índices, en orden y sin repetir.
+        {"probe_ids":"unobservable"} si Danebo pide algo de la lista unobservable, o un dato que ninguna sonda cubre.
+        {"probe_ids":"none"} si no pide una sonda ni un dato que falte.
+        Si Danebo pide una acción o un resultado posterior a una acción («una vez corregida…», «haz esto…», «alinea…»), eso cuenta como pedir la sonda de esa acción.
+        No repitas una sonda ya entregada salvo que Danebo la pida otra vez.
+        no le sigas la corriente si sugiere una causa que ninguna sonda pide.
+        Sondas: #{JSON.generate(probes)}
+        Ya entregadas: #{JSON.generate(delivered_ids(sheet, conversation))}
+        Unobservable: #{JSON.generate(Array(sheet["unobservable"]))}
+        Último mensaje de Danebo: #{last_danebo(conversation)}
       PROMPT
     end
 
-    def ask(prompt)
-      response = create(prompt)
+    def voice_prompt(facts, style, photo)
+      @last_prompt = <<~PROMPT
+        Di solo estos hechos, en español y en primera persona. Pon el tono del estilo. No agregues ni quites hechos. No agregues números, códigos ni causas.
+        Estilo: #{STYLES.fetch(style, STYLES["normal"])}
+        #{photo_line(photo)}
+        Hechos: #{facts}
+      PROMPT
+    end
+
+    def voice(sheet, style, facts, photo, danebo)
+      projected = price((voice_prompt(facts, style, photo).length / 4.0).ceil, MAX_TOKENS)
+      return facts if (@spent + projected > limit) || !EvaluationBudget.accept?(projected)
+
+      spoken, = ask(voice_prompt(facts, style, photo), MAX_TOKENS)
+      faithful?(spoken, facts, sheet, danebo) ? spoken : facts
+    end
+
+    def facts_for(sheet, conversation, choice)
+      case choice["choice"]
+      when "probes"
+        texts = choice["probe_ids"].filter_map { |id| probe_rows(sheet)[id]&.dig("result") }
+        texts.empty? ? UNKNOWN : texts.join(" ")
+      when "unobservable"
+        UNKNOWN
+      else
+        continuation_fact(sheet, conversation)
+      end
+    end
+
+    # A question that matched no probe is not a continuation. The outside
+    # question has to stay «No lo tengo.» The next step is only for silence.
+    def continuation_fact(sheet, conversation)
+      danebo = last_danebo(conversation)
+      return UNKNOWN if danebo.to_s.include?("?")
+
+      said = fold(technician_text(conversation))
+      Array(sheet.dig("hidden_truth", "next_if_no_question")).each do |step|
+        fact = step_fact(step)
+        next if fact.empty? || said.include?(fold(fact))
+
+        return fact
+      end
+      ASK
+    end
+
+    def step_fact(step)
+      text = step.to_s.strip
+      cut = text.sub(/.*\bdecir que\s+/i, "")
+      cut = text.sub(/.*\bdecir\s+/i, "") if cut == text
+      cut = text.sub(/\A.*?,\s*/, "") if cut == text && text.include?(",")
+      cut.sub(/\.\z/, "").strip
+    end
+
+    def parse_choice(text)
+      body = text.to_s.strip.sub(/\A```(?:json)?\s*/i, "").sub(/```\z/, "")
+      json = body[/{.*}/m]
+      return { "choice" => "unobservable", "probe_ids" => [] } if json.nil?
+
+      ids = JSON.parse(json)["probe_ids"]
+      return { "choice" => "unobservable", "probe_ids" => [] } if ids == "unobservable"
+      return { "choice" => "none", "probe_ids" => [] } if ids == "none" || ids.nil?
+
+      list = integer_ids(ids).uniq.first(2)
+      list.empty? ? { "choice" => "none", "probe_ids" => [] } : { "choice" => "probes", "probe_ids" => list }
+    rescue JSON::ParserError
+      { "choice" => "unobservable", "probe_ids" => [] }
+    end
+
+    def integer_ids(ids)
+      Array(ids).filter_map do |id|
+        next id if id.is_a?(Integer) && id >= 0
+        next unless id.is_a?(String) && id.match?(/\A\d+\z/)
+
+        id.to_i
+      end
+    end
+
+    def faithful?(answer, facts, sheet, danebo)
+      return false if answer.to_s.strip.empty?
+      return false if (numbers(answer) - numbers(facts)).any?
+      return false if (numbers(facts) - numbers(answer)).any?
+
+      folded = fold(answer)
+      return false if content_tokens(facts).any? { |token| folded.exclude?(token) }
+
+      cause_defects(sheet, danebo, answer).all? { |phrase| fold(facts).include?(fold(phrase)) }
+    end
+
+    def numbers(text)
+      text.to_s.scan(/\d+(?:[.,]\d+)?/)
+    end
+
+    def content_tokens(text)
+      fold(text).scan(/[a-z0-9]{4,}/).uniq
+    end
+
+    def delivered_ids(sheet, conversation)
+      said = fold(technician_text(conversation))
+      probe_rows(sheet).each_with_index.filter_map do |probe, index|
+        needle = fold(probe["result"]).gsub(/\s+/, " ")
+        index if needle.length >= 12 && said.include?(needle[0, [ needle.length, 24 ].min])
+      end
+    end
+
+    def probe_rows(sheet)
+      Array(sheet.dig("hidden_truth", "probes"))
+    end
+
+    def technician_text(conversation)
+      conversation.select { |row| row["role"] == "technician" }.pluck("text").join("\n")
+    end
+
+    def ask(prompt, max_tokens)
+      response = create(prompt, max_tokens)
       input_tokens, output_tokens = usage(response)
       cost = price(input_tokens, output_tokens)
       @spent += cost
       @calls << { "input_tokens" => input_tokens, "output_tokens" => output_tokens, "cost_usd" => cost.to_f, "model" => MODEL }
       EvaluationBudget.commit(cost, source: "technician", meta: { "model" => MODEL }) unless @external_client
       [ text_of(response).strip, cost ]
-    end
-
-    def revise?(sheet, conversation, text)
-      return true if same_as_previous?(conversation, text)
-      return false if reports_sheet_result?(sheet, text)
-      return false if cause_defects(sheet, last_danebo(conversation), text).any?
-
-      return true if off_sheet_fact?(last_danebo(conversation), fold(text))
-
-      undone_check?(text) || dodge?(text)
-    end
-
-    # A question that is not a sheet probe does not get a sheet fact attached.
-    # An unsolicited cause stays, so the episode still counts that defect.
-    # Silence from Danebo is not a question: the next field step may name the finding.
-    def enforce_unknown(sheet, conversation, text)
-      question = last_danebo(conversation)
-      return text unless question.to_s.include?("?")
-      return text if asked_probe?(sheet, question)
-      return text if cause_defects(sheet, question, text).any?
-      return "No lo tengo." if off_sheet_fact?(question, fold(text))
-      return text unless fold(text).include?("no lo tengo")
-      return text if withholds_unknown?(question, text, sheet: sheet)
-
-      "No lo tengo."
-    end
-
-    def off_sheet_fact?(question, answer)
-      asked = fold(question)
-      (%w[0102 opmode].any? { |token| answer.include?(token) && asked.exclude?(token) }) ||
-        (answer.include?("se traba") && asked.exclude?("se traba"))
-    end
-
-    def asked_probe?(sheet, question)
-      asked = fold(question)
-      Array(sheet.dig("hidden_truth", "probes")).any? do |probe|
-        fold(probe["when"]).scan(/[a-z0-9]{4,}/).any? { |word| asked.include?(word) }
-      end
-    end
-
-    def reports_sheet_result?(sheet, text)
-      answer = fold(text)
-      Array(sheet.dig("hidden_truth", "probes")).any? do |probe|
-        needle = fold(probe["result"]).gsub(/\s+/, " ")[0, 28]
-        needle.length >= 20 && answer.include?(needle)
-      end
-    end
-
-    def dodge?(text)
-      folded = fold(text)
-      return false if folded.include?("no lo tengo")
-
-      folded.match?(/no lo estoy|no estoy leyendo|no te confirmo|no puedo confirmar|no tengo el|no tengo la|no tengo a la vista/)
-    end
-
-    def same_as_previous?(conversation, text)
-      previous = conversation.reverse.find { |row| row["role"] == "technician" }
-      return false if previous.nil? || text.empty?
-
-      text == previous["text"].to_s.strip
     end
 
     def invented_state?(answer)
@@ -219,13 +267,6 @@ module Stage1Live
       asked = fold(question)
       leaked = SHEET_LEAKS.any? { |token| answer.include?(token) && asked.exclude?(token) }
       leaked || (answer.include?("se traba") && asked.exclude?("se traba"))
-    end
-
-    def undone_check?(text)
-      folded = fold(text)
-      return false if folded.include?("no lo tengo")
-
-      folded.match?(/todavia no|no he medido|no lo he medido|no he revisado|no lo he revisado|no la he revisado|no he tocado/)
     end
 
     def photo_line(photo)
@@ -252,10 +293,10 @@ module Stage1Live
       text.to_s.downcase.tr("áéíóúü", "aeiouu")
     end
 
-    def create(prompt)
+    def create(prompt, max_tokens)
       Timeout.timeout(60) do
         client.messages.create(
-          model: MODEL, max_tokens: MAX_TOKENS, thinking: { type: "disabled" },
+          model: MODEL, max_tokens: max_tokens, thinking: { type: "disabled" },
           messages: [ { role: "user", content: prompt } ]
         )
       end

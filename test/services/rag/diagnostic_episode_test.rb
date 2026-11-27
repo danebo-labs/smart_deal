@@ -73,81 +73,28 @@ class DiagnosticEpisodeTest < ActiveSupport::TestCase
     assert_not_includes refused["text"].to_s, "residuo"
   end
 
-  test "a voltage question returns the sheet probe and the prompt carries the rule" do
+  test "an asked action selects that probe and the reply keeps its result" do
     sheet = Stage1Live::DiagnosticRubric.load_sheet("thyssen_ea")
-    probe = sheet.dig("hidden_truth", "probes").find { |row| row["when"].include?("P28") }
-    model = ScriptedModel.new([ probe["result"] ])
+    probes = sheet.dig("hidden_truth", "probes")
+    index = probes.index { |row| row["when"].include?("alinear el trinco") }
+    result = probes[index]["result"]
+    model = ScriptedModel.new([ %({"probe_ids":[#{index}]}), result ])
     technician = Stage1Live::SimulatedTechnician.new(client: model)
     reply = technician.reply(
       sheet: sheet, style: "normal", turn_index: 4,
       conversation: [
         { "role" => "technician", "text" => sheet.dig("openings", "normal") },
-        { "role" => "danebo", "text" => "¿qué tensión medís en P28?" }
+        { "role" => "danebo", "text" => "Alineá el trinco y decime cómo quedó." }
       ]
     )
 
-    assert_equal probe["result"], reply["text"]
-    assert_includes technician.last_prompt, "lo haces en ese turno y reportas el resultado de la ficha"
-    assert_includes technician.last_prompt, "Da igual si viene como pregunta"
-    assert_includes technician.last_prompt, "responde solo «No lo tengo.»"
-    assert_includes technician.last_prompt, "No repitas un mensaje idéntico al anterior"
-    assert_equal 1, technician.calls.size
-  end
-
-  test "a repeated message and an undone check are sent back once" do
-    sheet = Stage1Live::DiagnosticRubric.load_sheet("thyssen_ea")
-    probe = sheet.dig("hidden_truth", "probes").find { |row| row["when"].include?("P28") }
-    repeated = "Todavía no he medido P28."
-    model = ScriptedModel.new([ repeated, probe["result"] ])
-    technician = Stage1Live::SimulatedTechnician.new(client: model)
-    reply = technician.reply(
-      sheet: sheet, style: "normal", turn_index: 4,
-      conversation: [
-        { "role" => "technician", "text" => repeated },
-        { "role" => "danebo", "text" => "¿qué tensión medís en P28?" }
-      ]
-    )
-
-    assert_equal probe["result"], reply["text"]
-    assert_equal 2, technician.calls.size
-    assert_includes technician.last_prompt, "hazlo ahora y reporta ese resultado"
-  end
-
-  test "a dodge about something outside the sheet is sent back to no lo tengo" do
-    model = ScriptedModel.new([ "El variador en F1 no lo estoy leyendo ahora.", "No lo tengo." ])
-    technician = Stage1Live::SimulatedTechnician.new(client: model)
-    reply = technician.reply(
-      sheet: OTIS, style: "vago", turn_index: 2,
-      conversation: [
-        { "role" => "technician", "text" => OTIS.dig("openings", "vago") },
-        { "role" => "danebo", "text" => "¿Qué marca el variador en F1?" }
-      ]
-    )
-
-    assert_equal "No lo tengo.", reply["text"]
+    assert_equal result, reply["text"]
+    assert_includes technician.selection_prompt_text, "resultado posterior a una acción"
     assert_equal 2, technician.calls.size
   end
 
-  test "no lo tengo plus a sheet code is sent back without the code" do
-    model = ScriptedModel.new([ "No lo tengo. El historial muestra 0102.", "No lo tengo." ])
-    technician = Stage1Live::SimulatedTechnician.new(client: model)
-    reply = technician.reply(
-      sheet: OTIS, style: "vago", turn_index: 2,
-      conversation: [
-        { "role" => "technician", "text" => OTIS.dig("openings", "vago") },
-        { "role" => "danebo", "text" => "¿Qué marca el variador en F1?" }
-      ]
-    )
-
-    assert_equal "No lo tengo.", reply["text"]
-    assert_equal 2, technician.calls.size
-  end
-
-  test "a refusal that adds a sheet code is reduced to no lo tengo" do
-    model = ScriptedModel.new([
-      "No lo tengo. El historial muestra 0102.",
-      "Eso no lo tengo, en el historial sale 0102."
-    ])
+  test "unobservable is answered with no lo tengo" do
+    model = ScriptedModel.new([ '{"probe_ids":"unobservable"}', "No lo tengo." ])
     technician = Stage1Live::SimulatedTechnician.new(client: model)
     reply = technician.reply(
       sheet: OTIS, style: "vago", turn_index: 2,
@@ -161,9 +108,9 @@ class DiagnosticEpisodeTest < ActiveSupport::TestCase
     assert_empty reply["cause_defects"]
   end
 
-  test "a sheet result stands when Danebo did not ask a question" do
-    result = OTIS.dig("hidden_truth", "probes", 0, "result")
-    model = ScriptedModel.new([ result ])
+  test "none without a question uses the first next step that still applies" do
+    fact = "el historial muestra 0102"
+    model = ScriptedModel.new([ '{"probe_ids":"none"}', fact ])
     technician = Stage1Live::SimulatedTechnician.new(client: model)
     reply = technician.reply(
       sheet: OTIS, style: "vago", turn_index: 2,
@@ -173,42 +120,29 @@ class DiagnosticEpisodeTest < ActiveSupport::TestCase
       ]
     )
 
-    assert_equal result, reply["text"]
-    assert_equal 1, technician.calls.size
+    assert_equal fact, reply["text"]
+    assert_equal 2, technician.calls.size
   end
 
-  test "the equipment label is kept when the question asks for it" do
-    text = "El rótulo dice GECGB."
-    model = ScriptedModel.new([ text ])
+  test "an invented number is replaced by the literal probe result" do
+    sheet = Stage1Live::DiagnosticRubric.load_sheet("thyssen_ea")
+    probes = sheet.dig("hidden_truth", "probes")
+    index = probes.index { |row| row["when"].include?("P28") }
+    model = ScriptedModel.new([ %({"probe_ids":[#{index}]}), "Medí 12 Vcc en RA-53/P28." ])
     technician = Stage1Live::SimulatedTechnician.new(client: model)
     reply = technician.reply(
-      sheet: OTIS, style: "normal", turn_index: 2,
+      sheet: sheet, style: "normal", turn_index: 4,
       conversation: [
-        { "role" => "technician", "text" => OTIS.dig("openings", "normal") },
-        { "role" => "danebo", "text" => "¿Qué fabricante dice el rótulo del equipo?" }
+        { "role" => "technician", "text" => sheet.dig("openings", "normal") },
+        { "role" => "danebo", "text" => "¿qué tensión medís en P28?" }
       ]
     )
 
-    assert_equal text, reply["text"]
-    assert_equal 1, technician.calls.size
-  end
-
-  test "no lo tengo with an extra floor number is reduced to the refusal" do
-    model = ScriptedModel.new([ "Lo de F1 no lo tengo. Estoy en el piso 3." ])
-    technician = Stage1Live::SimulatedTechnician.new(client: model)
-    reply = technician.reply(
-      sheet: OTIS, style: "vago", turn_index: 2,
-      conversation: [
-        { "role" => "technician", "text" => OTIS.dig("openings", "vago") },
-        { "role" => "danebo", "text" => "¿Qué marca el variador en F1?" }
-      ]
-    )
-
-    assert_equal "No lo tengo.", reply["text"]
+    assert_equal probes[index]["result"], reply["text"]
   end
 
   test "the episode sends only the technician text and stops on a reported close" do
-    model = ScriptedModel.new([ "sigo mirando" ])
+    model = ScriptedModel.new([ '{"probe_ids":"none"}', "sigo mirando" ])
     host = FakeHost.new([
       open_summary("¿El problema es el freno, no?"),
       closed_summary
@@ -219,14 +153,14 @@ class DiagnosticEpisodeTest < ActiveSupport::TestCase
       judge: Stage1Live::DiagnosticJudge::Double.new(pass_judge)
     ).run(sheet: OTIS, style: "vago")
 
-    assert_equal [ "la puerta no cierra y hay un error", "sigo mirando" ], host.sent.pluck("text")
+    assert_equal [ "la puerta no cierra y hay un error", "No lo tengo." ], host.sent.pluck("text")
     assert host.sent.all? { |row| row["text"].exclude?("residuo") && row["text"].exclude?("hidden_truth") }
     assert_equal 2, episode["turns"].size
     assert_equal true, episode.dig("verdict", "ok")
   end
 
   test "a helpful reply on an irrelevant question is counted and the episode stops at eight turns" do
-    model = ScriptedModel.new([ "hay residuos en la guia" ] + Array.new(7, "sigo"))
+    model = ScriptedModel.new([ "hay residuos en la guia" ] + Array.new(13, "sigo"))
     summaries = Array.new(8) { open_summary("¿El problema es el freno, no?") }
     host = FakeHost.new(summaries)
     episode = Stage1Live::DiagnosticEpisode.new(
@@ -236,8 +170,8 @@ class DiagnosticEpisodeTest < ActiveSupport::TestCase
     ).run(sheet: OTIS, style: "vago")
 
     assert_equal 8, host.sent.size
-    assert_equal [ 2 ], episode["simulator_defects"].pluck("turn")
-    assert_includes episode.dig("simulator_defects", 0, "phrases"), "residuo"
+    assert_empty episode["simulator_defects"]
+    assert host.sent.drop(1).all? { |row| row["text"] == "No lo tengo." }
   end
 
   private

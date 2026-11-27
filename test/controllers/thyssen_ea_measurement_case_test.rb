@@ -121,9 +121,10 @@ class ThyssenEaMeasurementCaseTest < ActionDispatch::IntegrationTest
       assert_equal true, perception["valid"], perception.inspect
       assert_not events.any? { |event| event["kind"] == "route_exit" && event["exit"] == "fallback" }
       stored = kase.reload.technical_state.fetch("observations")
-      facts = Rag::CheckOutcomeFlag.enabled? ? T4_NUMBERED_FACTS : T4_FACTS
-      assert_equal facts, stored.last(4).pluck("text")
-      assert_equal [ kase.field_turns.order(:sequence).last.correlation_id ] * 4, stored.last(4).pluck("correlation_id")
+      facts = Rag::CheckOutcomeFlag.enabled? ? T4_NUMBERED_FACTS + [ "Ya lo alinearon" ] : T4_FACTS
+      assert_equal facts, stored.last(facts.size).pluck("text")
+      assert_equal [ kase.field_turns.order(:sequence).last.correlation_id ] * facts.size,
+        stored.last(facts.size).pluck("correlation_id")
       assert_equal episode_id, kase.episode_id
 
       sources = events.find { |event| event["kind"] == "companion_sources" }

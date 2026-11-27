@@ -231,18 +231,33 @@ module Rag
       end
     end
 
-    def append_observation!(text, correlation_id:, answers: nil)
+    # restate keeps a reading the interpreter marked on this turn when an
+    # earlier turn stored the same words. The value can repeat after an
+    # intervention, so the older row is another moment, not a copy. Only the
+    # correlation id tells them apart; a repeat inside one turn is still one
+    # row, and a reading keeps at most two rows (the first one and the latest)
+    # so a repeated message cannot spend the episode budget. A third turn
+    # moves the second row to itself, in place, so stored indexes hold.
+    def append_observation!(text, correlation_id:, answers: nil, restate: false)
       literal = text.to_s.squish.first(MAX_OBSERVATION_CHARS)
       return if literal.blank?
 
       stored_answers = self.class.sanitize_answers(answers)
       label = ObservationText.normalize(literal)
-      existing = observations.find { |item| ObservationText.normalize(item["text"]) == label }
-      if existing
-        existing["answers"] = stored_answers if stored_answers
+      same = observations.select { |item| ObservationText.normalize(item["text"]) == label }
+      restated = restate && same.any? && self.class.reading_text?(literal) &&
+        same.none? { |item| item["correlation_id"] == correlation_id.to_s }
+      if restated && same.size > 1
+        latest = same.last
+        latest["correlation_id"] = correlation_id.to_s
+        stored_answers ? latest["answers"] = stored_answers : latest.delete("answers")
         return
       end
-      return if ObservationText.redundant?(literal, observations.map { |item| ObservationText.normalize(item["text"]) })
+      if same.any? && !restated
+        same.first["answers"] = stored_answers if stored_answers
+        return
+      end
+      return if !restated && ObservationText.redundant?(literal, observations.map { |item| ObservationText.normalize(item["text"]) })
 
       row = { "text" => literal, "correlation_id" => correlation_id.to_s }
       row["answers"] = stored_answers if stored_answers

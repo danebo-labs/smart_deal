@@ -733,10 +733,12 @@ module Rag
       payload.delete("excerpts")
       return true unless ActiveEpisode.budget_refused?(payload)
 
-      # A complete answer to an open part may displace older bounded context
-      # in the same order as serialization. Other proposals keep the existing
-      # reservation rule so a partial or unrelated reply cannot evict it.
-      displace = (reply["state"] == "complete" && open_parts(episode).any? { |part| part["id"] == reply["p"] }) ||
+      # A complete answer to an open part, or the technician declining it, may
+      # displace older bounded context in the same order as serialization.
+      # Refused, the part stays required and the same question comes back.
+      # Other proposals keep the existing reservation rule so a partial or
+      # unrelated reply cannot evict it.
+      displace = (%w[complete unknown].include?(reply["state"]) && open_parts(episode).any? { |part| part["id"] == reply["p"] }) ||
         reply["state"] == "obsolete" || (reply["state"] == "deferred" && reply["src"] == "status")
       return false unless displace
 

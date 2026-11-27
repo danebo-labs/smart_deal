@@ -30,6 +30,7 @@ module Rag
       evidence_index = read_field("new_work_evidence")
       evidence = technician_span(evidence_index, "new_work_evidence")&.text if evidence_index && evidence_index != -1
       move = read_move(target: target, identities: identities, observations: observations, checks: checks, evidence: evidence)
+      target = nil unless move == "unclear"
       @payload = {
         "move" => move,
         "assertions" => identities,
@@ -76,6 +77,13 @@ module Rag
         drop("move", "new_work_without_evidence")
         return "follow_up"
       when "unclear"
+        # The same turn holds an accepted reply on the open check, backed by the
+        # technician's own fragment. That is not an ambiguous referent: the
+        # route would clarify and publish the pending again.
+        if target == "referent" && answered_pending?
+          drop("move", "unclear_with_accepted_reply")
+          return "answer_pending"
+        end
         return move if target
       when "meta"
         return move if observations.empty? && checks.empty?
@@ -85,6 +93,13 @@ module Rag
         return move if move
       end
       "report"
+    end
+
+    def answered_pending?
+      replies.any? do |reply|
+        %w[complete partial unknown].include?(reply["state"]) &&
+          Array(reply["indexed_spans"]).any? { |span| span.source == "technician" }
+      end
     end
 
     def read_identities

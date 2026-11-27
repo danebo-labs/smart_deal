@@ -2797,8 +2797,12 @@ class BedrockRagService
   end
 
   def restore_diagnostic_result!(result, diagnosis, question, locale)
+    return if diagnosis.nil?
+
     text = result[:answer].to_s
-    missing = [ diagnosis.test, diagnosis.symptom ].reject { |span| Rag::ObservationText.covered_by?(text, span) }
+    # An undetermined diagnosis has no symptom and no test: nothing was
+    # reported to restore. A blank span is never quoted back.
+    missing = [ diagnosis.test, diagnosis.symptom ].compact_blank.reject { |span| Rag::ObservationText.covered_by?(text, span) }
     return if missing.empty?
 
     quotes = missing.map { |span| "«#{span}»" }.join(". ")

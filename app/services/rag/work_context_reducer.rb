@@ -988,10 +988,23 @@ module Rag
           remove_identifier(prior.fetch("text")) if @episode.observations.delete(prior)
         end
       end
+      marked = marked_readings
       @perception.observations.each do |text|
-        @episode.append_observation!(text, correlation_id: @correlation_id)
+        @episode.append_observation!(text, correlation_id: @correlation_id, restate: marked.include?(text))
       end
       supersede_retracted_observations unless @perception.indexed?
+    end
+
+    # The numbered route only. A fragment the interpreter cites as the
+    # technician's answer, or as a check result, is that turn's reading even
+    # when an earlier turn stored the same words. Selecting a fragment is not
+    # enough: a repeated place or code stays one row.
+    def marked_readings
+      return [] unless @perception.indexed? && CheckOutcomeFlag.enabled?
+
+      answers = Array(@perception.part_replies).select { |reply| %w[complete partial].include?(reply["state"]) }
+      cited = answers.flat_map { |reply| Array(reply["indexed_spans"]).select { |span| span.source == "technician" }.map(&:text) }
+      cited + Array(@perception.checks).filter_map { |check| check["result"].presence }
     end
 
     # A measurement stated while another documented question is open is a

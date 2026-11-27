@@ -1,0 +1,1233 @@
+{
+ "source": "tmp/field_companion/diagnostic_episodes/20261127T002105Z/thyssen_ea-normal-2 y 20261127T002925Z/otis_0102-normal-1 y 20261127T013948Z/thyssen_ea-normal-3",
+ "thyssen_n2": {
+  "t5": {
+   "correlation_id": "query:ae976d9a-ca11-46ac-875e-4ca17982bc05",
+   "message": "Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA. Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+   "episode_before": {
+    "v": 1,
+    "episode_id": "ep_cd8a1c56bfd277da",
+    "status": "active",
+    "opened_at": "2026-11-26T21:23:42-03:00",
+    "updated_at": "2026-11-26T21:24:59-03:00",
+    "opened_by": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001",
+    "goal": {
+     "text": "El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta la puerta de piso quedó abierta Estoy revisando un equipo Thyssen Universal con MCINV4",
+     "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001",
+     "truncated": false
+    },
+    "facts": {
+     "manufacturer": {
+      "status": "known",
+      "source": "user",
+      "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001",
+      "at": "2026-11-26T21:23:42-03:00",
+      "value": "Thyssen"
+     }
+    },
+    "identifiers": [
+     {
+      "value": "MCINV4",
+      "source": "user",
+      "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+     },
+     {
+      "value": "Thyssen Universal",
+      "source": "user",
+      "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+     }
+    ],
+    "pending_question": {
+     "type": "documented_context",
+     "question": "Después de corregir la alineación del trinco, ¿qué lectura obtienes en RA-53/P28 respecto de RA-94/A- con la puerta cerrada y trabada, y el display sigue marcando EA?",
+     "targets": [],
+     "purpose": "diagnostic",
+     "why": "Permite confirmar si la corrección del trinco restablece el contacto P28 y si desaparece el EA",
+     "asked_cid": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a",
+     "id": "q2",
+     "parts": [
+      {
+       "id": "p2",
+       "role": "main",
+       "text": "Después de corregir la alineación del trinco, ¿qué lectura obtienes en RA-53/P28 respecto de RA-94/A- con la puerta cerrada y trabada, y el display sigue marcando EA?"
+      }
+     ]
+    },
+    "conflicts": [],
+    "observations": [
+     {
+      "text": "El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+      "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+     },
+     {
+      "text": "el display marca EA",
+      "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+     },
+     {
+      "text": "la puerta de piso quedó abierta",
+      "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+     },
+     {
+      "text": "Estoy revisando un equipo Thyssen Universal con MCINV4",
+      "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+     },
+     {
+      "text": "El trinco de esa puerta está desalineado y no engancha.",
+      "correlation_id": "query:72aee22f-f2c8-42a0-9728-f170b9c8c14b"
+     },
+     {
+      "text": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-.",
+      "correlation_id": "query:72aee22f-f2c8-42a0-9728-f170b9c8c14b"
+     },
+     {
+      "text": "Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA.",
+      "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+     },
+     {
+      "text": "Alineé el trinco",
+      "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+     },
+     {
+      "text": "engancha,",
+      "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+     },
+     {
+      "text": "No sé qué más revisar.",
+      "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+     },
+     {
+      "text": "pero el display sigue marcando EA.",
+      "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+     }
+    ],
+    "checks": [
+     {
+      "subject": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-.",
+      "status": "done",
+      "correlation_id": "query:72aee22f-f2c8-42a0-9728-f170b9c8c14b",
+      "result": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+      "operation": [
+       "check"
+      ]
+     }
+    ],
+    "excerpts": [
+     {
+      "text": "No lo tengo, la verdad",
+      "cid": "query:fd508e90-f8d6-4516-9b6a-e4b981b14bb0",
+      "a": 0,
+      "b": 22,
+      "source": "turn_excerpt"
+     },
+     {
+      "text": "Me falta esa información ahora mismo",
+      "cid": "query:fd508e90-f8d6-4516-9b6a-e4b981b14bb0",
+      "a": 24,
+      "b": 60,
+      "source": "turn_excerpt"
+     }
+    ],
+    "qc": 1,
+    "id_seq": {
+     "q": 2,
+     "p": 2,
+     "r": 2
+    },
+    "replies": [
+     {
+      "id": "r1",
+      "q": "q1",
+      "p": "p1",
+      "state": "complete",
+      "cid": "query:72aee22f-f2c8-42a0-9728-f170b9c8c14b",
+      "a": 0,
+      "b": 55,
+      "sp": [
+       [
+        "technician",
+        0,
+        55
+       ],
+       [
+        "technician",
+        0,
+        54
+       ],
+       [
+        "technician",
+        56,
+        132
+       ]
+      ],
+      "purpose": "diagnostic",
+      "asked_cid": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+     },
+     {
+      "id": "r2",
+      "q": "q2",
+      "p": "p2",
+      "state": "partial",
+      "cid": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a",
+      "a": 89,
+      "b": 111,
+      "sp": [
+       [
+        "technician",
+        89,
+        111
+       ],
+       [
+        "technician",
+        54,
+        88
+       ]
+      ],
+      "purpose": "diagnostic",
+      "asked_cid": "query:fd508e90-f8d6-4516-9b6a-e4b981b14bb0"
+     }
+    ],
+    "frame": {
+     "equip": "known",
+     "stage": "identificacion",
+     "entry": {
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p24_1.txt",
+      "page": 24,
+      "row": 15
+     }
+    }
+   },
+   "interpreter_raw": {
+    "move": "answer_pending",
+    "observations": [
+     0,
+     1,
+     2
+    ],
+    "clarification_target": null,
+    "new_work_evidence": -1,
+    "checks": [],
+    "identities": [],
+    "replies": [
+     {
+      "part_id": "p2",
+      "state": "partial",
+      "spans": [
+       0,
+       1,
+       2
+      ],
+      "missing": [
+       "Lectura de RA-53/P28 respecto de RA-94/A- tras la corrección del trinco, con la puerta cerrada y trabada"
+      ]
+     }
+    ],
+    "symptom": {
+     "status": "persists",
+     "symptom_span": 5,
+     "test_span": -1
+    },
+    "search": [
+     "EA display",
+     "RA-53 P28 trinco",
+     "puerta piso no engancha"
+    ]
+   },
+   "generator_followup": "<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Permite saber si llega 110 Vcc al circuito del trinco antes de P28\" aplaza=\"q2.p2\" motivo=\"Tras corregir el trinco, P28 marca 0 Vcc; falta ver la alimentación del circuito\" origen=\"manual\" fuente=\"6\">¿Qué lectura obtienes en RA-30/A4+ respecto de RA-94/A-, con la puerta cerrada y trabada?</seguimiento>",
+   "recorded_followup": {
+    "question": "¿Qué lectura obtienes en RA-30/A4+ respecto de RA-94/A-, con la puerta cerrada y trabada?",
+    "accepted": false,
+    "reason": "action_not_in_source",
+    "action": "repeat"
+   },
+   "published": "Después de alinear el trinco, mediste 0 Vcc en RA-53/P28 respecto de RA-94/A-, con la puerta cerrada y trabada. Es tu observación. El manual indica que RA-53/P28 debe tener +110 Vcc para confirmar la puerta cerrada: «Ponto para ligar sinal do contato de engate do trinco» [4].\n\nLa alimentación del circuito del trinco es RA-30/A4+ = 110 Vcc [6]. Su función es «Ponto para ligar alimentação do circuito de trinco e palhetas das portas de pavimento» [6].\n\nEsto es una inferencia: si A4+ no tiene 110 Vcc, la falta estaría antes del contacto. Si los tiene, el corte estaría entre A4+ y P28. El display EA se relaciona con P28 según «Quando falha de P28 - porta aberta - revisar linha dos trincos» [1]. Ese punto queda abierto hasta tener la lectura.\n\nDespués de corregir la alineación del trinco, ¿qué lectura obtienes en RA-53/P28 respecto de RA-94/A- con la puerta cerrada y trabada, y el display sigue marcando EA?",
+   "reloaded_pending": {
+    "type": "documented_context",
+    "question": "Después de corregir la alineación del trinco, ¿qué lectura obtienes en RA-53/P28 respecto de RA-94/A- con la puerta cerrada y trabada, y el display sigue marcando EA?",
+    "targets": [],
+    "purpose": "diagnostic",
+    "why": "Permite confirmar si la corrección del trinco restablece el contacto P28 y si desaparece el EA",
+    "asked_cid": "query:ae976d9a-ca11-46ac-875e-4ca17982bc05",
+    "id": "q2",
+    "parts": [
+     {
+      "id": "p2",
+      "role": "main",
+      "text": "Después de corregir la alineación del trinco, ¿qué lectura obtienes en RA-53/P28 respecto de RA-94/A- con la puerta cerrada y trabada, y el display sigue marcando EA?"
+     }
+    ]
+   },
+   "reloaded_checks": [
+    {
+     "subject": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-.",
+     "status": "done",
+     "correlation_id": "query:72aee22f-f2c8-42a0-9728-f170b9c8c14b",
+     "result": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+     "operation": [
+      "check"
+     ]
+    }
+   ],
+   "reloaded_observations": [
+    {
+     "text": "El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+     "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+    },
+    {
+     "text": "el display marca EA",
+     "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+    },
+    {
+     "text": "la puerta de piso quedó abierta",
+     "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+    },
+    {
+     "text": "Estoy revisando un equipo Thyssen Universal con MCINV4",
+     "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+    },
+    {
+     "text": "El trinco de esa puerta está desalineado y no engancha.",
+     "correlation_id": "query:72aee22f-f2c8-42a0-9728-f170b9c8c14b"
+    },
+    {
+     "text": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-.",
+     "correlation_id": "query:72aee22f-f2c8-42a0-9728-f170b9c8c14b"
+    },
+    {
+     "text": "Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA.",
+     "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+    },
+    {
+     "text": "Alineé el trinco",
+     "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+    },
+    {
+     "text": "engancha,",
+     "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+    },
+    {
+     "text": "No sé qué más revisar.",
+     "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+    },
+    {
+     "text": "pero el display sigue marcando EA.",
+     "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+    }
+   ]
+  },
+  "t6": {
+   "correlation_id": "query:30c510df-cf4b-449a-9133-7a2c63d910fa",
+   "message": "Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA. Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+   "episode_before": {
+    "v": 1,
+    "episode_id": "ep_cd8a1c56bfd277da",
+    "status": "active",
+    "opened_at": "2026-11-26T21:23:42-03:00",
+    "updated_at": "2026-11-26T21:25:22-03:00",
+    "opened_by": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001",
+    "goal": {
+     "text": "El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta la puerta de piso quedó abierta Estoy revisando un equipo Thyssen Universal con MCINV4",
+     "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001",
+     "truncated": false
+    },
+    "facts": {
+     "manufacturer": {
+      "status": "known",
+      "source": "user",
+      "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001",
+      "at": "2026-11-26T21:23:42-03:00",
+      "value": "Thyssen"
+     }
+    },
+    "identifiers": [
+     {
+      "value": "MCINV4",
+      "source": "user",
+      "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+     },
+     {
+      "value": "Thyssen Universal",
+      "source": "user",
+      "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+     }
+    ],
+    "pending_question": {
+     "type": "documented_context",
+     "question": "Después de corregir la alineación del trinco, ¿qué lectura obtienes en RA-53/P28 respecto de RA-94/A- con la puerta cerrada y trabada, y el display sigue marcando EA?",
+     "targets": [],
+     "purpose": "diagnostic",
+     "why": "Permite confirmar si la corrección del trinco restablece el contacto P28 y si desaparece el EA",
+     "asked_cid": "query:ae976d9a-ca11-46ac-875e-4ca17982bc05",
+     "id": "q2",
+     "parts": [
+      {
+       "id": "p2",
+       "role": "main",
+       "text": "Después de corregir la alineación del trinco, ¿qué lectura obtienes en RA-53/P28 respecto de RA-94/A- con la puerta cerrada y trabada, y el display sigue marcando EA?"
+      }
+     ]
+    },
+    "conflicts": [],
+    "observations": [
+     {
+      "text": "El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+      "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+     },
+     {
+      "text": "el display marca EA",
+      "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+     },
+     {
+      "text": "la puerta de piso quedó abierta",
+      "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+     },
+     {
+      "text": "Estoy revisando un equipo Thyssen Universal con MCINV4",
+      "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+     },
+     {
+      "text": "El trinco de esa puerta está desalineado y no engancha.",
+      "correlation_id": "query:72aee22f-f2c8-42a0-9728-f170b9c8c14b"
+     },
+     {
+      "text": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-.",
+      "correlation_id": "query:72aee22f-f2c8-42a0-9728-f170b9c8c14b"
+     },
+     {
+      "text": "Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA.",
+      "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+     },
+     {
+      "text": "Alineé el trinco",
+      "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+     },
+     {
+      "text": "engancha,",
+      "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+     },
+     {
+      "text": "No sé qué más revisar.",
+      "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+     },
+     {
+      "text": "pero el display sigue marcando EA.",
+      "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+     }
+    ],
+    "checks": [
+     {
+      "subject": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-.",
+      "status": "done",
+      "correlation_id": "query:72aee22f-f2c8-42a0-9728-f170b9c8c14b",
+      "result": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+      "operation": [
+       "check"
+      ]
+     }
+    ],
+    "excerpts": [
+     {
+      "text": "No lo tengo, la verdad",
+      "cid": "query:fd508e90-f8d6-4516-9b6a-e4b981b14bb0",
+      "a": 0,
+      "b": 22,
+      "source": "turn_excerpt"
+     },
+     {
+      "text": "Me falta esa información ahora mismo",
+      "cid": "query:fd508e90-f8d6-4516-9b6a-e4b981b14bb0",
+      "a": 24,
+      "b": 60,
+      "source": "turn_excerpt"
+     }
+    ],
+    "qc": 1,
+    "id_seq": {
+     "q": 2,
+     "p": 2,
+     "r": 3
+    },
+    "replies": [
+     {
+      "id": "r1",
+      "q": "q1",
+      "p": "p1",
+      "state": "complete",
+      "cid": "query:72aee22f-f2c8-42a0-9728-f170b9c8c14b",
+      "a": 0,
+      "b": 55,
+      "sp": [
+       [
+        "technician",
+        0,
+        55
+       ],
+       [
+        "technician",
+        0,
+        54
+       ],
+       [
+        "technician",
+        56,
+        132
+       ]
+      ],
+      "purpose": "diagnostic",
+      "asked_cid": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+     },
+     {
+      "id": "r2",
+      "q": "q2",
+      "p": "p2",
+      "state": "partial",
+      "cid": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a",
+      "a": 89,
+      "b": 111,
+      "sp": [
+       [
+        "technician",
+        89,
+        111
+       ],
+       [
+        "technician",
+        54,
+        88
+       ]
+      ],
+      "purpose": "diagnostic",
+      "asked_cid": "query:fd508e90-f8d6-4516-9b6a-e4b981b14bb0"
+     },
+     {
+      "id": "r3",
+      "q": "q2",
+      "p": "p2",
+      "state": "partial",
+      "cid": "query:ae976d9a-ca11-46ac-875e-4ca17982bc05",
+      "a": 0,
+      "b": 88,
+      "sp": [
+       [
+        "technician",
+        0,
+        88
+       ],
+       [
+        "technician",
+        89,
+        165
+       ],
+       [
+        "technician",
+        0,
+        16
+       ]
+      ],
+      "purpose": "diagnostic",
+      "asked_cid": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+     }
+    ],
+    "frame": {
+     "equip": "known",
+     "stage": "identificacion",
+     "entry": {
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p24_1.txt",
+      "page": 24,
+      "row": 15
+     }
+    }
+   },
+   "interpreter_raw": {
+    "move": "answer_pending",
+    "observations": [
+     0,
+     1
+    ],
+    "clarification_target": null,
+    "new_work_evidence": -1,
+    "checks": [
+     {
+      "span": 1,
+      "status": "done",
+      "result_span": 1
+     }
+    ],
+    "identities": [],
+    "replies": [
+     {
+      "part_id": "p2",
+      "state": "complete",
+      "spans": [
+       1
+      ],
+      "missing": []
+     }
+    ],
+    "symptom": {
+     "status": "persists",
+     "symptom_span": 0,
+     "test_span": -1
+    },
+    "search": [
+     "EA display",
+     "RA-53 P28 contacto trinco",
+     "puerta de piso abierta"
+    ]
+   },
+   "generator_followup": "<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Distinguir si la falta de tensión en P28 viene de la alimentación A4+ o del tramo entre A4+ y P28\" origen=\"terreno\">Con la puerta cerrada y trabada, ¿qué lectura obtienes en RA-30/A4+ respecto de RA-94/A-?</seguimiento>",
+   "recorded_followup": {
+    "question": "Con la puerta cerrada y trabada, ¿qué lectura obtienes en RA-30/A4+ respecto de RA-94/A-?",
+    "accepted": false,
+    "reason": "manual_check_without_source",
+    "action": "none"
+   },
+   "published": "Tu lectura de 0 Vcc en RA-53/P28 con la puerta cerrada y trabada es tu observación. El manual indica +110 Vcc [4]. Con esa lectura, la señal no llega al controlador, y el display sigue en EA. La fuente indica que, cuando falla P28 [1].\n\nEl circuito del trinco se alimenta en RA-30/A4+ = 110 Vcc [6].\n\nSi A4+ tiene 110 Vcc, el corte estaría entre A4+ y P28. Si da 0, la falta estaría antes del contacto (inferencia).",
+   "reloaded_pending": null,
+   "reloaded_checks": [
+    {
+     "subject": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+     "status": "done",
+     "correlation_id": "query:30c510df-cf4b-449a-9133-7a2c63d910fa",
+     "result": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-",
+     "operation": [
+      "check"
+     ]
+    }
+   ],
+   "reloaded_observations": [
+    {
+     "text": "El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+     "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+    },
+    {
+     "text": "el display marca EA",
+     "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+    },
+    {
+     "text": "la puerta de piso quedó abierta",
+     "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+    },
+    {
+     "text": "Estoy revisando un equipo Thyssen Universal con MCINV4",
+     "correlation_id": "query:7591dc24-2d8e-4a2e-ad82-c7a8b757e001"
+    },
+    {
+     "text": "El trinco de esa puerta está desalineado y no engancha.",
+     "correlation_id": "query:72aee22f-f2c8-42a0-9728-f170b9c8c14b"
+    },
+    {
+     "text": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-.",
+     "correlation_id": "query:72aee22f-f2c8-42a0-9728-f170b9c8c14b"
+    },
+    {
+     "text": "Alineé el trinco y ahora la puerta cierra y engancha, pero el display sigue marcando EA.",
+     "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+    },
+    {
+     "text": "Alineé el trinco",
+     "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+    },
+    {
+     "text": "engancha,",
+     "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+    },
+    {
+     "text": "No sé qué más revisar.",
+     "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+    },
+    {
+     "text": "pero el display sigue marcando EA.",
+     "correlation_id": "query:e1e7f486-2555-4160-9cc0-ef3c707f682a"
+    }
+   ]
+  }
+ },
+ "otis_n1": {
+  "t2": {
+   "correlation_id": "photo:7aad6a56-2f4d-4d61-a741-e8a4e7a6e8ac",
+   "message": "No lo tengo. Aquí adjunto la foto de la guía del umbral, así se ve. No sé bien qué más decir sobre el rótulo que no se ve bien.",
+   "episode_before": {
+    "v": 1,
+    "episode_id": "ep_69188920a523f9da",
+    "status": "active",
+    "opened_at": "2026-11-26T21:29:28-03:00",
+    "updated_at": "2026-11-26T21:29:57-03:00",
+    "opened_by": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0",
+    "goal": {
+     "text": "En el.piso 3 la puerta intenta cerrar y vuelve abrir , esto es lo que veo en la consola En el.piso 3 la puerta intenta cerrar y vuelve abrir",
+     "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0",
+     "truncated": false
+    },
+    "facts": {
+     "manufacturer": {
+      "status": "known",
+      "source": "catalog",
+      "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0",
+      "at": "2026-11-26T21:29:28-03:00",
+      "value": "Otis"
+     }
+    },
+    "identifiers": [
+     {
+      "value": "GECGB",
+      "source": "user",
+      "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0"
+     }
+    ],
+    "pending_question": {
+     "type": "documented_context",
+     "question": "¿Qué observó en la célula fotoeléctrica (LRD) justo cuando la puerta intenta cerrar?",
+     "targets": [],
+     "purpose": "diagnostic",
+     "why": "Saber si la célula LRD está obstruida o activa justo cuando la puerta intenta cerrar, para ubicar si la reapertura viene de esa señal",
+     "asked_cid": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0",
+     "id": "q1",
+     "parts": [
+      {
+       "id": "p1",
+       "role": "main",
+       "text": "¿Qué observó en la célula fotoeléctrica (LRD) justo cuando la puerta intenta cerrar?"
+      }
+     ]
+    },
+    "active_photo": {
+     "field_photo_id": 176,
+     "sha256": "2277e269768391bd7e76036a78bb333f5cd5c488caa56fe1c7546459f2d43d8f",
+     "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0"
+    },
+    "conflicts": [],
+    "observations": [
+     {
+      "text": "En el.piso 3 la puerta intenta cerrar y vuelve abrir , esto es lo que veo en la consola",
+      "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0"
+     },
+     {
+      "text": "En el.piso 3 la puerta intenta cerrar y vuelve abrir",
+      "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0"
+     }
+    ],
+    "excerpts": [
+     {
+      "text": "Estoy revisando un OTis con GECGB",
+      "cid": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0",
+      "a": 0,
+      "b": 33,
+      "source": "turn_excerpt"
+     }
+    ],
+    "qc": 1,
+    "id_seq": {
+     "q": 1,
+     "p": 1,
+     "r": 0
+    },
+    "ref_warned": [
+     "f3f0969f",
+     "582fb1c8"
+    ]
+   },
+   "interpreter_raw": {
+    "move": "report",
+    "observations": [],
+    "clarification_target": null,
+    "new_work_evidence": -1,
+    "checks": [],
+    "identities": [],
+    "replies": [
+     {
+      "part_id": "p1",
+      "state": "unanswered",
+      "spans": [],
+      "missing": [
+       "Qué observó en la célula fotoeléctrica (LRD) justo cuando la puerta intenta cerrar"
+      ]
+     }
+    ],
+    "symptom": {
+     "status": "undetermined",
+     "symptom_span": -1,
+     "test_span": -1
+    },
+    "search": [
+     "Otis GECGB puerta piso 3 cierra y reabre",
+     "guía de umbral suciedad"
+    ]
+   },
+   "generator_followup": "<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Saber si la suciedad visible en la guía queda en el recorrido de la hoja, sin asumir que causa la reapertura.\" aplaza=\"q1.p1\" motivo=\"LRD no observada; se consulta la suciedad visible en la guía del umbral de la foto.\" origen=\"terreno\">¿Los residuos de la ranura del umbral del piso 3 quedan en el recorrido de la puerta?</seguimiento>",
+   "recorded_followup": {
+    "question": "¿Los residuos de la ranura del umbral del piso 3 quedan en el recorrido de la puerta?",
+    "accepted": false,
+    "reason": "unsupported_deferral",
+    "action": "repeat"
+   },
+   "published": "No tengo la lectura de la célula LRD, así que sigue pendiente. Quien pueda observarla en el piso 3 debe confirmarla.\n\nLa foto muestra una guía de umbral con suciedad y condición DEGRADED. Entre las barras hay una ranura estrecha con residuos acumulados: restos de tierra, fragmentos que parecen hojas o papel y piezas pequeñas anaranjadas.\n\nSon señales distintas, y el estado de DOS tampoco está confirmado.\n\nQue haya residuos en la ranura no confirma que causen la reapertura. Esa relación queda abierta.\n\n¿Qué observó en la célula fotoeléctrica (LRD) justo cuando la puerta intenta cerrar?",
+   "reloaded_pending": {
+    "type": "documented_context",
+    "question": "¿Qué observó en la célula fotoeléctrica (LRD) justo cuando la puerta intenta cerrar?",
+    "targets": [],
+    "purpose": "diagnostic",
+    "why": "Saber si la célula LRD está obstruida o activa justo cuando la puerta intenta cerrar, para ubicar si la reapertura viene de esa señal",
+    "asked_cid": "photo:7aad6a56-2f4d-4d61-a741-e8a4e7a6e8ac",
+    "id": "q1",
+    "parts": [
+     {
+      "id": "p1",
+      "role": "main",
+      "text": "¿Qué observó en la célula fotoeléctrica (LRD) justo cuando la puerta intenta cerrar?"
+     }
+    ]
+   },
+   "reloaded_checks": null,
+   "reloaded_observations": [
+    {
+     "text": "En el.piso 3 la puerta intenta cerrar y vuelve abrir , esto es lo que veo en la consola",
+     "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0"
+    },
+    {
+     "text": "En el.piso 3 la puerta intenta cerrar y vuelve abrir",
+     "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0"
+    }
+   ]
+  },
+  "t3": {
+   "correlation_id": "query:7504e3b3-be76-409f-8454-aa52f4a220bf",
+   "message": "No lo tengo, la verdad. Me falta esa.",
+   "episode_before": {
+    "v": 1,
+    "episode_id": "ep_69188920a523f9da",
+    "status": "active",
+    "opened_at": "2026-11-26T21:29:28-03:00",
+    "updated_at": "2026-11-26T21:30:21-03:00",
+    "opened_by": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0",
+    "goal": {
+     "text": "En el.piso 3 la puerta intenta cerrar y vuelve abrir , esto es lo que veo en la consola En el.piso 3 la puerta intenta cerrar y vuelve abrir",
+     "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0",
+     "truncated": false
+    },
+    "facts": {
+     "manufacturer": {
+      "status": "known",
+      "source": "catalog",
+      "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0",
+      "at": "2026-11-26T21:29:28-03:00",
+      "value": "Otis"
+     }
+    },
+    "identifiers": [
+     {
+      "value": "GECGB",
+      "source": "user",
+      "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0"
+     }
+    ],
+    "pending_question": {
+     "type": "documented_context",
+     "question": "¿Qué observó en la célula fotoeléctrica (LRD) justo cuando la puerta intenta cerrar?",
+     "targets": [],
+     "purpose": "diagnostic",
+     "why": "Saber si la célula LRD está obstruida o activa justo cuando la puerta intenta cerrar, para ubicar si la reapertura viene de esa señal",
+     "asked_cid": "photo:7aad6a56-2f4d-4d61-a741-e8a4e7a6e8ac",
+     "id": "q1",
+     "parts": [
+      {
+       "id": "p1",
+       "role": "main",
+       "text": "¿Qué observó en la célula fotoeléctrica (LRD) justo cuando la puerta intenta cerrar?"
+      }
+     ]
+    },
+    "active_photo": {
+     "field_photo_id": 177,
+     "sha256": "fb8d4b0fcc53f934f79559e5d6cbbbaf1921ae656b2c3056ebfee5672cda34ad",
+     "correlation_id": "photo:7aad6a56-2f4d-4d61-a741-e8a4e7a6e8ac"
+    },
+    "conflicts": [],
+    "observations": [
+     {
+      "text": "En el.piso 3 la puerta intenta cerrar y vuelve abrir , esto es lo que veo en la consola",
+      "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0"
+     },
+     {
+      "text": "En el.piso 3 la puerta intenta cerrar y vuelve abrir",
+      "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0"
+     }
+    ],
+    "excerpts": [
+     {
+      "text": "Estoy revisando un OTis con GECGB",
+      "cid": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0",
+      "a": 0,
+      "b": 33,
+      "source": "turn_excerpt"
+     },
+     {
+      "text": "No lo tengo",
+      "cid": "photo:7aad6a56-2f4d-4d61-a741-e8a4e7a6e8ac",
+      "a": 0,
+      "b": 11,
+      "source": "turn_excerpt"
+     },
+     {
+      "text": "Aquí adjunto la foto de la guía del umbral, así se ve",
+      "cid": "photo:7aad6a56-2f4d-4d61-a741-e8a4e7a6e8ac",
+      "a": 13,
+      "b": 66,
+      "source": "turn_excerpt"
+     },
+     {
+      "text": "No sé bien qué más decir sobre el rótulo que no se ve bien",
+      "cid": "photo:7aad6a56-2f4d-4d61-a741-e8a4e7a6e8ac",
+      "a": 68,
+      "b": 126,
+      "source": "turn_excerpt"
+     }
+    ],
+    "qc": 1,
+    "id_seq": {
+     "q": 1,
+     "p": 1,
+     "r": 0
+    },
+    "ref_warned": [
+     "f3f0969f",
+     "582fb1c8"
+    ]
+   },
+   "interpreter_raw": {
+    "move": "answer_pending",
+    "observations": [],
+    "clarification_target": null,
+    "new_work_evidence": -1,
+    "checks": [],
+    "identities": [],
+    "replies": [
+     {
+      "part_id": "p1",
+      "state": "unanswered",
+      "spans": [],
+      "missing": [
+       "Qué observó la célula fotoeléctrica (LRD) justo cuando la puerta intenta cerrar"
+      ]
+     }
+    ],
+    "symptom": {
+     "status": "undetermined",
+     "symptom_span": -1,
+     "test_span": -1
+    },
+    "search": []
+   },
+   "generator_followup": "<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Saber si los residuos de la foto estaban en el umbral del piso 3 al observar la falla\" aplaza=\"q1.p1\" motivo=\"LRD no disponible para el técnico; residuos vistos solo en foto, sin confirmar en sitio\" origen=\"terreno\">¿Vio usted residuos en la ranura del umbral del piso 3?</seguimiento>",
+   "recorded_followup": {
+    "question": "¿Vio usted residuos en la ranura del umbral del piso 3?",
+    "accepted": false,
+    "reason": "unsupported_deferral",
+    "action": "repeat"
+   },
+   "published": "Entendido: la lectura de la célula LRD queda pendiente y no la vuelvo a pedir.\n\nLa guía indica, para reaperturas, «Comprobar señales de reapertura en LCB_II (M-1-1-3: DOB, LRD, etc)» [2]. En la tabla, LRD es «Célula fotoeléctrica (IRC)» con I/O 607, y DOS es «Señal de reapertura de puertas (SGS)» con I/O 605 [1]. Es una referencia condicional: el modelo GECGB no aparece en las fuentes.\n\nLa foto muestra residuos en la ranura del umbral, pero eso es lo que se ve en la imagen. No confirma que cause la reapertura.\n\n¿Qué observó en la célula fotoeléctrica (LRD) justo cuando la puerta intenta cerrar?",
+   "reloaded_pending": {
+    "type": "documented_context",
+    "question": "¿Qué observó en la célula fotoeléctrica (LRD) justo cuando la puerta intenta cerrar?",
+    "targets": [],
+    "purpose": "diagnostic",
+    "why": "Saber si la célula LRD está obstruida o activa justo cuando la puerta intenta cerrar, para ubicar si la reapertura viene de esa señal",
+    "asked_cid": "query:7504e3b3-be76-409f-8454-aa52f4a220bf",
+    "id": "q1",
+    "parts": [
+     {
+      "id": "p1",
+      "role": "main",
+      "text": "¿Qué observó en la célula fotoeléctrica (LRD) justo cuando la puerta intenta cerrar?"
+     }
+    ]
+   },
+   "reloaded_checks": null,
+   "reloaded_observations": [
+    {
+     "text": "En el.piso 3 la puerta intenta cerrar y vuelve abrir , esto es lo que veo en la consola",
+     "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0"
+    },
+    {
+     "text": "En el.piso 3 la puerta intenta cerrar y vuelve abrir",
+     "correlation_id": "photo:1f04acf4-6743-4a7b-83d2-79df7891adb0"
+    }
+   ]
+  }
+ },
+ "thyssen_n3": {
+  "t7": {
+   "correlation_id": "query:518f8766-49bd-4674-8e53-0f2ced716a57",
+   "message": "No lo tengo. Ni idea de dónde se me metió.",
+   "episode_before": {
+    "v": 1,
+    "episode_id": "ep_89a650646134f112",
+    "status": "active",
+    "opened_at": "2026-11-26T22:44:10-03:00",
+    "updated_at": "2026-11-26T22:46:04-03:00",
+    "opened_by": "query:b52a3c1e-25e8-4e7d-96fa-49a68195cb46",
+    "goal": {
+     "text": "El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta la puerta de piso quedó abierta Estoy revisando un equipo Thyssen Universal con MCINV4",
+     "correlation_id": "query:b52a3c1e-25e8-4e7d-96fa-49a68195cb46",
+     "truncated": false
+    },
+    "facts": {
+     "manufacturer": {
+      "status": "known",
+      "source": "user",
+      "correlation_id": "query:b52a3c1e-25e8-4e7d-96fa-49a68195cb46",
+      "at": "2026-11-26T22:44:10-03:00",
+      "value": "Thyssen"
+     }
+    },
+    "identifiers": [
+     {
+      "value": "MCINV4",
+      "source": "user",
+      "correlation_id": "query:b52a3c1e-25e8-4e7d-96fa-49a68195cb46"
+     },
+     {
+      "value": "Thyssen Universal",
+      "source": "user",
+      "correlation_id": "query:b52a3c1e-25e8-4e7d-96fa-49a68195cb46"
+     }
+    ],
+    "pending_question": {
+     "type": "documented_context",
+     "question": "¿Ve algún puente o cable provisorio entre RA-30 (A4+) y RA-53 (P28)?",
+     "targets": [],
+     "purpose": "diagnostic",
+     "why": "Distinguir si existe un puente o cable entre A4+ y P28, que explicaría el 0 V en P28 con A4+ en 110 V",
+     "asked_cid": "query:72f401ba-e523-400b-9082-cba67b261a6b",
+     "id": "q4",
+     "parts": [
+      {
+       "id": "p4",
+       "role": "main",
+       "text": "¿Ve algún puente o cable provisorio entre RA-30 (A4+) y RA-53 (P28)?"
+      }
+     ]
+    },
+    "conflicts": [],
+    "observations": [
+     {
+      "text": "El ascensor quedó detenido, el display marca EA y la puerta de piso quedó abierta",
+      "correlation_id": "query:b52a3c1e-25e8-4e7d-96fa-49a68195cb46"
+     },
+     {
+      "text": "Estoy revisando un equipo Thyssen Universal con MCINV4",
+      "correlation_id": "query:b52a3c1e-25e8-4e7d-96fa-49a68195cb46"
+     },
+     {
+      "text": "Creo que el trinco de esa puerta está desalineado, así que no engancha como debería.",
+      "correlation_id": "query:985c2eb7-6be2-4fb3-8944-31b774ea5eaf"
+     },
+     {
+      "text": "Ya lo revisé y no hay manera de que cierre bien por ahora",
+      "correlation_id": "query:985c2eb7-6be2-4fb3-8944-31b774ea5eaf"
+     },
+     {
+      "text": "Las demás puertas cierran y enganchan.",
+      "correlation_id": "query:13362ef1-742c-43a6-a940-9f8e03bc756d"
+     },
+     {
+      "text": "El problema queda en el contacto de esta puerta.",
+      "correlation_id": "query:13362ef1-742c-43a6-a940-9f8e03bc756d"
+     },
+     {
+      "text": "Las demás puertas cierran",
+      "correlation_id": "query:13362ef1-742c-43a6-a940-9f8e03bc756d"
+     },
+     {
+      "text": "enganchan.",
+      "correlation_id": "query:13362ef1-742c-43a6-a940-9f8e03bc756d"
+     },
+     {
+      "text": "Con la puerta cerrada y trabada medí 0 Vcc en RA-53/P28 respecto de RA-94/A-.",
+      "correlation_id": "query:a2c0b050-f36f-449d-956b-96a555bd89e0"
+     },
+     {
+      "text": "Ojo que no lo repetí, quedó así.",
+      "correlation_id": "query:9b68f947-a29f-43a9-8665-b293fa51238a"
+     },
+     {
+      "text": "Creo que A4+ en RA-30 está en 110 Vcc, la alimentación sí está presente.",
+      "correlation_id": "query:72f401ba-e523-400b-9082-cba67b261a6b"
+     },
+     {
+      "text": "No sé más por ahora, habría que revisarlo con calma",
+      "correlation_id": "query:72f401ba-e523-400b-9082-cba67b261a6b"
+     }
+    ],
+    "checks": [
+     {
+      "subject": "Las demás puertas cierran",
+      "status": "done",
+      "correlation_id": "query:13362ef1-742c-43a6-a940-9f8e03bc756d",
+      "result": "enganchan.",
+      "operation": [
+       "check"
+      ]
+     }
+    ],
+    "excerpts": [
+     {
+      "text": "Lo anoto tal cual lo vi, sin tocar nada mas",
+      "cid": "query:a2c0b050-f36f-449d-956b-96a555bd89e0",
+      "a": 78,
+      "b": 121,
+      "source": "turn_excerpt"
+     }
+    ],
+    "qc": 1,
+    "id_seq": {
+     "q": 4,
+     "p": 4,
+     "r": 4
+    },
+    "replies": [
+     {
+      "id": "r1",
+      "q": "q1",
+      "p": "p1",
+      "state": "partial",
+      "cid": "query:985c2eb7-6be2-4fb3-8944-31b774ea5eaf",
+      "a": 0,
+      "b": 83,
+      "sp": [
+       [
+        "technician",
+        0,
+        83
+       ],
+       [
+        "technician",
+        85,
+        142
+       ]
+      ],
+      "purpose": "diagnostic",
+      "asked_cid": "query:b52a3c1e-25e8-4e7d-96fa-49a68195cb46"
+     },
+     {
+      "id": "r2",
+      "q": "q1",
+      "p": "p1",
+      "state": "deferred",
+      "cid": "query:985c2eb7-6be2-4fb3-8944-31b774ea5eaf",
+      "a": 0,
+      "b": 84,
+      "of": [
+       "r1"
+      ],
+      "purpose": "diagnostic",
+      "asked_cid": "query:b52a3c1e-25e8-4e7d-96fa-49a68195cb46",
+      "src": "technician",
+      "why": "Trinco desalineado reportado; falta saber si otras puertas también fallan"
+     },
+     {
+      "id": "r3",
+      "q": "q2",
+      "p": "p2",
+      "state": "complete",
+      "cid": "query:13362ef1-742c-43a6-a940-9f8e03bc756d",
+      "a": 0,
+      "b": 25,
+      "sp": [
+       [
+        "technician",
+        0,
+        25
+       ],
+       [
+        "technician",
+        28,
+        38
+       ],
+       [
+        "technician",
+        39,
+        87
+       ]
+      ],
+      "purpose": "diagnostic",
+      "asked_cid": "query:985c2eb7-6be2-4fb3-8944-31b774ea5eaf"
+     },
+     {
+      "id": "r4",
+      "q": "q3",
+      "p": "p3",
+      "state": "deferred",
+      "cid": "query:72f401ba-e523-400b-9082-cba67b261a6b",
+      "a": 0,
+      "b": 72,
+      "purpose": "diagnostic",
+      "asked_cid": "query:9b68f947-a29f-43a9-8665-b293fa51238a",
+      "src": "technician",
+      "why": "Pregunta pendiente sobre el puente provisorio, ahora referida al vínculo entre RA-30 y RA-53"
+     }
+    ],
+    "frame": {
+     "equip": "known",
+     "stage": "identificacion",
+     "entry": {
+      "uri": "s3://multimodal-source-destination/bulk_chunks/3/e32b956e25df4bc2dea0d200f5f25bb34750/chunk_p10_1.txt",
+      "page": 10,
+      "row": 40
+     }
+    }
+   },
+   "interpreter_raw": {
+    "move": "answer_pending",
+    "observations": [],
+    "clarification_target": null,
+    "new_work_evidence": -1,
+    "checks": [],
+    "identities": [],
+    "replies": [
+     {
+      "part_id": "p4",
+      "state": "unknown",
+      "spans": [
+       0,
+       1
+      ],
+      "missing": []
+     }
+    ],
+    "symptom": {
+     "status": "undetermined",
+     "symptom_span": -1,
+     "test_span": -1
+    },
+    "search": [
+     "Thyssen Universal MCINV4 puerta de piso abierta",
+     "display EA ascensor detenido",
+     "puente provisorio A4+ P28 RA-53"
+    ]
+   },
+   "generator_followup": "<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Confirmar la tensión de alimentación A4+ contra la misma referencia usada en P28, para distinguir si el 0 V viene de la alimentación o de la línea de P28.\" aplaza=\"q4.p4\" motivo=\"El técnico no identifica el puente; se usa otro punto medible para separar alimentación y línea P28.\" origen=\"terreno\">¿Cuánto mide RA-30/A4+ respecto de RA-94/A-, con la puerta cerrada y trabada?</seguimiento>",
+   "recorded_followup": {
+    "question": "¿Cuánto mide RA-30/A4+ respecto de RA-94/A-, con la puerta cerrada y trabada?",
+    "accepted": false,
+    "reason": "unsupported_deferral"
+   },
+   "published": "Entendido: no puede identificar dónde quedó el puente o cable. No volvemos a pedirlo.\n\nUsted reportó A4+ en RA-30 en 110 Vcc, pero esa lectura no tiene la referencia de medición. El manual indica \"RA-30/ A4+ = 110 Vcc\" [11] y \"RA-94/ A- = 0 VOLT\" [11]. Para comparar, necesitamos la tensión de A4+ medida contra la misma referencia que usó en P28.\n\nPara el código EA, la tabla indica \"Quando falha de P28 - porta aberta - revisar linha dos trincos\" [1]. Esa revisión queda pendiente y no sabemos aún si se relaciona con su 0 V.\n\nPróxima comprobación: mida RA-30/A4+ respecto de RA-94/A- y dígame el valor. Anote también si la puerta sigue cerrada y trabada durante la medición.\n\n¿Ve algún puente o cable provisorio entre RA-30 (A4+) y RA-53 (P28)?",
+   "reloaded_pending": {
+    "type": "documented_context",
+    "question": "¿Ve algún puente o cable provisorio entre RA-30 (A4+) y RA-53 (P28)?",
+    "targets": [],
+    "purpose": "diagnostic",
+    "why": "Distinguir si existe un puente o cable entre A4+ y P28, que explicaría el 0 V en P28 con A4+ en 110 V",
+    "asked_cid": "query:518f8766-49bd-4674-8e53-0f2ced716a57",
+    "id": "q4",
+    "parts": [
+     {
+      "id": "p4",
+      "role": "main",
+      "text": "¿Ve algún puente o cable provisorio entre RA-30 (A4+) y RA-53 (P28)?"
+     }
+    ]
+   }
+  }
+ }
+}

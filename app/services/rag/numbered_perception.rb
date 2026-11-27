@@ -4,6 +4,8 @@ module Rag
   # Validates each field independently before handing accepted evidence to the
   # existing perception and answer contract.
   class NumberedPerception
+    EQUIPMENT_SLOTS = %w[manufacturer model controller].freeze
+
     attr_reader :errors, :field_drops, :payload, :replies, :diagnosis, :superseded_observations
 
     def initialize(raw, spans:, episode:, turn:, explicit_case: false)
@@ -21,9 +23,10 @@ module Rag
       target = read_target
       identities = read_identities
       selected_observations = read_observations
+      checks = read_checks
+      remember_readings!(selected_observations, checks)
       observations = selected_observations.values
       @superseded_observations = read_supersedes(selected_observations)
-      checks = read_checks
       evidence_index = read_field("new_work_evidence")
       evidence = technician_span(evidence_index, "new_work_evidence")&.text if evidence_index && evidence_index != -1
       move = read_move(target: target, identities: identities, observations: observations, checks: checks, evidence: evidence)
@@ -152,6 +155,64 @@ module Rag
         span = technician_span(id, "observations[#{index}]")
         [ id, span.text ] if span
       end.to_h
+    end
+
+    # A reading is a stated outcome the interpreter already marked: a complete
+    # or partial reply, a check result span, or an assert that is not an
+    # equipment slot. The numbered fragment that carries it is stored even
+    # when observations listed other fragments. Shrink still drops what does
+    # not fit, in the existing order.
+    def remember_readings!(selected, checks)
+      return unless CheckOutcomeFlag.enabled?
+
+      accepted_reply_spans.each { |span| remember_text!(selected, span.text) }
+      Array(checks).each { |check| remember_text!(selected, check["result"]) }
+      asserted_values.each do |token|
+        index = shortest_span_containing(token)
+        span = index && @spans[index]
+        remember_text!(selected, span.text) if span&.source == "technician"
+      end
+    end
+
+    def remember_text!(selected, text)
+      literal = text.to_s
+      return if literal.blank? || literal.length > ActiveEpisode::MAX_OBSERVATION_CHARS
+      return if selected.value?(literal)
+
+      key = -1
+      key -= 1 while selected.key?(key)
+      selected[key] = literal
+    end
+
+    def accepted_reply_spans
+      @replies.flat_map do |reply|
+        next [] unless %w[complete partial].include?(reply["state"])
+
+        Array(reply["indexed_spans"]).select { |span| span.source == "technician" }
+      end
+    end
+
+    def asserted_values
+      Array(@raw["identities"]).filter_map do |row|
+        next unless row.is_a?(Hash) && row["act"] == "assert"
+        next if EQUIPMENT_SLOTS.include?(row["slot_hint"])
+        next unless TurnPerception.literal_fragment?(row["span"], @turn)
+
+        row["span"]
+      end
+    end
+
+    def shortest_span_containing(token)
+      needle = token.to_s
+      return if needle.empty?
+
+      found = []
+      index = 0
+      while (span = @spans[index])
+        found << [ index, span.text.length ] if span.source == "technician" && span.text.include?(needle)
+        index += 1
+      end
+      found.min_by(&:last)&.first
     end
 
     def read_supersedes(observations)

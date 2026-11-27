@@ -5,6 +5,31 @@ require "test_helper"
 class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
   READING = "Medí 0 en AX1-53/BX2"
 
+  test "a reading the interpreter left unselected stays in the reloaded state" do
+    turn = "La puerta sigue abierta. El indicador marca 0."
+    with_check_outcome_flag("true") do
+      episode = open_episode
+      apply_reading(episode, turn)
+      reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+
+      assert episode.observations.any? { |row| row["text"].include?("marca 0") }
+      assert reloaded.observations.any? { |row| row["text"].include?("marca 0") }
+
+      asserted = open_episode
+      apply_reading(asserted, turn, identity: "marca 0")
+      assert Rag::ActiveEpisode.parse(asserted.to_h).observations.any? { |row| row["text"].include?("marca 0") }
+    end
+  end
+
+  test "flag off keeps only the spans the interpreter selected" do
+    with_check_outcome_flag("false") do
+      episode = open_episode
+      apply_reading(episode, "La puerta sigue abierta. El indicador marca 0.")
+
+      assert episode.observations.none? { |row| row["text"].include?("marca 0") }
+    end
+  end
+
   test "a numbered selection keeps only the perception observations" do
     episode = open_episode
     perception = apply_numbered(episode, READING, observations: [ READING ])
@@ -81,6 +106,29 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     }
     perception = Rag::TurnPerception.build(raw, turn: turn, episode: episode, catalog: nil, viewer_account: nil)
     assert_not perception.indexed?
+    reduce(episode, perception, turn)
+  end
+
+  def apply_reading(episode, turn, identity: nil)
+    spans = Rag::TurnSpans.new(turn)
+    prompt = spans.to_prompt
+    chosen = prompt.find { |row| row["text"].start_with?("La puerta sigue abierta") }
+    reading = prompt.find { |row| row["text"].include?("marca 0") }
+    raw = {
+      "move" => "report", "identities" => [], "observations" => [ chosen.fetch("index") ],
+      "clarification_target" => nil, "new_work_evidence" => -1, "checks" => [], "replies" => [],
+      "symptom" => { "status" => "undetermined", "symptom_span" => -1, "test_span" => -1 }, "search" => []
+    }
+    if identity
+      raw["identities"] = [ { "span" => identity, "act" => "assert", "slot_hint" => nil } ]
+    else
+      raw["replies"] = [ { "part_id" => "p1", "state" => "complete", "spans" => [ reading.fetch("index") ], "missing" => [] } ]
+      raw["checks"] = [ { "span" => chosen.fetch("index"), "status" => "done", "result_span" => reading.fetch("index") } ]
+    end
+    indexed = Rag::NumberedPerception.new(raw, spans: spans, episode: episode, turn: turn)
+    perception = Rag::TurnPerception.build(
+      indexed.payload, turn: turn, episode: episode, catalog: nil, viewer_account: nil, indexed: indexed
+    )
     reduce(episode, perception, turn)
   end
 

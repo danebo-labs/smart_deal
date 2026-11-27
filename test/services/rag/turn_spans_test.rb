@@ -68,7 +68,7 @@ class Rag::TurnSpansTest < ActiveSupport::TestCase
         search: [ "chasquido", 34 ]
       ), spans, episode, message)
       assert_equal %w[unknown_part invalid_shape distinct_technician_spans_required invalid_technician_span], validated.errors.pluck("reason")
-      assert_equal [ "Se oyó un chasquido." ], validated.payload.fetch("observations")
+      assert_equal [ "Se oyó un chasquido.", "AX1 abrió.", "AX1 cerró." ], validated.payload.fetch("observations")
       assert_equal "undetermined", validated.diagnosis.status
       assert_nil validated.diagnosis.test
       assert_equal "chasquido", validated.diagnosis.search

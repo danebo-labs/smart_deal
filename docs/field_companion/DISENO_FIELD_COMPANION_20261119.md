@@ -1307,6 +1307,25 @@ El marco de la sección 3.11 no está implementado. Gasto asentado en `tmp/field
 
 Batería, semilla 4143, `TEST_WORKERS=1`. Bandera encendida: 6262 pruebas, 50586 aserciones, 0 fallos, 0 errores, 245 omisiones. `FIELD_CHECK_OUTCOME=false`: 6262, 50570, 0, 0, 245.
 
+### Continuidad entre comprobaciones · offline · 27-nov-2026
+
+Commit `2b799bce` sobre `df207a8e`. Sin corrida en vivo. Sigue a `e7610f2c`, `13d80cd9` y `df207a8e` (técnico simulado que elige la sonda y lectura marcada que entra en las observaciones). El marco de la sección 3.11 está en el código desde `8ab88de9`–`c8c5c872`.
+
+- `restore_diagnostic_result!` no falla con un diagnóstico sin síntoma ni prueba. Cortó Thyssen n1 T6, n2 T2 y Otis n1 T7 de `20261127T013948Z`.
+- `NumberedPerception`: `unclear` con `referent` y una respuesta aceptada del técnico sobre la parte abierta es `answer_pending` (`unclear_with_accepted_reply`). Otis n1 T6 y n3 T6.
+- Intérprete: una sola definición de `unknown` y `unanswered`. «No lo tengo» es `unknown` con su fragmento aunque llegue una foto. Antes de `partial` se leen todos los fragmentos. La lectura dicha junto con una intervención es la posterior.
+- `AnswerContract#fits?`: un `unknown` sobre una parte abierta desplaza contexto como `complete`. En Thyssen n3 T7 y T8 el episodio pesaba 4587 de 4608 bytes, el `unknown` salió `budget` y la parte se repitió.
+- `restate`: una lectura citada como respuesta o como resultado de un check y repetida en otro turno guarda dos filas como máximo, la primera y la del turno más reciente, que se reasigna en su lugar.
+- Las pruebas de continuidad leen el episodio con su propio `updated_at`. Con la hora real, el episodio capturado vencía al día siguiente.
+
+`20261127T013948Z` corrió con el prompt nuevo, antes de la guarda y del arreglo de `unclear`. Otis marca «No lo tengo» como `unknown` en 8 de 9 turnos. Rechazos de etiqueta en Otis: 4, frente a 11 en `20261127T002925Z`. Señal abierta: el mensaje de cierre de Thyssen dio `undetermined` en n1 T5. Las 9 corridas desde el 25-nov dieron `cleared_in_test`. Es una muestra.
+
+Hallazgo sin cambio: con `p2` completa, la propuesta real de Thyssen n2 T5 (RA-30/A4+, `fuente="6"`) cae por `action_not_in_source` y no se publica pregunta. La ficha marca A4+ como observación que distingue. La guarda se mantiene y se revisa después del Paso 7 con episodios libres.
+
+Batería en base local separada, paralela. Bandera encendida, semilla 54415: 6332 pruebas, 50961 aserciones, 0 fallos, 0 errores, 248 omisiones. `FIELD_CHECK_OUTCOME=false`, semilla 51697: 6332, 50945, 0, 0, 248. RuboCop sin infracciones en los archivos tocados.
+
+Siguiente: nuevo Paso 7 en vivo, con autorización, Otis 29 y Thyssen B. Thyssen B T5 cierra sin pregunta.
+
 ## Rediseño de Danebo Field Companion
 
 Fecha: 19 de noviembre de 2026.

@@ -47,7 +47,22 @@ module Rag
       return unless invalid && previously_valid && previous.diagnosis
 
       prior = previous.diagnosis
-      @diagnosis = DiagnosticTurn.new(prior.status, prior.symptom, prior.test, diagnosis&.search || prior.search, indexed: true)
+      @diagnosis = DiagnosticTurn.new(
+        prior.status, prior.symptom, prior.test, prior.objective,
+        diagnosis&.search || prior.search, indexed: true
+      )
+    end
+
+    def preserve_check_statuses(previous)
+      # Repair can add evidence, but it must keep the validated status for unchanged evidence.
+      prior_by_evidence = previous.payload.fetch("checks").group_by { |check| check.values_at("subject", "result") }
+      payload.fetch("checks").each do |check|
+        prior = prior_by_evidence[check.values_at("subject", "result")]
+        next unless prior
+
+        statuses = prior.pluck("status").uniq
+        check["status"] = statuses.first if statuses.one?
+      end
     end
 
     def record_rejections(perception)

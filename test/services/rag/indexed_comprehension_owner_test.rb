@@ -169,6 +169,58 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
     assert_equal [ turn ], reloaded.observations.pluck("text")
   end
 
+  test "repair preserves a validated check status for the same evidence" do
+    unverified = "No se verificó AX1 ni BX2."
+    technician = "ZX3 respondió."
+    calls = 0
+    reloaded, interpreter, events = interpret("#{unverified} #{technician}", question: "¿ZX3 respondió?") do |spans|
+      calls += 1
+      subject = index(spans, unverified)
+      finding = index(spans, technician)
+      checks = [ { "span" => subject, "status" => calls == 1 ? "not_done" : "done", "result_span" => subject } ]
+      checks << { "span" => finding, "status" => "done", "result_span" => -1 } if calls == 2
+      numbered(checks: checks, replies: [ {
+        "part_id" => "p1", "state" => "complete",
+        "spans" => [ finding ] * (Rag::AnswerContract::MAX_REPLY_SPANS + 1), "missing" => []
+      } ])
+    end
+
+    assert_equal 2, interpreter.requests.size
+    assert_equal %w[first repair], invalid(events).pluck("stage")
+    assert_equal [ [ unverified, "not_done", unverified ], [ technician, "done", nil ] ],
+      reloaded.checks.map { |check| check.values_at("subject", "status", "result") }
+  end
+
+  test "a repaired symptom without a span keeps the diagnosis already accepted" do
+    fact = "AX1 quedó cerrado."
+    calls = 0
+    _reloaded, interpreter, events = interpret(fact, question: "¿AX1 quedó cerrado?") do |spans|
+      calls += 1
+      span = index(spans, fact)
+      numbered(
+        move: "answer_pending",
+        observations: [ span ] * (calls == 1 ? Rag::TurnPerception::MAX_TURN_OBSERVATIONS + 1 : 1),
+        replies: [ { "part_id" => "p1", "state" => "complete", "spans" => [ span ], "missing" => [] } ],
+        symptom: {
+          "status" => (calls == 1 ? "undetermined" : "persists"),
+          "symptom_span" => -1, "test_span" => -1
+        },
+        search: [ "AX1" ]
+      )
+    end
+
+    assert_equal 2, interpreter.requests.size
+    assert_equal %w[first repair], invalid(events).pluck("stage")
+    assert_equal [ { "field" => "observations", "reason" => "too_many_items" } ], invalid(events).first.fetch("reasons")
+    assert_equal [ { "field" => "symptom", "reason" => "symptom_span_required" } ], invalid(events).last.fetch("reasons")
+    assert_empty events.select { |event| event["kind"] == "interpreter_failure" }
+    diagnosis = events.find { |event| event["kind"] == "diagnostic_turn" }
+    assert_equal "undetermined", diagnosis.fetch("status")
+    assert_equal "AX1", diagnosis.fetch("search")
+    assert_nil diagnosis["symptom"]
+    assert_nil diagnosis["test"]
+  end
+
   test "the contextual prompt describes numbered declarations and uses synthetic designators" do
     with_check_outcome_flag("true") do
       prompt = Rag::TurnInterpreter.system_prompt(contextual: true)

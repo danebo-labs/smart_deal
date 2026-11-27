@@ -428,7 +428,10 @@ module Rag
 
     def build_indexed_perception(raw, previous: nil)
       indexed = NumberedPerception.new(raw, spans: turn_spans, episode: @episode, turn: @turn, explicit_case: true)
-      indexed.preserve_symptom(previous) if previous
+      if previous
+        indexed.preserve_symptom(previous)
+        indexed.preserve_check_statuses(previous)
+      end
       perception = build_perception(indexed.payload, indexed: indexed)
       indexed.record_rejections(perception)
       if indexed.field_drops.any?

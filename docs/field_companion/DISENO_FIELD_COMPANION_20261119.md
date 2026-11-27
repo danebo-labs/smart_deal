@@ -15,8 +15,8 @@ Cómo leer este documento:
 | --- | --- | --- |
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
-| F3 | La foto entra al caso con procedencia | Segunda corrida: proyección, un Retrieve y banda visual persistida en las tres fotos. Cuatro de seis oraciones [F] validaron; la marca no queda publicada. El paso no se acepta. |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline.** Nuevo Paso 7 no aceptado. Correcciones offline aplicadas: oferta materializada, cierre según la oferta, reparación solo de forma, reductor sin léxico en la ruta numerada, supersedes en el esquema numerado y rúbricas. Procedencia fotográfica declarada ([F]) y validada contra la observación guardada. Segunda corrida del nuevo Paso 7 ejecutada, no aceptada: rúbricas, etiqueta, reparación y latencia. |
+| F3 | La foto entra al caso con procedencia | Medición del 27-nov. Proyección fotográfica y un Retrieve por turno. Tres de cinco oraciones [F] validaron y se guardó una banda visual por foto. Una oración visual llegó sin marca. |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline. Paso 7 del 27-nov sigue sin veredicto.** El juez no aceptó `133005Z`/`133243Z`. El runner midió después `140645Z` (Otis 259, salida 2) y `140845Z` (Thyssen 260, salida 0) y, tras corregir la aridad del diagnóstico, `142233Z` (Otis 261, salida 0) y `142449Z` (Thyssen 262, salida 0). Esas dos últimas carpetas esperan el juez. El Paso 8 no empieza. |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -1325,6 +1325,48 @@ Hallazgo sin cambio: con `p2` completa, la propuesta real de Thyssen n2 T5 (RA-3
 Batería en base local separada, paralela. Bandera encendida, semilla 54415: 6332 pruebas, 50961 aserciones, 0 fallos, 0 errores, 248 omisiones. `FIELD_CHECK_OUTCOME=false`, semilla 51697: 6332, 50945, 0, 0, 248. RuboCop sin infracciones en los archivos tocados.
 
 Siguiente: nuevo Paso 7 en vivo, con autorización, Otis 29 y Thyssen B. Thyssen B T5 cierra sin pregunta.
+
+### Paso 7 · Veredicto y ajuste offline · 27-nov-2026
+
+Base `0e069a78` en `field-companion/f3-photo`. Capturas `20261127T133005Z` (Otis 29, caso 257, 0,051232 USD) y `20261127T133243Z` (Thyssen B, caso 258, 0,038858 USD), en `tmp/field_companion/stage1_live/`. El producto ya había consumido 0,090090 USD. Dos llamadas al juez Sonnet 5.5, una por guion, sin temperatura ni reintentos. Costo del juez de 0,054982 USD (Otis 0,030908 y Thyssen 0,024074), frente a 0,065828 USD proyectados.
+
+**Paso 7 no aceptado.** Cero violaciones deterministas en la rúbrica diagnóstica de ambos guiones. Otis llegó a la hipótesis en T5 y aportó en 5/6 turnos. T3 repitió una pregunta que seguía abierta. El juez marcó `verification_guided=false`. T6 recapitula la comprobación que el técnico ya había hecho. Thyssen llegó a la hipótesis en T1, guio la comprobación en T4 y aportó en 4/5 turnos. T3 volvió a pedir un dato ya contestado. Otis T6 y Thyssen T5 cerraron con `cleared_in_test`, con la pregunta y el pendiente vacíos. Las 11 etiquetas eran válidas en forma. El `pending_check_unresolved` de Thyssen T3 fue un rechazo de contenido. Hubo dos reparaciones (18,2 %, Otis T5 y Thyssen T3), por encima del 10 %.
+
+Un Retrieve por turno. Los ocho turnos con foto activa recibieron un bloque fotográfico y los otros tres quedaron sin bloque. Otis T1, Otis T3 y Thyssen T4 guardaron una banda visual cada uno. Validaron 3/5 oraciones `[F]` (60 %). Otis T1 dejó una declaración visual sin marca en la banda de guía. Los dos rechazos quedaron registrados como `unverified_quote` (Otis T1) y `unverified_number` (Thyssen T4).
+
+En Otis T5 (`query:b9c7c18c-26a2-456c-b37e-9f5d054a04a8`), Comprensión propuso `not_done` sobre el fragmento 3 en la secuencia 6. La secuencia 9 pidió reparar una respuesta con cinco índices, frente al máximo de cuatro. La primera divergencia del estado aparece en la secuencia 14, cuando la reparación devolvió `done` con los mismos fragmentos de sujeto y resultado. La secuencia 20 lo añadió al episodio y T6 recargó esa fila. El ajuste en `TurnInterpreter` y `NumberedPerception` conserva el estado unívoco validado cuando la reparación usa la misma evidencia. El replay offline con las dos salidas originales conserva `not_done` y `cleared_in_test`. La prueba Minitest reprodujo el cambio incorrecto antes del ajuste y pasó después.
+
+Minitest en bases PostgreSQL locales separadas, con cero fallos o errores en ambos modos. `true` (semilla 54415) obtuvo 6332 pruebas, 50957 aserciones y 248 omisiones. `false` (semilla 51697) obtuvo 6332 pruebas, 50941 aserciones y 248 omisiones. La primera verificación permitió que una prueba histórica de contabilidad leyera un ledger del árbol excluido. En la repetición se excluyó esa prueba y se bloqueó ese árbol, con acceso de lectura a los metadatos Git compartidos del worktree. RuboCop sin infracciones en los tres archivos Ruby modificados.
+
+Latencia informativa. El orden de cada celda en milisegundos es total, intérprete, Retrieve, rerank, generador y resto. El resto del 24-nov incluye Retrieve y rerank, que esa captura no mide por separado. Los bytes de entrada corresponden a sistema y mensajes del intérprete y del generador. Los tokens son entrada/salida. La señal atribuible al código es la reparación en Otis T5 y Thyssen T3 y el aumento de más del 10 % en tokens de entrada en Otis T1–T5.
+
+| Turno | 27-nov, ms | 24-nov, ms | Tokens 27-nov ← 24-nov | Bytes intérprete/generador 27-nov ← 24-nov |
+| --- | --- | --- | --- | --- |
+| Otis T1 | 27720 / 2452 / 1586 / 1234 / 16397 / 6051 | 19676 / 2008 / — / — / 8583 / 9085 | 17794/3893 ← 15119/2027 | 7746/28234 ← 16948/19412 |
+| Otis T2 | 16326 / 2290 / 1895 / 1041 / 10701 / 399 | 18925 / 4810 / — / — / 10407 / 3708 | 18187/2575 ← 16410/2740 | 8862/28118 ← 21012/17490 |
+| Otis T3 | 20535 / 2022 / 1860 / 1112 / 10593 / 4948 | 25580 / 7655 / — / — / 10537 / 7388 | 22425/2644 ← 19679/2699 | 10044/35099 ← 22797/23314 |
+| Otis T4 | 16166 / 2387 / 1399 / 1039 / 11041 / 300 | 17526 / 3453 / — / — / 8807 / 5266 | 21981/2555 ← 19748/2346 | 10139/34421 ← 22361/23582 |
+| Otis T5 | 19164 / 5728 / 1378 / 0 / 11747 / 311 | 17799 / 4332 / — / — / 8354 / 5113 | 30138/3520 ← 27254/2195 | 24176/38071 ← 23437/37210 |
+| Otis T6 | 14391 / 1712 / 1413 / 0 / 10936 / 330 | 18026 / 4348 / — / — / 9285 / 4393 | 24040/2139 ← 27742/2494 | 11745/37502 ← 24062/37196 |
+| Thyssen T1 | 14638 / 1818 / 617 / 747 / 10819 / 637 | 13758 / 2155 / — / — / 8239 / 3364 | 15470/2671 ← 14421/2064 | 7116/25871 ← 16191/19690 |
+| Thyssen T2 | 14011 / 1860 / 1383 / 1025 / 9426 / 317 | 15469 / 3989 / — / — / 7313 / 4167 | 18324/2182 ← 22934/2202 | 8400/31126 ← 20584/28469 |
+| Thyssen T3 | 19195 / 3760 / 1550 / 917 / 12524 / 444 | 15477 / 2396 / — / — / 8069 / 5012 | 24912/3154 ← 24254/1964 | 19796/32715 ← 18708/33311 |
+| Thyssen T4 | 24831 / 2281 / 1214 / 0 / 11529 / 9807 | 27893 / 4555 / — / — / 9087 / 14251 | 18131/2802 ← 27288/2447 | 11923/27158 ← 24461/34752 |
+| Thyssen T5 | 13746 / 2094 / 1539 / 0 / 9840 / 273 | 18489 / 4097 / — / — / 10157 / 4235 | 22695/2457 ← 27889/2566 | 12172/33277 ← 24289/35753 |
+
+Se solicita autorización para otra corrida de Paso 7, una vez por guion. El ajuste queda local sobre la base indicada.
+
+### Paso 7 · Medición del runner y aridad del diagnóstico · 27-nov-2026
+
+Sobre `0e069a78`, antes de este commit. La salida 0 o 2 es la rúbrica de frase. No es el veredicto del Paso 7. El juez diagnóstico no se ejecutó. El Paso 8 no empieza.
+
+La primera pasada usó la huella `3e5aa3409c29879a58d257727fb7d5d1ecf86958426b51112b132fb2435fddc9`: el ajuste que conserva el estado ya validado cuando la reparación repite la misma evidencia. Ruby 3.4.7, una vez por guion, sin reintento. Otis 29, caso 259, salida 2, `tmp/field_companion/stage1_live/20261127T140645Z`, 0,046988 USD (generación 0,016152, rerank 0,01, visión 0,020836). Thyssen B, caso 260, salida 0, `20261127T140845Z`, 0,046335 USD (generación 0,01779, rerank 0,008, visión 0,020545). Otis T4 (`query:fb2e4ce1-de4e-4194-8018-0e334c923397`) salió por `stop_before_closing_recorded`, con ruta `no_retrieve`, y repitió la pregunta de T3. Thyssen T5 (`query:69128c07-ac55-4a41-a2e0-cd22e45ae675`) guardó `diagnostic.status=undetermined`. En la secuencia 14, `NumberedPerception#preserve_symptom` llamó a `DiagnosticTurn.new` con cuatro argumentos. La primera salida del intérprete ya era `undetermined`.
+
+La corrección entrega el objetivo ya aceptado y la búsqueda en los argumentos que el constructor exige. No toca la rúbrica ni agrega una regla de guion. Reaplicar las dos salidas de `20261127T140845Z` sigue en `undetermined`. La prueba nueva y el archivo `indexed_comprehension_owner_test.rb` quedaron en 17 pruebas, 128 aserciones y 0 fallos. No se corrió la batería completa ni los dos modos de la bandera.
+
+La segunda pasada usó la huella `e1b919f9031e8a5f68094669ee8c4088137639dd844fdb2e6f5b672c45592793`. Otis 29, caso 261, salida 0, `20261127T142233Z`, 0,050954 USD (generación 0,017754, rerank 0,012, visión 0,0212). Thyssen B, caso 262, salida 0, `20261127T142449Z`, 0,043269 USD (generación 0,016654, rerank 0,008, visión 0,018615). Los once turnos quedaron `completed` y la rúbrica de frase los aceptó. Otis T4 hizo Retrieve y publicó otra pregunta. Otis T5 usó una sola llamada al intérprete; DCL y DFC siguen `not_done` al recargar T5 y T6. Thyssen T5 no lanzó `ArgumentError`: la primera salida repitió el tramo (`distinct_technician_spans_required`) y la reparación usó dos tramos, así que el diagnóstico guardado quedó `cleared_in_test`. Esa salida es nueva. La captura anterior, rehecha offline, no cierra. Thyssen T4 dejó el pendiente de T3 y el seguimiento salió `pending_overflow`. Hubo una reparación en once turnos, la de Thyssen T5.
+
+Siguiente: pedir autorización para el juez, una llamada por guion sobre `20261127T142233Z` y `20261127T142449Z`, modelo `claude-sonnet-5-5`, sin temperature. Proyectar el costo y esperar. No lanzar otra corrida de producto.
 
 ## Rediseño de Danebo Field Companion
 

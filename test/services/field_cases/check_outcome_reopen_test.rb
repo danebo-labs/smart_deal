@@ -68,6 +68,9 @@ class FieldCases::CheckOutcomeReopenTest < ActiveSupport::TestCase
     assert_equal [ { "reply_id" => "r1", "correlation_id" => turns[1].correlation_id, "reference" => "question_text" } ],
                  outcome.missing_references
     assert_equal outcome.to_trace["missing_references"], outcome.missing_references
+    spoken = FieldCases::SpokenAnswer.call("El conjunto recuperó el movimiento. ¿Repetimos la prueba?",
+      session: context, correlation_id: turns.last.correlation_id, locale: :es)
+    assert_equal "El conjunto recuperó el movimiento.", spoken
   end
 
   test "a reply whose correlation is not a completed turn of the case names both missing references" do

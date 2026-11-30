@@ -16,14 +16,20 @@ module FieldCases
 
     def complete(json, context, prompt_reply:)
       json = json.stringify_keys
+      answer = json.fetch("answer")
+      # The interpreter's cached outcome predates NextStep's publication.
+      context.check_outcome = nil
+      locale = json["response_locale"].presence || @turn.locale.presence || I18n.locale
+      spoken = SpokenAnswer.call(answer, session: context, correlation_id: @turn.correlation_id, locale: locale)
       close(
         outcome: "completed",
         response: {
-          published_text: json.fetch("answer"),
+          published_text: answer,
+          spoken: spoken,
           citations: json.fetch("citations"),
           provenance: json.fetch("provenance_segments"),
-          render: json.except("answer", "citations", "provenance_segments", "session_id", "correlation_id")
-        },
+          render: json.except("answer", "citations", "provenance_segments", "session_id", "correlation_id", "spoken")
+        }.compact,
         technical_state: context.technical_state,
         checkpoint: context.active_episode,
         prompt_reply: prompt_reply&.first(Payload::PROMPT_REPLY_MAX)
@@ -41,6 +47,7 @@ module FieldCases
       saved = turn.response || {}
       saved.fetch("render", {}).merge(
         "answer" => saved["published_text"],
+        "spoken" => saved["spoken"],
         "citations" => saved.fetch("citations", []),
         "provenance_segments" => saved.fetch("provenance", []),
         "correlation_id" => turn.correlation_id,

@@ -1,0 +1,280 @@
+[
+  {
+    "correlation_id": "photo:5946a395-c1f3-47f6-bbf2-0bf2cb55d295",
+    "message": "Estoy revisando un OTis con GECGB . En el.piso 3 la puerta intenta cerrar y vuelve abrir , esto es lo que veo en la consola",
+    "published": "El síntoma persiste: la puerta del piso 3 intenta cerrar y vuelve a abrir.\n\nNo identifica GECGB, así que lo siguiente es una referencia condicional hasta confirmar el equipo.\n\nEn la guía, para aperturas, cierres y reaperturas, el paso indicado es «Comprobar señales de reapertura en LCB_II». La señal DOS es la de reapertura de puertas (SGS), I/O 605. La célula LRD es I/O 607.\n\nEn la foto se ve una consola de mano azul con pantalla verde y teclado. La pantalla muestra «Ad** COR CR ][][» y «C> U00D00 D 1C», con algunos caracteres poco claros. Esa relación con el síntoma no está confirmada.\n\nQue la señal de reapertura esté activa es una posibilidad, no una conclusión.\n\nLa referencia describe el manual; por sí sola no confirma la placa ni la configuración instalada.\n\n¿Ya observó en la consola el estado de DOS (I/O 605) o LRD (I/O 607) mientras la puerta reabre en el piso 3?"
+  },
+  {
+    "correlation_id": "query:496fe428-bfb9-4e01-9a49-f0eaa3128dd6",
+    "message": "En el historial de eventos aparece 0102 0pMode DTC.",
+    "published": "El historial muestra **0102 OpMode DTC**. Según el manual, «La puerta no cierra en el tiempo programado» cuando faltan DCL, DFC o DW [1].\n\nGECGB sigue sin identificarse. Lo siguiente es una referencia condicional y no es la instrucción de este equipo.\n\n¿Qué estado observó en la consola para DCL, DFC o DW durante el intento de cierre en el piso 3?"
+  },
+  {
+    "correlation_id": "photo:6a6c9655-3b30-4371-8a36-e7a2ae8275cd",
+    "message": "Todavía no he confirmado el.estado de DCL, así se ve la guía en la puerta del.piso 3",
+    "published": "Entendido: todavía no puede confirmar el estado de DCL, así que no se lo vuelvo a pedir.\n\nLa foto muestra una guía inferior con una ranura central con acumulación de suciedad y residuos.\n\nEs una referencia condicional: no es la instrucción de este equipo, que aún no está identificado.\n\nNo es la instrucción de este equipo.\n\nMi lectura, sin confirmar: la suciedad en la guía podría afectar el recorrido de la hoja, pero aún no sé si influye en el 0102.\n\n¿Al cerrar en el piso 3, la hoja llega a cerrarse por completo o se detiene antes de la guía?",
+    "observed_state": {
+      "qc": 1,
+      "id_seq": {
+        "q": 3,
+        "p": 3,
+        "r": 2
+      },
+      "pending_question": {
+        "type": "documented_context",
+        "question": "¿Al cerrar en el piso 3, la hoja llega a cerrarse por completo o se detiene antes de la guía?",
+        "targets": [],
+        "purpose": "diagnostic",
+        "why": "Saber si la suciedad en la guía impide que la hoja cierre por completo en piso 3",
+        "asked_cid": "photo:6a6c9655-3b30-4371-8a36-e7a2ae8275cd",
+        "id": "q3",
+        "parts": [
+          {
+            "id": "p3",
+            "role": "main",
+            "text": "¿Al cerrar en el piso 3, la hoja llega a cerrarse por completo o se detiene antes de la guía?"
+          }
+        ]
+      },
+      "replies": [
+        {
+          "id": "r1",
+          "q": "q1",
+          "p": "p1",
+          "state": "deferred",
+          "cid": "query:496fe428-bfb9-4e01-9a49-f0eaa3128dd6",
+          "a": 0,
+          "b": 51,
+          "purpose": "diagnostic",
+          "asked_cid": "photo:5946a395-c1f3-47f6-bbf2-0bf2cb55d295",
+          "src": "technician",
+          "why": "El técnico reportó 0102 OpMode DTC; la fuente lo vincula a DCL, DFC o DW."
+        },
+        {
+          "id": "r2",
+          "q": "q2",
+          "p": "p2",
+          "state": "deferred",
+          "cid": "photo:6a6c9655-3b30-4371-8a36-e7a2ae8275cd",
+          "a": 0,
+          "b": 84,
+          "purpose": "diagnostic",
+          "asked_cid": "query:496fe428-bfb9-4e01-9a49-f0eaa3128dd6",
+          "src": "technician",
+          "why": "Técnico no confirma DCL; pregunta observable sobre el recorrido de la hoja en la guía"
+        }
+      ]
+    }
+  },
+  {
+    "correlation_id": "query:b2f2f73e-d165-4048-b98f-fad8bde1a254",
+    "message": "Se detiene antes",
+    "published": "Que la hoja se detenga antes de la guía es su observación. Según la tabla de [1], el 0102 aparece cuando la puerta «no cierra en el tiempo programado» y falta alguna de las señales DCL, DFC o DW. Esa tabla es de GeN2 Comfort y el equipo sigue sin confirmarse, así que es solo una referencia condicional, no la instrucción de este equipo. La suciedad en la guía es una observación de la foto. No está establecido que sea la causa del 0102.\n\nCuando la hoja se detiene antes de la guía en el piso 3, ¿ve residuos o algo que la frene en la ranura inferior?"
+  },
+  {
+    "correlation_id": "query:e6d75ce0-99d9-4cca-bcda-9667e31d5083",
+    "message": "La hoja se trababa antes de completar el cierre . Encontré residuos en la guía y los retire . Después la puerta cerró por completo y el 0102 no.volvio a registrarse durante la.prueba . No llegamos a verificar DCL ni DFC",
+    "published": "Según lo que observó, al retirar los residuos la puerta cerró por completo y el 0102 no volvió a aparecer en la prueba. Eso es un resultado de una sola prueba, no una causa confirmada.\n\nLa tabla indica que el 0102 aparece cuando «La puerta no cierra en el tiempo programado» y no aparecen DCL, DFC o DW [4]. DCL y DFC quedan pendientes.\n\n¿Al repetir varios cierres en el piso 3, la hoja completa el recorrido sin volver a abrirse y sin registrar 0102?",
+    "observed_state": {
+      "qc": 1,
+      "id_seq": {
+        "q": 5,
+        "p": 5,
+        "r": 4
+      },
+      "pending_question": {
+        "type": "documented_context",
+        "question": "¿Al repetir varios cierres en el piso 3, la hoja completa el recorrido sin volver a abrirse y sin registrar 0102?",
+        "targets": [],
+        "purpose": "diagnostic",
+        "why": "Permite confirmar si el cierre completo y la ausencia del 0102 se sostienen después de la corrección en la guía.",
+        "asked_cid": "query:e6d75ce0-99d9-4cca-bcda-9667e31d5083",
+        "id": "q5",
+        "parts": [
+          {
+            "id": "p5",
+            "role": "main",
+            "text": "¿Al repetir varios cierres en el piso 3, la hoja completa el recorrido sin volver a abrirse y sin registrar 0102?"
+          }
+        ]
+      },
+      "checks": [
+        {
+          "subject": "DFC",
+          "status": "not_done",
+          "correlation_id": "query:e6d75ce0-99d9-4cca-bcda-9667e31d5083",
+          "result": "el 0102 no.volvio a registrarse durante la.prueba . No llegamos a verificar DCL",
+          "operation": [
+            "check"
+          ]
+        }
+      ],
+      "replies": [
+        {
+          "id": "r1",
+          "q": "q1",
+          "p": "p1",
+          "state": "deferred",
+          "cid": "query:496fe428-bfb9-4e01-9a49-f0eaa3128dd6",
+          "a": 0,
+          "b": 51,
+          "purpose": "diagnostic",
+          "asked_cid": "photo:5946a395-c1f3-47f6-bbf2-0bf2cb55d295",
+          "src": "technician",
+          "why": "El técnico reportó 0102 OpMode DTC; la fuente lo vincula a DCL, DFC o DW."
+        },
+        {
+          "id": "r2",
+          "q": "q2",
+          "p": "p2",
+          "state": "deferred",
+          "cid": "photo:6a6c9655-3b30-4371-8a36-e7a2ae8275cd",
+          "a": 0,
+          "b": 84,
+          "purpose": "diagnostic",
+          "asked_cid": "query:496fe428-bfb9-4e01-9a49-f0eaa3128dd6",
+          "src": "technician",
+          "why": "Técnico no confirma DCL; pregunta observable sobre el recorrido de la hoja en la guía"
+        },
+        {
+          "id": "r3",
+          "q": "q3",
+          "p": "p3",
+          "state": "complete",
+          "cid": "query:b2f2f73e-d165-4048-b98f-fad8bde1a254",
+          "a": 0,
+          "b": 16,
+          "purpose": "diagnostic",
+          "asked_cid": "photo:6a6c9655-3b30-4371-8a36-e7a2ae8275cd"
+        },
+        {
+          "id": "r4",
+          "q": "q4",
+          "p": "p4",
+          "state": "complete",
+          "cid": "query:e6d75ce0-99d9-4cca-bcda-9667e31d5083",
+          "a": 0,
+          "b": 49,
+          "sp": [
+            [
+              "technician",
+              0,
+              49
+            ],
+            [
+              "technician",
+              50,
+              78
+            ]
+          ],
+          "purpose": "diagnostic",
+          "asked_cid": "query:b2f2f73e-d165-4048-b98f-fad8bde1a254"
+        }
+      ]
+    }
+  },
+  {
+    "correlation_id": "query:39ed5f98-67c5-4d99-9292-7118cdfb726b",
+    "message": "Confirmo en la maniobra del piso 3 , la puerta completo el cierre , el LED DFC se encendió y se mantuvo encendido al quedar cerrada , el 0102 no volvió a aparecer durante la prueba. No verifique DCL",
+    "published": "Usted confirmó que la puerta completó el cierre en el piso 3, que el LED DFC se encendió y quedó encendido, y que el 0102 no reapareció. DCL sigue sin verificar.\n\nEl DFC encendido es consistente con que la cadena se cerró en esa maniobra, pero no basta para cerrar el caso. Según [1], el 0102 aparece cuando «La puerta no cierra en el tiempo programado al desaparecer alguna de las señales DCL, DFC o DW».\n\nComo referencia condicional, en la tabla de LEDs de GeN2 Comfort, DFC encendido indica «Puertas completamente cerradas (Cadena de seguridad cerrada)» [6, p. 121]. Esa no es la instrucción de este equipo, que aún no está identificado.\n\n¿Qué estado mostró DCL en la consola durante ese cierre completo en el piso 3?",
+    "observed_state": {
+      "qc": 1,
+      "id_seq": {
+        "q": 6,
+        "p": 6,
+        "r": 5
+      },
+      "pending_question": {
+        "type": "documented_context",
+        "question": "¿Qué estado mostró DCL en la consola durante ese cierre completo en el piso 3?",
+        "targets": [],
+        "purpose": "diagnostic",
+        "why": "Permite ver si DCL estaba activo al completarse el cierre, que falta para descartar el 0102 por DCL",
+        "asked_cid": "query:39ed5f98-67c5-4d99-9292-7118cdfb726b",
+        "id": "q6",
+        "parts": [
+          {
+            "id": "p6",
+            "role": "main",
+            "text": "¿Qué estado mostró DCL en la consola durante ese cierre completo en el piso 3?"
+          }
+        ]
+      },
+      "replies": [
+        {
+          "id": "r1",
+          "q": "q1",
+          "p": "p1",
+          "state": "deferred",
+          "cid": "query:496fe428-bfb9-4e01-9a49-f0eaa3128dd6",
+          "a": 0,
+          "b": 51,
+          "purpose": "diagnostic",
+          "asked_cid": "photo:5946a395-c1f3-47f6-bbf2-0bf2cb55d295",
+          "src": "technician",
+          "why": "El técnico reportó 0102 OpMode DTC; la fuente lo vincula a DCL, DFC o DW."
+        },
+        {
+          "id": "r2",
+          "q": "q2",
+          "p": "p2",
+          "state": "deferred",
+          "cid": "photo:6a6c9655-3b30-4371-8a36-e7a2ae8275cd",
+          "a": 0,
+          "b": 84,
+          "purpose": "diagnostic",
+          "asked_cid": "query:496fe428-bfb9-4e01-9a49-f0eaa3128dd6",
+          "src": "technician",
+          "why": "Técnico no confirma DCL; pregunta observable sobre el recorrido de la hoja en la guía"
+        },
+        {
+          "id": "r3",
+          "q": "q3",
+          "p": "p3",
+          "state": "complete",
+          "cid": "query:b2f2f73e-d165-4048-b98f-fad8bde1a254",
+          "a": 0,
+          "b": 16,
+          "purpose": "diagnostic",
+          "asked_cid": "photo:6a6c9655-3b30-4371-8a36-e7a2ae8275cd"
+        },
+        {
+          "id": "r4",
+          "q": "q4",
+          "p": "p4",
+          "state": "complete",
+          "cid": "query:e6d75ce0-99d9-4cca-bcda-9667e31d5083",
+          "a": 0,
+          "b": 49,
+          "sp": [
+            [
+              "technician",
+              0,
+              49
+            ],
+            [
+              "technician",
+              50,
+              78
+            ]
+          ],
+          "purpose": "diagnostic",
+          "asked_cid": "query:b2f2f73e-d165-4048-b98f-fad8bde1a254"
+        },
+        {
+          "id": "r5",
+          "q": "q5",
+          "p": "p5",
+          "state": "deferred",
+          "cid": "query:39ed5f98-67c5-4d99-9292-7118cdfb726b",
+          "a": 68,
+          "b": 90,
+          "purpose": "diagnostic",
+          "asked_cid": "query:e6d75ce0-99d9-4cca-bcda-9667e31d5083",
+          "src": "technician",
+          "why": "El técnico confirmó un cierre completo con DFC encendido y el 0102 ausente; falta el estado de DCL en esa misma maniobra"
+        }
+      ]
+    }
+  }
+]

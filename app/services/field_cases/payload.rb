@@ -26,7 +26,7 @@ module FieldCases
     CONTENT_TYPE_FORMAT = /\Aimage\/[a-z0-9.+-]{1,40}\z/
     SHA_FORMAT = /\A[0-9a-f]{64}\z/
     SIGNED = /(?:X-Amz-[\w-]+|Signature)=/i
-    RESPONSE_KEYS = %w[published_text citations provenance render].freeze
+    RESPONSE_KEYS = %w[published_text spoken citations provenance render].freeze
     PIN_KEYS = %w[kb_document_id document_uid display_name].freeze
 
     def blank_key?(value)
@@ -123,6 +123,9 @@ module FieldCases
       elsif !text.nil?
         return [ :published_text, nil ] unless text.is_a?(String) && text.length <= PUBLISHED_MAX
       end
+
+      spoken = data["spoken"]
+      return [ :spoken, nil ] if !spoken.nil? && !(spoken.is_a?(String) && spoken.present?)
 
       citations = data["citations"]
       if !citations.nil? && !(citations.is_a?(Array) && citations.all? { |item| item.is_a?(Hash) })

@@ -17,7 +17,7 @@ Cómo leer este documento:
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
 | F3 | La foto entra al caso con procedencia | Medición del 30-nov. Un Retrieve por turno. Cuatro de cinco declaraciones `[F]` validaron y quedaron en banda visual. Una oración visual llegó sin marca. |
 | Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline. Paso 7 aceptado en vivo el 30-nov.** Otis 29 (`124735Z`) y Thyssen B (`125214Z`) tienen la misma huella y `ok=true` de Sonnet. Hipótesis y verificación en ambos, cero violaciones deterministas, 11/11 seguimientos válidos y una reparación en 11 turnos. El cotejo criterio por archivo está en el cierre del Paso 7. **Paso 8 completado offline el 30-nov, sin commit, sobre `f42ea6e2`.** Una sola batería. |
-| F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
+| F4 | Texto hablado y botón «Escuchar» | Implementada y verificada offline el 30-nov. Audio pendiente en Redmi 13 con HyperOS. |
 | F5 | Dictado en el chat | Después de F4 |
 
 Qué falló el 24 de noviembre y por qué:
@@ -1662,6 +1662,14 @@ Se conservan `pending_fact`, `superseded_pending?`, `PendingQuestion.coerce` y `
 
 - PostgreSQL 54331, semilla 4143, `TEST_WORKERS=1`, Ruby 3.4.7. 6350 pruebas, 51094 aserciones, 0 fallos, 0 errores y 248 omitidas. 164,61 s.
 - RuboCop revisó 78 archivos Ruby sin infracciones. `git diff --check` quedó limpio.
+
+##### Paso 9 · Texto hablado y «Escuchar» · 30-nov-2026
+
+Sin commit sobre `19905525`. Rails guarda `response["spoken"]` al publicar texto o foto a partir de la respuesta definitiva y `CheckOutcome` después de aplicar `NextStep`. Incluye hasta dos oraciones de hallazgo o resultado, los datos sin verificar y aplazados con su atribución y hasta una pregunta de la publicación. La lectura se conserva al recargar. El botón de 144 × 48 px como mínimo invoca `speechSynthesis` dentro del toque y prioriza una voz local en español para las respuestas en español. Sin llamadas nuevas a modelos.
+
+- Ruby 3.4.7, PostgreSQL 54331, semilla 4143, `TEST_WORKERS=1` y `FIELD_CHECK_OUTCOME` sin definir. Pruebas focalizadas de 29 T3/T5/T6 y 28 T4/T12, más las regresiones del Paso 7. 202 pruebas, 2287 aserciones, 0 fallos, 0 errores y 0 omitidas.
+- Suite completa. 6355 pruebas, 51195 aserciones, 0 fallos, 0 errores y 248 omitidas. RuboCop revisó 7 archivos Ruby sin infracciones. `git diff --check` quedó limpio.
+- Chrome de escritorio, a 430 × 800 px. Publicación, toque y recarga con la foto y las fuentes accesibles y la API de voz simulada. 1 prueba, 25 aserciones, 0 fallos, 0 errores y 0 omitidas. La pronunciación en el Redmi 13 con HyperOS queda pendiente.
 
 ## Rediseño de Danebo Field Companion
 

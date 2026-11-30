@@ -61,6 +61,14 @@ class FieldCases::PilotElevatorT12Test < ActiveSupport::TestCase
       assert_match(/según el técnico[^.]*contacto[^.]*no cerraba eléctricamente[^.]*trinco trababa/i, published)
       assert_match(/relación causal.*hipótesis/i, published)
       assert_no_match(/[¿?]/, published)
+
+      spoken = admission.turn.response.fetch("spoken")
+      assert_match(/contacto.*no cerraba eléctricamente/i, spoken)
+      assert_match(/P28 mide \+110 Vcc.*EA desapareció/i, spoken)
+      assert_match(/falta verificar.*detalle de la reparación/i, spoken)
+      assert_no_match(/[¿?]|\[\d|\bpáginas?\b|\bp\.\s*\d/i, spoken)
+      reopened = FieldCases::Read.fetch(account: kase.account, user: kase.user, field_case_id: kase.id)
+      assert_equal spoken, reopened.payload.fetch("turns").last.dig("response", "spoken")
     end
   end
 end

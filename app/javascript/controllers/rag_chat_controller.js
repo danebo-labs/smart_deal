@@ -647,7 +647,8 @@ export default class extends Controller {
     if (turn.status === "completed") {
       this._setLocale(saved.render?.response_locale)
       this.renderAssistantAnswer({
-        ...saved.render, answer: saved.published_text, citations: saved.citations, provenance_segments: saved.provenance
+        ...saved.render, answer: saved.published_text, spoken: saved.spoken,
+        citations: saved.citations, provenance_segments: saved.provenance
       })
     } else if (turn.status === "pending" && Date.parse(turn.lease_expires_at) > Date.now()) {
       this.casePending = turn
@@ -1300,11 +1301,47 @@ export default class extends Controller {
     const noticeHtml = renderVerificationNotice(lang)
 
     const answerRow = this.addMessageHtml(answerHtml + suggestionHtml + focusHtml + resolutionHtml + sourcesHtml + noticeHtml, "assistant")
+    if (data.spoken && window.speechSynthesis && window.SpeechSynthesisUtterance) {
+      this.addListenButton(answerRow.querySelector(".chat-message"), data.spoken, lang)
+    }
     const cardsOwnSelection = this.evidenceCardsValue && hasSelectableEvidenceCards(data.resolution)
     if (!cardsOwnSelection && Array.isArray(data.quick_replies) && data.quick_replies.length) {
       this.addMessageHtml(this.renderQuickReplies(data.quick_replies), "assistant")
     }
     this.scrollToMessageTop(answerRow)
+  }
+
+  addListenButton(bubble, text, lang) {
+    const english = lang.startsWith("en")
+    const button = document.createElement("button")
+    button.type = "button"
+    button.className = "mb-3 rounded-lg bg-slate-800 px-5 font-semibold text-white hover:bg-slate-700"
+    button.style.minHeight = "48px"
+    button.style.minWidth = "144px"
+    button.textContent = english ? "Listen" : "Escuchar"
+
+    const status = document.createElement("span")
+    status.className = "block text-sm"
+    status.setAttribute("role", "status")
+
+    button.addEventListener("click", () => {
+      const synthesis = window.speechSynthesis
+      const utterance = new window.SpeechSynthesisUtterance(text)
+      const language = english ? "en" : "es"
+      const voices = synthesis.getVoices().filter((voice) => voice.lang.split(/[-_]/)[0].toLowerCase() === language)
+      const voice = voices.find((candidate) => candidate.localService) || voices[0]
+      if (voice) utterance.voice = voice
+      utterance.lang = voice?.lang || language
+      utterance.onerror = ({ error }) => {
+        if (error === "canceled" || error === "interrupted") return
+        status.textContent = english ? "Audio is unavailable on this device." : "Audio no disponible en este dispositivo."
+      }
+      status.textContent = ""
+      synthesis.cancel()
+      // Android requires the first speak() in this user gesture, even when voices are still loading.
+      synthesis.speak(utterance)
+    })
+    bubble.prepend(button, status)
   }
 
   // The card does not choose a tie and does not pin by itself.

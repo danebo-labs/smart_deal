@@ -146,8 +146,12 @@ module Rag
       Array(episode.checks).any? { |row| row.is_a?(Hash) && row["correlation_id"] == cid }
     end
 
-    def self.apply_next_step!(episode, decision, correlation_id)
+    def self.apply_next_step!(episode, decision, correlation_id, compact_history: true)
       unless decision.pending
+        if CheckOutcomeFlag.enabled? && decision.deferral
+          error = AnswerContract.defer!(episode, decision.deferral, correlation_id)
+          return error if error
+        end
         if decision.closes?
           error = AnswerContract.release_cleared!(episode, correlation_id)
           return error if error
@@ -161,7 +165,8 @@ module Rag
         error = AnswerContract.defer!(working, decision.deferral, correlation_id)
         return error if error
       end
-      error = install_pending!(working, decision.pending.deep_dup, correlation_id, decided: true)
+      error = install_pending!(working, decision.pending.deep_dup, correlation_id, decided: true,
+                               compact_history: compact_history && decision.deferral.present?)
       return error if error
       # A documented check needs its part. A fact question, such as the
       # equipment label, has no parts and is still a complete question.
@@ -176,7 +181,7 @@ module Rag
       nil
     end
 
-    def self.install_pending!(episode, question, correlation_id, decided: false)
+    def self.install_pending!(episode, question, correlation_id, decided: false, compact_history: false)
       previous_question = episode.pending_question
       if !decided && CheckOutcomeFlag.enabled? && DeclaredUnverified.repeated_question?(question["question"], episode)
         episode.clear_pending!
@@ -206,7 +211,12 @@ module Rag
       # the controller label one included, so it is never shown and lost.
       shown = question["type"] == "documented_context" || CheckOutcomeFlag.enabled?
       if AnswerContract.active?(episode) && shown
-        return nil unless ActiveEpisode.budget_refused?(payload.except("excerpts"))
+        bounded = payload.except("excerpts")
+        return nil unless ActiveEpisode.budget_refused?(bounded)
+        if CheckOutcomeFlag.enabled? && compact_history &&
+            AnswerContract.make_room_for_pending!(episode, bounded, previous_question, correlation_id)
+          return nil
+        end
       end
 
       # The episode was already over the budget before this question. Keeping

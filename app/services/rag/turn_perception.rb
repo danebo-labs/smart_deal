@@ -517,6 +517,7 @@ module Rag
       if CheckOutcomeFlag.enabled? && data.key?("diagnosis") && diagnosis.nil?
         note_rule("diagnostic_turn", "diagnosis", "invalid_proposal")
       end
+      checks = settle_declared_not_done(checks) if CheckOutcomeFlag.enabled?
       checks = recover_stated_not_done(checks) if CheckOutcomeFlag.enabled? && diagnosis.nil?
       replies = prepared.is_a?(Hash) ? Array(prepared["part_replies"]) : []
       visual_replies, replies = replies.partition { |reply| reply["source"] == "photo" }
@@ -1276,6 +1277,18 @@ module Rag
       no\s+(?:lleg(?:amos|ue|u[eé])\s+a\s+|pude\s+|pudimos\s+|hemos\s+|he\s+)?verific\p{L}*
       [^?.!\n]{0,80}
     /ix
+
+    # A subject that is itself «No llegamos a verificar DCL» is a verification
+    # the technician did not do. The interpreter can still mark it done (Otis
+    # 29 T5, run 20261127T170740Z) and the open code then reads as checked. The
+    # status is the technician's statement, so the subject wins.
+    def settle_declared_not_done(checks)
+      checks.map do |row|
+        next row unless row["status"] == "done" && row["subject"].to_s.squish.match?(/\A#{NOT_DONE_SPAN}\z/)
+
+        row.merge("status" => "not_done", "result" => nil)
+      end
+    end
 
     def recover_stated_not_done(checks)
       span = @turn.to_s.match(NOT_DONE_SPAN)&.to_s&.squish

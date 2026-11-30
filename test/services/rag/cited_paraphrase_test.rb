@@ -19,6 +19,27 @@ class Rag::CitedParaphraseTest < ActiveSupport::TestCase
   TRANSLATION = "EA es una falla de señales [1]."
   CONFIRMED = "P28 es la causa confirmada de cualquier EA [1]."
 
+  # Thyssen B T4, 20261127T172518Z: the only cited sentence was removed as
+  # unbacked_citation, and the turn ended in the abstention line, although the
+  # row says it in Portuguese.
+  DOOR_ROW = <<~TEXT.freeze
+    | RA-52 / P27 = +110 Vcc | Ponto para ligar sinal do contato da porta de cabina confirmando porta fechada |
+    | RA-53 / P28 = +110 Vcc | Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada |
+  TEXT
+
+  test "a Spanish sentence backed by a Portuguese row keeps its citation" do
+    sentence = "El manual indica RA-53 / P28 = +110 Vcc para la confirmación de puerta de piso cerrada [1]."
+    assert Rag::CitedParaphrase.faithful?(sentence, sources(DOOR_ROW))
+    assert_equal sentence, backing(sentence, DOOR_ROW).text
+  end
+
+  test "the Portuguese pairs do not back another value or another signal" do
+    other_value = "El manual indica RA-53 / P28 = +24 Vcc para la confirmación de puerta de piso cerrada [1]."
+    other_signal = "El manual indica RA-54 / P29 = +110 Vcc para la confirmación de puerta de piso cerrada [1]."
+    assert_not Rag::CitedParaphrase.faithful?(other_value, sources(DOOR_ROW))
+    assert_not Rag::CitedParaphrase.faithful?(other_signal, sources(DOOR_ROW))
+  end
+
   def sources(content)
     [ { "index" => 1, "content" => content, "applicability" => "compatible" } ]
   end

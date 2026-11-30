@@ -1280,7 +1280,7 @@ class BedrockRagService
   REFERENCE_PARTIAL_QUESTION = "La pregunta anterior recibió una respuesta parcial en este turno. Usa el hallazgo para elegir la comprobación. Si el hallazgo es un impedimento y todavía falta el resultado de la corrección, pide ese resultado y el del síntoma bajo la misma condición futura. Prioriza ese resultado sobre preguntar por el estado anterior o por otro componente."
   # Flag on: the follow-up field is published under the same reference
   # limits as the prose (Rag::FollowupQuestion drops an operation there).
-  REFERENCE_FOLLOWUP = "Eso vale también para la línea de seguimiento: no pide una maniobra, medición ni conexión nueva. Si el técnico trae una lectura nueva, puedes preguntar qué observó en el componente que la explica, siempre que esa observación siga faltando."
+  REFERENCE_FOLLOWUP = "Eso vale también para la línea de seguimiento: no pide una maniobra, medición ni conexión nueva. Si el técnico trae una lectura nueva, puedes preguntar qué observó en el componente que la explica, siempre que esa observación siga faltando. Al mencionar documentación de una variante que no se pudo confirmar en terreno, cita el manual y la página y aclara expresamente que no es la instrucción de este equipo. Omite los procedimientos, parámetros, ajustes y valores propios de esa variante."
 
   # The context line of a reference answer. With the check-outcome flag the
   # generator also learns what the episode shows it still lacks: the event
@@ -2758,7 +2758,8 @@ class BedrockRagService
       if selected.closes? && !result[:applicability_violation]
         restore_diagnostic_result!(result, diagnosis, question, locale)
       end
-      publish_next_step!(result, selected, citations: citations, question: question, passages: passages, locale: locale)
+      publish_next_step!(result, selected, citations: citations, question: question, passages: passages, locale: locale, sources: sources,
+                         episode: diagnostic_episode, correlation_id: correlation_id)
       notice = Rag::DiagnosticFrame.reference_notice(diagnostic_episode, chunks) if diagnostic_episode
       if notice
         result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n")
@@ -2833,7 +2834,9 @@ class BedrockRagService
     result[:citations] = @citation_processor.build_numbered_references(citations, result[:answer], question: question, passages: passages)
   end
 
-  def publish_next_step!(result, decision, citations:, question:, passages:, locale:)
+  def publish_next_step!(result, decision, citations:, question:, passages:, locale:, sources: [], episode: nil, correlation_id: nil)
+    decision = decision.backed_by(result[:answer], sources: sources, locale: locale, episode: episode, correlation_id: correlation_id)
+    result[:next_step] = decision
     result[:answer] = decision.publish(result[:answer], locale: locale)
     result[:pending_question] = decision.pending
     if decision.line.present? || decision.closes?

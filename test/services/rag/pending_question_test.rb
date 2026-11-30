@@ -85,6 +85,19 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
     assert_equal "7", inline["targets"].first["page"]
   end
 
+  test "preceding_targets reads the paragraph right before an uncited question and nothing else" do
+    sources = [ { "number" => 1, "document" => "Manual A", "document_key" => "s3://a", "filename" => "a.txt", "page" => "3" },
+                { "number" => 2, "document" => "Manual B", "document_key" => "s3://b", "filename" => "b.txt", "page" => "9" } ]
+    question = "¿Qué LED está encendido?"
+
+    targets = Rag::PendingQuestion.preceding_targets("Cuerpo [1].\n\nMi lectura [2].\n\n#{question}", question, sources)
+    assert_equal [ "b.txt" ], targets.pluck("filename")
+    assert_empty Rag::PendingQuestion.preceding_targets("Cuerpo [1].\n\nSin cita.\n\n#{question}", question, sources)
+    assert_empty Rag::PendingQuestion.preceding_targets("Cuerpo [1].\n\n#{question} [1]", "#{question} [1]", sources), "its own citation is read by targets_for"
+    assert_empty Rag::PendingQuestion.preceding_targets(question, question, sources), "no paragraph before"
+    assert_empty Rag::PendingQuestion.preceding_targets("Cuerpo [3].\n\n#{question}", question, sources), "a number outside the sources"
+  end
+
   # Live run 20261120T134952Z, T4. The model states what the answer decides in
   # the same line as the question, as the generator prompt asks it to.
   test "with the flag on a question keeps being the last thing asked when its reason shares the line" do

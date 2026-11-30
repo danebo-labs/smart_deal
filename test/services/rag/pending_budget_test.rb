@@ -68,7 +68,63 @@ class Rag::PendingBudgetTest < ActiveSupport::TestCase
     end
   end
 
+  # Otis T6, live 20261127T152201Z: the episode was serialized with the
+  # published question still stored, a few bytes over the budget, and the two
+  # oldest checks (DCL declared not done) went. The question is cleared later
+  # in the turn, so the room was there when they were already lost.
+  test "over the budget a check with a result goes before a declared not-done one, with the flag on" do
+    with_check_outcome_flag("true") do
+      episode = overflowing_episode(by: 40)
+      stored = episode.to_h
+
+      assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode.max_bytes
+      assert_equal [ "Todavía no he confirmado el estado de DCL", "No llegamos a verificar DFC" ], stored["checks"].pluck("subject")
+      assert_equal %w[not_done not_done], stored["checks"].pluck("status")
+      assert_equal 4, stored["observations"].size, "observations are not what makes room"
+
+      # Needing more room, the done check still goes first. A not-done one is
+      # dropped, oldest first, only when no done check is left.
+      stored = overflowing_episode(by: 190).to_h
+      assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode.max_bytes
+      assert_equal [ "not_done" ], stored["checks"].pluck("status").uniq
+      assert_equal [ "No llegamos a verificar DFC" ], stored["checks"].pluck("subject")
+    end
+  end
+
+  test "with the flag off the previous budget drops the oldest check first" do
+    with_check_outcome_flag("false") do
+      episode = overflowing_episode(by: 40)
+      stored = episode.to_h
+
+      assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode.max_bytes
+      assert_not_includes stored.fetch("checks", []).pluck("subject"), "Todavía no he confirmado el estado de DCL"
+    end
+  end
+
+  test "a payload that fits keeps every check in both modes" do
+    [ "true", "false" ].each do |flag|
+      with_check_outcome_flag(flag) do
+        episode = overflowing_episode(by: -300)
+        assert_equal CHECKS.pluck("subject"), episode.to_h["checks"].pluck("subject")
+      end
+    end
+  end
+
   private
+
+  # Three checks (two not done, the newest done) and four observations, with
+  # a stored question whose length leaves the payload `by` bytes over the
+  # budget of the current mode (negative: under it).
+  def overflowing_episode(by:)
+    episode = build_episode(excerpts: 0)
+    episode.observations = []
+    OBSERVATIONS.each { |text| episode.append_observation!(text, correlation_id: CID) }
+    episode.append_observation!("el LED DFC se encendió " + "d" * 100, correlation_id: CID)
+    episode.pending_question = { "type" => "documented_context", "question" => "¿" + "q" * 20 + "?", "targets" => [] }
+    gap = Rag::ActiveEpisode.max_bytes - JSON.generate(episode.serial_hash.compact).bytesize
+    episode.pending_question["question"] = "¿" + "q" * [ 20 + gap + by, 1 ].max + "?"
+    episode
+  end
 
   def lengths
     (0..60).map { |step| 100 + step * 25 }

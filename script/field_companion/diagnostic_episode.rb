@@ -7,6 +7,7 @@ require_relative "diagnostic_rubric"
 require_relative "diagnostic_judge"
 require_relative "simulated_technician"
 require_relative "evaluation_budget"
+require_relative "ledger_pages"
 
 # A live diagnostic episode on the same path as run_stage1_live.rb: a new
 # case, the isolated database, the production knowledge base read-only, one
@@ -448,6 +449,7 @@ module Stage1Live
             texts << text
           end
         end
+        pages.concat(LedgerPages.from(events))
         [ pages.empty? ? nil : pages, texts ]
       end
 

@@ -9,6 +9,13 @@ module Rag
   class CompanionDirectAnswer
     MAX_TOKENS = 700
     GENERATION_MAX_TOKENS = 4_000
+    # Flag on. Adaptive thinking spends the same cap as the text. Otis T1 spent
+    # all 4_000 in thinking and published the abstention line twice in 130
+    # direct calls (20261127T140645Z, 20261127T162001Z); the rest stay under
+    # 3_500. Output is billed by use: the cap costs nothing on a turn that
+    # finishes sooner, and the generator timeout (60 s) still bounds it.
+    THINKING_MAX_TOKENS = 6_000
+    OPEN_CHECK_NOTE = "Con una comprobación abierta, omitir la etiqueta repite esa pregunta tal cual. Si el técnico aportó un dato sobre ella, aplázala con una pregunta nueva que pida lo que falta."
     ANTHROPIC_MODEL_ID = "claude-haiku-5-5"
     GENERATOR_TIMEOUT = 60
     HISTORY_MAX_CHARS = 8_000
@@ -31,6 +38,9 @@ module Rag
     private_class_method :insert_closure_prompt
     LIKELY_RESULT = "Relaciona la intervención con el resultado como la explicación más probable, " \
       "sin darla por causa confirmada.".freeze
+    VERIFIED_RESULT = <<~TEXT.strip.freeze
+      Al cerrar, explica cómo la observación reportada, su condición y el estado del síntoma respaldan el resultado de esa prueba. Usa el criterio de la fuente aplicable, si existe, en una afirmación separada y vincúlalo con lo que el técnico informó. Si falta esa fuente, limita la explicación a lo que respalda el reporte. Separa lo que quedó sin verificar y limita el cierre a esa maniobra, sin volver a pedir lo ya informado.
+    TEXT
     # Stage 2, FIELD_CHECK_OUTCOME on. The follow-up question leaves the prose
     # and comes back as one field Ruby validates (Rag::FollowupQuestion).
     FOLLOWUP_FORMAT = <<~TEXT.strip
@@ -49,7 +59,8 @@ module Rag
     OPEN_CAUSES_SENTENCE = "Si abre varias causas documentadas, pide comprobar una."
     DIAGNOSTIC_FOLLOWUP = <<~TEXT.strip
       Cuando la rama del manual es una acción (revisar, comprobar, medir), pide al técnico que la haga y dile qué debe informarte. Si el equipo sigue desconocido y hay más de una candidata, no fijes entrada.
-      Si el técnico dice que todavía no hizo la comprobación pendiente, la siguiente respuesta la indica como acción concreta: qué hacer, dónde, en qué condición y qué informar, en vez de repetir la misma pregunta. Escribe la prosa sin preguntas. Usa como máximo una etiqueta final de las formas ofrecidas para este turno.
+      Si el técnico dice que todavía no hizo la comprobación pendiente, decide si sigue siendo la que mejor orienta el diagnóstico a la luz de lo informado y de la observación fotográfica admitida. Si la oferta permite aplazarla y la evidencia respalda una pregunta más útil, usa «nueva» con el motivo y el respaldo que exige la oferta. Prioriza un dato aún faltante sobre cómo se manifiesta el síntoma o sobre el estado observable del mecanismo. Trata el vínculo de la foto con el síntoma como hipótesis hasta que el técnico lo confirme.
+      Si la comprobación pendiente sigue siendo la más útil, explica qué dato falta y, cuando una fuente aplicable indique cómo obtenerlo, qué hacer, dónde, en qué condición y qué informar. Escribe la prosa sin preguntas. Usa como máximo una etiqueta final de las formas ofrecidas para este turno.
       Para repetir explica en la prosa qué dato falta. Para cerrar limita el resultado a la prueba reportada por el técnico. Conserva las verificaciones de seguridad. En la pregunta nueva usa motivo_pregunta="…" para explicar qué permitirá distinguir.
       Una pregunta de terreno pide lo observado, medido o hecho por el técnico. Una pregunta de manual cita su fuente y usa solo datos de esa fuente o del técnico. Si pide medir, conectar o ajustar, la fuente debe indicar la acción. Separa el estado observable de un componente del estado eléctrico de otro. Mantén la corrección como condición hasta que el técnico confirme que ocurrió. Si citas una condición o valor de una tabla, enuncia el punto y la condición de la fila en la misma afirmación.
       La lectura que reporta el técnico va en su propia oración, atribuida a él y sin [n]; el valor del manual va en otra oración con [n].
@@ -280,12 +291,16 @@ module Rag
 
       def generation_max_tokens
         raw = ENV["COMPANION_DIRECT_MAX_TOKENS"].to_s.strip
-        return GENERATION_MAX_TOKENS if raw.empty?
+        return default_max_tokens if raw.empty?
 
         value = Integer(raw)
-        value.positive? ? value : GENERATION_MAX_TOKENS
+        value.positive? ? value : default_max_tokens
       rescue ArgumentError
-        GENERATION_MAX_TOKENS
+        default_max_tokens
+      end
+
+      def default_max_tokens
+        CheckOutcomeFlag.enabled? ? THINKING_MAX_TOKENS : GENERATION_MAX_TOKENS
       end
 
       def effort
@@ -444,7 +459,10 @@ module Rag
         end
         if actions.include?("cerrar")
           lines << '<seguimiento accion="cerrar"></seguimiento>'
-          lines << "#{CLOSURE_PROMPT.strip}\n#{LIKELY_RESULT}"
+          lines << "#{CLOSURE_PROMPT.strip}\n#{VERIFIED_RESULT}\n#{LIKELY_RESULT}"
+        end
+        if actions.include?("repetir") && offer[:defer]
+          lines << OPEN_CHECK_NOTE
         end
         lines << "si no corresponde ninguna, no escribas la etiqueta"
         lines << "Escribe el marco antes del seguimiento. Con fuentes numeradas, incluye una línea cand o fijar copiada de esas líneas."

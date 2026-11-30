@@ -931,6 +931,26 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
     end
   end
 
+  # Otis 29 T5, 20261127T170740Z: «No llegamos a verificar DCL ni DFC» came
+  # back as a done check whose result was the same span.
+  test "a subject that declares the verification not done is never stored as done, only with the flag on" do
+    tool = t5_checks(result_for_done: nil, result_for_pending: nil)
+    tool["checks"] = [
+      { "subject" => "No llegamos a verificar DCL ni DFC", "status" => "done", "result" => "No llegamos a verificar DCL ni DFC" },
+      { "subject" => "Encontré residuos en la guía y los retire", "status" => "done", "result" => nil }
+    ]
+    with_check_outcome_flag("true") do
+      result = perceive(tool, T5_TURN)
+
+      assert_equal [ "No llegamos a verificar DCL ni DFC", "Encontré residuos en la guía y los retire" ], result.checks.pluck("subject")
+      assert_equal %w[not_done done], result.checks.pluck("status")
+      assert_equal [ nil, nil ], result.checks.pluck("result")
+    end
+    with_check_outcome_flag("false") do
+      assert_equal %w[done done], perceive(tool, T5_TURN).checks.pluck("status")
+    end
+  end
+
   test "a check whose result is not a span of the turn keeps its declaration with the flag on" do
     with_check_outcome_flag("true") do
       result = perceive(

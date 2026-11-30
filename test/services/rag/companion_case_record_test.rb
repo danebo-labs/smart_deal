@@ -503,7 +503,7 @@ class Rag::CompanionCaseRecordTest < ActiveSupport::TestCase
     assert_equal "anthropic", Rag::CompanionDirectAnswer.provider
     assert_equal "claude-haiku-5-5", params[:model_id]
     assert_nil params.dig(:inference_config, :temperature)
-    assert_equal Rag::CompanionDirectAnswer::GENERATION_MAX_TOKENS, params.dig(:inference_config, :max_tokens)
+    assert_equal Rag::CompanionDirectAnswer.generation_max_tokens, params.dig(:inference_config, :max_tokens)
     assert_nil params[:tool_config]
     assert_nil params[:additional_model_request_fields]
     with_direct_env do

@@ -778,7 +778,7 @@ module Rag
       drop_matching_observations(payload, limit) { |rows| redundant_observation_index(rows) }
       return if json_bytes(payload) <= limit
 
-      drop_list(payload, "checks", limit)
+      drop_checks(payload, limit)
       return if json_bytes(payload) <= limit
 
       drop_matching_observations(payload, limit) { |rows|
@@ -818,6 +818,23 @@ module Rag
       end
 
       drop_movable_identifiers(payload, limit)
+    end
+
+    # Flag on. A check with a result also lives in the observations and the
+    # replies. A check declared not done is the only record that something
+    # was never verified, and nothing else rebuilds it. Over budget, the
+    # oldest done check goes first and the oldest not-done one only after
+    # none is left (Otis T6, 20261127T152201Z: two DCL rows lost to the
+    # pending still stored at that point of the turn).
+    def drop_checks(payload, limit)
+      stored = payload["checks"]
+      return unless stored.is_a?(Array)
+
+      while stored.any? && json_bytes(payload) > limit
+        index = stored.index { |row| row.is_a?(Hash) && row["status"].to_s == "done" }
+        stored.delete_at(index || 0)
+      end
+      payload.delete("checks") if stored.empty?
     end
 
     def drop_list(payload, key, limit)

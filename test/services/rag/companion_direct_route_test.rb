@@ -89,7 +89,7 @@ class Rag::CompanionDirectRouteTest < ActiveSupport::TestCase
     assert_nil sent[:output_config]
     assert_nil sent[:temperature]
     assert_equal "claude-haiku-5-5", sent[:model]
-    assert_equal Rag::CompanionDirectAnswer::GENERATION_MAX_TOKENS, sent[:max_tokens]
+    assert_equal Rag::CompanionDirectAnswer.generation_max_tokens, sent[:max_tokens]
     assert_equal({ type: "adaptive", display: "summarized" }, sent[:thinking])
     assert_equal %w[user], request_roles(params).uniq
     job = enqueued_jobs.reverse.find { |item| item[:job] == TrackBedrockQueryJob || item["job_class"] == "TrackBedrockQueryJob" }

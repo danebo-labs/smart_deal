@@ -3,6 +3,7 @@
 require "test_helper"
 require Rails.root.join("script/field_companion/simulated_technician")
 require Rails.root.join("script/field_companion/diagnostic_episode")
+require Rails.root.join("script/field_companion/reevaluate_diagnostic")
 
 class DiagnosticEpisodeTest < ActiveSupport::TestCase
   OTIS = Stage1Live::DiagnosticRubric.load_sheet("otis_0102")
@@ -172,6 +173,33 @@ class DiagnosticEpisodeTest < ActiveSupport::TestCase
     assert_equal 8, host.sent.size
     assert_empty episode["simulator_defects"]
     assert host.sent.drop(1).all? { |row| row["text"] == "No lo tengo." }
+  end
+
+  test "a page the case ledger carried is evidence of the turn and a cited page that is not ledger is not" do
+    Dir.mktmpdir do |dir|
+      uri = ->(page) { "s3://bucket/bulk_chunks/doc/chunk_p#{page}_1.txt" }
+      row = ->(page, doc) { { "document" => doc, "page" => page, "uri" => uri.call(page) } }
+      events = [
+        { "kind" => "retrieval_results", "role" => "retrieved", "rows" => [ row.call(10.0, "Manual X") ] },
+        { "kind" => "retrieval_results", "role" => "cited",
+          "rows" => [ row.call(85, "Manual X — p. 85"), row.call(99, "Manual X — p. 99") ] },
+        { "kind" => "case_record_sources", "sources" => [
+          { "n" => 1, "origin" => "ledger", "location_uri" => uri.call(85), "page" => 85.0 },
+          { "n" => 2, "origin" => "fresh", "location_uri" => uri.call(99), "page" => 99.0 }
+        ] }
+      ]
+      path = Pathname(dir)
+      path.join("capture.json").write(JSON.generate("events" => events))
+
+      pages, = Stage1Live::DiagnosticEpisode::ProductHost.allocate.send(:read_retrieval, path)
+      reevaluated, = Stage1Live::DiagnosticReevaluation.retrieval_of(path, events)
+      assert_equal pages, reevaluated
+
+      assert_equal [ 10.0, 85 ], pages.pluck("page")
+      assert_equal "Manual X", pages.last["document"]
+      assert Stage1Live::DiagnosticRubric.send(:retrieved?, pages, { "document" => "Manual X", "page" => 85 })
+      assert_not Stage1Live::DiagnosticRubric.send(:retrieved?, pages, { "document" => "Manual X", "page" => 99 })
+    end
   end
 
   private

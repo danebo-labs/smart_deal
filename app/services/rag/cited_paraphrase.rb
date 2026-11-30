@@ -26,7 +26,9 @@ module Rag
     ].freeze
     PAIRS = [
       %w[fiacao cableado], %w[sinais senales], %w[sinal senal], %w[porta puerta],
-      %w[alguna cualquiera], %w[alguno cualquiera], %w[permitido programado]
+      %w[alguna cualquiera], %w[alguno cualquiera], %w[permitido programado],
+      %w[fechada cerrada], %w[fechado cerrado], %w[fechar cerrar], %w[pavimento piso],
+      %w[confirmando confirmacion], %w[confirmar confirmacion]
     ].freeze
     # One idea in several verbs: the signal is no longer there. A source that
     # says «desaparecer» backs «faltar» and «perdió», nothing else.

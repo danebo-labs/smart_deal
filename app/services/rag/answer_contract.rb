@@ -210,6 +210,36 @@ module Rag
       nil
     end
 
+    # Reserve room for the new pending and its deferral using only retired
+    # history. A superseded reply can go while its deferral and evidence stay.
+    def make_room_for_pending!(episode, payload, previous_question, correlation_id)
+      protected_parts = Array(previous_question&.dig("parts")).pluck("id")
+      superseded = []
+      completed = []
+
+      episode.replies.group_by { |row| row["p"] }.each do |part_id, rows|
+        next if protected_parts.include?(part_id)
+        next if rows.any? { |row| row["cid"] == correlation_id || row["purpose"] == "safety" }
+
+        current = current_replies(episode, part_id)
+        if current.one? && current.first["state"] == "deferred"
+          superseded << (rows - current)
+        elsif current.present? && current.all? { |row| row["state"] == "complete" }
+          completed << rows
+        end
+      end
+
+      kept = episode.replies
+      (superseded + completed).reject(&:empty?).each do |rows|
+        kept -= rows
+        next if ActiveEpisode.budget_refused?(payload.merge("replies" => kept.presence).compact)
+
+        episode.replies = kept
+        return true
+      end
+      false
+    end
+
     # except names reply ids to leave out. CheckOutcome uses it to read the
     # state a part had before this turn's replies, with the same rules.
     def current_replies(episode, part_id, except: [])

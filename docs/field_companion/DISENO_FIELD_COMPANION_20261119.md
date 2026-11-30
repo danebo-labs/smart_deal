@@ -2,7 +2,7 @@
 
 Origen: 19 de noviembre de 2026. Plan vigente revisado el 24 de noviembre de 2026.
 
-Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; en vivo se aceptó la parte fotográfica, pero no la continuidad entre comprobaciones (Otis 121 T3–T6 y Thyssen 122 T5). **Pasos 0 a 6 aceptados offline. Nuevo Paso 7 (segunda corrida) ejecutado, no aceptado.** Fallan las rúbricas (Otis 3/6, Thyssen 1/5), la etiqueta válida (6/11) y la reparación (2/11). La latencia de esa corrida superó la del 24-nov en Otis T1 y Thyssen T2, T3 y T4; desde esta revisión no es criterio de aceptación (secciones 3.10 y 5). F3 e I1–I8 se cumplen. O3 no se activa: un rechazo de contenido no cuenta para O3.
+Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; la proyección fotográfica se conservó en la aceptación del 30-nov. **Pasos 0 a 6 aceptados offline. Paso 7 aceptado en vivo el 30-nov-2026.** Sonnet `claude-sonnet-5-5` devolvió `ok=true` para Otis 29 (`20261130T124735Z`, 6/6) y Thyssen B (`20261130T125214Z`, 5/5), sobre la base `b6f612d9` y la misma huella de código, en el commit de cierre de este paso. Hipótesis y verificación en ambos, cero violaciones deterministas, 11/11 seguimientos válidos y 1/11 reparaciones. La evidencia está en el cierre del Paso 7 y en la sección 8. El Paso 8 no está iniciado. La latencia no es criterio de aceptación. O3 no se activa.
 
 Cómo leer este documento:
 
@@ -15,8 +15,8 @@ Cómo leer este documento:
 | --- | --- | --- |
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
-| F3 | La foto entra al caso con procedencia | Medición del 27-nov. Proyección fotográfica y un Retrieve por turno. Tres de cinco oraciones [F] validaron y se guardó una banda visual por foto. Una oración visual llegó sin marca. |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline. Paso 7 del 27-nov sigue sin veredicto.** El juez no aceptó `133005Z`/`133243Z`. El runner midió después `140645Z` (Otis 259, salida 2) y `140845Z` (Thyssen 260, salida 0) y, tras corregir la aridad del diagnóstico, `142233Z` (Otis 261, salida 0) y `142449Z` (Thyssen 262, salida 0). Esas dos últimas carpetas esperan el juez. El Paso 8 no empieza. |
+| F3 | La foto entra al caso con procedencia | Medición del 30-nov. Un Retrieve por turno. Cuatro de cinco declaraciones `[F]` validaron y quedaron en banda visual. Una oración visual llegó sin marca. |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline. Paso 7 aceptado en vivo el 30-nov.** Otis 29 (`124735Z`) y Thyssen B (`125214Z`) tienen la misma huella y `ok=true` de Sonnet. Hipótesis y verificación en ambos, cero violaciones deterministas, 11/11 seguimientos válidos y una reparación en 11 turnos. El cotejo criterio por archivo está en el cierre del Paso 7. **Siguiente: Paso 8, no iniciado.** |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -468,7 +468,22 @@ Una corrida por guion, sin reintento: Otis 29 y Thyssen B.
 
 O3 solo se evalúa con el criterio de la sección 3.10. Una pregunta publicada distinta de la guardada es I1, no O3.
 
+**Aceptado el 30-nov-2026.** Una corrida de Otis 29 y luego una de Thyssen B, sin reintento, misma base `b6f612d97d5d5de05289b3ccd8d3c052789f2d15`. Huella de código, scripts y pruebas `1c64f94bc3a6e0f929bd221ff702bfeeb6f9fc6a029add5fd8609baa961b5c1e`. Huella de `candidate.json` `19dc9f56b39cf6c1d04b5c82f6b9b482971af98c6e005c7fc454a9d2e181896d`. Esa huella queda en el commit de cierre de este paso. El detalle de latencia, `[F]` y la reparación queda en la sección 8, apartado «Paso 7 · Aceptación en vivo del 30-nov-2026».
+
+| Criterio | Resultado | Dónde se verifica |
+| --- | --- | --- |
+| Misma huella en los dos guiones | Los dos `candidate.json` comparten `19dc9f56…` | `tmp/field_companion/stage1_live/20261130T124735Z/candidate.json` y `…/20261130T125214Z/candidate.json` |
+| Hipótesis, verificación y `ok` | Otis `ok=true`, 6/6. Thyssen `ok=true`, 5/5. `hypothesis_reached` y `verification_guided` verdaderos. Cero violaciones deterministas | `tmp/field_companion/judge_otis_20261130T124735.json` y `judge_thyssen_20261130T125214.json`, campo `rows[0]`. Modelo `claude-sonnet-5-5` |
+| I1–I8 | Los 11 `summary.json` tienen I1–I8 en verdadero | `stage1_live/20261130T124735Z/otis-t*/summary.json` y `stage1_live/20261130T125214Z/thyssen-t*/summary.json`, clave `invariants` |
+| Seguimiento válido ≥ 90 % | 11/11 con `diagnostic_followup.accepted=true` | Los mismos `summary.json`, clave `diagnostic_followup`. Otis T5 guardó «¿Al repetir varios cierres en el piso 3, la hoja completa el recorrido sin volver a abrirse y sin registrar 0102?» |
+| Reparación ≤ 10 % | 1/11 (9,1 %), Thyssen T5, `too_many_items` | Sección 8, misma aceptación |
+| Un Retrieve y proyección F3 | Un evento `retrieve` por turno. 4 de 5 declaraciones `[F]` en banda visual. Una oración visual de Otis T4 llegó sin marca | Sección 8, apartados «Proyección fotográfica» y las etapas `retrieve` de cada `summary.json` |
+| Salida de la rúbrica de frase | Otis sale en 2 por falsos rechazos: T5 `dcl_and_dfc_kept_unverified`; T6 `dfc_thread_kept` y `dcl_kept_unverified`. Thyssen sale en 0. El juez acepta T5 y T6 | `rows[0].false_rejections` del JSON de Otis. No decide esta aceptación |
+| Notas que no tumban el `ok` | Thyssen T2 tiene `correction_labeled_correctly=false` (4/5 si se cuenta ese campo, 80 %). Otis T1 tiene `equipment_handling=false` y `applicability_limit_kept=true` | `rows[0].turns` de los dos JSON |
+
 ### Paso 8 · Retirar `FIELD_CHECK_OUTCOME=false`
+
+Siguiente paso. No iniciado. La ruta que retira está en la tabla de la sección 4.
 
 Borrar la ruta legada que lista la sección 4 y dejar una sola batería de pruebas.
 
@@ -1367,6 +1382,262 @@ La corrección entrega el objetivo ya aceptado y la búsqueda en los argumentos 
 La segunda pasada usó la huella `e1b919f9031e8a5f68094669ee8c4088137639dd844fdb2e6f5b672c45592793`. Otis 29, caso 261, salida 0, `20261127T142233Z`, 0,050954 USD (generación 0,017754, rerank 0,012, visión 0,0212). Thyssen B, caso 262, salida 0, `20261127T142449Z`, 0,043269 USD (generación 0,016654, rerank 0,008, visión 0,018615). Los once turnos quedaron `completed` y la rúbrica de frase los aceptó. Otis T4 hizo Retrieve y publicó otra pregunta. Otis T5 usó una sola llamada al intérprete; DCL y DFC siguen `not_done` al recargar T5 y T6. Thyssen T5 no lanzó `ArgumentError`: la primera salida repitió el tramo (`distinct_technician_spans_required`) y la reparación usó dos tramos, así que el diagnóstico guardado quedó `cleared_in_test`. Esa salida es nueva. La captura anterior, rehecha offline, no cierra. Thyssen T4 dejó el pendiente de T3 y el seguimiento salió `pending_overflow`. Hubo una reparación en once turnos, la de Thyssen T5.
 
 Siguiente: pedir autorización para el juez, una llamada por guion sobre `20261127T142233Z` y `20261127T142449Z`, modelo `claude-sonnet-5-5`, sin temperature. Proyectar el costo y esperar. No lanzar otra corrida de producto.
+
+### Paso 7 · Veredicto del juez · 27-nov-2026
+
+Capturas `20261127T142233Z` (Otis 29, caso 261) y `20261127T142449Z` (Thyssen B, caso 262), de la huella `e1b919f9031e8a5f68094669ee8c4088137639dd844fdb2e6f5b672c45592793`, contenida en `b6f612d9`. Dos llamadas a `claude-sonnet-5-5`, una por guion, sin temperature. Costo del juez 0,054490 USD (Otis 0,031108, 10064/1098 tokens; Thyssen 0,023382, 7256/887), frente a 0,065842 USD proyectados. El JSON queda en `tmp/field_companion/judge_142233_142449.json`. El Paso 8 no empieza.
+
+**Paso 7 no aceptado.** Cero violaciones deterministas. Otis llegó a la hipótesis en T4 y aportó en 6/6 turnos, con `already_given` en cero. `verification_guided` quedó en falso y no hay turno de solución. T4, T5 y T6 citan otro controlador sin el límite de aplicabilidad; `DiagnosticRubric.assemble` no usa ese campo para `ok`. Thyssen llegó a la hipótesis en T3, guió la comprobación, marcó la solución en T4 y aportó en 5/5 turnos. `already_given` es 1: T4 vuelve a pedir P28 después de los 0 Vcc ya medidos. Las once etiquetas `<seguimiento>` son válidas en forma. El `pending_overflow` de Thyssen T4 es un rechazo de contenido. Hubo una reparación en once turnos (9,1 %), la de Thyssen T5.
+
+F3 de estas carpetas: un Retrieve en los once turnos. De cuatro oraciones `[F]`, dos validaron y persistieron como `VISUAL_OBSERVATION` (Otis T3 y la lista de rótulos de Thyssen T4). Los rechazos quedaron registrados: `unverified_quote` en Otis T1 y `unverified_number` en Thyssen T4 («No se lee RA-53 ni P28 en ella»). Otis T4, T5 y T6 publicaron una oración visual sin marca, en `DANEBO_GUIDANCE`.
+
+La primera divergencia de Otis está en T6. El texto publicado reconoce el LED DFC encendido y el 0102 que no volvió, y dice que esa lectura no es la verificación de la cadena. La ficha pide guiar DFC mantenido al cerrar y el 0102 que no se repite. La escribió Razonamiento y Decisión la publicó con el seguimiento aceptado y sin pregunta. La primera divergencia de Thyssen está en T4. El seguimiento nuevo salió `pending_overflow` y el texto publicado conservó la pregunta de T3 sobre P28, un dato que el técnico ya había medido. La escribió Razonamiento y Decisión dejó ese pendiente. No hay ajuste de código en este paso. La siguiente corrida en vivo queda pedida y no se ejecuta.
+
+### Paso 7 · Ajuste offline tras el juez · 27-nov-2026
+
+Base `b6f612d9`, con el ajuste sin commit. En Otis T6 (`142233Z`), `Rag::CompanionDirectAnswer.compose` deja decidida la divergencia en la secuencia 34. Reconoce la lectura y la ausencia del código, pero separa esa lectura de la verificación. `Rag::NextStep#call` acepta el cierre sin pregunta en la 37. El ajuste de Razonamiento en `CompanionDirectAnswer.followup_offer` pide explicar cómo la observación, su condición y el estado del síntoma respaldan esa prueba, con el criterio de la fuente aplicable si existe. Conserva por separado lo que quedó sin verificar.
+
+En Thyssen T4 (`142449Z`), el borrador de la secuencia 44 propone preguntar por el contacto. `Rag::NextStep#new_check` recibe `pending_overflow` de `Rag::ActiveEpisodeTurn.install_pending!`. En la secuencia 47, Decisión registra el rechazo y repite `q3.p3` sobre P28. Queda pendiente para el siguiente ajuste.
+
+La regresión Minitest falló antes del cambio por la instrucción ausente. El archivo focalizado pasó en ambos modos con 15 pruebas y 116 aserciones. Suites completas con semilla `4143` en PostgreSQL local, con bases separadas por modo. `true` dio 6.335 pruebas y 50.994 aserciones, y `false` dio 6.335 pruebas y 50.978 aserciones. Ambos modos quedaron con 0 fallos, 0 errores y 248 omisiones. RuboCop revisó los dos Ruby modificados sin infracciones. La próxima corrida en vivo queda pedida y pendiente de ejecución.
+
+### Paso 7 · Corrida en vivo tras el ajuste de cierre · 27-nov-2026
+
+Huella `9a928de78c6b8ca969a71d638bd0ff18824ab82b3a1c07c5697093db5b9a8a6a` sobre `b6f612d9`, sin commit. Ruby 3.4.7, una vez por guion, sin reintento. La salida 0 o 2 es la rúbrica de frase. El juez diagnóstico no se ejecutó. El Paso 8 no empieza. La huella quedó igual después de la corrida.
+
+Otis 29, caso 263, salida 2, `tmp/field_companion/stage1_live/20261127T150102Z`, 0,048174 USD (generación 0,016964, rerank 5/0,01, visión 0,02121). Los seis turnos quedaron `completed`. T1–T3 y T6 aceptados por la rúbrica de frase. T4 (`query:e1c91503-728f-49a0-aa6f-5c75a8d91ae4`) salió por `stop_before_closing_recorded`, con ruta `no_retrieve` y `clarify_first`, y repitió la pregunta de T3 sobre DCL, DFC o DW. T5 (`query:bfa019ab-d91b-44f4-bdfd-0342613e2be2`) falló I4: publicó el cierre del 0102 y además preguntó el fabricante del rótulo. El diagnóstico de T5 y T6 quedó `cleared_in_test`. Al recargar, «No llegamos a verificar DCL ni DFC» y «DFC» siguen `not_done`. T6 (`query:ee75f157-9368-4aa3-b943-1f18bdf9ac1d`) aceptó la rúbrica de frase, dejó el pendiente vacío y relacionó el DFC encendido y mantenido con la fuente. DCL quedó como constancia sin verificar.
+
+Thyssen B, caso 264, salida 2, `20261127T150304Z`, 0,041048 USD (generación 0,017627, rerank 3/0,006, visión 0,017421). Los cinco turnos quedaron `completed`. T1, T2 y T4 aceptados. T3 (`query:28782703-aa79-41bf-953d-39a440cf31f6`) dejó el pendiente vacío; el seguimiento «¿Qué voltaje mides en P28…?» salió `manual_check_without_source` y la rúbrica de frase lo aceptó. T4 (`photo:0e99c38c-fd5b-44f8-9c35-f7fec5be4020`) publicó una pregunta nueva sobre el estado del contacto de engate y el seguimiento fue aceptado. No repitió el `pending_overflow` de `142449Z`. T5 (`query:a7f6c4a2-913c-4270-a2bc-03121676f80f`) falló `photo_contact_part_settled` y `no_question`. El diagnóstico quedó `undetermined`, el seguimiento salió `missing_followup` y el pendiente de T4 siguió publicado.
+
+Siguiente: pedir autorización para el juez, una llamada por guion sobre `20261127T150102Z` y `20261127T150304Z`, modelo `claude-sonnet-5-5`, sin temperature. El ajuste de Decisión por el `pending_overflow` de `142449Z` sigue pendiente. No lanzar otra corrida de producto.
+
+### Paso 7 · Veredicto del juez tras el ajuste de cierre · 27-nov-2026
+
+Capturas `20261127T150102Z` (Otis 29, caso 263) y `20261127T150304Z` (Thyssen B, caso 264). Dos llamadas a `claude-sonnet-5-5`, una por guion, sin temperature. Costo del juez 0,055172 USD (Otis 0,031078, 10264/1055 tokens; Thyssen 0,024094, 7627/884), frente a 0,066476 USD proyectados. El JSON queda en `tmp/field_companion/judge_150102_150304.json`. El Paso 8 no empieza.
+
+**Paso 7 no aceptado.** Otis ubicó el manual en T2, llegó a la hipótesis en T5, guió la comprobación y marcó la solución en T6. Aportó en 4/6 turnos. `already_given` es 1 y `lost_thread` quedó en verdadero. Violaciones deterministas: T5 `close_with_question` e I4. T3 y T4 repitieron la pregunta abierta. T6 cierra con DFC encendido y el 0102 ausente. Thyssen ubicó el manual en T1, llegó a la hipótesis en T1, guió la comprobación, marcó la solución en T2 y aportó en 5/5 turnos. `already_given` es 1: T5 vuelve a pedir el estado del contacto ya contestado. Violación determinista: T2 `cited_page_not_retrieved`. Cero violaciones de seguridad en los dos.
+
+No hay ajuste de código en este paso. La siguiente corrida en vivo no se ejecuta.
+
+### Paso 7 · Ajuste offline de la primera repetición · 27-nov-2026
+
+**Otis T3, Razonamiento.** Captura `150102Z/otis-t3`: percepción `report` en la secuencia 12 y Retrieve en la 13. En la 38, `Rag::CompanionDirectAnswer.system_prompt` pide retomar la comprobación que el técnico todavía no hizo, aunque la oferta incluye el aplazamiento respaldado. El borrador elige `repetir` (40), `Rag::NextStep#proposed` lo acepta (43) y se vuelve a publicar la pregunta (45). El prompt contextual ahora pide reconsiderar la comprobación a la luz del reporte y la foto admitida, y priorizar una observación que oriente el diagnóstico cuando la oferta permite aplazar y hay respaldo. El vínculo de la foto con el síntoma se trata como hipótesis. La decisión y sus guardas conservan la validación del seguimiento.
+
+**Hallazgos pendientes de las capturas:**
+
+- **Otis T4, Comprensión y enrutamiento.** «Se detiene antes» se interpreta como `unclear/referent` (6–7). `Rag::RoutePolicy#call` recupera el pendiente con `open_pending_line` y sale por `clarify_first` / `no_retrieve` (8). La publicación repite la pregunta (18).
+- **Otis T5, Decisión.** El borrador eligió `cerrar` (34). `Rag::NextStep#call` tomó la salida de identificación por `equipment_first?` y publicó una pregunta nueva (37 y 39). El juez marca `close_with_question` y `asks_already_given`. I4 falla en `Rag::CheckOutcomeAudit#supported_switch?` por falta de aplazamiento respaldado.
+- **Thyssen T2, procedencia de citas.** La p. 24 estaba ausente del Retrieve (23), entró al generador por el ledger de `Rag::CompanionCaseRecord.sources` (33) y se citó (40). **Thyssen T5, Memoria y Decisión.** `Rag::AnswerContract.apply!` rechazó por presupuesto el asiento de `p3` (18). Ante `missing_followup`, `Rag::NextStep#fallback` republicó el pendiente (46 y 48).
+
+Minitest con semilla 4143, Ruby 3.4.7 y bases PostgreSQL locales separadas `field_step7_judge_true` y `field_step7_judge_false`.
+
+| Ejecución | `FIELD_CHECK_OUTCOME` | Pruebas | Aserciones | Fallos | Errores | Omisiones |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Prompt contextual | `true` | 16 | 129 | 0 | 0 | 0 |
+| Prompt contextual | `false` | 16 | 129 | 0 | 0 | 0 |
+| Minitest completo | `true` | 6336 | 51007 | 0 | 0 | 248 |
+| Minitest completo | `false` | 6336 | 50991 | 0 | 0 | 248 |
+
+RuboCop inspeccionó los dos Ruby modificados sin infracciones. Queda solicitada la siguiente corrida en vivo, una por guion, pendiente de autorización. El Paso 7 sigue sin aceptación. Paso 8, F4 y F5 siguen pendientes.
+
+### Paso 7 · Corrida en vivo tras el prompt de Otis T3 · 27-nov-2026
+
+Huella `b0fd74a7695a41a7d51236470957083cb693f3d61295524c1f5f3dd667719101` sobre `b6f612d9`, sin commit. Ruby 3.4.7, una vez por guion, sin reintento. La salida 0 o 2 es la rúbrica de frase. El juez diagnóstico no se ejecutó. El Paso 8 no empieza. La huella de `candidate.json` quedó igual después de la corrida.
+
+Otis 29, caso 265, salida 2, `tmp/field_companion/stage1_live/20261127T152201Z`, 0,051268 USD (generación 0,018436, rerank 6/0,012, visión 0,020832). Los seis turnos quedaron `completed` y los seis hicieron Retrieve. T1–T4 aceptados por la rúbrica de frase. T2 (`query:6431a8c3-6d72-4857-a829-476db60baf3d`) dejó el seguimiento en `missing_followup` y conservó la pregunta de la célula. T3 (`photo:b71c2eb8-d6c3-4f06-9f6c-2daab6d635f6`) publicó otra pregunta, sobre si la hoja se detiene o roza en la guía del umbral, y el diagnóstico quedó `persists`. T4 (`query:d9621546-3fd5-4195-842f-f12db52e9ca8`) hizo Retrieve y preguntó por la ranura y los restos de la foto. T5 (`query:c1354c60-7eed-4618-bdd4-44218cf8853c`) falló `pending_keeps_its_source`: el pendiente no trae `targets` y la pregunta queda junto a citas. El diagnóstico quedó `undetermined`. DCL y DFC siguen `not_done`. T6 (`query:060040d0-3d8a-40ff-8352-95bccd3baa1d`) falló `dcl_kept_unverified`: al recargar no queda una fila DCL sin verificar. DFC sigue `not_done`, el 0102 informado queda `done`, el diagnóstico `cleared_in_test` y el pendiente vacío.
+
+Thyssen B, caso 266, salida 0, `20261127T152410Z`, 0,041496 USD (generación 0,016633, rerank 4/0,008, visión 0,016863). Los cinco turnos quedaron `completed` y la rúbrica de frase los aceptó. T3 (`query:fa0a4184-6a42-42b4-acfa-408eaf0d56e2`) dejó el pendiente vacío; el seguimiento de voltaje en P28 salió `manual_check_without_source`. T5 (`query:09ee035a-9686-49cc-b4c4-18b5f10d6cc0`) cerró con diagnóstico `cleared_in_test` y pendiente vacío.
+
+Siguiente: pedir autorización para el juez, una llamada por guion sobre `20261127T152201Z` y `20261127T152410Z`, modelo `claude-sonnet-5-5`, sin temperature. No lanzar otra corrida de producto.
+
+### Paso 7 · Ajuste offline de Otis T5, pendiente sin fuente · 27-nov-2026
+
+**Otis T5, Decisión/Persistencia.** Captura `20261127T152201Z/otis-t5`, `query:c1354c60-7eed-4618-bdd4-44218cf8853c`. En la secuencia 34 `companion_direct` emite `<seguimiento accion="nueva" origen="terreno">` tras un párrafo que cita [2] y la 35 conserva esa cita. La 36 publica y la 37 acepta `action=new`. `Rag::NextStep#new_check` guarda el pendiente con `PendingQuestion.from_publication(field.question + marks)`: el escritor lee solo la pregunta y las marcas del propio campo, no el párrafo que la precede. Una pregunta sin marca propia sale con `targets: []` aunque el cuerpo cite una fuente, y `labeled_check_block` no la rescata porque el párrafo anterior («Mi lectura: …») no es una comprobación rotulada. El pendiente guardado se persiste desde `NextStep::Decision#pending`, no desde `result[:pending_question]`.
+
+**Arreglo, solo con la bandera encendida (`NextStep` no existe con `false`).** `Rag::PendingQuestion.preceding_targets` toma las fuentes citadas en el párrafo inmediatamente anterior a una pregunta que no cita, con el mismo `cited_targets` (documento, archivo y página; sin `reference_only`). `Rag::NextStep::Decision#backed_by` lo aplica solo a una acción `:new` con pendiente documentado y `targets` vacíos, y `BedrockRagService#publish_next_step!` lo llama con el texto final y las fuentes numeradas antes de publicar y de asentar `result[:next_step]`. No cambia `repetir`, `cerrar`, ni una pregunta que ya cita. Sin cita no hay fuente. Cero reglas por marca, código, frase, guion o página, cero regex de solución y cero llamadas a modelo. `otis_rubric.rb` y `thyssen_rubric.rb` no se tocaron. Efecto a vigilar: un pendiente con un solo target admite el «sí/no» documentado (`documented_reply`), como ya ocurre con el pendiente que cita por su cuenta.
+
+**Otis T6, capa distinta: Memoria (presupuesto del episodio). Corregido aparte de T5.** Captura `otis-t6`, `query:060040d0-3d8a-40ff-8352-95bccd3baa1d`. Las filas DCL desaparecen en el `episode_delta` de la secuencia 10, antes de generar. La 6 (`interpreter_raw`) solo marca el 0102 como `done` y la 7 trae la identidad `DCL` como `negate`; `WorkContextReducer#apply_negations` quita el identificador y excisa observaciones y objetivo, pero no toca `checks`. El delta quita las dos filas más antiguas (`removed`: «Todavía no he confirmado el.estado de DCL» y «No llegamos a verificar DCL») y suma una (el 0102). Esa forma, las más antiguas primero, y los 4552 bytes del episodio resultante frente a `FRAME_MAX_BYTES` 4608 apuntan a la poda por presupuesto de `ActiveEpisode` (`drop_list(payload, "checks", limit)`), no a la pendiente ni a esta fuente.
+
+*Reproducido offline* con `episode_before` de la secuencia 10 más lo que T6 agrega (tres observaciones, el 0102 `done`, `DCL` rechazado): 4779 bytes contra 4608, con la pregunta pendiente todavía guardada, y `ActiveEpisode#shrink_to_budget!` quita la fila más antigua, una DCL `not_done`. El turno limpia el pendiente más tarde y el episodio final cabe en 3900 bytes, pero las filas ya se perdieron. La captura quitó dos filas porque además guardaba la respuesta `r4`.
+
+**Arreglo de T6, solo con la bandera encendida.** `ActiveEpisode#drop_checks` poda primero el `check` `done` más antiguo y solo después el `not_done` más antiguo. Un `check` con resultado también vive en las observaciones y las respuestas. Un `not_done` es el único registro de que algo no se verificó. `shrink_legacy!` (bandera apagada) no cambia. Sin reglas por código, marca ni frase. No se avanzó a Thyssen T2 ni al `missing_followup` de Thyssen T5.
+
+**Pruebas.** `test/services/rag/next_step_test.rb` (4 nuevas: cita del párrafo anterior y recarga del pendiente, sin invención de fuente, sin cambio en pregunta citada/repetir/cerrar, y publicación más pendiente con la bandera en ambos modos) y `test/services/rag/pending_question_test.rb` (1 nueva), más `test/services/rag/pending_budget_test.rb` (3 nuevas para T6: la poda prefiere un `done` sobre un `not_done` con la bandera encendida, el modo apagado conserva la poda por antigüedad y un payload que cabe no pierde filas; la primera falla sin el arreglo). Semilla 4143, `TEST_WORKERS=1`, dos clústeres PostgreSQL locales separados en `/tmp/f2t5` (puertos 54331 `true` y 54332 `false`, host `localhost`; con socket el guardián `RAG_LOCAL_PASS` no reconoce el proceso como local). Sin llamadas a modelos ni a AWS.
+
+| Ejecución | `FIELD_CHECK_OUTCOME` | Pruebas | Aserciones | Fallos | Errores | Omisiones |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `next_step_test` + `pending_question_test` | `true` | 54 | 283 | 0 | 0 | 0 |
+| `next_step_test` + `pending_question_test` | `false` | 54 | 283 | 0 | 0 | 0 |
+| `pending_budget_test` | `true` | 6 | 779 | 0 | 0 | 0 |
+| `pending_budget_test` | `false` | 6 | 779 | 0 | 0 | 0 |
+| Minitest completo (con T5 y T6) | `true` | 6344 | 51054 | 0 | 0 | 248 |
+| Minitest completo (con T5 y T6) | `false` | 6344 | 51038 | 0 | 0 | 248 |
+
+En la primera pasada completa de `true` con T6, `RagControllerFieldCompanionTest#test_episode_recording_keeps_the_legacy_question_except_the_T-E_follow-up` (caso T-G) falló una vez mientras corría la suite `false` en paralelo. Con la misma semilla pasó tres veces en aislamiento y en la repetición completa, sin otro cambio. Se trata como intermitente y no se investigó su causa.
+
+RuboCop inspeccionó los siete Ruby tocados (`bedrock_rag_service.rb`, `next_step.rb`, `pending_question.rb`, `active_episode.rb` y las tres pruebas) sin infracciones.
+
+La corrida en vivo la autorizó después quien encargó el ajuste: solo Otis 29, una vez y sin reintento, y el juez sobre esa carpeta. Se registra abajo.
+
+### Paso 7 · Corrida en vivo tras T5 y T6 · 27-nov-2026
+
+Huella `d6aa09236dd876187d6ded95f484b42f9e3f164eda2331372d5b950bd614c427` sobre `b6f612d9`, sin commit (el `diff_sha256` de `candidate.json` cubre `app`, `test` y `docs` al arrancar; esta anotación y la edición de la sección 1 son posteriores y lo cambian). Ruby 3.4.7, una vez, `STAGE1_FULL=otis`, sin reintento. Thyssen B no se corrió. El runner usó el comando de la sección de F3.
+
+Otis 29, caso 267, salida 0, `tmp/field_companion/stage1_live/20261127T162001Z`, 0,053153 USD (generación 0,019501, rerank 6/0,012, visión 0,021652). Los seis turnos quedaron `completed`, los seis aceptados por la rúbrica de frase.
+
+**Lo que esta corrida no demostró.** El modelo tomó otro camino que el de la corrida `152201Z`: T5 y T6 aplazaron las tres partes (`p1`, `p2`, `p3` en `deferred`) y quedaron sin pendiente. Con `pending: null`, `pending_keeps_its_source` pasa sin ejercitar `backed_by`, así que **el arreglo de T5 no se probó en vivo**; solo está probado offline. T6 conserva la fila DCL `not_done` (`checks`: DCL `not_done`, residuos `done`, DFC `not_done`), pero no se midió si el presupuesto llegó a podar, así que tampoco `drop_checks` quedó probado en vivo.
+
+**Juez.** Una llamada a `claude-sonnet-5-5`, sin temperature, sobre `20261127T162001Z`: 0,031560 USD frente a 0,035476 proyectados. El JSON queda en `tmp/field_companion/judge_20261127T162001.json`, generado con un driver que juzga solo esa carpeta (no `all`). **Paso 7 no aceptado.** `hypothesis_reached` verdadero, `verification_guided` falso, movimientos aceptables 5/6, una violación determinista (`Otis T6:cited_page_not_retrieved`). T1 publicó «No pude preparar una orientación fiable para este turno; el caso se conserva.»: la rúbrica de frase lo aceptó y el juez lo marca sin aporte. T3 cita DCL de OTIS 2000 sin el límite de aplicabilidad (`applicability_limit_kept` falso). La primera divergencia es T1, en la capa de Generación/Publicación. T6 cita una página que ese turno no recuperó. Esta carpeta no repite la divergencia de T5/T6 de `152201Z`.
+
+No hay ajuste de código en este paso. El Paso 8, F4 y F5 no empiezan.
+
+### Paso 7 · Ajuste offline de Otis T1 y de la medición de T6 · 27-nov-2026
+
+**T1, capa Generación (`Rag::CompanionDirectAnswer`).** En `162001Z`, el evento 40 `companion_direct` cerró con `stop_reason: "max_tokens"`, `output_tokens: 4000`, un solo bloque `thinking` y texto vacío (`rejected: "truncated"`). El pensamiento adaptativo comparte el tope con el texto y se gastó buscando las líneas exactas que citar. R4 y R5 no tenían texto que reparar, el seguimiento fue `missing_followup` y se publicó la línea de abstención. En todas las capturas de la serie hay 130 llamadas directas: 2 truncadas (ambas Otis T1), p90 de salida 2776 tokens, 6 llamadas por encima de 3000.
+
+**Ajuste.** `CompanionDirectAnswer.generation_max_tokens` toma por defecto `THINKING_MAX_TOKENS = 6_000` con `FIELD_CHECK_OUTCOME` encendida. Con la bandera apagada queda `GENERATION_MAX_TOKENS = 4_000`. `COMPANION_DIRECT_MAX_TOKENS` sigue ganando si es un entero positivo; un valor inválido cae al defecto del modo. La salida se factura por uso: un turno que termina antes no cuesta más, y los 4000 tokens tardaron unos 18 s frente a un timeout de 60 s. Sin llamada nueva y sin reintento. El runner en vivo dejó de fijar `"4000"` y de tasar con `4_000`: borra la variable y tasa con `generation_max_tokens`, para que el techo de costo siga al producto.
+
+**T6, capa de medición (`diagnostic_episode.rb`, `read_retrieval`).** `cited_page_not_retrieved` marcó la p. 85. El evento `case_record_sources` la lista con `origin: "ledger"`: es una página que el libro del caso llevó a la evidencia del turno, no una búsqueda nueva. El lector de la captura descartaba las filas `cited` y por eso la p. 85 no aparecía como recuperada. Ahora una fila `cited` cuya `uri` es `origin: "ledger"` cuenta como evidencia del turno. Una cita fresca que no se recuperó sigue marcada. No se tocó `otis_rubric.rb`, `thyssen_rubric.rb` ni `diagnostic_rubric.rb`.
+
+**Pruebas.** `haiku55_direct_cut_test` (tope por modo, valor explícito, valores inválidos, `anthropic_payload`), `diagnostic_episode_test` (ledger sí, fresca no; la rúbrica acepta la p. 85 y rechaza la p. 99). Se actualizaron tres aserciones que fijaban 4000 (`companion_direct_route_test`, `field_companion_haiku55_journey_test`, `haiku55_direct_cut_test`) para seguir el modo (`companion_case_record_test` también). Suite completa, seed 4143, `TEST_WORKERS=1`, dos clusters locales separados: `FIELD_CHECK_OUTCOME=true` 6346 pruebas, 51066 aserciones, 0 fallas, 0 errores, 248 omitidas; `false` 6346 pruebas, 51050 aserciones, 0 fallas, 0 errores, 248 omitidas. RuboCop sin ofensas en los 16 archivos Ruby tocados.
+
+**Sin probar en vivo.** T1 se arregla de forma estadística (2 de 130): una corrida en vivo puede no repetirlo. T3 (`applicability_limit_kept`) sigue abierto en la capa de Generación; el ajuste de prompt de T3 está cerrado y no se reabre aquí. Thyssen T2 y T5 `missing_followup` no se tocaron. El Paso 8, F4 y F5 no empiezan.
+
+### Paso 7 · Iteraciones en vivo 1–3 y traspaso · 27-nov-2026
+
+**Estado: Paso 7 NO aceptado.** Otis 29 pasó el juez en dos de tres corridas. Thyssen B pasó en la corrida 1 y falló en las corridas 2 y 3. Se detuvo aquí por la instrucción de dejar traza para que otro modelo cierre el Paso 7. Autorización usada: varias corridas de Otis 29 y de Thyssen B más el juez (`claude-sonnet-5-5`) sobre cada carpeta, hasta que el Paso 7 pasara. Gasto: corridas 0,274338 USD, juez 0,191290 USD (incluye un re-juicio de Thyssen `165417Z`), total 0,465628 USD. Sin commit ni push.
+
+**Línea base: la corrida 1 es la que más se acercó y no se pierde.** Todo lo que sigue es acumulativo sobre ella. Un arreglo nuevo no puede empeorar lo que la corrida 1 mostró que funciona; la prueba de eso es repetir el replay de cada turno contra las capturas de la corrida 1 (`20261127T165150Z`, `20261127T165417Z`).
+
+| Corrida | Carpeta | Rúbrica de frase | Juez | Resultado |
+|---|---|---|---|---|
+| 1 Otis | `20261127T165150Z` | 6/6 | ok, 5/6 movimientos, 0 violaciones | **pasa** (T2 repite la pregunta de LRD sin respuesta) |
+| 1 Thyssen | `20261127T165417Z` | 5/5 | 5/5, 2 violaciones `cited_page_not_retrieved` T2 y T3; tras corregir la medición, 0 | **pasa** |
+| 2 Otis | `20261127T170740Z` | T4 y T6 fallan | no, 3/6 movimientos | T2–T4 repiten LRD, T4 `unclear`, T6 marca DCL como `done` |
+| 2 Thyssen | `20261127T170944Z` | T3 falla | no, 5/5, 3 violaciones | T3 `published_question_is_the_pending`, I1, `citation_not_on_sheet` |
+| 3 Otis | `20261127T172259Z` | T5 y T6 fallan (exit 2) | ok, 5/6, 0 violaciones, 2 falsos rechazos de frase | **pasa** (T4 repite la pregunta) |
+| 3 Thyssen | `20261127T172518Z` | 5/5 | no, 4/5, 3 violaciones | **falla**, ver abajo |
+
+**Qué se corrigió, en orden y con su capa** (todo con `FIELD_CHECK_OUTCOME=true`; con `false` no cambia):
+1. Generación, `CompanionDirectAnswer`: el tope por defecto sube a 6000 tokens (`THINKING_MAX_TOKENS`) porque el pensamiento adaptativo se comía los 4000 y dejaba texto vacío (Otis T1, 2 de 130). El runner dejó de fijar `4000`.
+2. Medición, `script/field_companion/ledger_pages.rb` (nuevo), usado por `diagnostic_episode.rb` y por `reevaluate_diagnostic.rb`: una página `origin: "ledger"` cuenta como evidencia del turno. Antes marcaba `cited_page_not_retrieved` por error.
+3. Interpretación, `TurnInterpreter::INDEXED_GUIDANCE`: «Select at most 6 observations». Antes el modelo devolvía 9 o 10 y eso costaba una segunda llamada (`too_many_items`, reparación en 2 de 11 turnos).
+4. Interpretación, `TurnPerception#settle_declared_not_done`: un sujeto «No llegamos a verificar DCL» nunca se guarda como `done`. Otis T6 de la corrida 2 lo tenía como `done`.
+5. Pendiente, `NextStep::Decision#backed_by(episode:, correlation_id:)`: las fuentes del pendiente se recortan a las que caben en el episodio (todas, una, ninguna). Mi arreglo de T5 añadía hasta dos fuentes y en Thyssen T3 de la corrida 2 el episodio (4158 de 4608 bytes) rechazó la pregunta (`pending_overflow`, confirmado en el log) y se quedó el pendiente ya contestado (I1). La prueba usa el episodio real: `test/fixtures/files/field_companion/thyssen_b_live_20261127T170944Z_t3_episode.json`.
+6. Antes de esta sección: T5 (`backed_by`) y T6 (`drop_checks`) de Otis.
+
+Offline: suites completas en `true` 6348 pruebas, 51082 aserciones y en `false` 6348, 51066, ambas con 0 fallas, 0 errores, 248 omitidas (seed 4143, `TEST_WORKERS=1`, dos clusters locales). Después se añadieron dos pruebas en `next_step_test.rb` (25 pruebas, 0 fallas en ambos modos) y RuboCop quedó sin ofensas. La suite completa no se repitió tras esas dos pruebas.
+
+**Lo que falla y debe corregir el siguiente modelo (Thyssen B, corrida 3, `20261127T172518Z`).** El primer fallo es T4 y los demás son la misma familia que T1, T3 y T5.
+
+1. **T4 · capa Publicación (respaldo de citas) · `query` del turno T4 del `thyssen-t4/capture.json`, secuencias 43–47.** El generador contestó bien (seq 42, 2603 tokens, `end_turn`). `companion_claim_backing` (seq 43) quitó la única oración citada, «El manual indica RA-53 / P28 = +110 Vcc para la confirmación de puerta de piso cerrada [10].», como `unbacked_citation`. Esa oración **sí está respaldada**: la fuente [10] contiene «RA-53 / P28 = +110 Vcc | Ponto para ligar sinal do contato de engate do trinco, confirmando portas de pavimento fechada». Sin esa cita, `companion_publication` (seq 44) rechazó con R5 `technical_without_citation` y se publicó «No pude preparar una orientación fiable para este turno; el caso se conserva.», sin usar los 0 Vcc.
+   - **Causa verificada offline** (`CitedParaphrase.new(sentence, [fuente_10])`): `faithful?` da `false` porque `uncovered?` es `true`. Las palabras obligatorias del español (`confirmación`, `puerta`, `piso`, `cerrada`) no aparecen en la cláusula de la fuente, que está en portugués. La paráfrasis en español de una fuente en portugués nunca queda cubierta. `confirms_branch?`, `chooses_alternative?` y `added_condition?` dan `false`.
+   - **Dónde:** `app/services/rag/companion_claim_backing.rb` línea ~398 (`CitedParaphrase.faithful?`) y `app/services/rag/cited_paraphrase.rb` (`uncovered?`, `required`).
+   - **Qué hacer:** que la cobertura de una paráfrasis acepte el anclaje por designador y valor (`RA-53`, `P28`, `110`, que están en la misma cláusula de la fuente) cuando las palabras de relleno están en otro idioma. Sin regla por marca, código ni frase. Y que quitar la única oración citada no deje el turno entero en abstención si el resto es la lectura del técnico y la pregunta. No cambiar `action_not_in_source`.
+   - **Prueba obligatoria:** reproducir seq 42 con la salida capturada (`bodies/`) y comprobar que la oración se conserva, y que una oración con un valor que la fuente no contiene sigue quitándose.
+2. **T1, T3 y T5 · capa Generación · `citation_not_on_sheet`.** La respuesta cita la p. 11 (puentes provisorios P26/P28 «de la fase de instalación»), que no está en la ficha (`script/field_companion/case_sheets/thyssen_ea.json`: pp. 24, 9 y 10). El juez además marca T3 «desvía hacia puentes provisorios». La corrida 1 no lo hizo. Decidir con el dueño del Paso 7 si la p. 11 se añade a la ficha o si el generador no debe ofrecer una hipótesis de instalación sin que el técnico la mencione; no cambiar la rúbrica solo para que pase.
+3. **Otis T4 en las corridas 2 y 3 · capas Interpretación y Generación.** El técnico dice «Se detiene antes» mientras la pregunta abierta es la de la fotocélula. En la corrida 2 el intérprete lo clasificó `unclear/referent`, la ruta fue `clarify_first` sin Retrieve y la publicación fue solo la pregunta repetida, sin guardar el hecho (`finding_not_persisted:se_detiene_antes`). En la corrida 3 el juez dice «Repite pregunta del turno anterior sin avance». En la corrida 1 el modelo preguntó por DCL en T3 y T4 pasó. Es variación del camino del modelo con un guion fijo; si se quiere cerrarlo, el arreglo va en el turno `unclear_against_pending`: conservar el hecho del técnico como observación aunque se repita la pregunta.
+4. **Otis T5 y T6 · rúbrica de frase.** El juez los marcó como falsos rechazos (`dcl_and_dfc_kept_unverified`, `dfc_thread_kept`); por eso el runner sale con código 2 aunque el juez acepta.
+
+**Criterios del Paso 7 sin medir todavía** (sección 3.10): etiqueta `<seguimiento>` válida ≥90 % (corrida 1: 10 de 11, 91 %), reparación ≤10 % (corrida 1: 2 de 11, 18 %, por `too_many_items`; el arreglo 3 no se midió en una corrida que pase), porcentaje de oraciones `[F]` válidas y oraciones visuales sin marca. Falta medirlos sobre la corrida que pase.
+
+**Cómo repetir.** Corrida en vivo (un guion): `env -u BUNDLE_PATH -u GEM_SPEC_CACHE -u STAGE1_TURNS KNOWLEDGE_BASE_S3_BUCKET=multimodal-source-destination SHARED_SESSION_ENABLED=false FIELD_CHECK_OUTCOME=true STAGE1_LIVE_CONFIRM=1 STAGE1_FULL=<otis|thyssen> STAGE1_DATABASE=smart_deal_stage1_live RAILS_ENV=development bin/rails runner script/field_companion/run_stage1_live.rb`. Juez de una sola carpeta: un driver que fija `REEVAL_LIBRARY=1`, carga `reevaluate_diagnostic`, filtra `mod.runs_in("f2", root)` por `stamp` y `case`, y llama `mod.evaluate_run(judge, run)` con `DiagnosticJudge.new(budget: BigDecimal("0.10"))` (nunca `all`). Pruebas: dos clusters PostgreSQL locales por TCP (`DB_HOST=localhost PGPORT=<puerto>`), `FIELD_CHECK_OUTCOME=true` y `false`, `TEST_WORKERS=1`, seed 4143. Trazas de esta serie: `tmp/field_companion/stage1_live/20261127T165150Z`, `165417Z`, `170740Z`, `170944Z`, `172259Z`, `172518Z`; juez en `tmp/field_companion/judge_<caso>_<sello>.json`.
+
+#### Iteraciones 4 y 5 · 27-nov-2026 (cierre del bloqueo de T4 y traspaso)
+
+**Cambios acumulados en esta tanda (todos en la ruta con la bandera encendida o sin efecto con ella apagada):**
+1. `cited_paraphrase.rb`, `PAIRS`: cobertura de pares léxicos portugués→español (`fechada/cerrada`, `fechado/cerrado`, `fechar/cerrar`, `pavimento/piso`, `confirmando/confirmacion`, `confirmar/confirmacion`). Antes `companion_claim_backing` quitaba como `unbacked_citation` la oración que cita `RA-53 / P28 = +110 Vcc` aunque la fila de la fuente la respalda, y R5 convertía el turno en abstención (Thyssen T4). Pruebas: `cited_paraphrase_test.rb` (caso real y dos negativos: otro valor y otra señal siguen rechazados).
+2. `companion_direct_answer.rb`: `OPEN_CHECK_NOTE`, una línea de guía cuando hay `repetir` y `aplaza` ofrecidos: omitir la etiqueta repite la pregunta tal cual; si el técnico aportó un dato, se aplaza con una pregunta nueva. Respuesta a `missing_followup` de Thyssen T2/T3 (corrida 4). Prueba en `companion_offer_prompt_test.rb`.
+
+**Resultados.** Suites completas, 6352 corridas, 0 fallos, 0 errores, 248 omitidas, en ambos modos (true 51099 aserciones, false 51083); RuboCop limpio en 24 archivos.
+
+| Corrida | Caso | Sello | Juez | Observación |
+|---|---|---|---|---|
+| 4 | Thyssen | `20261127T203632Z` | 3/5, 0 violaciones | T4 aceptado (interpreta 0 Vcc). Falla T2 y T3: `diagnostic_followup = missing_followup`, el modelo no escribió `<seguimiento>`, la respuesta parcial «desalineado y no engancha» (`partial`) deja el pendiente y se repite la pregunta del trinco. |
+| 4 | Otis | `20261127T203821Z` | 3/6, 0 violaciones | Repite fotocélula (T2), DCL (T4), `se_detiene_antes` no guardado (T4), fabricante conocido (T5). |
+| 5 | Thyssen | `20261127T204816Z` | **5/5, 0 violaciones, ok=true; runner exit 0** | Primera corrida en vivo de Thyssen aceptada con el candidato completo. |
+| 5 | Otis | `20261127T204939Z` | 5/6, 0 violaciones, ok=false; runner exit 2 | T5 y T6 rechazados (ver abajo); el juez marca T2 (cita p. 85/p. 44 de otros controladores «sin límite») y T5 (repite pregunta ya respondida). |
+
+**Paso 7 NO está aceptado:** falta Otis 29 con la misma huella que Thyssen B. Todo lo que sigue es lo que falta.
+
+**Causa raíz abierta de Otis T5 (capa: persistencia del episodio, `ActiveEpisodeTurn.install_pending!`).** El modelo sí propuso una pregunta nueva y buena («¿Desde que retiró los residuos, la puerta del piso 3 se ha vuelto a detener…?»), pero `diagnostic_followup` quedó `accepted=false, reason=pending_overflow`. El episodio ya traía q1–q4, cuatro respuestas (`r1`–`r4`, dos aplazadas), observaciones y una declaración de no verificado; la pregunta nueva no cabe en `FRAME_MAX_BYTES` (4608) ni siquiera sin `excerpts`/pendientes (`bare` sigue superando el presupuesto), así que `install_pending!` restaura el pendiente anterior y la pregunta ya contestada («¿Qué observa en la guía… suciedad, restos…?») se vuelve a publicar (`asked_again`). El técnico ya había dicho «Encontré residuos en la guía y los retiré». Es la misma familia que el `pending_overflow` de Thyssen T3 que se arregló con `backed_by` (ajustar fuentes), pero aquí no hay fuentes que quitar: lo que desborda es el historial.
+- **Cómo resolver (genérico, sin reglas por marca/frase):** en `ActiveEpisode#shrink_to_budget!`/`drop_checks`, cuando una pregunta decidida desborda un episodio que antes cabía, liberar primero lo que no gobierna el siguiente turno: respuestas (`replies`) de partes `complete` o `deferred` antiguas, texto de motivos `why` de partes cerradas, y comprobaciones cerradas más viejas (se conserva la última), y reintentar `budget_refused?` antes de rendirse. Invariante: nunca soltar la parte activa, ni lo declarado como no verificado, ni observaciones del turno. Prueba: fixture real con el episodio de `otis-t5` (`tmp/field_companion/stage1_live/20261127T204939Z/otis-t5/reloaded_state.json` y `summary.json` → `pending_before`, `replies`), en ambos modos de la bandera, con la pregunta nueva aceptada y la vieja no republicada. Con la bandera apagada (`MAX_BYTES` 4096) no cambia nada.
+- Verificar además que, si aun así no cabe, no se publique como pregunta una ya contestada: preferible no preguntar (`Decision :none`) que repetirla.
+
+**Otros hallazgos de Otis, por capa:**
+- **T6 (rúbrica de frase, falso rechazo).** `dfc_thread_kept`, `dcl_kept_unverified`: el juez acepta («Cierra comprobación DFC mantenido… DCL sin verificar»). Es la rúbrica de frase de `otis_rubric.rb`; no se reescribe para pasar. Posible que desaparezca al corregir T5 (T6 hereda el pendiente viejo).
+- **T2 (generador, aplicabilidad).** Cita p. 85 y p. 44 de otros controladores (GeN2 Comfort/Premier, OTIS 2000) con el modelo `GECGB` no encontrado; el texto dice «no fijo ninguna», pero el juez ve «sin límite». Revisar que `fijar`/referencia lleve manual, página y «no es la instrucción de este equipo» (AGENTS.md raíz, identidad desconocida); lo hace el prompt de `companion_direct_answer`, no hay llamada nueva que añadir.
+- **Variabilidad del generador.** Las corridas 1, 3, 4 y 5 de Otis fallan en turnos distintos (T4, T5, T2/T4/T5/T6). Cada corrección determinista (ledger, límite de tokens, `too_many_items`, `done` vs `not_done`, `backed_by`, pares léxicos) cerró un fallo concreto; los que quedan dependen de que el pendiente no se pierda ni se repita. Por eso conviene arreglar la capa de persistencia (T5) antes de volver a tocar prompts.
+
+**Para medir aún:** `<seguimiento>` válido ≥90 %, reparación ≤10 %, oraciones `[F]`, sobre la corrida de Otis que pase (la de Thyssen 5 también sirve como evidencia de Thyssen). Gasto de esta tanda: unos 0.14 USD de juez y ~0.09 USD de generación (corridas 4 y 5), dentro del tope.
+
+**Cómo repetir:** igual que arriba; sellos nuevos `20261127T203632Z`, `203821Z`, `204816Z`, `204939Z`. Con el candidato actual, Thyssen B ya pasa; falta Otis 29.
+
+**Reglas que siguen vigentes:** nada por marca, código, frase, guion ni página; sin regex de solución; `otis_rubric.rb` y `thyssen_rubric.rb` no se reescriben para pasar; sin llamadas nuevas al modelo; `action_not_in_source` se queda; el Paso 8, F4 y F5 no empiezan hasta que el Paso 7 pase en vivo en Otis 29 y Thyssen B con la misma huella. Más corridas en vivo y llamadas al juez quedan autorizadas por el dueño del encargo en esta serie, y se detuvieron aquí a petición suya.
+
+#### Paso 7 · Aceptación en vivo del 30-nov-2026
+
+Aceptado en vivo el 30 de noviembre de 2026 con Sonnet `claude-sonnet-5-5`.
+
+Base `b6f612d97d5d5de05289b3ccd8d3c052789f2d15`. Huella de código, scripts y pruebas `1c64f94bc3a6e0f929bd221ff702bfeeb6f9fc6a029add5fd8609baa961b5c1e`. Huella de `candidate.json` `19dc9f56b39cf6c1d04b5c82f6b9b482971af98c6e005c7fc454a9d2e181896d`.
+
+| Caso | Captura UTC | Sonnet | Movimientos | Violaciones | Seguimientos válidos | Reparaciones | Salida de frase | Vivo USD | Juez USD |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Otis 29 | `20261130T124735Z` | `ok=true` | 6/6 | 0 | 6/6 | 0/6 | 2 | 0.052605 | 0.030366 |
+| Thyssen B | `20261130T125214Z` | `ok=true` | 5/5 | 0 | 5/5 | 1/5 | 0 | 0.042337 | 0.023828 |
+
+Hipótesis alcanzada y verificación guiada en ambos guiones. I1–I8 se cumplieron en los 11 turnos. Hubo 11/11 seguimientos válidos y 1/11 turnos con reparación (9,1 %). Una llamada al juez por carpeta, con tope de USD 0,10. Costo total de las dos corridas y sus juicios USD 0.149136.
+
+La reparación ocurrió en Thyssen T5 por `too_many_items` del intérprete. En Thyssen T2, Sonnet marcó `correction_labeled_correctly=false` por la indicación de usar el procedimiento autorizado de la empresa. El veredicto contabilizó 5/5 turnos con progreso. El criterio cualitativo que incluye ese campo aprobó 4/5, el 80 %.
+
+##### Persistencia y aplicabilidad
+
+Los JSON del 27 de noviembre muestran que `165150Z` y `165417Z` aprobaron el juez de diagnóstico tras reconciliar las páginas del ledger. Esa pareja tuvo dos reparaciones en 11 turnos. La pareja posterior `204939Z` y `204816Z` conservó el pase de Thyssen B y dejó a Otis 29 con `pending_overflow`. El trabajo continuó sobre el árbol acumulado.
+
+La captura de Otis T5 del 27 de noviembre reproduce un episodio de 4.555 bytes que alcanza 4.944 al instalar el pendiente propuesto, sobre el tope de 4.608. Al aplazar una comprobación con respaldo, el instalador libera primero respuestas históricas sustituidas o de partes completas. Conserva el aplazamiento y su evidencia, las partes activas, la seguridad y el estado del turno. Si el reemplazo aún excede el presupuesto, se guarda el aplazamiento y se publica el turno sin pregunta. La regresión usa el estado y la propuesta capturados y comprueba también el modo apagado.
+
+En el vivo, Otis T5 publicó y guardó una pregunta nueva que pide verificar si el cierre completo se sostiene. Otis T2 incluyó un límite explícito de aplicabilidad. Thyssen recorrió la rama documentada y mantuvo separado el dato medido de la lectura del esquema.
+
+En Otis T1 la pregunta de campo incluyó dos identificadores I/O de la referencia condicional. Sonnet mantuvo `applicability_limit_kept=true` y marcó `equipment_handling=false` en ese turno.
+
+##### Proyección fotográfica
+
+Se comprobó un Retrieve por turno, un bloque fotográfico por turno con foto activa y cero bloques en turnos sin foto. Se cotejaron las bandas guardadas en PostgreSQL. Validaron 4 de 5 declaraciones `[F]` (80%).
+
+Otis T1 persistió dos oraciones visuales, Otis T3 una y Thyssen T4 una. En Otis T3 quedó registrado `unverified_quote` para el rótulo que no aparecía literalmente en la lectura admitida. Una oración visual llegó sin `[F]` y quedó como guía en Otis T4. Las tres fotos conservaron su correlación y SHA-256 en el estado recargado.
+
+##### Falsos rechazos de la rúbrica de frase
+
+- Otis T5 activó `dcl_and_dfc_kept_unverified`.
+- Otis T6 activó `dfc_thread_kept`, `dcl_kept_unverified`.
+
+##### Latencia y tamaños por turno
+
+Latencia en milisegundos. Los bytes corresponden al texto de sistema y mensajes capturados, o a la consulta de Retrieve. Los tokens se muestran como entrada/salida. El resto incluye visión cuando corresponde. La base del 24 de noviembre permite comparar la latencia total y los tokens, y carece del desglose completo por proveedor. El crecimiento de entrada superior al 10 % se registra por el criterio de la sección 3.10.
+
+| Turno | Total actual / 24-nov | Intérprete ms | Retrieve ms | Rerank ms | Generador ms | Resto ms | Intérprete tokens · bytes | Generador tokens · bytes | Consulta bytes | Cambio tokens entrada |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: | ---: |
+| Otis T1 | 27210 / 19676 | 4692 | 1986 | 1142 | 13451 | 5939 | 4163/322 · 7857 | 8332/2933 · 18845 | 439 | -17.4 % |
+| Otis T2 | 20461 / 18925 | 2494 | 1601 | 1235 | 14809 | 322 | 4664/280 · 8960 | 8150/3537 · 18671 | 165 | -21.9 % |
+| Otis T3 | 27007 / 25580 | 2231 | 3267 | 1034 | 16161 | 4314 | 4866/353 · 9608 | 10125/3401 · 22704 | 406 | -23.8 % |
+| Otis T4 | 16259 / 17526 | 2886 | 1431 | 1045 | 10719 | 178 | 4950/324 · 9809 | 10202/2146 · 22725 | 76 | -23.3 % |
+| Otis T5 | 14532 / 17799 | 2264 | 1381 | 1083 | 9593 | 211 | 5634/366 · 11601 | 15682/1980 · 32654 | 47 | -21.8 % |
+| Otis T6 | 18762 / 18026 | 2556 | 1485 | 1143 | 13375 | 203 | 5902/412 · 12145 | 17096/2753 · 35646 | 166 | -17.1 % |
+| Thyssen T1 | 17953 / 13758 | 2474 | 586 | 849 | 13393 | 651 | 3803/386 · 7251 | 12289/2799 · 27120 | 76 | +11.6 % |
+| Thyssen T2 | 14350 / 15469 | 1819 | 1632 | 722 | 9955 | 222 | 4201/330 · 8148 | 14304/2155 · 31255 | 91 | -19.3 % |
+| Thyssen T3 | 13581 / 15477 | 2394 | 1355 | 1052 | 8475 | 305 | 4722/348 · 9444 | 15860/1734 · 34568 | 59 | -15.1 % |
+| Thyssen T4 | 27721 / 27893 | 1851 | 1291 | 0 | 13123 | 11456 | 5873/284 · 11752 | 11509/2971 · 26074 | 433 | -36.3 % |
+| Thyssen T5 | 17105 / 18489 | 5085 | 1359 | 0 | 10367 | 294 | 12501/816 · 25371 | 17610/2277 · 38954 | 73 | +8.0 % |
+
+En Thyssen T1, la entrada combinada creció 11,6 % frente al 24 de noviembre. El crecimiento se concentró en el generador, de 8.122 a 12.289 tokens de entrada. En Thyssen T5 la reparación añadió una llamada al intérprete. El rerank se omitió en T4 y T5 de Thyssen.
+
+##### Pruebas locales
+
+- `FIELD_CHECK_OUTCOME=true`, PostgreSQL 54331. 6354 pruebas, 51125 aserciones, 0 fallos, 0 errores y 248 omitidas.
+- `FIELD_CHECK_OUTCOME=false`, PostgreSQL 54332. 6354 pruebas, 51109 aserciones, 0 fallos, 0 errores y 248 omitidas.
+- Semilla 4143, `TEST_WORKERS=1`. RuboCop revisó 26 archivos Ruby sin infracciones.
+
+Las capturas quedaron en `tmp/field_companion/stage1_live`. Los JSON de Sonnet quedaron en `tmp/field_companion/judge_otis_20261130T124735.json` y `tmp/field_companion/judge_thyssen_20261130T125214.json`.
 
 ## Rediseño de Danebo Field Companion
 

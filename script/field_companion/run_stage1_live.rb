@@ -856,7 +856,8 @@ module Stage1Live
       ENV["RAG_COMPANION_GENERATION"] = "direct"
       ENV["COMPANION_DIRECT_PROVIDER"] = "anthropic"
       ENV["COMPANION_DIRECT_MODEL_ID"] = "claude-haiku-5-5"
-      ENV["COMPANION_DIRECT_MAX_TOKENS"] = "4000"
+      # The product default for this mode, not a pinned copy of it.
+      ENV.delete("COMPANION_DIRECT_MAX_TOKENS")
       ENV["RAG_LOCAL_PASS_GUARD"] = "1"
       ENV["RAG_LOCAL_PASS_CALL_CAP"] = CALLS_PER_TURN.to_s
       ENV["RAG_LOCAL_PASS_ALLOWED_CALLS"] = [
@@ -872,7 +873,7 @@ module Stage1Live
         ENV["RAG_LOCAL_PASS_ALLOWED_CALLS"] += ",#{Rag::GuardedPhotoVision::OPERATION}@#{Rag::GuardedPhotoVision::TRACKING_MODEL}"
       end
       interpreter = Rag::LocalPassLedger.price(MODEL, Rag::TurnInterpreter.system_prompt.length + 8_000, Rag::TurnInterpreter::MAX_TOKENS)
-      generator = Rag::LocalPassLedger.price(MODEL, Rag::CompanionDirectAnswer::SYSTEM_PROMPT.length + 48_000, 4_000)
+      generator = Rag::LocalPassLedger.price(MODEL, Rag::CompanionDirectAnswer::SYSTEM_PROMPT.length + 48_000, Rag::CompanionDirectAnswer.generation_max_tokens)
       rerank = Rag::LocalPassLedger.price(RERANK, RERANK_CHARS, 0)
       ENV["RAG_LOCAL_PASS_COST_CAP_USD"] = ((interpreter + generator + rerank) * 2).to_s("F")
       Rag::LocalPassLedger.reset!

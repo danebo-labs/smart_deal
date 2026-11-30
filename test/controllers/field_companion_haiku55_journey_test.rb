@@ -2562,7 +2562,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
     assert_nil interpreter[:thinking]
     assert generator, "missing generator payload #{index + 1}"
     assert_equal "claude-haiku-5-5", generator[:model]
-    assert_equal 4_000, generator[:max_tokens]
+    assert_equal Rag::CompanionDirectAnswer.generation_max_tokens, generator[:max_tokens]
     assert_equal({ type: "adaptive", display: "summarized" }, generator[:thinking])
     assert_nil generator[:output_config]
     assert_nil generator[:tools]

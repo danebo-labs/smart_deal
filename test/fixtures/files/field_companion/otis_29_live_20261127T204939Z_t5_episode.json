@@ -1,0 +1,200 @@
+{
+  "correlation_id": "query:f87f6dc2-65c0-403c-8cbd-713c459f33f7",
+  "draft": "Usted retiró residuos de la guía. Después la puerta cerró por completo y el 0102 no volvió a aparecer en la prueba. DCL y DFC siguen sin verificarse.\n\nLas fuentes dicen que el 0102 aparece cuando «La puerta no cierra en el tiempo programado al desaparecer alguna de las señales DCL, DFC o DW» [1][3]. Ninguna fuente vincula restos en la guía con este código, así que esa relación queda como hipótesis suya.\n\nEl resultado de la prueba es favorable, pero no cierra la causa mientras DCL y DFC no estén verificados.\n\n<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Saber si el detenimiento antes del cierre se repite después de retirar los residuos\" aplaza=\"q4.p4\" motivo=\"La prueba tras retirar residuos no registró 0102; falta saber si el detenimiento se repite en cierres posteriores.\" origen=\"terreno\" evidencia=\"3\">¿Desde que retiró los residuos, la puerta del piso 3 se ha vuelto a detener antes de cerrar por completo en los cierres que ha observado?</seguimiento>",
+  "message": "La hoja se trababa antes de completar el cierre . Encontré residuos en la guía y los retire . Después la puerta cerró por completo y el 0102 no.volvio a registrarse durante la.prueba . No llegamos a verificar DCL ni DFC",
+  "state": {
+    "active_photo": {
+      "correlation_id": "photo:a1f4ea96-e162-4585-9f96-9fae0d259a5b",
+      "field_photo_id": 219,
+      "sha256": "fb8d4b0fcc53f934f79559e5d6cbbbaf1921ae656b2c3056ebfee5672cda34ad"
+    },
+    "checks": [
+      {
+        "correlation_id": "photo:a1f4ea96-e162-4585-9f96-9fae0d259a5b",
+        "operation": [
+          "check"
+        ],
+        "status": "not_done",
+        "subject": "así se ve la guía en la puerta del.piso 3"
+      }
+    ],
+    "conflicts": [],
+    "episode_id": "ep_7126527efd863caf",
+    "facts": {
+      "fault_code": {
+        "at": "2026-11-27T17:50:04-03:00",
+        "correlation_id": "query:cbaa576e-26f5-4ad3-84ca-f3ce018a871b",
+        "source": "user",
+        "status": "known",
+        "value": "0102 0pMode DTC"
+      },
+      "manufacturer": {
+        "at": "2026-11-27T17:49:41-03:00",
+        "correlation_id": "photo:db2c5593-cd47-4b9b-8efe-0c6e26ce1aa1",
+        "source": "catalog",
+        "status": "known",
+        "value": "Otis"
+      }
+    },
+    "frame": {
+      "cands": [
+        {
+          "page": 22,
+          "row": 7,
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p22_1.txt"
+        },
+        {
+          "page": 85,
+          "row": 9,
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p85_2.txt"
+        },
+        {
+          "page": 44,
+          "row": 9,
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9bad44ecb37f14434614a8d72e3cbd01a142/chunk_p44_2.txt"
+        }
+      ],
+      "equip": "known",
+      "stage": "identificacion"
+    },
+    "goal": {
+      "correlation_id": "photo:db2c5593-cd47-4b9b-8efe-0c6e26ce1aa1",
+      "text": "En el.piso 3 la puerta intenta cerrar y vuelve abrir , esto es lo que veo en la consola En el.piso 3 la puerta intenta cerrar y vuelve abrir",
+      "truncated": false
+    },
+    "id_seq": {
+      "p": 4,
+      "q": 4,
+      "r": 4
+    },
+    "identifiers": [
+      {
+        "correlation_id": "photo:db2c5593-cd47-4b9b-8efe-0c6e26ce1aa1",
+        "source": "user",
+        "value": "GECGB"
+      },
+      {
+        "correlation_id": "photo:a1f4ea96-e162-4585-9f96-9fae0d259a5b",
+        "source": "user",
+        "value": "DCL"
+      }
+    ],
+    "observations": [
+      {
+        "correlation_id": "photo:db2c5593-cd47-4b9b-8efe-0c6e26ce1aa1",
+        "text": "En el.piso 3 la puerta intenta cerrar y vuelve abrir , esto es lo que veo en la consola"
+      },
+      {
+        "correlation_id": "query:cbaa576e-26f5-4ad3-84ca-f3ce018a871b",
+        "text": "En el historial de eventos aparece 0102 0pMode DTC."
+      },
+      {
+        "correlation_id": "photo:a1f4ea96-e162-4585-9f96-9fae0d259a5b",
+        "text": "Todavía no he confirmado el.estado de DCL"
+      },
+      {
+        "correlation_id": "query:4a7e7402-4528-4fae-b1d3-e0524042b808",
+        "text": "Se detiene antes"
+      },
+      {
+        "correlation_id": "query:f87f6dc2-65c0-403c-8cbd-713c459f33f7",
+        "text": "La hoja se trababa antes de completar el cierre ."
+      },
+      {
+        "correlation_id": "query:f87f6dc2-65c0-403c-8cbd-713c459f33f7",
+        "text": "Encontré residuos en la guía y los retire ."
+      },
+      {
+        "correlation_id": "query:f87f6dc2-65c0-403c-8cbd-713c459f33f7",
+        "text": "Después la puerta cerró por completo y el 0102 no.volvio a registrarse durante la.prueba ."
+      },
+      {
+        "correlation_id": "query:f87f6dc2-65c0-403c-8cbd-713c459f33f7",
+        "text": "No llegamos a verificar DCL ni DFC"
+      },
+      {
+        "correlation_id": "query:f87f6dc2-65c0-403c-8cbd-713c459f33f7",
+        "text": "Encontré residuos en la guía"
+      }
+    ],
+    "opened_at": "2026-11-27T17:49:41-03:00",
+    "opened_by": "photo:db2c5593-cd47-4b9b-8efe-0c6e26ce1aa1",
+    "pending_question": {
+      "asked_cid": "query:4a7e7402-4528-4fae-b1d3-e0524042b808",
+      "id": "q4",
+      "parts": [
+        {
+          "id": "p4",
+          "role": "main",
+          "text": "¿Qué observa en la guía del piso 3 en el punto donde la puerta se detiene: suciedad, restos, roce u otra cosa?"
+        }
+      ],
+      "purpose": "diagnostic",
+      "question": "¿Qué observa en la guía del piso 3 en el punto donde la puerta se detiene: suciedad, restos, roce u otra cosa?",
+      "targets": [],
+      "type": "documented_context",
+      "why": "Distinguir si la detención se debe a suciedad, restos o roce en la guía del piso 3."
+    },
+    "qc": 1,
+    "ref_warned": [
+      "f3f0969f",
+      "582fb1c8"
+    ],
+    "replies": [
+      {
+        "a": 0,
+        "asked_cid": "photo:db2c5593-cd47-4b9b-8efe-0c6e26ce1aa1",
+        "b": 51,
+        "cid": "query:cbaa576e-26f5-4ad3-84ca-f3ce018a871b",
+        "id": "r1",
+        "p": "p1",
+        "purpose": "diagnostic",
+        "q": "q1",
+        "state": "complete"
+      },
+      {
+        "a": 0,
+        "asked_cid": "query:cbaa576e-26f5-4ad3-84ca-f3ce018a871b",
+        "b": 41,
+        "cid": "photo:a1f4ea96-e162-4585-9f96-9fae0d259a5b",
+        "id": "r2",
+        "p": "p2",
+        "purpose": "diagnostic",
+        "q": "q2",
+        "src": "technician",
+        "state": "deferred",
+        "why": "Foto muestra suciedad y desgaste en la guía; el técnico aún no confirmó DCL"
+      },
+      {
+        "a": 0,
+        "asked_cid": "photo:a1f4ea96-e162-4585-9f96-9fae0d259a5b",
+        "b": 16,
+        "cid": "query:4a7e7402-4528-4fae-b1d3-e0524042b808",
+        "id": "r3",
+        "p": "p3",
+        "purpose": "diagnostic",
+        "q": "q3",
+        "state": "partial"
+      },
+      {
+        "a": 0,
+        "asked_cid": "photo:a1f4ea96-e162-4585-9f96-9fae0d259a5b",
+        "b": 16,
+        "cid": "query:4a7e7402-4528-4fae-b1d3-e0524042b808",
+        "id": "r4",
+        "of": [
+          "r3"
+        ],
+        "p": "p3",
+        "purpose": "diagnostic",
+        "q": "q3",
+        "src": "technician",
+        "state": "deferred",
+        "why": "Lectura nueva del técnico: se detiene antes. Falta qué observó en la guía en ese punto."
+      }
+    ],
+    "status": "active",
+    "updated_at": "2026-11-27T17:51:08-03:00",
+    "v": 1
+  }
+}

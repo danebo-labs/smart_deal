@@ -15,6 +15,31 @@ module Rag
       def publish(text, locale:)
         [ text, line ].compact_blank.join("\n\n")
       end
+
+      # The pending of a new documented question is decided before the prose
+      # is final, from the question alone. Published after that prose, it keeps
+      # the sources the paragraph right before it cites (PendingQuestion.
+      # preceding_targets). Repeats, closes and questions that already have
+      # targets are returned as they are.
+      # The sources are kept only as far as the episode has room for them: the
+      # pending is validated with all of them, then with the first, then with
+      # none, so a tight episode never refuses the question the technician is
+      # about to see (Thyssen T3, 20261127T170944Z: `pending_overflow` left the
+      # answered pending stored). No episode given, no room check.
+      def backed_by(text, sources:, locale:, episode: nil, correlation_id: nil)
+        return self unless action == :new && line.present? && pending.is_a?(Hash)
+        return self unless pending["type"] == "documented_context" && Array(pending["targets"]).empty?
+
+        targets = PendingQuestion.preceding_targets(publish(text, locale: locale), line, sources)
+        return self if targets.empty?
+
+        [ targets, targets.first(1) ].uniq.each do |kept|
+          candidate = with(pending: pending.merge("targets" => kept))
+          return candidate if episode.nil? ||
+            ActiveEpisodeTurn.apply_next_step!(episode.fork, candidate, correlation_id.to_s, compact_history: false).nil?
+        end
+        self
+      end
     end
 
     def initialize(episode:, outcome:, diagnosis:, sources:, technician_texts:, photo_context:, correlation_id:, locale:,
@@ -72,8 +97,8 @@ module Rag
 
     def call(field, prose: false)
       decision, reason = proposed(field)
-      if decision && reason.nil? && decision.line.present?
-        record_decision(field, decision, nil)
+      if decision && (decision.line.present? || decision.deferral)
+        record_decision(field, decision, reason)
         return decision
       end
 
@@ -235,6 +260,12 @@ module Rag
       pending["why"] = why.first(PendingQuestion::MAX_WHY_CHARS) if why
       decision = Decision.new(:new, pending, line, deferral, nil)
       error = ActiveEpisodeTurn.apply_next_step!(@episode.fork, decision, @cid)
+      # The deferral already passed the evidence and safety checks. If the
+      # replacement cannot be stored, apply only the deferral and ask nothing.
+      if CheckOutcomeFlag.enabled? && error == "pending_overflow" && deferral
+        return [ Decision.new(:none, nil, nil, deferral, error), error ]
+      end
+
       error ? [ nil, error ] : [ decision, nil ]
     end
 

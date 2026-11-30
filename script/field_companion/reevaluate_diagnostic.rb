@@ -13,6 +13,7 @@ require "bigdecimal"
 require "fileutils"
 require Rails.root.join("script/field_companion/diagnostic_rubric")
 require Rails.root.join("script/field_companion/diagnostic_judge")
+require Rails.root.join("script/field_companion/ledger_pages")
 
 module Stage1Live
   module DiagnosticReevaluation
@@ -130,6 +131,7 @@ module Stage1Live
           texts << text
         end
       end
+      pages.concat(LedgerPages.from(events))
       [ pages.empty? ? nil : pages, texts ]
     end
 

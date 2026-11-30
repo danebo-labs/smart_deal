@@ -230,6 +230,11 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
       assert_includes prompt, "such as AX1, is assert"
       assert_includes prompt, "BX2 was checking"
       assert_includes prompt, "work_relation, referent or correction_target"
+      assert_includes prompt, "Select at most #{Rag::TurnPerception::MAX_TURN_OBSERVATIONS} observations"
+    end
+    with_check_outcome_flag("false") do
+      assert_equal Rag::TurnInterpreter::PROMPT, Rag::TurnInterpreter.system_prompt(contextual: true)
+      assert_not_includes Rag::TurnInterpreter.system_prompt(contextual: true), "Select at most"
     end
   end
 

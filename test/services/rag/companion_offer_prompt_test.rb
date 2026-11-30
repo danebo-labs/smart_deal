@@ -21,6 +21,12 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     assert_match(/<seguimiento accion="nueva"[^>]*aplaza="q1.p1"/, prompt.user)
   end
 
+  test "an open diagnostic check says that omitting the tag repeats the question" do
+    assert_includes prepare(purpose: "diagnostic").user, Rag::CompanionDirectAnswer::OPEN_CHECK_NOTE
+    assert_not_includes prepare(purpose: "safety").user, Rag::CompanionDirectAnswer::OPEN_CHECK_NOTE
+    assert_not_includes prepare.user, Rag::CompanionDirectAnswer::OPEN_CHECK_NOTE
+  end
+
   test "a safety check only offers repeat" do
     prompt = prepare(purpose: "safety")
     assert_includes prompt.user, '<seguimiento accion="repetir"'
@@ -56,6 +62,29 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     assert_includes text, 'accion="cerrar"'
     assert_includes text, "Si el técnico confirma el funcionamiento"
     assert_includes text, Rag::CompanionDirectAnswer::LIKELY_RESULT
+  end
+
+  test "closure guidance connects the reported observation and symptom to the verification in that test" do
+    report = "El eje completó el recorrido. El indicador se mantuvo encendido al terminar. El ruido no volvió durante la prueba."
+    diagnosis = Rag::DiagnosticTurn.parse(
+      { "status" => "cleared_in_test", "symptom" => "El ruido no volvió durante la prueba", "test" => "El eje completó el recorrido" },
+      turn: report
+    )
+    guidance = "explica cómo la observación reportada, su condición y el estado del síntoma respaldan el resultado"
+    prompt = prepare(diagnosis: diagnosis, report: report)
+
+    assert_includes prompt.user, report
+    assert_includes prompt.user, '<seguimiento accion="cerrar"></seguimiento>'
+    assert_includes prompt.user, guidance
+    assert_includes prompt.user, "el criterio de la fuente aplicable"
+    assert_includes prompt.user, "Separa lo que quedó sin verificar"
+    assert_includes prompt.user, "sin volver a pedir lo ya informado"
+    assert_not_includes prepare(report: report).user, guidance
+    assert_not_includes prepare(purpose: "safety", diagnosis: diagnosis, report: report).user, guidance
+
+    legacy = prepare(diagnosis: diagnosis, report: report, flag: "false")
+    assert_not_includes legacy.user, guidance
+    assert_not_includes legacy.system, guidance
   end
 
   test "the prompt offers the same actions NextStep validates for that serialized turn" do
@@ -109,10 +138,8 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
       contextual = Rag::CompanionDirectAnswer.system_prompt(contextual: true)
       result = "después de esa corrección, sin describir el procedimiento"
       indexed = "Cuando la rama del manual es una acción (revisar, comprobar, medir), pide al técnico que la haga y dile qué debe informarte."
-      pending = "Si el técnico dice que todavía no hizo la comprobación pendiente, la siguiente respuesta la indica como acción concreta"
-      assert_includes contextual, result
+        assert_includes contextual, result
       assert_includes contextual, indexed
-      assert_includes contextual, pending
       assert_not_includes contextual, "Si hay ramas abiertas, la pregunta es una de ellas"
       assert_not_includes contextual, "No repitas una pregunta por inercia."
       assert_includes contextual, "Di qué indica el código y adónde orienta el síntoma."
@@ -120,8 +147,26 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
       assert_not_includes Rag::CompanionDirectAnswer::BASE_PROMPT, result
       assert_not_includes Rag::CompanionDirectAnswer.system_prompt, result
       assert_not_includes Rag::CompanionDirectAnswer.system_prompt, indexed
-      assert_not_includes Rag::CompanionDirectAnswer.system_prompt, pending
     end
+  end
+
+  test "a pending diagnostic check can yield to a more useful supported observation" do
+    prompt = prepare(purpose: "diagnostic", report: "Todavía no verifiqué ese estado. Adjunto una foto.")
+    assert_equal %w[repetir nueva], offered_actions(prompt.user)
+    assert_includes prompt.user, 'aplaza="q1.p1"'
+
+    guidance = "Si la oferta permite aplazarla y la evidencia respalda una pregunta más útil"
+    assert_includes prompt.system, guidance
+    assert_includes prompt.system, "usa «nueva» con el motivo y el respaldo que exige la oferta"
+    assert_includes prompt.system, "un dato aún faltante sobre cómo se manifiesta el síntoma"
+    assert_includes prompt.system, "Trata el vínculo de la foto con el síntoma como hipótesis"
+
+    with_check_outcome_flag("true") do
+      assert_not_includes Rag::CompanionDirectAnswer.system_prompt, guidance
+    end
+    legacy = prepare(purpose: "diagnostic", flag: "false")
+    assert_not_includes legacy.system, guidance
+    assert_not_includes legacy.user, guidance
   end
 
   test "the contextual guide keeps a technician reading apart from the manual value" do
@@ -151,12 +196,12 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
 
   private
 
-  def prepare(purpose: nil, serialized: false, diagnosis: nil)
+  def prepare(purpose: nil, serialized: false, diagnosis: nil, report: "AX1 vibró.", flag: "true")
     episode = open_episode(purpose: purpose)
     session = FieldCases::TurnContext.new(active_episode: episode.to_h, conversation_history: [])
     session.send(:remember_diagnostic_turn, "query:trial", diagnosis) if diagnosis
-    with_check_outcome_flag("true") do
-      Rag::CompanionDirectAnswer.prepare(raw_question: "AX1 vibró.", chunks: [], episode: (serialized ? episode.to_h : episode),
+    with_check_outcome_flag(flag) do
+      Rag::CompanionDirectAnswer.prepare(raw_question: report, chunks: [], episode: (serialized ? episode.to_h : episode),
         session: session, correlation_id: "query:trial")
     end
   end

@@ -173,6 +173,21 @@ module Rag
       targets
     end
 
+    # Flag on, a question decided as a field and appended after the prose
+    # (NextStep). It is not in the paragraph it follows, so targets_for sees
+    # only the question. A line that cites nothing stands on the sources cited
+    # in the paragraph right before it, and only that one. A line that cites
+    # keeps the targets it already has. No citation, no target.
+    def preceding_targets(body, line, sources)
+      return [] if line.to_s.scan(/\[\d+\]/).any?
+
+      blocks = body.to_s.split(/\n{2,}/)
+      position = blocks.index { |block| block.include?(line) }
+      return [] unless position&.positive?
+
+      cited_targets(blocks[position - 1].to_s, sources)
+    end
+
     # Stage 2, flag on. The line the output contract reads as the check: the
     # last interrogative line, else a last line that carries the fixed label
     # and an instruction without "?" (guion 26 T4: «Comprobación: repite la

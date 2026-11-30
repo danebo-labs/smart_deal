@@ -36,87 +36,79 @@ class Rag::TurnSpansTest < ActiveSupport::TestCase
       [ "¿AX1 quedó abierto o cerrado?", "Moví BX2 y quedó cerrado.", nil ]
     ]
 
-    with_check_outcome_flag("true") do
-      variants.each do |question, text, state|
-        episode = open_episode(question)
-        spans = Rag::TurnSpans.new(text)
-        payload = numbered(replies: [ { "part_id" => "p1", "state" => state || "unanswered",
-                                       "spans" => (state ? [ 0 ] : []), "missing" => [] } ])
-        validated = validate(payload, spans, episode, text)
-        assert_empty validated.errors, text
-        store(episode, text, validated)
-        reloaded = Rag::ActiveEpisode.parse(episode.to_h)
-        assert_equal state, Rag::AnswerContract.part_state(reloaded, "p1"), text if state
-        assert_nil Rag::AnswerContract.part_state(reloaded, "p1"), text if state.nil?
-        assert_equal text, Rag::AnswerContract.reply_slice(reloaded.replies.last, text) if state
-      end
+    variants.each do |question, text, state|
+      episode = open_episode(question)
+      spans = Rag::TurnSpans.new(text)
+      payload = numbered(replies: [ { "part_id" => "p1", "state" => state || "unanswered",
+                                     "spans" => (state ? [ 0 ] : []), "missing" => [] } ])
+      validated = validate(payload, spans, episode, text)
+      assert_empty validated.errors, text
+      store(episode, text, validated)
+      reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+      assert_equal state, Rag::AnswerContract.part_state(reloaded, "p1"), text if state
+      assert_nil Rag::AnswerContract.part_state(reloaded, "p1"), text if state.nil?
+      assert_equal text, Rag::AnswerContract.reply_slice(reloaded.replies.last, text) if state
     end
   end
 
   test "valid replies and observations survive unrelated invalid fields and keep multiple offsets" do
-    with_check_outcome_flag("true") do
-      message = "AX1 abrió. Se oyó un chasquido. AX1 cerró."
-      episode = open_episode("¿Cómo quedó AX1 al empezar y al terminar?")
-      spans = Rag::TurnSpans.new(message)
-      validated = validate(numbered(
-        replies: [
-          { "part_id" => "p1", "state" => "complete", "spans" => [ 0, 2 ], "missing" => [] },
-          { "part_id" => "p9", "state" => "complete", "spans" => [ 4 ], "missing" => [] }
-        ],
-        symptom: { "status" => "cleared_in_test", "symptom_span" => 0, "test_span" => 0 },
-        observations: [ 1, spans.to_prompt.size ],
-        search: [ "chasquido", 34 ]
-      ), spans, episode, message)
-      assert_equal %w[unknown_part invalid_shape distinct_technician_spans_required invalid_technician_span], validated.errors.pluck("reason")
-      assert_equal [ "Se oyó un chasquido.", "AX1 abrió.", "AX1 cerró." ], validated.payload.fetch("observations")
-      assert_equal "undetermined", validated.diagnosis.status
-      assert_nil validated.diagnosis.test
-      assert_equal "chasquido", validated.diagnosis.search
-      store(episode, message, validated)
-      reloaded = Rag::ActiveEpisode.parse(episode.to_h)
-      assert_equal "AX1 abrió. … AX1 cerró.", Rag::AnswerContract.reply_slice(reloaded.replies.sole, message)
-    end
+    message = "AX1 abrió. Se oyó un chasquido. AX1 cerró."
+    episode = open_episode("¿Cómo quedó AX1 al empezar y al terminar?")
+    spans = Rag::TurnSpans.new(message)
+    validated = validate(numbered(
+      replies: [
+        { "part_id" => "p1", "state" => "complete", "spans" => [ 0, 2 ], "missing" => [] },
+        { "part_id" => "p9", "state" => "complete", "spans" => [ 4 ], "missing" => [] }
+      ],
+      symptom: { "status" => "cleared_in_test", "symptom_span" => 0, "test_span" => 0 },
+      observations: [ 1, spans.to_prompt.size ],
+      search: [ "chasquido", 34 ]
+    ), spans, episode, message)
+    assert_equal %w[unknown_part invalid_shape distinct_technician_spans_required invalid_technician_span], validated.errors.pluck("reason")
+    assert_equal [ "Se oyó un chasquido.", "AX1 abrió.", "AX1 cerró." ], validated.payload.fetch("observations")
+    assert_equal "undetermined", validated.diagnosis.status
+    assert_nil validated.diagnosis.test
+    assert_equal "chasquido", validated.diagnosis.search
+    store(episode, message, validated)
+    reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+    assert_equal "AX1 abrió. … AX1 cerró.", Rag::AnswerContract.reply_slice(reloaded.replies.sole, message)
   end
 
   test "a correlated photo can answer a check but cannot establish unknown or the symptom" do
-    with_check_outcome_flag("true") do
-      message = "Adjunto la placa."
-      episode = open_episode("¿Qué rótulo se distingue al lado del indicador?")
-      photo = Rag::ActivePhotoContext.new(status: "loaded", field_photo_id: 1, correlation_id: "photo:trial",
-        projection: { "summary" => "El indicador dice AX1.", "relevance_to_goal" => "relevant" })
-      spans = Rag::TurnSpans.new(message, photo_context: photo)
-      visual = spans.to_prompt.find { |span| span["source"] == "photo" }.fetch("index")
-      row = { "part_id" => "p1", "state" => "unknown", "spans" => [ visual ], "missing" => [] }
-      invalid = validate(numbered(replies: [ row ],
-        symptom: { "status" => "persists", "symptom_span" => visual, "test_span" => -1 }), spans, episode, message)
-      assert_empty invalid.replies
-      assert_includes invalid.errors.pluck("reason"), "invalid_photo_state"
-      assert_includes invalid.errors.pluck("reason"), "invalid_technician_span"
-      assert_equal "undetermined", invalid.diagnosis.status
+    message = "Adjunto la placa."
+    episode = open_episode("¿Qué rótulo se distingue al lado del indicador?")
+    photo = Rag::ActivePhotoContext.new(status: "loaded", field_photo_id: 1, correlation_id: "photo:trial",
+      projection: { "summary" => "El indicador dice AX1.", "relevance_to_goal" => "relevant" })
+    spans = Rag::TurnSpans.new(message, photo_context: photo)
+    visual = spans.to_prompt.find { |span| span["source"] == "photo" }.fetch("index")
+    row = { "part_id" => "p1", "state" => "unknown", "spans" => [ visual ], "missing" => [] }
+    invalid = validate(numbered(replies: [ row ],
+      symptom: { "status" => "persists", "symptom_span" => visual, "test_span" => -1 }), spans, episode, message)
+    assert_empty invalid.replies
+    assert_includes invalid.errors.pluck("reason"), "invalid_photo_state"
+    assert_includes invalid.errors.pluck("reason"), "invalid_technician_span"
+    assert_equal "undetermined", invalid.diagnosis.status
 
-      valid = validate(numbered(replies: [ row.merge("state" => "complete") ]), spans, episode, message)
-      assert_empty valid.errors
-      store(episode, message, valid, photo: photo)
-      reloaded = Rag::ActiveEpisode.parse(episode.to_h)
-      reply = reloaded.replies.sole
-      assert_equal [ "photo", "photo:trial" ], reply.values_at("src", "cid")
-      assert_equal "El indicador dice AX1.", Rag::AnswerContract.reply_slice(reply, photo.reply_text)
-    end
+    valid = validate(numbered(replies: [ row.merge("state" => "complete") ]), spans, episode, message)
+    assert_empty valid.errors
+    store(episode, message, valid, photo: photo)
+    reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+    reply = reloaded.replies.sole
+    assert_equal [ "photo", "photo:trial" ], reply.values_at("src", "cid")
+    assert_equal "El indicador dice AX1.", Rag::AnswerContract.reply_slice(reply, photo.reply_text)
   end
 
   test "published reasons survive reload and appear in open checks" do
-    with_check_outcome_flag("true") do
-      why = "Separar el indicador principal del auxiliar"
-      field = Rag::FollowupQuestion.extract(%(<seguimiento accion="nueva" origen="terreno" motivo_pregunta="#{why}">¿Qué rótulo se distingue?</seguimiento>))
-      episode = Rag::ActiveEpisode.open(correlation_id: "query:initial", now: Time.current)
-      decision = Rag::NextStep.new(episode:, outcome: nil, diagnosis: nil, sources: [], technician_texts: [],
-        photo_context: nil, correlation_id: "query:initial", locale: :es).call(field)
-      assert_equal :new, decision.action
-      assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(episode, decision, "query:initial")
+    why = "Separar el indicador principal del auxiliar"
+    field = Rag::FollowupQuestion.extract(%(<seguimiento accion="nueva" origen="terreno" motivo_pregunta="#{why}">¿Qué rótulo se distingue?</seguimiento>))
+    episode = Rag::ActiveEpisode.open(correlation_id: "query:initial", now: Time.current)
+    decision = Rag::NextStep.new(episode:, outcome: nil, diagnosis: nil, sources: [], technician_texts: [],
+      photo_context: nil, correlation_id: "query:initial", locale: :es).call(field)
+    assert_equal :new, decision.action
+    assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(episode, decision, "query:initial")
 
-      reloaded = Rag::ActiveEpisode.parse(episode.to_h)
-      assert_equal why, Rag::AnswerContract.open_checks(reloaded).sole.fetch("why")
-    end
+    reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+    assert_equal why, Rag::AnswerContract.open_checks(reloaded).sole.fetch("why")
   end
 
   private

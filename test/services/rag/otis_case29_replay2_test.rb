@@ -25,57 +25,47 @@ class Rag::OtisCase29Replay2Test < ActiveSupport::TestCase
   Q4 = "¿en qué punto exacto se detiene la hoja? ¿Dentro de la zona con residuos de la guía del piso 3 o antes de llegar a ella?"
 
   test "with the flag on the six turns of the live run pass offline" do
-    with_check_outcome_flag("true") do
-      verdicts = replay.to_h { |label, row| [ label, row[:summary].dig("rubric", "failed") ] }
+    verdicts = replay.to_h { |label, row| [ label, row[:summary].dig("rubric", "failed") ] }
 
-      assert_equal %w[t1 t2 t3 t4 t5 t6].index_with { [] }, verdicts
-    end
+    assert_equal %w[t1 t2 t3 t4 t5 t6].index_with { [] }, verdicts
   end
 
   test "T4 stores the question it published even when its reason shares the line" do
-    with_check_outcome_flag("true") do
-      row = replay.fetch("t4")
+    row = replay.fetch("t4")
 
-      assert_equal Q3, row[:summary].dig("pending_before", "question")
-      assert_equal Q4, row[:reloaded].pending_question["question"]
-      assert_equal Q4, row[:summary]["asked_again"]
-    end
+    assert_equal Q3, row[:summary].dig("pending_before", "question")
+    assert_equal Q4, row[:reloaded].pending_question["question"]
+    assert_equal Q4, row[:summary]["asked_again"]
   end
 
   test "T5 leaves nothing waiting and T6 only the plate question, though q3 was answered in part" do
-    with_check_outcome_flag("true") do
-      turns = replay
+    turns = replay
 
-      assert_equal "partial", Rag::AnswerContract.part_state(turns.dig("t5", :episode_after_reduction), "p3")
-      assert_nil turns.dig("t5", :reloaded).pending_question
-      assert_equal "controller", turns.dig("t6", :reloaded).pending_question["type"], "the only question T6 publishes is the plate one, with no documented question left open"
-      assert_includes turns.dig("t6", :published), turns.dig("t6", :reloaded).pending_question["question"]
-      assert_equal %w[dcl dfc], Rag::DeclaredUnverified.open_codes(turns.dig("t5", :reloaded)).sort
-      assert_equal [ "dcl" ], Rag::DeclaredUnverified.open_codes(turns.dig("t6", :reloaded))
-    end
+    assert_equal "partial", Rag::AnswerContract.part_state(turns.dig("t5", :episode_after_reduction), "p3")
+    assert_nil turns.dig("t5", :reloaded).pending_question
+    assert_equal "controller", turns.dig("t6", :reloaded).pending_question["type"], "the only question T6 publishes is the plate one, with no documented question left open"
+    assert_includes turns.dig("t6", :published), turns.dig("t6", :reloaded).pending_question["question"]
+    assert_equal %w[dcl dfc], Rag::DeclaredUnverified.open_codes(turns.dig("t5", :reloaded)).sort
+    assert_equal [ "dcl" ], Rag::DeclaredUnverified.open_codes(turns.dig("t6", :reloaded))
   end
 
   test "a pending answered in part is cleared only when the publication hides it and the turn reported a test result" do
-    with_check_outcome_flag("true") do
-      episode = replay.dig("t5", :episode_after_reduction)
-      cid = FIXTURE.dig("t5", "correlation_id")
-      closing = FIXTURE.dig("t5", "live", "published")
-      supersede = ->(text, correlation_id) { Rag::ActiveEpisodeTurn.superseded_pending?(episode, text, correlation_id) }
+    episode = replay.dig("t5", :episode_after_reduction)
+    cid = FIXTURE.dig("t5", "correlation_id")
+    closing = FIXTURE.dig("t5", "live", "published")
+    supersede = ->(text, correlation_id) { Rag::ActiveEpisodeTurn.superseded_pending?(episode, text, correlation_id) }
 
-      assert supersede.(closing, cid), "T5 reported a maneuver result and the closing does not show the question"
-      assert_equal Q4, episode.pending_question["question"], "T4 stored its own question"
-      assert_not supersede.("#{closing}\n\n#{Q4}", cid), "the publication shows it again: still owed"
-      assert_not supersede.(closing, FIXTURE.dig("t4", "correlation_id")), "a turn with no test result leaves it owed"
-    end
+    assert supersede.(closing, cid), "T5 reported a maneuver result and the closing does not show the question"
+    assert_equal Q4, episode.pending_question["question"], "T4 stored its own question"
+    assert_not supersede.("#{closing}\n\n#{Q4}", cid), "the publication shows it again: still owed"
+    assert_not supersede.(closing, FIXTURE.dig("t4", "correlation_id")), "a turn with no test result leaves it owed"
   end
 
-  test "with the flag off the base behavior is kept: the question with its reason is not stored and q3 stays" do
-    with_check_outcome_flag("false") do
-      turns = replay
+  test "FIELD_CHECK_OUTCOME=false still stores the question whose reason shares the line" do
+    turns = replay
 
-      assert_not_equal Q4, turns.dig("t4", :reloaded).pending_question&.dig("question")
-      assert_nil turns.dig("t4", :summary, "asked_again")
-    end
+    assert_equal Q4, turns.dig("t4", :reloaded).pending_question&.dig("question")
+    assert_equal Q4, turns.dig("t4", :summary, "asked_again")
   end
 
   include Otis29Replay

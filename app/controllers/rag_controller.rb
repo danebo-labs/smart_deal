@@ -154,7 +154,6 @@ class RagController < ApplicationController
     conflict = false
     if result.images_uploaded.blank?
       conv_session.stamp_user_retrieval_query!(correlation_id, result.effective_question || question)
-      conv_session.capture_pending!(result) if field_turn
       written = persist_companion_result!(
         conv_session, result,
         user_id: current_user.id,

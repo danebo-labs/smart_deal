@@ -12,9 +12,8 @@
 # other Bedrock generation call stops. One attempt per turn: a failed
 # acceptance or a raised error writes the directory and does not continue.
 #
-# Requires STAGE1_LIVE_CONFIRM=1, FIELD_CHECK_OUTCOME=true and
-# SHARED_SESSION_ENABLED=false in the process environment. The flag is not
-# written to the application default. Local database: STAGE1_DATABASE
+# Requires STAGE1_LIVE_CONFIRM=1 and SHARED_SESSION_ENABLED=false in the
+# process environment. Local database: STAGE1_DATABASE
 # (default smart_deal_stage1_live).
 
 require "fileutils"
@@ -153,7 +152,6 @@ module Stage1Live
 
     def run
       raise Halt, "STAGE1_LIVE_CONFIRM=1 is required" unless ENV["STAGE1_LIVE_CONFIRM"] == "1"
-      raise Halt, "FIELD_CHECK_OUTCOME must be true for this process" unless Rag::CheckOutcomeFlag.enabled?
       raise Halt, "shared session is enabled" if SharedSession::ENABLED
       raise Halt, "development boot required" unless Rails.env.development?
 
@@ -367,7 +365,6 @@ module Stage1Live
       raise Halt, "query failed: #{result.error_type}" unless result.success?
 
       context.stamp_user_retrieval_query!(cid, result.effective_question || question)
-      context.capture_pending!(result)
       written = Rag::CompanionCaseWrite.persist!(
         context, result, user_id: @user.id, expected_episode_id: context.live_episode_id,
         focus_ids: context.focus_document_ids
@@ -1223,7 +1220,7 @@ module Stage1Live
     end
 
     def reproduce
-      "KNOWLEDGE_BASE_S3_BUCKET=#{PRODUCTION_BUCKET} SHARED_SESSION_ENABLED=false FIELD_CHECK_OUTCOME=true STAGE1_LIVE_CONFIRM=1 STAGE1_TURNS=thyssen-t11 STAGE1_DATABASE=#{DATABASE} bin/rails runner script/field_companion/run_stage1_live.rb"
+      "KNOWLEDGE_BASE_S3_BUCKET=#{PRODUCTION_BUCKET} SHARED_SESSION_ENABLED=false STAGE1_LIVE_CONFIRM=1 STAGE1_TURNS=thyssen-t11 STAGE1_DATABASE=#{DATABASE} bin/rails runner script/field_companion/run_stage1_live.rb"
     end
   end
 end

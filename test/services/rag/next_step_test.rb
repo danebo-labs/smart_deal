@@ -51,11 +51,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
   end
 
   test "a cleared test closes an open diagnostic check and leaves it unverified" do
-    legacy = with_check_outcome_flag("false") { select_step('accion="cerrar"', nil, diagnosis: cleared) }
-    assert legacy.repeat?
-    assert_equal "closure_not_supported", legacy.reason
-
-    decision = with_check_outcome_flag("true") { select_step('accion="cerrar"', nil, diagnosis: cleared) }
+    decision = select_step('accion="cerrar"', nil, diagnosis: cleared)
     assert decision.closes?
     assert_nil decision.reason
     assert_nil apply(decision)
@@ -68,7 +64,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
 
   test "a close that does not fit repeats the open check and leaves the episode" do
     @episode.replies = [ { "id" => "r0", "text" => "x" * 6000 } ]
-    decision = with_check_outcome_flag("true") { select_step('accion="cerrar"', nil, diagnosis: cleared) }
+    decision = select_step('accion="cerrar"', nil, diagnosis: cleared)
 
     assert decision.repeat?
     assert_equal "budget", decision.reason
@@ -79,13 +75,13 @@ class Rag::NextStepTest < ActiveSupport::TestCase
   test "an accepted documented question is published when the manufacturer is unknown" do
     @episode = Rag::ActiveEpisode.open(correlation_id: "query:open", now: Time.current)
     @episode.frame = unknown_frame
-    decision = with_check_outcome_flag("true") { select_step('accion="nueva" origen="terreno"', NEW_QUESTION) }
+    decision = select_step('accion="nueva" origen="terreno"', NEW_QUESTION)
 
     assert_nil decision.reason
     assert_equal :new, decision.action
     assert_equal NEW_QUESTION, decision.line
     assert_nil apply(decision)
-    reloaded = with_check_outcome_flag("true") { Rag::ActiveEpisode.parse(@episode.to_h) }
+    reloaded = Rag::ActiveEpisode.parse(@episode.to_h)
     assert_equal "documented_context", reloaded.pending_question["type"]
     assert_equal NEW_QUESTION, reloaded.pending_question["question"]
     assert_equal NEW_QUESTION, decision.publish("La guía no confirma el equipo.", locale: :es).split("\n\n").last
@@ -94,19 +90,19 @@ class Rag::NextStepTest < ActiveSupport::TestCase
   test "an identity question is stored as its pending when no documented question was accepted" do
     @episode = Rag::ActiveEpisode.open(correlation_id: "query:open", now: Time.current)
     @episode.frame = unknown_frame
-    decision = with_check_outcome_flag("true") { select_step(nil, nil) }
+    decision = select_step(nil, nil)
 
     assert_nil decision.reason
     assert_equal :new, decision.action
     assert_equal "manufacturer", decision.pending["type"]
     assert_equal "¿Qué fabricante dice el rótulo del equipo?", decision.line
     assert_nil apply(decision)
-    reloaded = with_check_outcome_flag("true") { Rag::ActiveEpisode.parse(@episode.to_h) }
+    reloaded = Rag::ActiveEpisode.parse(@episode.to_h)
     assert_equal "manufacturer", reloaded.pending_question["type"]
     assert_equal decision.line, reloaded.pending_question["question"]
     assert_includes decision.publish("La guía no confirma el equipo.", locale: :es), reloaded.pending_question["question"]
-    stripped = with_check_outcome_flag("false") { Rag::ActiveEpisode.parse(@episode.to_h) }
-    assert_nil stripped.pending_question["question"]
+    stripped = Rag::ActiveEpisode.parse(@episode.to_h)
+    assert_equal decision.line, stripped.pending_question["question"]
     assert_equal "manufacturer", stripped.pending_question["type"]
   end
 
@@ -118,7 +114,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
         { "uri" => "s3://bucket/b.txt", "page" => 2, "row" => 0 }
       ]
     }
-    decision = with_check_outcome_flag("true") { select_step('accion="nueva" origen="terreno"', NEW_QUESTION) }
+    decision = select_step('accion="nueva" origen="terreno"', NEW_QUESTION)
 
     assert_equal :new, decision.action
     assert_equal "manufacturer", decision.pending["type"]
@@ -129,7 +125,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
   test "a deferral records technician offsets and the same part can be deferred only once" do
     @episode.append_observation!("La válvula vibró dos veces", correlation_id: "query:result")
     attributes = 'accion="nueva" origen="terreno" aplaza="q1.p1" evidencia="1" motivo="Prioriza la indicación."'
-    decision = with_check_outcome_flag("true") { select_step(attributes, NEW_QUESTION) }
+    decision = select_step(attributes, NEW_QUESTION)
     old = @episode.pending_question.deep_dup
 
     assert_nil apply(decision)
@@ -143,7 +139,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
 
     @episode.pending_question = old
     assert_empty Rag::AnswerContract.open_checks(@episode)
-    assert_equal :none, with_check_outcome_flag("true") { select_step(attributes, NEW_QUESTION) }.action
+    assert_equal :none, select_step(attributes, NEW_QUESTION).action
     report = Rag::AnswerContract.apply!(@episode, turn: MESSAGE, correlation_id: "query:later", field: "present", contract: true,
       proposals: [ { "question_id" => "q1", "part_id" => "p1", "state" => "complete", "quote" => MESSAGE, "supersedes" => [ row["id"] ] } ])
     assert_empty report["stored"]
@@ -165,7 +161,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
       end
     end.new("photo:result", "El índice está en rojo.")
     attributes = 'accion="nueva" origen="terreno" aplaza="q1.p1" evidencia="1" motivo="La foto distingue el estado."'
-    decision = with_check_outcome_flag("true") { select_step(attributes, NEW_QUESTION, photo:) }
+    decision = select_step(attributes, NEW_QUESTION, photo:)
     assert_nil apply(decision)
 
     row = Rag::ActiveEpisode.parse(@episode.to_h).replies.sole
@@ -191,11 +187,11 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     assert_empty @episode.replies
   end
 
-  test "the legacy route still accepts a literal fragment in the reason" do
+  test "a literal fragment in the reason is not a backed deferral" do
     attributes = 'accion="nueva" origen="terreno" aplaza="q1.p1" motivo="Prioriza «La válvula vibró dos veces»."'
-    decision = with_check_outcome_flag("false") { select_step(attributes, NEW_QUESTION) }
-    assert_nil decision.reason
-    assert_equal [ "technician", 0, "La válvula vibró dos veces".length ], decision.deferral.values_at("src", "a", "b")
+    decision = select_step(attributes, NEW_QUESTION)
+    assert_equal "unsupported_deferral", decision.reason
+    assert decision.repeat?
   end
 
   test "an instructed action replaces the open check and that question is the one saved" do
@@ -209,7 +205,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     assert blocked.repeat?
     assert_equal QUESTION, blocked.line
 
-    decision = with_check_outcome_flag("true") { step_for(field, prose: true) }
+    decision = step_for(field, prose: true)
     assert_nil decision.reason
     assert_equal :new, decision.action
     assert_equal question, decision.line
@@ -234,7 +230,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
   test "an unknown reply closes a diagnostic pending and a safety one stays open" do
     reply = { "id" => "r1", "q" => "q1", "p" => "p1", "state" => "unknown", "cid" => "query:result", "a" => 0, "b" => 8, "purpose" => "diagnostic" }
     @episode.replies = [ reply ]
-    closed = with_check_outcome_flag("true") { select_step(nil, nil) }
+    closed = select_step(nil, nil)
     assert closed.closes?
     assert_nil closed.line
     assert_nil apply(closed)
@@ -254,19 +250,17 @@ class Rag::NextStepTest < ActiveSupport::TestCase
       "Quedó abierta", correlation_id: "query:result",
       answers: { "q" => QUESTION, "t" => [ { "item" => "válvula" } ], "r" => "yes" }
     )
-    decision = with_check_outcome_flag("true") { select_step(nil, nil) }
+    decision = select_step(nil, nil)
     assert decision.closes?
     assert_nil decision.line
     assert_nil apply(decision)
     assert_nil @episode.pending_question
 
-    repeated = with_check_outcome_flag("false") do
-      @episode.pending_question = { "type" => "documented_context", "question" => QUESTION, "targets" => [], "purpose" => "diagnostic" }
-      Rag::AnswerContract.stamp!(@episode)
-      select_step(nil, nil)
-    end
-    assert repeated.repeat?
-    assert_equal QUESTION, repeated.line
+    @episode.pending_question = { "type" => "documented_context", "question" => QUESTION, "targets" => [], "purpose" => "diagnostic" }
+    Rag::AnswerContract.stamp!(@episode)
+    repeated = select_step(nil, nil)
+    assert repeated.closes?
+    assert_nil repeated.line
   end
 
   test "a question already past the budget stays when it is the one being published" do
@@ -274,72 +268,61 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     @episode.pending_question = { "type" => "documented_context", "question" => QUESTION, "targets" => [] }
     replacement = { "type" => "documented_context", "question" => NEW_QUESTION, "targets" => [] }
 
-    assert_nil with_check_outcome_flag("true") {
-      Rag::ActiveEpisodeTurn.install_pending!(@episode, replacement, "query:result", decided: true)
-    }
+    assert_nil Rag::ActiveEpisodeTurn.install_pending!(@episode, replacement, "query:result", decided: true)
     assert_equal NEW_QUESTION, @episode.pending_question["question"]
 
     fitting = Rag::ActiveEpisode.open(correlation_id: "query:open", now: Time.current)
     fitting.pending_question = { "type" => "documented_context", "question" => QUESTION, "targets" => [] }
     huge = { "type" => "documented_context", "question" => "¿#{'x' * 5000}?", "targets" => [] }
-    assert_equal "pending_overflow", with_check_outcome_flag("true") {
-      Rag::ActiveEpisodeTurn.install_pending!(fitting, huge, "query:result", decided: true)
-    }
+    assert_equal "pending_overflow", Rag::ActiveEpisodeTurn.install_pending!(fitting, huge, "query:result", decided: true)
     assert_equal QUESTION, fitting.pending_question["question"]
   end
 
   test "the captured diagnostic deferral makes room for the replacement without losing current evidence" do
-    fixture, episode, field = with_check_outcome_flag("true") { captured_overflow }
+    fixture, episode, field = captured_overflow
     cid = fixture.fetch("correlation_id")
     old_pending = episode.pending_question.deep_dup
-    decision = with_check_outcome_flag("true") { captured_step(fixture, episode).call(field) }
+    decision = captured_step(fixture, episode).call(field)
 
     assert_equal :new, decision.action
     assert_nil decision.reason
     assert_equal field.question, decision.line
     assert_equal old_pending, episode.pending_question, "decision must leave the episode untouched"
 
-    with_check_outcome_flag("true") do
-      result = Rag::ActiveEpisodeTurn.apply_assistant(state: episode, text: decision.publish(field.body, locale: :es),
-        correlation_id: cid, next_step: decision, now: Time.iso8601(fixture.dig("state", "updated_at")))
-      reloaded = Rag::ActiveEpisode.parse(result.state, now: Time.iso8601(result.state.fetch("updated_at")))
+    result = Rag::ActiveEpisodeTurn.apply_assistant(state: episode, text: decision.publish(field.body, locale: :es),
+      correlation_id: cid, next_step: decision, now: Time.iso8601(fixture.dig("state", "updated_at")))
+    reloaded = Rag::ActiveEpisode.parse(result.state, now: Time.iso8601(result.state.fetch("updated_at")))
 
-      assert_nil result.reason
-      assert_equal field.question, reloaded.pending_question["question"]
-      assert_operator JSON.generate(result.state).bytesize, :<=, Rag::ActiveEpisode::FRAME_MAX_BYTES
-      assert_equal fixture.dig("state", "observations"), reloaded.observations
-      assert_equal fixture.dig("state", "checks"), reloaded.checks
-      assert_equal %w[r2 r4 r5], reloaded.replies.pluck("id")
-      assert_equal %w[deferred deferred deferred], reloaded.replies.pluck("state")
-      assert_equal %w[q5 p5], [ reloaded.pending_question["id"], reloaded.pending_question.dig("parts", 0, "id") ]
-    end
+    assert_nil result.reason
+    assert_equal field.question, reloaded.pending_question["question"]
+    assert_operator JSON.generate(result.state).bytesize, :<=, Rag::ActiveEpisode::FRAME_MAX_BYTES
+    assert_equal fixture.dig("state", "observations"), reloaded.observations
+    assert_equal fixture.dig("state", "checks"), reloaded.checks
+    assert_equal %w[r2 r4 r5], reloaded.replies.pluck("id")
+    assert_equal %w[deferred deferred deferred], reloaded.replies.pluck("state")
+    assert_equal %w[q5 p5], [ reloaded.pending_question["id"], reloaded.pending_question.dig("parts", 0, "id") ]
 
-    with_check_outcome_flag("false") do
-      legacy = Rag::ActiveEpisode.parse(fixture.fetch("state"), now: Time.iso8601(fixture.dig("state", "updated_at")))
-      before = legacy.serial_hash.deep_dup
-      assert_equal "pending_overflow", Rag::ActiveEpisodeTurn.apply_next_step!(legacy, decision, cid)
-      assert_equal before, legacy.serial_hash
-      assert_equal 4096, Rag::ActiveEpisode.max_bytes
-    end
+    legacy = Rag::ActiveEpisode.parse(fixture.fetch("state"), now: Time.iso8601(fixture.dig("state", "updated_at")))
+    assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(legacy, decision, cid)
+    assert_equal field.question, legacy.pending_question["question"]
+    assert_equal Rag::ActiveEpisode::FRAME_MAX_BYTES, Rag::ActiveEpisode.max_bytes
   end
 
   test "a validated deferral without room for the replacement does not repeat the old check" do
-    with_check_outcome_flag("true") do
-      fixture, episode, field = captured_overflow
-      episode.replies = episode.replies.reject { |row| %w[r1 r3].include?(row["id"]) }
-      episode.observations << { "text" => "o" * 120, "correlation_id" => "query:earlier" }
-      prior = episode.pending_question.fetch("question")
-      decision = captured_step(fixture, episode).call(field)
+    fixture, episode, field = captured_overflow
+    episode.replies = episode.replies.reject { |row| %w[r1 r3].include?(row["id"]) }
+    episode.observations << { "text" => "o" * 120, "correlation_id" => "query:earlier" }
+    prior = episode.pending_question.fetch("question")
+    decision = captured_step(fixture, episode).call(field)
 
-      assert_equal :none, decision.action
-      assert_equal "pending_overflow", decision.reason
-      assert_nil decision.pending
-      assert_not_includes decision.publish(field.body, locale: :es), prior
-      assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(episode, decision, fixture.fetch("correlation_id"))
-      assert_nil episode.pending_question
-      assert_equal %w[deferred deferred deferred], episode.replies.pluck("state")
-      assert_operator JSON.generate(episode.serial_hash.compact).bytesize, :<=, Rag::ActiveEpisode::FRAME_MAX_BYTES
-    end
+    assert_equal :none, decision.action
+    assert_equal "pending_overflow", decision.reason
+    assert_nil decision.pending
+    assert_not_includes decision.publish(field.body, locale: :es), prior
+    assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(episode, decision, fixture.fetch("correlation_id"))
+    assert_nil episode.pending_question
+    assert_equal %w[deferred deferred deferred], episode.replies.pluck("state")
+    assert_operator JSON.generate(episode.serial_hash.compact).bytesize, :<=, Rag::ActiveEpisode::FRAME_MAX_BYTES
   end
 
   test "a new question uses the guard for citable sources and defaults to diagnostic" do
@@ -362,7 +345,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     @episode.clear_pending!
     cited = BACKING
     prose = "Según su reporte, la puerta cerró por completo.\n\nMi lectura: la reapertura no quedó verificada. La célula LRD [2]."
-    decision = with_check_outcome_flag("true") { select_step('accion="nueva" origen="terreno"', NEW_QUESTION, sources: [ MANUAL, cited ]) }
+    decision = select_step('accion="nueva" origen="terreno"', NEW_QUESTION, sources: [ MANUAL, cited ])
     assert_equal [], decision.pending["targets"], "the decision is taken before the prose is final, from the question"
 
     backed = decision.backed_by(prose, sources: [ MANUAL, cited ], locale: :es)
@@ -373,7 +356,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     assert_equal backed.publish(prose, locale: :es), "#{prose}\n\n#{NEW_QUESTION}"
 
     assert_nil apply(backed)
-    reloaded = with_check_outcome_flag("true") { Rag::ActiveEpisode.parse(@episode.to_h) }
+    reloaded = Rag::ActiveEpisode.parse(@episode.to_h)
     assert_equal backed.pending["targets"], reloaded.pending_question["targets"]
     assert_equal [ "q2", "p2" ], [ reloaded.pending_question["id"], reloaded.pending_question.dig("parts", 0, "id") ]
   end
@@ -385,32 +368,30 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     first = BACKING.merge("number" => 1, "filename" => "chunk_p7_1.txt", "page" => "7")
     sources = [ first, BACKING ]
     prose = "Resultado: la puerta cerró.\n\nMi lectura: queda abierto según el manual [1][2]."
-    with_check_outcome_flag("true") do
-      decision = select_step('accion="nueva" origen="terreno"', NEW_QUESTION, sources: sources)
-      assert_equal 2, decision.backed_by(prose, sources:, locale: :es).pending["targets"].size, "room for both"
+    decision = select_step('accion="nueva" origen="terreno"', NEW_QUESTION, sources: sources)
+    assert_equal 2, decision.backed_by(prose, sources:, locale: :es).pending["targets"].size, "room for both"
 
-      size = lambda do |targets|
-        fork = @episode.fork
-        Rag::ActiveEpisodeTurn.apply_next_step!(fork, decision.with(pending: decision.pending.merge("targets" => targets)), "query:result")
-        JSON.generate(fork.serial_hash.compact).bytesize
-      end
-      fill = lambda do |room_for|
-        @episode.observations = [ { "text" => "o" * 10, "correlation_id" => "query:open" } ]
-        pad = Rag::ActiveEpisode.max_bytes - size.call(decision.backed_by(prose, sources:, locale: :es).pending["targets"].first(room_for))
-        @episode.observations = [ { "text" => "o" * (10 + pad), "correlation_id" => "query:open" } ]
-      end
-
-      fill.call(1)
-      one = decision.backed_by(prose, sources:, locale: :es, episode: @episode, correlation_id: "query:result")
-      assert_equal 1, one.pending["targets"].size
-      assert_equal first["filename"], one.pending["targets"].first["filename"]
-      assert_nil apply(one)
-
-      fill.call(0)
-      none = decision.backed_by(prose, sources:, locale: :es, episode: @episode, correlation_id: "query:result")
-      assert_same decision, none
-      assert_nil apply(none)
+    size = lambda do |targets|
+      fork = @episode.fork
+      Rag::ActiveEpisodeTurn.apply_next_step!(fork, decision.with(pending: decision.pending.merge("targets" => targets)), "query:result")
+      JSON.generate(fork.serial_hash.compact).bytesize
     end
+    fill = lambda do |room_for|
+      @episode.observations = [ { "text" => "o" * 10, "correlation_id" => "query:open" } ]
+      pad = Rag::ActiveEpisode.max_bytes - size.call(decision.backed_by(prose, sources:, locale: :es).pending["targets"].first(room_for))
+      @episode.observations = [ { "text" => "o" * (10 + pad), "correlation_id" => "query:open" } ]
+    end
+
+    fill.call(1)
+    one = decision.backed_by(prose, sources:, locale: :es, episode: @episode, correlation_id: "query:result")
+    assert_equal 1, one.pending["targets"].size
+    assert_equal first["filename"], one.pending["targets"].first["filename"]
+    assert_nil apply(one)
+
+    fill.call(0)
+    none = decision.backed_by(prose, sources:, locale: :es, episode: @episode, correlation_id: "query:result")
+    assert_same decision, none
+    assert_nil apply(none)
   end
 
   # The episode stored after Thyssen B T3 of 20261127T170944Z (4158 of 4608
@@ -427,24 +408,22 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     pending = { "type" => "documented_context", "question" => line, "targets" => [], "purpose" => "diagnostic", "why" => "w" * 160 }
     decision = Rag::NextStep::Decision.new(:new, pending, line, nil, nil)
 
-    with_check_outcome_flag("true") do
-      episode = Rag::ActiveEpisode.parse(state, now: Time.iso8601(state.fetch("updated_at")))
-      assert_equal "ep_4df492bf7fa67ac9", episode.episode_id
-      all = decision.backed_by(prose, sources:, locale: :es)
-      assert_equal 2, all.pending["targets"].size
-      assert_equal "pending_overflow", Rag::ActiveEpisodeTurn.apply_next_step!(episode.fork, all, "query:result"),
-        "with both sources this episode refuses the question, as it did live"
+    episode = Rag::ActiveEpisode.parse(state, now: Time.iso8601(state.fetch("updated_at")))
+    assert_equal "ep_4df492bf7fa67ac9", episode.episode_id
+    all = decision.backed_by(prose, sources:, locale: :es)
+    assert_equal 2, all.pending["targets"].size
+    assert_equal "pending_overflow", Rag::ActiveEpisodeTurn.apply_next_step!(episode.fork, all, "query:result"),
+      "with both sources this episode refuses the question, as it did live"
 
-      backed = decision.backed_by(prose, sources:, locale: :es, episode: episode, correlation_id: "query:result")
-      assert_operator backed.pending["targets"].size, :<, 2
-      assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(episode, backed, "query:result")
-      assert_equal line, episode.pending_question["question"], "the stored pending is the published question"
-    end
+    backed = decision.backed_by(prose, sources:, locale: :es, episode: episode, correlation_id: "query:result")
+    assert_operator backed.pending["targets"].size, :<, 2
+    assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(episode, backed, "query:result")
+    assert_equal line, episode.pending_question["question"], "the stored pending is the published question"
   end
 
   test "backing does not invent a source when the paragraph before the question cites none" do
     @episode.clear_pending!
-    decision = with_check_outcome_flag("true") { select_step('accion="nueva" origen="terreno"', NEW_QUESTION, sources: [ MANUAL, BACKING ]) }
+    decision = select_step('accion="nueva" origen="terreno"', NEW_QUESTION, sources: [ MANUAL, BACKING ])
     sources = [ MANUAL, BACKING ]
     cited_before_that = "La célula LRD [2].\n\nNo se verificó DCL."
     reference_only = [ MANUAL, BACKING.merge("reference_only" => true) ]
@@ -460,9 +439,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     own_source = BACKING.merge("number" => 1, "filename" => "chunk_p7_1.txt", "page" => "7")
     sources = [ own_source, BACKING ]
     @episode.clear_pending!
-    own = with_check_outcome_flag("true") do
-      select_step('accion="nueva" origen="manual" fuente="1" motivo="Distingue el estado pendiente."', NEW_QUESTION, sources:)
-    end
+    own = select_step('accion="nueva" origen="manual" fuente="1" motivo="Distingue el estado pendiente."', NEW_QUESTION, sources:)
     assert_equal [ "chunk_p7_1.txt" ], own.pending["targets"].pluck("filename")
     assert_same own, own.backed_by(prose, sources:, locale: :es)
 
@@ -482,24 +459,19 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     @episode.clear_pending!
     sources = [ MANUAL, BACKING ]
     prose = "El 0102 se describe en el manual [1].\n\nMi lectura: la reapertura no quedó verificada. La célula LRD [2]."
-    decision = with_check_outcome_flag("true") { select_step('accion="nueva" origen="terreno"', NEW_QUESTION, sources:) }
+    decision = select_step('accion="nueva" origen="terreno"', NEW_QUESTION, sources:)
     service = BedrockRagService.allocate
 
-    with_check_outcome_flag("true") do
-      result = { answer: prose }
-      service.send(:publish_next_step!, result, decision, citations: [], question: nil, passages: nil, locale: :es, sources: sources)
+    result = { answer: prose }
+    service.send(:publish_next_step!, result, decision, citations: [], question: nil, passages: nil, locale: :es, sources: sources)
 
-      assert_equal "#{prose}\n\n#{NEW_QUESTION}", result[:answer]
-      assert_equal result[:next_step].pending, result[:pending_question]
-      assert_equal [ "chunk_p42_2.txt" ], result[:pending_question]["targets"].pluck("filename")
-      assert_equal :answered, result[:route_outcome]
-    end
+    assert_equal "#{prose}\n\n#{NEW_QUESTION}", result[:answer]
+    assert_equal result[:next_step].pending, result[:pending_question]
+    assert_equal [ "chunk_p42_2.txt" ], result[:pending_question]["targets"].pluck("filename")
+    assert_equal :answered, result[:route_outcome]
 
-    # Flag off never builds a NextStep: the route that writes this stays the
-    # previous one, which is not touched.
-    with_check_outcome_flag("false") do
-      assert_nil service.send(:case_next_step, @episode, nil, "query:result", :es, technician_texts: [ MESSAGE ])
-    end
+    # A turn without a case session does not build a NextStep.
+    assert_nil service.send(:case_next_step, @episode, nil, "query:result", :es, technician_texts: [ MESSAGE ])
   end
 
   private
@@ -533,7 +505,7 @@ class Rag::NextStepTest < ActiveSupport::TestCase
   end
 
   def apply(decision)
-    with_check_outcome_flag("true") { Rag::ActiveEpisodeTurn.apply_next_step!(@episode, decision, "query:result") }
+    Rag::ActiveEpisodeTurn.apply_next_step!(@episode, decision, "query:result")
   end
 
   def unknown_frame

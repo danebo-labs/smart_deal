@@ -107,12 +107,10 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
     turn = "Después la puerta cerró por completo y el 0102 no.volvio a registrarse durante la.prueba . No llegamos a verificar DCL"
     span = "el 0102 no volvió a registrarse durante la prueba"
 
-    with_check_outcome_flag("true") do
-      assert Rag::TurnPerception.literal_fragment?(span, turn)
-      assert_not Rag::TurnPerception.literal_fragment?("el 0102 volvió a registrarse durante la prueba", turn)
-      assert_not Rag::TurnPerception.literal_fragment?("tension de 3 5 V", "tension de 3.5 V")
-    end
-    with_check_outcome_flag("false") { assert_not Rag::TurnPerception.literal_fragment?(span, turn) }
+    assert Rag::TurnPerception.literal_fragment?(span, turn)
+    assert_not Rag::TurnPerception.literal_fragment?("el 0102 volvió a registrarse durante la prueba", turn)
+    assert_not Rag::TurnPerception.literal_fragment?("tension de 3 5 V", "tension de 3.5 V")
+    assert Rag::TurnPerception.literal_fragment?(span, turn)
   end
 
   test "a span that is not in the turn is rejected and is not a fact" do
@@ -237,17 +235,13 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
     episode.pending_question = { "type" => "documented_context", "question" => "¿Sigue marcando EA?",
       "id" => "q8", "parts" => [ { "id" => "p8", "role" => "main", "text" => "¿Sigue marcando EA?" } ] }
 
-    with_check_outcome_flag("true") do
-      result = perceive(raw, message, episode: episode)
-      assert result.valid, result.invalid_reason
-      dropped = result.adjustments.select { |row| row["rule"] == "drop_extra_key" }.pluck("datum")
-      assert_empty %w[empty_object pending_questions_part_replies pending_resolution_hint] - dropped
-      assert_not perceive(raw.merge("pending_questions_part_replies" => [ "x" ]), message, episode: episode).valid
-      assert_not perceive(raw.merge("pending_questions_part_replies" => { "a" => 1 }), message, episode: episode).valid
-    end
-    with_check_outcome_flag("false") do
-      assert_not perceive(raw, message, episode: episode).valid, "flag off keeps the base rule"
-    end
+    result = perceive(raw, message, episode: episode)
+    assert result.valid, result.invalid_reason
+    dropped = result.adjustments.select { |row| row["rule"] == "drop_extra_key" }.pluck("datum")
+    assert_empty %w[empty_object pending_questions_part_replies pending_resolution_hint] - dropped
+    assert_not perceive(raw.merge("pending_questions_part_replies" => [ "x" ]), message, episode: episode).valid
+    assert_not perceive(raw.merge("pending_questions_part_replies" => { "a" => 1 }), message, episode: episode).valid
+    assert perceive(raw, message, episode: episode).valid
   end
 
   test "a controller correction types the uncatalogued replacement from the negated slot" do
@@ -920,15 +914,13 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
       "move" => "answer_pending", "assertions" => [], "pending_resolution" => "value", "clarification_target" => nil,
       "observations" => [ "La hoja se trababa antes de completar el cierre" ]
     }
-    with_check_outcome_flag("true") do
-      result = perceive(tool, T5_TURN)
+    result = perceive(tool, T5_TURN)
 
-      assert_equal [ "No llegamos a verificar DCL ni DFC" ], result.checks.pluck("subject")
-      assert_equal [ "not_done" ], result.checks.pluck("status")
-    end
-    with_check_outcome_flag("false") do
-      assert_empty perceive(tool, T5_TURN).checks
-    end
+    assert_equal [ "No llegamos a verificar DCL ni DFC" ], result.checks.pluck("subject")
+    assert_equal [ "not_done" ], result.checks.pluck("status")
+    result = perceive(tool, T5_TURN)
+    assert_equal [ "No llegamos a verificar DCL ni DFC" ], result.checks.pluck("subject")
+    assert_equal [ "not_done" ], result.checks.pluck("status")
   end
 
   # Otis 29 T5, 20261127T170740Z: «No llegamos a verificar DCL ni DFC» came
@@ -939,54 +931,45 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
       { "subject" => "No llegamos a verificar DCL ni DFC", "status" => "done", "result" => "No llegamos a verificar DCL ni DFC" },
       { "subject" => "Encontré residuos en la guía y los retire", "status" => "done", "result" => nil }
     ]
-    with_check_outcome_flag("true") do
-      result = perceive(tool, T5_TURN)
+    result = perceive(tool, T5_TURN)
 
-      assert_equal [ "No llegamos a verificar DCL ni DFC", "Encontré residuos en la guía y los retire" ], result.checks.pluck("subject")
-      assert_equal %w[not_done done], result.checks.pluck("status")
-      assert_equal [ nil, nil ], result.checks.pluck("result")
-    end
-    with_check_outcome_flag("false") do
-      assert_equal %w[done done], perceive(tool, T5_TURN).checks.pluck("status")
-    end
+    assert_equal [ "No llegamos a verificar DCL ni DFC", "Encontré residuos en la guía y los retire" ], result.checks.pluck("subject")
+    assert_equal %w[not_done done], result.checks.pluck("status")
+    assert_equal [ nil, nil ], result.checks.pluck("result")
+    assert_equal %w[not_done done], perceive(tool, T5_TURN).checks.pluck("status")
   end
 
   test "a check whose result is not a span of the turn keeps its declaration with the flag on" do
-    with_check_outcome_flag("true") do
-      result = perceive(
-        t5_checks(result_for_done: "Residuos en la guía encontrados y retirados", result_for_pending: "DCL y DFC no verificados"),
-        T5_TURN
-      )
+    result = perceive(
+      t5_checks(result_for_done: "Residuos en la guía encontrados y retirados", result_for_pending: "DCL y DFC no verificados"),
+      T5_TURN
+    )
 
-      assert_equal [ "Encontré residuos en la guía y los retire", "No llegamos a verificar DCL ni DFC" ], result.checks.pluck("subject")
-      assert_equal %w[done not_done], result.checks.pluck("status")
-      assert_equal [ nil, nil ], result.checks.pluck("result")
-      assert_equal %w[checks[0].result checks[1].result], result.field_rejections.pluck("field"), "the invented result is still reported"
-    end
+    assert_equal [ "Encontré residuos en la guía y los retire", "No llegamos a verificar DCL ni DFC" ], result.checks.pluck("subject")
+    assert_equal %w[done not_done], result.checks.pluck("status")
+    assert_equal [ nil, nil ], result.checks.pluck("result")
+    assert_equal %w[checks[0].result checks[1].result], result.field_rejections.pluck("field"), "the invented result is still reported"
   end
 
-  test "a check whose result is not a span of the turn is dropped whole with the flag off" do
-    with_check_outcome_flag("false") do
-      result = perceive(
-        t5_checks(result_for_done: "Residuos en la guía encontrados y retirados", result_for_pending: "DCL y DFC no verificados"),
-        T5_TURN
-      )
+  test "a check whose result is not a span of the turn keeps its declaration when FIELD_CHECK_OUTCOME is false" do
+    result = perceive(
+      t5_checks(result_for_done: "Residuos en la guía encontrados y retirados", result_for_pending: "DCL y DFC no verificados"),
+      T5_TURN
+    )
 
-      assert_empty result.checks
-      assert_equal %w[not_literal not_literal], result.field_rejections.pluck("reason")
-    end
+    assert_equal [ "Encontré residuos en la guía y los retire", "No llegamos a verificar DCL ni DFC" ], result.checks.pluck("subject")
+    assert_equal %w[done not_done], result.checks.pluck("status")
+    assert_equal [ nil, nil ], result.checks.pluck("result")
   end
 
   test "a literal result is kept as typed and a subject that is not in the turn is still dropped with the flag on" do
-    with_check_outcome_flag("true") do
-      raw = t5_checks(result_for_done: "la puerta cerró por completo", result_for_pending: nil)
-      raw["checks"] << { "subject" => "Medí el voltaje del freno", "status" => "done", "result" => "24 V" }
-      result = perceive(raw, T5_TURN)
+    raw = t5_checks(result_for_done: "la puerta cerró por completo", result_for_pending: nil)
+    raw["checks"] << { "subject" => "Medí el voltaje del freno", "status" => "done", "result" => "24 V" }
+    result = perceive(raw, T5_TURN)
 
-      assert_equal [ "la puerta cerró por completo", nil ], result.checks.pluck("result")
-      assert_equal 2, result.checks.size, "a subject the technician never said is not stored"
-      assert_equal [ "checks[2]" ], result.field_rejections.pluck("field")
-    end
+    assert_equal [ "la puerta cerró por completo", nil ], result.checks.pluck("result")
+    assert_equal 2, result.checks.size, "a subject the technician never said is not stored"
+    assert_equal [ "checks[2]" ], result.field_rejections.pluck("field")
   end
 
   test "an explicit observation replacement survives a correction_target reading" do
@@ -1969,90 +1952,86 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
   end
 
   test "FIELD_CHECK_OUTCOME=false: a display code answers the stored code question by wording and another component does not" do
-    with_check_outcome_flag("false") do
-      episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      episode.pending_question = {
-        "type" => "documented_context",
-        "question" => "Pregunta: ¿qué código o estado muestra la MCINV4?",
-        "targets" => [ { "item" => "Manual de maniobra.", "document_key" => "doc", "filename" => "p24.txt", "page" => "24" } ]
-      }
-      Rag::AnswerContract.stamp!(episode)
-      turn = "El display marca EA."
-      result = perceive(
-        {
-          "move" => "answer_pending",
-          "assertions" => [ { "span" => "EA", "act" => "assert", "slot_hint" => "fault_code" } ],
-          "observations" => [ turn ],
-          "pending_resolution" => "value",
-          "clarification_target" => nil
-        },
-        turn,
-        episode: episode
-      )
-      settle(episode, result, turn)
+    episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    episode.pending_question = {
+      "type" => "documented_context",
+      "question" => "Pregunta: ¿qué código o estado muestra la MCINV4?",
+      "targets" => [ { "item" => "Manual de maniobra.", "document_key" => "doc", "filename" => "p24.txt", "page" => "24" } ]
+    }
+    Rag::AnswerContract.stamp!(episode)
+    turn = "El display marca EA."
+    result = perceive(
+      {
+        "move" => "answer_pending",
+        "assertions" => [ { "span" => "EA", "act" => "assert", "slot_hint" => "fault_code" } ],
+        "observations" => [ turn ],
+        "pending_resolution" => "value",
+        "clarification_target" => nil
+      },
+      turn,
+      episode: episode
+    )
+    settle(episode, result, turn)
 
-      assert_equal "answer_pending", result.move
-      assert_nil episode.pending_question
+    assert_not_equal "answer_pending", result.move
+    assert episode.pending_question
 
-      screen = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      screen.pending_question = code_question
-      Rag::AnswerContract.stamp!(screen)
-      paraphrase = "En pantalla marca EA."
-      accepted = perceive(code_payload(paraphrase), paraphrase, episode: screen)
-      settle(screen, accepted, paraphrase)
+    screen = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    screen.pending_question = code_question
+    Rag::AnswerContract.stamp!(screen)
+    paraphrase = "En pantalla marca EA."
+    accepted = perceive(code_payload(paraphrase), paraphrase, episode: screen)
+    settle(screen, accepted, paraphrase)
 
-      assert_equal "answer_pending", accepted.move
-      assert_nil screen.pending_question
+    assert_not_equal "answer_pending", accepted.move
+    assert screen.pending_question
 
-      other = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      other.pending_question = code_question
-      Rag::AnswerContract.stamp!(other)
-      brake = "El freno marca EA."
-      blocked = perceive(
-        {
-          "move" => "answer_pending",
-          "assertions" => [ { "span" => "EA", "act" => "assert", "slot_hint" => "fault_code" } ],
-          "observations" => [ brake ],
-          "pending_resolution" => "value",
-          "clarification_target" => nil
-        },
-        brake,
-        episode: other
-      )
-      settle(other, blocked, brake)
+    other = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    other.pending_question = code_question
+    Rag::AnswerContract.stamp!(other)
+    brake = "El freno marca EA."
+    blocked = perceive(
+      {
+        "move" => "answer_pending",
+        "assertions" => [ { "span" => "EA", "act" => "assert", "slot_hint" => "fault_code" } ],
+        "observations" => [ brake ],
+        "pending_resolution" => "value",
+        "clarification_target" => nil
+      },
+      brake,
+      episode: other
+    )
+    settle(other, blocked, brake)
 
-      assert_equal "report", blocked.move
-      assert_equal "Pregunta: ¿qué código o estado muestra la MCINV4?", other.pending_question["question"]
-    end
+    assert_equal "report", blocked.move
+    assert_equal "Pregunta: ¿qué código o estado muestra la MCINV4?", other.pending_question["question"]
   end
 
   # Stage 2: on a contract episode only a part_reply settles a part. The
   # interpreter that follows the prompt sends it; wording alone is not an answer.
   test "a display code settles the stored code question through its part reply, and without one the part stays open" do
-    with_check_outcome_flag(nil) do
-      reply = ->(quote) { [ { "question_id" => "q1", "part_id" => "p1", "state" => "complete", "quote" => quote } ] }
-      [ [ "El display marca EA.", "EA" ], [ "En pantalla marca EA.", "EA" ] ].each do |turn, quote|
-        episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-        episode.pending_question = code_question
-        Rag::AnswerContract.stamp!(episode)
-        result = perceive(code_payload(turn).merge("part_replies" => reply.call(quote)), turn, episode: episode)
-        settle(episode, result, turn)
+    reply = ->(quote) { [ { "question_id" => "q1", "part_id" => "p1", "state" => "complete", "quote" => quote } ] }
+    [ [ "El display marca EA.", "EA" ], [ "En pantalla marca EA.", "EA" ] ].each do |turn, quote|
+      episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+      episode.pending_question = code_question
+      Rag::AnswerContract.stamp!(episode)
+      result = perceive(code_payload(turn).merge("part_replies" => reply.call(quote)), turn, episode: episode)
+      settle(episode, result, turn)
 
-        assert_equal "answer_pending", result.move
-        assert_equal "complete", Rag::AnswerContract.part_state(episode, "p1")
-        assert_empty Rag::AnswerContract.open_parts(episode)
-      end
-
-      silent = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      silent.pending_question = code_question
-      Rag::AnswerContract.stamp!(silent)
-      result = perceive(code_payload("El display marca EA."), "El display marca EA.", episode: silent)
-      settle(silent, result, "El display marca EA.")
-
-      assert_not_equal "answer_pending", result.move
-      assert_nil Rag::AnswerContract.part_state(silent, "p1")
-      assert_equal [ "p1" ], Rag::AnswerContract.open_parts(silent).pluck("id")
+      assert_equal "answer_pending", result.move
+      assert_equal "complete", Rag::AnswerContract.part_state(episode, "p1")
+      assert_empty Rag::AnswerContract.open_parts(episode)
     end
+
+    silent = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    silent.pending_question = code_question
+    Rag::AnswerContract.stamp!(silent)
+    result = perceive(code_payload("El display marca EA."), "El display marca EA.", episode: silent)
+    settle(silent, result, "El display marca EA.")
+
+    assert_not_equal "answer_pending", result.move
+    assert_nil Rag::AnswerContract.part_state(silent, "p1")
+    assert_equal [ "p1" ], Rag::AnswerContract.open_parts(silent).pluck("id")
   end
 
   # Live 20261121T030711Z. The cab door not finishing its close names the
@@ -2074,142 +2053,138 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
     unmatched = "La puerta de cabina no termina de cerrar"
     matched = "La puerta de cabina está abierta"
 
-    with_check_outcome_flag("true") do
-      episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      episode.pending_question = pending
-      Rag::AnswerContract.stamp!(episode)
-      result = perceive(payload.call(unmatched), unmatched, episode: episode)
+    episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    episode.pending_question = pending
+    Rag::AnswerContract.stamp!(episode)
+    result = perceive(payload.call(unmatched), unmatched, episode: episode)
 
-      assert_empty result.part_replies
-      assert_includes result.observations, unmatched
-      assert_equal "report", result.move
+    assert_empty result.part_replies
+    assert_includes result.observations, unmatched
+    assert_equal "report", result.move
 
-      again = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      again.pending_question = pending
-      Rag::AnswerContract.stamp!(again)
-      closed = payload.call(unmatched)
-      closed["part_replies"].first["state"] = "complete"
-      released = perceive(closed, unmatched, episode: again)
+    again = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    again.pending_question = pending
+    Rag::AnswerContract.stamp!(again)
+    closed = payload.call(unmatched)
+    closed["part_replies"].first["state"] = "complete"
+    released = perceive(closed, unmatched, episode: again)
 
-      assert_empty released.part_replies
+    assert_empty released.part_replies
 
-      live = "¿La puerta del ascensor está abierta o no cierra por completo en este momento?"
-      live_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      live_episode.pending_question = pending.merge("question" => live, "parts" => [ { "id" => "p1", "role" => "main", "text" => live } ])
-      Rag::AnswerContract.stamp!(live_episode)
-      prefix = perceive(payload.call("no termina de cerrar"), "no termina de cerrar", episode: live_episode)
+    live = "¿La puerta del ascensor está abierta o no cierra por completo en este momento?"
+    live_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    live_episode.pending_question = pending.merge("question" => live, "parts" => [ { "id" => "p1", "role" => "main", "text" => live } ])
+    Rag::AnswerContract.stamp!(live_episode)
+    prefix = perceive(payload.call("no termina de cerrar"), "no termina de cerrar", episode: live_episode)
 
-      assert_empty prefix.part_replies
-      assert_not Rag::TurnPerception.choice_left_unanswered?(live, "No")
+    assert_empty prefix.part_replies
+    assert_not Rag::TurnPerception.choice_left_unanswered?(live, "No")
 
-      # Live 20261121T193913Z. "abierta ahora" hid the state behind the last word.
-      timed_now = "¿alguna puerta de cabina o de piso está abierta ahora?"
-      now_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      now_episode.pending_question = pending.merge("question" => timed_now, "parts" => [ { "id" => "p1", "role" => "main", "text" => timed_now } ])
-      Rag::AnswerContract.stamp!(now_episode)
-      floor = perceive(payload.call(unmatched), unmatched, episode: now_episode)
+    # Live 20261121T193913Z. "abierta ahora" hid the state behind the last word.
+    timed_now = "¿alguna puerta de cabina o de piso está abierta ahora?"
+    now_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    now_episode.pending_question = pending.merge("question" => timed_now, "parts" => [ { "id" => "p1", "role" => "main", "text" => timed_now } ])
+    Rag::AnswerContract.stamp!(now_episode)
+    floor = perceive(payload.call(unmatched), unmatched, episode: now_episode)
 
-      assert_equal [ "abierta" ], Rag::TurnPerception.offered_states(timed_now)
-      assert_empty floor.part_replies
+    assert_equal [ "abierta" ], Rag::TurnPerception.offered_states(timed_now)
+    assert_empty floor.part_replies
 
-      timed = "¿la puerta de cabina o de piso está abierta cuando aparece EA?"
-      timed_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      timed_episode.pending_question = pending.merge("question" => timed, "parts" => [ { "id" => "p1", "role" => "main", "text" => timed } ])
-      Rag::AnswerContract.stamp!(timed_episode)
-      late = perceive(payload.call(unmatched), unmatched, episode: timed_episode)
-      shut = "La puerta de piso está cerrada"
-      shut_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      shut_episode.pending_question = pending.merge("question" => timed, "parts" => [ { "id" => "p1", "role" => "main", "text" => timed } ])
-      Rag::AnswerContract.stamp!(shut_episode)
-      closed_door = perceive(payload.call(shut), shut, episode: shut_episode)
+    timed = "¿la puerta de cabina o de piso está abierta cuando aparece EA?"
+    timed_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    timed_episode.pending_question = pending.merge("question" => timed, "parts" => [ { "id" => "p1", "role" => "main", "text" => timed } ])
+    Rag::AnswerContract.stamp!(timed_episode)
+    late = perceive(payload.call(unmatched), unmatched, episode: timed_episode)
+    shut = "La puerta de piso está cerrada"
+    shut_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    shut_episode.pending_question = pending.merge("question" => timed, "parts" => [ { "id" => "p1", "role" => "main", "text" => timed } ])
+    Rag::AnswerContract.stamp!(shut_episode)
+    closed_door = perceive(payload.call(shut), shut, episode: shut_episode)
 
-      assert_empty late.part_replies
-      assert_equal [ "p1" ], closed_door.part_replies.pluck("part_id")
+    assert_empty late.part_replies
+    assert_equal [ "p1" ], closed_door.part_replies.pluck("part_id")
 
-      single = "¿La puerta del ascensor está abierta en este momento?"
-      single_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      single_episode.pending_question = pending.merge("question" => single, "parts" => [ { "id" => "p1", "role" => "main", "text" => single } ])
-      Rag::AnswerContract.stamp!(single_episode)
-      one_sided = perceive(payload.call(unmatched), unmatched, episode: single_episode)
+    single = "¿La puerta del ascensor está abierta en este momento?"
+    single_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    single_episode.pending_question = pending.merge("question" => single, "parts" => [ { "id" => "p1", "role" => "main", "text" => single } ])
+    Rag::AnswerContract.stamp!(single_episode)
+    one_sided = perceive(payload.call(unmatched), unmatched, episode: single_episode)
 
-      # A question with no alternatives offers no state to miss: the
-      # interpreter judges that reply, not the wording.
-      assert_equal [ "p1" ], one_sided.part_replies.pluck("part_id")
+    # A question with no alternatives offers no state to miss: the
+    # interpreter judges that reply, not the wording.
+    assert_equal [ "p1" ], one_sided.part_replies.pluck("part_id")
 
-      kept = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      kept.pending_question = pending
-      Rag::AnswerContract.stamp!(kept)
-      answered = perceive(payload.call(matched), matched, episode: kept)
-      motion = "¿el operador se mueve y se detiene antes de cerrar, o no se mueve?"
-      motion_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      motion_episode.pending_question = pending.merge("question" => motion, "parts" => [ { "id" => "p1", "role" => "main", "text" => motion } ])
-      Rag::AnswerContract.stamp!(motion_episode)
-      still = perceive(payload.call("No se mueve"), "No se mueve", episode: motion_episode)
+    kept = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    kept.pending_question = pending
+    Rag::AnswerContract.stamp!(kept)
+    answered = perceive(payload.call(matched), matched, episode: kept)
+    motion = "¿el operador se mueve y se detiene antes de cerrar, o no se mueve?"
+    motion_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    motion_episode.pending_question = pending.merge("question" => motion, "parts" => [ { "id" => "p1", "role" => "main", "text" => motion } ])
+    Rag::AnswerContract.stamp!(motion_episode)
+    still = perceive(payload.call("No se mueve"), "No se mueve", episode: motion_episode)
 
-      assert_equal [ "p1" ], answered.part_replies.pluck("part_id")
-      assert_equal "complete", answered.part_replies.first["state"]
-      assert_equal "complete", still.part_replies.first["state"]
-      assert_nil still.part_replies.first["missing"]
+    assert_equal [ "p1" ], answered.part_replies.pluck("part_id")
+    assert_equal "complete", answered.part_replies.first["state"]
+    assert_equal "complete", still.part_replies.first["state"]
+    assert_nil still.part_replies.first["missing"]
 
-      three = "¿la hoja llega hasta el cierre o se detiene antes, o ves algo en la guía que la traba?"
-      three_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      three_episode.pending_question = pending.merge("question" => three, "parts" => [ { "id" => "p1", "role" => "main", "text" => three } ])
-      Rag::AnswerContract.stamp!(three_episode)
-      one_side = perceive(payload.call("Se detiene antes"), "Se detiene antes", episode: three_episode)
+    three = "¿la hoja llega hasta el cierre o se detiene antes, o ves algo en la guía que la traba?"
+    three_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    three_episode.pending_question = pending.merge("question" => three, "parts" => [ { "id" => "p1", "role" => "main", "text" => three } ])
+    Rag::AnswerContract.stamp!(three_episode)
+    one_side = perceive(payload.call("Se detiene antes"), "Se detiene antes", episode: three_episode)
 
-      assert_equal "partial", one_side.part_replies.first["state"]
+    assert_equal "partial", one_side.part_replies.first["state"]
 
-      held_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      held_episode.pending_question = pending.merge("question" => three, "parts" => [ { "id" => "p1", "role" => "main", "text" => three } ])
-      Rag::AnswerContract.stamp!(held_episode)
-      closed = payload.call("Se detiene antes")
-      closed["part_replies"].first["state"] = "complete"
-      held = perceive(closed, "Se detiene antes", episode: held_episode)
+    held_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    held_episode.pending_question = pending.merge("question" => three, "parts" => [ { "id" => "p1", "role" => "main", "text" => three } ])
+    Rag::AnswerContract.stamp!(held_episode)
+    closed = payload.call("Se detiene antes")
+    closed["part_replies"].first["state"] = "complete"
+    held = perceive(closed, "Se detiene antes", episode: held_episode)
 
-      assert_equal "partial", held.part_replies.first["state"]
+    assert_equal "partial", held.part_replies.first["state"]
 
-      residue = "Encontré residuos en la guía y los retire"
-      sill = "¿ves algo trabado o rozando en la pisadera en ese punto?"
-      sill_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      sill_episode.pending_question = pending.merge("question" => sill, "parts" => [ { "id" => "p1", "role" => "main", "text" => sill } ])
-      Rag::AnswerContract.stamp!(sill_episode)
-      found = perceive(payload.call(residue), residue, episode: sill_episode)
+    residue = "Encontré residuos en la guía y los retire"
+    sill = "¿ves algo trabado o rozando en la pisadera en ese punto?"
+    sill_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    sill_episode.pending_question = pending.merge("question" => sill, "parts" => [ { "id" => "p1", "role" => "main", "text" => sill } ])
+    Rag::AnswerContract.stamp!(sill_episode)
+    found = perceive(payload.call(residue), residue, episode: sill_episode)
 
-      assert_equal "partial", found.part_replies.first["state"]
+    assert_equal "partial", found.part_replies.first["state"]
 
-      first = "Si fue solo la primera vez"
-      later = "¿Después de esa primera apertura lenta, las maniobras siguientes vuelven a velocidad normal?"
-      first_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      first_episode.pending_question = pending.merge("question" => later, "parts" => [ { "id" => "p1", "role" => "main", "text" => later } ])
-      Rag::AnswerContract.stamp!(first_episode)
-      confirmed = perceive(payload.call(first), first, episode: first_episode)
+    first = "Si fue solo la primera vez"
+    later = "¿Después de esa primera apertura lenta, las maniobras siguientes vuelven a velocidad normal?"
+    first_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    first_episode.pending_question = pending.merge("question" => later, "parts" => [ { "id" => "p1", "role" => "main", "text" => later } ])
+    Rag::AnswerContract.stamp!(first_episode)
+    confirmed = perceive(payload.call(first), first, episode: first_episode)
 
-      assert_equal "complete", confirmed.part_replies.first["state"]
+    assert_equal "complete", confirmed.part_replies.first["state"]
 
-      speed = "¿la maniobra siguiente, sin nuevo corte, abre a velocidad normal?"
-      speed_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      speed_episode.pending_question = pending.merge("question" => speed, "parts" => [ { "id" => "p1", "role" => "main", "text" => speed } ])
-      Rag::AnswerContract.stamp!(speed_episode)
-      only_first = perceive(payload.call(first), first, episode: speed_episode)
+    speed = "¿la maniobra siguiente, sin nuevo corte, abre a velocidad normal?"
+    speed_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    speed_episode.pending_question = pending.merge("question" => speed, "parts" => [ { "id" => "p1", "role" => "main", "text" => speed } ])
+    Rag::AnswerContract.stamp!(speed_episode)
+    only_first = perceive(payload.call(first), first, episode: speed_episode)
 
-      assert_equal "complete", only_first.part_replies.first["state"]
+    assert_equal "complete", only_first.part_replies.first["state"]
 
-      both = "¿la lentitud ocurre solo en la primera maniobra después del corte y la siguiente abre a velocidad normal?"
-      both_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      both_episode.pending_question = pending.merge("question" => both, "parts" => [ { "id" => "p1", "role" => "main", "text" => both } ])
-      Rag::AnswerContract.stamp!(both_episode)
-      half = perceive(payload.call(first), first, episode: both_episode)
+    both = "¿la lentitud ocurre solo en la primera maniobra después del corte y la siguiente abre a velocidad normal?"
+    both_episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    both_episode.pending_question = pending.merge("question" => both, "parts" => [ { "id" => "p1", "role" => "main", "text" => both } ])
+    Rag::AnswerContract.stamp!(both_episode)
+    half = perceive(payload.call(first), first, episode: both_episode)
 
-      assert_equal "partial", half.part_replies.first["state"]
-    end
+    assert_equal "partial", half.part_replies.first["state"]
 
-    with_check_outcome_flag("false") do
-      episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-      episode.pending_question = pending
-      result = perceive(payload.call(unmatched), unmatched, episode: episode)
+    episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+    episode.pending_question = pending
+    result = perceive(payload.call(unmatched), unmatched, episode: episode)
 
-      assert_equal [ "p1" ], result.part_replies.pluck("part_id")
-    end
+    assert_empty result.part_replies
   end
 
   # Without a part reply the open part stays open, whatever the wording of a
@@ -2221,20 +2196,18 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
         "move" => "answer_pending", "assertions" => [], "observations" => [ turn ],
         "pending_resolution" => "value", "clarification_target" => nil, "part_replies" => []
       }
-      with_check_outcome_flag("true") do
-        episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
-        episode.pending_question = {
-          "type" => "documented_context", "question" => question, "id" => "q2", "targets" => [],
-          "parts" => [ { "id" => "p2", "role" => "main", "text" => question } ]
-        }
-        Rag::AnswerContract.stamp!(episode)
-        result = perceive(payload, turn, episode: episode)
-        settle(episode, result, turn)
+      episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+      episode.pending_question = {
+        "type" => "documented_context", "question" => question, "id" => "q2", "targets" => [],
+        "parts" => [ { "id" => "p2", "role" => "main", "text" => question } ]
+      }
+      Rag::AnswerContract.stamp!(episode)
+      result = perceive(payload, turn, episode: episode)
+      settle(episode, result, turn)
 
-        assert_empty result.part_replies, turn
-        assert_equal [ "p2" ], Rag::AnswerContract.open_parts(episode).pluck("id"), turn
-        assert_nil episode.next_check_note, turn
-      end
+      assert_empty result.part_replies, turn
+      assert_equal [ "p2" ], Rag::AnswerContract.open_parts(episode).pluck("id"), turn
+      assert_nil episode.next_check_note, turn
     end
   end
 
@@ -2268,14 +2241,6 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
   def active_values(episode)
     episode.facts.values.filter_map { |fact| fact["value"] if fact.is_a?(Hash) && fact["status"] == "known" } +
       Array(episode.identifiers).pluck("value")
-  end
-
-  def with_check_outcome_flag(value)
-    previous = ENV["FIELD_CHECK_OUTCOME"]
-    value.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = value
-    yield
-  ensure
-    previous.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = previous
   end
 
   test "a stated brand stays the manufacturer when its designator does not match" do

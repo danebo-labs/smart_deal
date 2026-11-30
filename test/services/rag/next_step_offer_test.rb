@@ -22,25 +22,23 @@ class Rag::NextStepOfferTest < ActiveSupport::TestCase
       [ nil, nil, %w[repetir nueva], nil, { defer: "no_open_check", close: "closure_not_supported" }, previous_outcome ]
     ]
 
-    with_check_outcome_flag("true") do
-      states.each do |purpose, diagnosis, actions, reference, reasons, outcome|
-        episode = episode_for(purpose)
-        offer = Rag::NextStep.offer(episode: episode, outcome: outcome, diagnosis: diagnosis)
-        assert_equal actions, offer.fetch(:actions), [ purpose, diagnosis&.status, outcome&.required ].inspect
-        assert_equal reference, offer[:defer] if reference
-        assert_nil offer[:defer] unless reference
+    states.each do |purpose, diagnosis, actions, reference, reasons, outcome|
+      episode = episode_for(purpose)
+      offer = Rag::NextStep.offer(episode: episode, outcome: outcome, diagnosis: diagnosis)
+      assert_equal actions, offer.fetch(:actions), [ purpose, diagnosis&.status, outcome&.required ].inspect
+      assert_equal reference, offer[:defer] if reference
+      assert_nil offer[:defer] unless reference
 
-        ACTIONS.each do |key, (attributes, accepted_action)|
-          question = QUESTION unless key == :close
-          field = Rag::FollowupQuestion.extract("<seguimiento #{attributes}>#{question}</seguimiento>")
-          decision = Rag::NextStep.new(episode: episode, outcome: outcome, diagnosis: diagnosis, sources: [],
-            technician_texts: [ TURN ], photo_context: nil, correlation_id: "query:result", locale: :es).call(field)
-          if reasons.key?(key)
-            assert_equal reasons.fetch(key), decision.reason, [ purpose, key ].inspect
-          else
-            assert_nil decision.reason, [ purpose, key ].inspect
-            assert_equal accepted_action, decision.action
-          end
+      ACTIONS.each do |key, (attributes, accepted_action)|
+        question = QUESTION unless key == :close
+        field = Rag::FollowupQuestion.extract("<seguimiento #{attributes}>#{question}</seguimiento>")
+        decision = Rag::NextStep.new(episode: episode, outcome: outcome, diagnosis: diagnosis, sources: [],
+          technician_texts: [ TURN ], photo_context: nil, correlation_id: "query:result", locale: :es).call(field)
+        if reasons.key?(key)
+          assert_equal reasons.fetch(key), decision.reason, [ purpose, key ].inspect
+        else
+          assert_nil decision.reason, [ purpose, key ].inspect
+          assert_equal accepted_action, decision.action
         end
       end
     end
@@ -68,8 +66,6 @@ class Rag::NextStepOfferTest < ActiveSupport::TestCase
   def previous_outcome
     episode = episode_for("diagnostic")
     session = FieldCases::TurnContext.new(active_episode: episode.to_h, conversation_history: [])
-    with_check_outcome_flag("true") do
-      Rag::CheckOutcome.new(episode: episode, session: session, correlation_id: "query:result")
-    end
+    Rag::CheckOutcome.new(episode: episode, session: session, correlation_id: "query:result")
   end
 end

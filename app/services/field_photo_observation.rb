@@ -81,7 +81,7 @@ class FieldPhotoObservation
       trim_visible_text_to_budget!(payload)
       summary = squish_string(data["summary"]) if include_summary
       if summary.present?
-        bounded = if Rag::CheckOutcomeFlag.enabled? && summary.length > MAX_SUMMARY_CHARS
+        bounded = if summary.length > MAX_SUMMARY_CHARS
           Rag::TurnSpans.fragments(summary, Rag::TurnSpans::SENTENCE, source: "photo")
             .take_while { |span| span.finish <= MAX_SUMMARY_CHARS }.last&.finish
         else

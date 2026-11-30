@@ -232,7 +232,7 @@ module Rag
     # rewritten as a documentary row if the preceding accepted quote and
     # this value identify exactly one row in the same cited table.
     def bind_table_quantity(sentence, previous)
-      return unless CheckOutcomeFlag.enabled? && previous
+      return unless previous
 
       markers = sentence.scan(CITATION_PATTERN).flatten
       return unless markers.one? && previous.scan(CITATION_PATTERN).flatten.uniq == markers

@@ -91,7 +91,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
     # and Ruby no longer completes it by wording (stage 2). The double is the
     # complete reply the guidance asks for.
     complete_second = lambda do |row, index|
-      next nil unless Rag::CheckOutcomeFlag.enabled? && index == 1
+      next nil unless index == 1
 
       row.fetch("tool").deep_dup.tap { |tool| tool["part_replies"].each { |reply| reply["state"] = "complete" } }
     end
@@ -124,13 +124,13 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
     # The double is the draft that follows the case block and asks the fan.
     fan = "¿Viste si giraba el ventilador del controlador?"
     fan_question = lambda do |row, index|
-      next unless Rag::CheckOutcomeFlag.enabled? && index >= 2
+      next unless index >= 2
 
       prose, = Rag::FollowupQuestion.without_questions(row.dig("capture", "draft"))
       "#{prose}\n\n<seguimiento accion=\"nueva\" origen=\"terreno\">#{fan}</seguimiento>"
     end
     technical_followup = lambda do |row, index|
-      next unless Rag::CheckOutcomeFlag.enabled? && index == 3
+      next unless index == 3
 
       row.fetch("tool").merge("move" => "follow_up", "observations" => [ "Ya limpie el filtro" ])
     end
@@ -855,13 +855,9 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
         "clarification_target" => nil
       })
 
-      if Rag::CheckOutcomeFlag.enabled?
-        # The numbered contract salvages valid identities independently of the
-        # move. Keep this replay focused on the unconfirmed-manual route.
-        first.tool_input["move"] = "report"
-        first.tool_input["assertions"].shift
-        first.tool_input["observations"] = []
-      end
+      first.tool_input["move"] = "report"
+      first.tool_input["assertions"].shift
+      first.tool_input["observations"] = []
 
       case_a = create_text_case
       post pinned_documents_path, params: { field_case_id: case_a.fetch("id"), kb_document_id: manual.id }, as: :json
@@ -925,7 +921,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       after_typo = read_text_case(case_a)
       assert_equal opening, after_typo.dig("case", "technical_state", "goal", "text")
       assert_equal noise, after_typo.dig("case", "technical_state", "pending_question", "question")
-      typo_fragment = Rag::CheckOutcomeFlag.enabled? ? typo.question : "kp-cs es 2,5"
+      typo_fragment = typo.question
       assert after_typo.dig("case", "technical_state", "observations").any? { |item| item["text"] == typo_fragment && item["answers"].nil? }
 
       correction = thyssen_turn(corrected_text,
@@ -959,7 +955,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       assert_equal opening, finished.dig("case", "technical_state", "goal", "text")
       assert_equal noise, finished.dig("case", "technical_state", "pending_question", "question")
       texts = finished.dig("case", "technical_state", "observations").pluck("text")
-      corrected_fragment = Rag::CheckOutcomeFlag.enabled? ? correction.question : "KP-VS es 2,5"
+      corrected_fragment = correction.question
       assert_includes texts, corrected_fragment
       assert_no_match(/kp-cs/i, texts.join("\n"))
       reading = finished.dig("case", "technical_state", "observations").find { |item| item["text"] == corrected_fragment }
@@ -988,7 +984,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
         "Según eso, el ajuste aplicable es bajar KP-VS en MENU PID, sin pasar de 3,0.\n\n" \
         "La fuente no indica la causa del ruido, así que el ajuste no confirma que el motor esté bien. Después de ajustarlo, revisa de nuevo el ruido durante el viaje.\n\n" \
         "No reportaste código de falla, así que no aplico la tabla de códigos."
-      applied += "\n\n<seguimiento accion=\"nueva\" origen=\"terreno\">¿El ruido de tracción es muy elevado durante el viaje?</seguimiento>" if Rag::CheckOutcomeFlag.enabled?
+      applied += "\n\n<seguimiento accion=\"nueva\" origen=\"terreno\">¿El ruido de tracción es muy elevado durante el viaje?</seguimiento>"
       first = thyssen_turn(opening, applied, page, manual, {
         "move" => "report",
         "assertions" => [
@@ -1038,7 +1034,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       finished = read_text_case(case_a)
       assert_equal question, finished.dig("case", "technical_state", "pending_question", "question")
       assert_equal question, finished.fetch("turns").last.dig("checkpoint", "pending_question", "question")
-      fragment = Rag::CheckOutcomeFlag.enabled? ? reading_text : "KP-VS es de 2,5"
+      fragment = reading_text
       reading = finished.dig("case", "technical_state", "observations").find { |item| item["text"] == fragment }
       assert reading, finished.dig("case", "technical_state", "observations").pluck("text").inspect
       assert_nil reading["answers"]
@@ -1060,12 +1056,8 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
         "El LED de FOTOCÉLULA está encendido. La fotocélula está inactiva y reportaste la señal #21 activa."
       ]
       replies.map! { |reply| "La fuente dice «#{page}» [1].\n\n#{reply}" }
-      if Rag::CheckOutcomeFlag.enabled?
-        replies[1] = draft_with_new_check(replies[1])
-      end
+      replies[1] = draft_with_new_check(replies[1])
       technician_reports = lambda do |entry, index|
-        next unless Rag::CheckOutcomeFlag.enabled?
-
         # Numbered-contract doubles for the LED correction, signal and reply.
         case index
         when 1 then numbered_observation_tool("el LED está encendido", replaces: /LED está apagado/i)
@@ -1088,29 +1080,21 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       assert_match(/LED de FOTOCÉLULA/i, turns.last[:answer])
       assert_no_match(/falta identificar (?:qué indicador|el LED)/i, turns.last[:answer])
       observations = turns.last[:stored].dig("checkpoint", "observations")
-      if Rag::CheckOutcomeFlag.enabled?
-        pending = turns[2][:stored].dig("checkpoint", "pending_question")
-        part = pending.fetch("parts").sole
-        assert_equal pending.fetch("question"), part.fetch("text")
-        assert_equal %w[q1 p1], [ pending.fetch("id"), part.fetch("id") ]
-        final = turns.last[:stored]
-        reply = final.dig("checkpoint", "replies").find do |row|
-          row.values_at("q", "p", "cid") == [ pending.fetch("id"), part.fetch("id"), final.fetch("correlation_id") ]
-        end
-        assert reply, "Missing numbered reply to the published indicator question"
-        assert_equal "complete", reply.fetch("state")
-        assert_equal "fotocelula", final.fetch("message")[reply.fetch("a")...reply.fetch("b")]
-        assert_match(/Observaciones:.*El LED está encendido/i, turns.last[:prompt])
-        assert_match(/Comprobación activa.*¿Qué LED.*«fotocelula»/i, turns.last[:prompt])
-      else
-        assert observations.any? { |row| row["text"].match?(/led de fotocelula.*encendido/i) }
+      pending = turns[2][:stored].dig("checkpoint", "pending_question")
+      part = pending.fetch("parts").sole
+      assert_equal pending.fetch("question"), part.fetch("text")
+      assert_equal %w[q1 p1], [ pending.fetch("id"), part.fetch("id") ]
+      final = turns.last[:stored]
+      reply = final.dig("checkpoint", "replies").find do |row|
+        row.values_at("q", "p", "cid") == [ pending.fetch("id"), part.fetch("id"), final.fetch("correlation_id") ]
       end
+      assert reply, "Missing numbered reply to the published indicator question"
+      assert_equal "complete", reply.fetch("state")
+      assert_equal "fotocelula", final.fetch("message")[reply.fetch("a")...reply.fetch("b")]
+      assert_match(/Observaciones:.*El LED está encendido/i, turns.last[:prompt])
+      assert_match(/Comprobación activa.*¿Qué LED.*«fotocelula»/i, turns.last[:prompt])
       assert observations.any? { |row| row["text"].match?(/fotocélula no está activada/i) }
-      signal = if Rag::CheckOutcomeFlag.enabled?
-        observations.find { |row| row["text"] == turns[3][:stored].fetch("message") }
-      else
-        observations.find { |row| row["text"].match?(/señal 21.*activada/i) }
-      end
+      signal = observations.find { |row| row["text"] == turns[3][:stored].fetch("message") }
       assert_equal turns[3][:stored]["correlation_id"], signal&.dig("correlation_id")
       assert observations.any? { |row| row["text"].match?(/no veo obstrucción/i) }
       assert_nil turns.last[:stored].dig("checkpoint", "pending_question")
@@ -1162,7 +1146,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       ]
       replies[0] = draft_with_new_check(replies[0])
       tool_for = lambda do |entry, index|
-        next unless Rag::CheckOutcomeFlag.enabled? && index == 1
+        next unless index == 1
 
         # Numbered-contract double for the literal parameter reading.
         numbered_observation_tool(entry.fetch("question"))
@@ -1175,7 +1159,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       assert_match(/ruido|motor.*fuerte|fuerte.*motor/i, checkpoint["observations"].pluck("text").join)
       reading = checkpoint["observations"].find { |row| row["text"].match?(/KP.VS.*2,5/) }
       assert_equal saved["correlation_id"], reading&.dig("correlation_id")
-      assert_equal saved.fetch("message"), reading.fetch("text") if Rag::CheckOutcomeFlag.enabled?
+      assert_equal saved.fetch("message"), reading.fetch("text")
       assert_nil reading["answers"]
       assert_not_includes checkpoint.fetch("identifiers", []).pluck("value"), "2,5"
       assert_match(/ruido.*muy elevado/i, checkpoint.dig("pending_question", "question"))
@@ -1186,8 +1170,6 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
   private
 
   def numbered_observation_tool(text, replaces: nil)
-    return unless Rag::CheckOutcomeFlag.enabled?
-
     lambda do |request|
       report = numbered_report(request, observation: text)
       if replaces
@@ -1211,8 +1193,6 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
   end
 
   def draft_with_new_check(draft)
-    return draft unless Rag::CheckOutcomeFlag.enabled?
-
     question = Rag::PendingQuestion.question_in(draft)
     return draft unless question
 

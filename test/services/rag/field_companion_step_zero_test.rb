@@ -307,7 +307,7 @@ class Rag::FieldCompanionStepZeroTest < ActiveSupport::TestCase
   private
 
   def with_contextual_replay(&block)
-    with_check_outcome_flag("true") { isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "owner", &block) }
+    isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "owner", &block)
   end
 
   def adapt_capture(turn, request)

@@ -106,7 +106,7 @@ module Rag
       question = PendingQuestion.coerce_stored(pending_question)
       return install_pending!(episode, question, correlation_id) if question
       if HaikuQueryAnalysisFlag.owner?
-        if CheckOutcomeFlag.enabled? && episode.pending_question&.dig("purpose").nil? &&
+        if episode.pending_question&.dig("purpose").nil? &&
             (AnswerContract.completed_pending?(episode) || superseded_pending?(episode, text, correlation_id))
           episode.clear_pending!
         end
@@ -148,7 +148,7 @@ module Rag
 
     def self.apply_next_step!(episode, decision, correlation_id, compact_history: true)
       unless decision.pending
-        if CheckOutcomeFlag.enabled? && decision.deferral
+        if decision.deferral
           error = AnswerContract.defer!(episode, decision.deferral, correlation_id)
           return error if error
         end
@@ -183,7 +183,7 @@ module Rag
 
     def self.install_pending!(episode, question, correlation_id, decided: false, compact_history: false)
       previous_question = episode.pending_question
-      if !decided && CheckOutcomeFlag.enabled? && DeclaredUnverified.repeated_question?(question["question"], episode)
+      if !decided && DeclaredUnverified.repeated_question?(question["question"], episode)
         episode.clear_pending!
         ValidationCapture.record("companion_declared_unverified", "question" => question["question"], "stage" => "persistence") if ValidationCapture.active?
         return "pending_declared_unverified"
@@ -207,13 +207,12 @@ module Rag
 
       # A question already shown to the technician takes precedence over
       # excerpts the normal serializer can reconstruct from message history.
-      # Off: only the documented one. On: any question the turn published,
-      # the controller label one included, so it is never shown and lost.
-      shown = question["type"] == "documented_context" || CheckOutcomeFlag.enabled?
-      if AnswerContract.active?(episode) && shown
+      # Any question this turn published, the controller label included, is
+      # kept when dropping excerpts still leaves it inside the budget.
+      if AnswerContract.active?(episode)
         bounded = payload.except("excerpts")
         return nil unless ActiveEpisode.budget_refused?(bounded)
-        if CheckOutcomeFlag.enabled? && compact_history &&
+        if compact_history &&
             AnswerContract.make_room_for_pending!(episode, bounded, previous_question, correlation_id)
           return nil
         end
@@ -222,12 +221,12 @@ module Rag
       # The episode was already over the budget before this question. Keeping
       # the question the turn is publishing is the pending the technician
       # sees. A question that is itself what overflows a fitting episode is
-      # still refused. Flag off and an undecided write keep the previous one.
+      # still refused. An undecided write that does not fit restores the previous one.
       bare = payload.except("excerpts")
       bare["pending_question"] = nil
       bare["pending_fact"] = nil
       bare.compact!
-      return nil if decided && CheckOutcomeFlag.enabled? && ActiveEpisode.budget_refused?(bare)
+      return nil if decided && ActiveEpisode.budget_refused?(bare)
 
       episode.pending_question = previous_question
       episode.pending_fact = previous_fact

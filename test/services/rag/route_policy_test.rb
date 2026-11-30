@@ -131,14 +131,12 @@ class Rag::RoutePolicyTest < ActiveSupport::TestCase
     pending = { "type" => "documented_context", "question" => "¿El trinco engancha?" }
     episode.pending_question = pending
 
-    decision = with_check_outcome_flag("true") do
-      Rag::RoutePolicy.call(
-        previous: episode,
-        perception: perception("unclear", target: "referent"),
-        focus_count: 1,
-        locale: :es
-      )
-    end
+    decision = Rag::RoutePolicy.call(
+      previous: episode,
+      perception: perception("unclear", target: "referent"),
+      focus_count: 1,
+      locale: :es
+    )
 
     assert_equal "clarify_first", decision.decision
     assert_equal "¿El trinco engancha?", decision.clarification
@@ -152,14 +150,12 @@ class Rag::RoutePolicyTest < ActiveSupport::TestCase
     episode = open_episode
     episode.pending_question = { "type" => "referent", "question" => text }
 
-    decision = with_check_outcome_flag("true") do
-      Rag::RoutePolicy.call(
-        previous: episode,
-        perception: perception("unclear", target: "referent"),
-        focus_count: 0,
-        locale: :es
-      )
-    end
+    decision = Rag::RoutePolicy.call(
+      previous: episode,
+      perception: perception("unclear", target: "referent"),
+      focus_count: 0,
+      locale: :es
+    )
 
     assert_nil decision.clarification
     assert_equal "clarify_first", decision.decision
@@ -187,22 +183,21 @@ class Rag::RoutePolicyTest < ActiveSupport::TestCase
     assert_not decision.performs_retrieval?
   end
 
-  test "flag off still repeats the clarification" do
+  test "FIELD_CHECK_OUTCOME=false does not repeat the clarification" do
     text = I18n.t("rag.clarify_referent", locale: :es)
     episode = open_episode
     episode.pending_question = { "type" => "referent", "question" => text }
 
-    decision = with_check_outcome_flag("false") do
-      Rag::RoutePolicy.call(
-        previous: episode,
-        perception: perception("unclear", target: "referent"),
-        focus_count: 0,
-        locale: :es
-      )
-    end
+    decision = Rag::RoutePolicy.call(
+      previous: episode,
+      perception: perception("unclear", target: "referent"),
+      focus_count: 0,
+      locale: :es
+    )
 
+    assert_nil decision.clarification
     assert_equal "clarify_first", decision.decision
-    assert_equal text, decision.clarification
+    assert_equal text, decision.pending_question["question"]
   end
 
   test "fallback on a correction target repeats that question and keeps carry" do

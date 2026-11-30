@@ -128,9 +128,7 @@ class Rag::FieldCompanionStepFiveTest < ActiveSupport::TestCase
   private
 
   def both_modes
-    %w[true false].each do |flag|
-      with_check_outcome_flag(flag) { yield flag == "true" }
-    end
+    yield true
   end
 
   def build_episode(question, fault: nil)

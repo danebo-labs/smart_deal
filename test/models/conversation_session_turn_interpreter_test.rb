@@ -38,7 +38,7 @@ class ConversationSessionTurnInterpreterTest < ActiveSupport::TestCase
       seed_episode(session, facts: { "controller" => known(controller), "fault_code" => known(code) },
         goal: "El equipo quedó detenido", pending_question: { "type" => "documented_context",
           "question" => "¿Qué otro dato aparece en la pantalla?", "targets" => [ { "item" => "pantalla" } ] })
-      contextual = Rag::CheckOutcomeFlag.enabled?
+      contextual = true
       same_equipment = contextual && unsupported_evidence == symptom
       tool = perception(same_equipment ? "follow_up" : "new_work", observations: [ symptom ])
       tool["new_work_evidence"] = unsupported_evidence unless same_equipment

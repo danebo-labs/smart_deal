@@ -25,7 +25,7 @@ module Otis29Replay
     directory = ENV["STAGE1_EVIDENCE_DIR"].to_s
     return if directory.empty?
 
-    mode = (Rag::CheckOutcomeFlag.enabled? ? "on" : "off")
+    mode = ("on")
     FileUtils.mkdir_p(directory)
     rows.each do |label, row|
       File.write(File.join(directory, "full-replay-#{mode}-#{label}.json"), JSON.pretty_generate(

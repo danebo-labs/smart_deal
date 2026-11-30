@@ -198,7 +198,6 @@ module PilotElevatorT12
       raise "turn returned #{result.error_type}" unless result.success?
 
       context.stamp_user_retrieval_query!(cid, result.effective_question || question)
-      context.capture_pending!(result)
       written = Rag::CompanionCaseWrite.persist!(
         context, result, user_id: user.id, expected_episode_id: expected_episode_id, focus_ids: context.focus_document_ids
       )

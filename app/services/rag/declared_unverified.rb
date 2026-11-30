@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Rag
-  # Stage 1, FIELD_CHECK_OUTCOME. The technician said a check was not done or
+  # The technician said a check was not done or
   # could not be verified. The generator is told not to ask it again, and a
   # model can still do it (live run 20261120T012019Z, T6 asked for DCL after
   # three declarations). This is the deterministic control on the two places

@@ -849,7 +849,6 @@ module Rag
     # A mention that carries a digit is a reading. The designator path skips a
     # bare number. Stored as an observation, the budget keeps it.
     def write_reading_mentions
-      return unless CheckOutcomeFlag.enabled?
       return unless @perception.respond_to?(:mentions)
 
       @perception.mentions.each do |item|
@@ -1000,7 +999,7 @@ module Rag
     # when an earlier turn stored the same words. Selecting a fragment is not
     # enough: a repeated place or code stays one row.
     def marked_readings
-      return [] unless @perception.indexed? && CheckOutcomeFlag.enabled?
+      return [] unless @perception.indexed?
 
       answers = Array(@perception.part_replies).select { |reply| %w[complete partial].include?(reply["state"]) }
       cited = answers.flat_map { |reply| Array(reply["indexed_spans"]).select { |span| span.source == "technician" }.map(&:text) }
@@ -1439,7 +1438,7 @@ module Rag
       if open_documented_pending?
         # The technician stated a different fact. The choice stays unanswered
         # and is not asked again in other words. Live 20261121T170037Z.
-        if CheckOutcomeFlag.enabled? && !@perception.diagnosis && !@episode.pending_question["purpose"] && unmatched_choice_released? && Array(@perception.part_replies).empty?
+        if !@perception.diagnosis && !@episode.pending_question["purpose"] && unmatched_choice_released? && Array(@perception.part_replies).empty?
           # The choice was not answered. The generator otherwise asks it again
           # in other words.
           @episode.next_check_note = "La respuesta no eligió ninguna de las alternativas preguntadas. No repitas esa elección con otras palabras. Sigue desde lo que el técnico sí informó."
@@ -1448,7 +1447,7 @@ module Rag
         end
         # Contract replies already settle their parts and promote any open
         # clarification. Keep their ids available for later corrections.
-        if !(@contract_at_entry && (part_reply_field == "present" || CheckOutcomeFlag.enabled?)) &&
+        if !@contract_at_entry &&
             @perception.move == "answer_pending" && self.class.open_reply?(@episode.pending_question, @turn)
           self.class.settle_answered_pending!(@episode, @episode.pending_question["question"])
         end

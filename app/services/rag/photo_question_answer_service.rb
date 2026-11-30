@@ -241,7 +241,7 @@ module Rag
     # the session, which direct script callers still do.
     def merged_session_context
       base = @session_context_snapshot.nil? ? SessionContextBuilder.build(@session) : @session_context_snapshot.to_s
-      return base if @session.is_a?(FieldCases::TurnContext) && CheckOutcomeFlag.enabled?
+      return base if @session.is_a?(FieldCases::TurnContext)
 
       [ base.presence, photo_evidence_block ].compact.join("\n\n")
     end

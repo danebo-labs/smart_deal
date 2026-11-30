@@ -2,7 +2,7 @@
 
 Origen: 19 de noviembre de 2026. Plan vigente revisado el 24 de noviembre de 2026.
 
-Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; la proyección fotográfica se conservó en la aceptación del 30-nov. **Pasos 0 a 6 aceptados offline. Paso 7 aceptado en vivo el 30-nov-2026.** Sonnet `claude-sonnet-5-5` devolvió `ok=true` para Otis 29 (`20261130T124735Z`, 6/6) y Thyssen B (`20261130T125214Z`, 5/5), sobre la base `b6f612d9` y la misma huella de código, en el commit `5b01f082eedf7f7657036b31c6c49e3cfe60380c`. Hipótesis y verificación en ambos, cero violaciones deterministas, 11/11 seguimientos válidos y 1/11 reparaciones. La evidencia está en el cierre del Paso 7 y en la sección 8. El Paso 8 no está iniciado. La latencia no es criterio de aceptación. O3 no se activa.
+Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; la proyección fotográfica se conservó en la aceptación del 30-nov. **Pasos 0 a 6 aceptados offline. Paso 7 aceptado en vivo el 30-nov-2026.** Sonnet `claude-sonnet-5-5` devolvió `ok=true` para Otis 29 (`20261130T124735Z`, 6/6) y Thyssen B (`20261130T125214Z`, 5/5), sobre la base `b6f612d9` y la misma huella de código, en el commit `5b01f082eedf7f7657036b31c6c49e3cfe60380c`. Hipótesis y verificación en ambos, cero violaciones deterministas, 11/11 seguimientos válidos y 1/11 reparaciones. La evidencia está en el cierre del Paso 7 y en la sección 8. El Paso 8 está completo offline, sin corrida en vivo posterior al retiro de la bandera. La latencia no es criterio de aceptación. O3 no se activa.
 
 Cómo leer este documento:
 
@@ -16,7 +16,7 @@ Cómo leer este documento:
 | F1 | `CheckOutcome` y un solo escritor del pendiente | Hecha |
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
 | F3 | La foto entra al caso con procedencia | Medición del 30-nov. Un Retrieve por turno. Cuatro de cinco declaraciones `[F]` validaron y quedaron en banda visual. Una oración visual llegó sin marca. |
-| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline. Paso 7 aceptado en vivo el 30-nov.** Otis 29 (`124735Z`) y Thyssen B (`125214Z`) tienen la misma huella y `ok=true` de Sonnet. Hipótesis y verificación en ambos, cero violaciones deterministas, 11/11 seguimientos válidos y una reparación en 11 turnos. El cotejo criterio por archivo está en el cierre del Paso 7. **Siguiente: Paso 8, no iniciado.** |
+| Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline. Paso 7 aceptado en vivo el 30-nov.** Otis 29 (`124735Z`) y Thyssen B (`125214Z`) tienen la misma huella y `ok=true` de Sonnet. Hipótesis y verificación en ambos, cero violaciones deterministas, 11/11 seguimientos válidos y una reparación en 11 turnos. El cotejo criterio por archivo está en el cierre del Paso 7. **Paso 8 completado offline el 30-nov, sin commit, sobre `f42ea6e2`.** Una sola batería. |
 | F4 | Texto hablado y botón «Escuchar» | Después del Paso 8 |
 | F5 | Dictado en el chat | Después de F4 |
 
@@ -149,7 +149,7 @@ Publicación no parte una oración que mezcla la lectura del técnico con una ci
 
 #### Procedencia publicada · Dueños y validación
 
-La ruta del contrato requiere `CheckOutcomeFlag.enabled?`, un `FieldCases::TurnContext` y `AnswerContract.active?` sobre el episodio materializado.
+La ruta del contrato exige un `FieldCases::TurnContext` y `AnswerContract.active?` sobre el episodio materializado.
 
 - **Razonamiento** declara con `[F]` cada oración que describe lo visible cuando el turno trae `admitted_photo_context.accepted_observation`. Copia rótulos y lecturas del bloque visual, escribe la inferencia en otra oración y mantiene separadas las marcas `[F]` y `[n]`.
 - **Publicación** da prioridad a un `[n]` válido como `MANUAL_FACT`. Una oración `[F]` pasa a `VISUAL_OBSERVATION` si hay una observación admitida y cada número y cita entre «» aparece literalmente en alguno de sus campos `visible_text` u `observed_summary`. La comparación solo normaliza mayúsculas, espacios y acentos. Si no valida, `ProvenanceSegmenter` conserva la oración como `DANEBO_GUIDANCE` y captura el motivo. Una cita visual sin respaldo conserva el rechazo `unverified_quote` del control de citas. Una oración sin marca se publica como `DANEBO_GUIDANCE`.
@@ -167,7 +167,7 @@ Reglas, en este orden:
    - la aplazada es la comprobación abierta;
    - su finalidad es diagnóstico;
    - el motivo tiene 160 caracteres o menos;
-   - hay respaldo. En la ruta del contrato, `fuente="n"` de una fuente citable de este turno, o `evidencia="k"` con el índice de la lista del bloque de oferta. Ruby valida el índice. En la ruta legada, el motivo contiene una cita `[n]` o un fragmento literal del técnico o de la foto.
+   - hay respaldo. `fuente="n"` de una fuente citable de este turno, o `evidencia="k"` con el índice de la lista del bloque de oferta. Ruby valida el índice.
 
    Resultado: una fila `deferred` en el ledger y un pendiente nuevo.
 4. **`nueva` sin comprobación abierta.** Pasa por las guardas de procedencia actuales de `FollowupQuestion`. Una propuesta con `aplaza` o con `repetir` sin comprobación abierta es inválida.
@@ -227,7 +227,7 @@ El turno completo tardó de 18 a 20 s. Unos 10 s quedan fuera del generador y ho
 3. **Fragmentos numerados en lugar de citas libres.** El modelo elige índices y Ruby copia el texto. Desaparecen las citas que no se encuentran en el mensaje.
 4. **Finalidad: solo `diagnostico` o `seguridad`.** Si falta, vale `diagnostico`; `seguridad` tiene que ser explícita y nunca se aplaza. Se retira `unclassified`, que en Thyssen 122 protegió una pregunta solo porque el generador omitió el atributo.
 5. **Un solo Retrieve por turno**, como ya hace la foto desde F3.
-6. **`FIELD_CHECK_OUTCOME=false` se retira** después de la aceptación en vivo del Paso 7. Hasta entonces el código nuevo vive solo en la ruta encendida, y la apagada no cambia.
+6. **`FIELD_CHECK_OUTCOME=false` se retiró en el Paso 8.** Queda la ruta que aceptó el Paso 7. `pending_fact`, `superseded_pending?` y `PendingQuestion.coerce` siguen en el flujo vigente. `pending_fact` también queda en los episodios ya guardados. El detalle está en el Paso 8.
 7. **O3 no se activa ahora.** Solo se evalúa si, con la oferta correcta, la etiqueta falta o está mal formada (`malformed_followup`, `invalid_action`, `missing_followup` sin prosa de pregunta) en más del 10 % de los turnos. Los rechazos de contenido (`unsupported_deferral`, `same_check`, procedencia) no cuentan: son trabajo de la capa dueña. Una pregunta publicada distinta de la guardada sigue siendo I1.
 8. **Se acepta por invariantes y rúbrica semántica.** Los guiones son ejemplos y cada uno lleva variantes sin marca. Se corrigen los tres falsos rechazos de rúbrica del 24 de noviembre.
 
@@ -235,7 +235,7 @@ El turno completo tardó de 18 a 20 s. Unos 10 s quedan fuera del generador y ho
 
 Contrato de este paso. No está implementado. Dueños: `ActiveEpisode` y `AnswerContract` guardan el estado; `CompanionDirectAnswer` propone una etiqueta en el mismo llamado y `Rag::DiagnosticFrame` (PORO en `app/services/rag`) la valida; `NextStep` decide la pregunta; el armado del Retrieve incorpora la entrada fijada. No hay llamada nueva de modelo. La ficha de control no entra en estos módulos: las pruebas usan AX1, BX2 y ZX3.
 
-El episodio gana la clave `frame` en el JSON, solo con `FIELD_CHECK_OUTCOME` encendida. `fork` la copia. Con la bandera apagada el código no la lee ni la escribe, y `serial_hash` sigue siendo la lista de hoy.
+El episodio guarda la clave `frame` en el JSON. `fork` la copia. `serial_hash` la incluye cuando tiene valor.
 
 Estados que caben en la clave:
 
@@ -337,12 +337,12 @@ Cada retiro se hace en el paso indicado y con prueba de paridad.
 | Condición de republicación en `BedrockRagService#finish_companion_turn_generation` | 2 | La reemplaza `NextStep` |
 | Rama contextual de `ActiveEpisodeTurn.write_pending!` y `protected_pending` de `install_pending!` | 2 | La reemplaza `NextStep` (I1) |
 | `AnswerContract.diagnostic_obligations` (el nombre induce obligación) | 2 | Pasa a ser `open_checks` con requerida o aplazada |
-| Reglas léxicas de `TurnPerception` en la ruta numerada | Retiradas en esta corrección | El intérprete selecciona hechos y clasifica el turno. Las rutas legadas conservan las reglas hasta el Paso 8. |
+| Reglas léxicas de `TurnPerception` en la ruta numerada | Retiradas en esta corrección | El intérprete selecciona hechos y clasifica el turno. La ruta apagada, que aún las conservaba, se retiró en el Paso 8. |
 | Binders léxicos de `TurnPerception`: `reported_state_reply`, `omitted_compound_fault_reply`, `opened_functional_reply`, `complete_functional_result`, `complete_compound_fault_result` | 5 | Reglas calcadas de guiones; el intérprete con fragmentos las cubre |
 | `CheckOutcome::GUIDE_OBSERVATION`, `REFERENCE_STOP_NEXT`, `REFERENCE_GUIDE_NEXT`, `impediment_question_result` | 5 | Reglas de guion, ya inertes en la ruta contextual |
 | `intervention_note` y las regex `MANEUVER_DONE`/`FAULT_GONE` en la ruta encendida | 5 | Las reemplazan `CheckOutcome` y el estado del síntoma |
 | Segundo Retrieve del turno de texto | 4 | Una sola búsqueda centrada en el síntoma |
-| Ruta `FIELD_CHECK_OUTCOME=false`: `capture_pending!`, `direct_documented_question`, `superseded_pending?`, `pending_fact` y la lectura estricta de `PendingQuestion.coerce` | 8 | Doble camino y doble batería de pruebas |
+| Ruta `FIELD_CHECK_OUTCOME=false`, `capture_pending!`, `direct_documented_question` y `Rag::CheckOutcomeFlag` | 8 | Doble camino y doble batería. `pending_fact`, `superseded_pending?` y `PendingQuestion.coerce` se conservan: los usa el flujo vigente y, en el caso de `pending_fact` y `coerce_stored`, el episodio ya guardado |
 
 ## 5. Plan paso a paso
 
@@ -351,7 +351,7 @@ Todo el trabajo es offline hasta el Paso 7. Cada paso cumple estas reglas:
 - Se trabaja en la rama de F3.
 - Un paso por entrega.
 - Cada cambio de comportamiento lleva una prueba Minitest que falla antes y pasa después.
-- La batería acumulada corre en ambos modos de la bandera hasta el Paso 8.
+- Desde el Paso 8 la batería es una sola. Hasta ese paso corría en ambos modos de la bandera.
 
 ### Paso 0 · Base, fixtures y medición (sin cambiar comportamiento)
 
@@ -483,9 +483,22 @@ O3 solo se evalúa con el criterio de la sección 3.10. Una pregunta publicada d
 
 ### Paso 8 · Retirar `FIELD_CHECK_OUTCOME=false`
 
-Siguiente paso. No iniciado. La ruta que retira está en la tabla de la sección 4.
+**Completado offline el 30-nov-2026.** Sin commit, sobre `f42ea6e2d3232abeacff692ac4747ff5370d86d1`. La verificación está en la sección 8. Queda la ruta que aprobó el Paso 7.
 
-Borrar la ruta legada que lista la sección 4 y dejar una sola batería de pruebas.
+Se retiró:
+
+- `capture_pending!` y sus llamadas en `RagController`, `script/field_companion/run_stage1_live.rb` y `script/field_companion/run_pilot_elevator_t12.rb`. El método ya no escribía. El texto guarda el pendiente en `CompanionCaseWrite.persist!`, con `result.pending_question`. La foto lo instala con `TurnContext#install_published_pending!`.
+- `Rag::CheckOutcomeFlag`. `enabled?` devolvía siempre verdadero. También se retiraron los helpers de prueba que solo cambiaban `FIELD_CHECK_OUTCOME`.
+- `direct_documented_question` y las ramas que solo corrían con la bandera apagada. El tope de generación es `THINKING_MAX_TOKENS` (6000). El presupuesto del episodio es `FRAME_MAX_BYTES`. La constante `SYSTEM_PROMPT` se conserva: scripts y pruebas leen su huella.
+
+Se conserva, porque no pertenece solo a la ruta retirada:
+
+- `pending_fact`. Lo escriben `install_pending!` para `fault_code`, `manufacturer`, `model` y `controller`, `WorkContextReducer#write_pending` y la restauración de `NextStep`. Si `HAIKU_QUERY_ANALYSIS_MODE` no es `owner`, `write_pending!` también lo escribe al leer una sola pregunta. Esa rama no es la bandera retirada. Lo leen el parseo del episodio, la percepción, el intérprete, la política de ruta y la sesión.
+- `superseded_pending?`. Lo llama `write_pending!` en modo owner para soltar un pendiente documentado sin finalidad cuando este turno reportó un resultado y la publicación ya no muestra esa pregunta.
+- `PendingQuestion.coerce`. Lectura estricta de una pregunta nueva. La usan `WorkContextReducer#write_pending` y `CompanionPlan`.
+- `coerce_stored`. Lectura de un pendiente ya guardado o publicado, incluidos los targets vacíos. La usan `ActiveEpisode.parse`, `write_pending!`, `from_publication` y `presented`.
+
+Siguen en la batería los replays de Otis 29 y Thyssen B, la procedencia fotográfica, la igualdad entre la pregunta publicada y el pendiente guardado, `action_not_in_source` y las rúbricas de frase.
 
 ### Paso 9 · F4: texto hablado y «Escuchar»
 
@@ -1638,6 +1651,17 @@ En Thyssen T1, la entrada combinada creció 11,6 % frente al 24 de noviembre. El
 - Semilla 4143, `TEST_WORKERS=1`. RuboCop revisó 26 archivos Ruby sin infracciones.
 
 Las capturas quedaron en `tmp/field_companion/stage1_live`. Los JSON de Sonnet quedaron en `tmp/field_companion/judge_otis_20261130T124735.json` y `tmp/field_companion/judge_thyssen_20261130T125214.json`.
+
+##### Paso 8 · Retiro de la ruta apagada
+
+Completado offline el 30-nov-2026, sin commit, sobre `f42ea6e2d3232abeacff692ac4747ff5370d86d1`. `FIELD_CHECK_OUTCOME` no estaba definida.
+
+Se retiraron `capture_pending!` y sus llamadas, `Rag::CheckOutcomeFlag` y la segunda batería. El texto guarda el pendiente en `CompanionCaseWrite.persist!`. La foto lo instala con `TurnContext#install_published_pending!`.
+
+Se conservan `pending_fact`, `superseded_pending?`, `PendingQuestion.coerce` y `coerce_stored`. Los usan el flujo vigente. `pending_fact` y `coerce_stored` también leen episodios ya persistidos. La escritura de `pending_fact` cuando el análisis no es owner depende de `HAIKU_QUERY_ANALYSIS_MODE`, no de la bandera retirada.
+
+- PostgreSQL 54331, semilla 4143, `TEST_WORKERS=1`, Ruby 3.4.7. 6350 pruebas, 51094 aserciones, 0 fallos, 0 errores y 248 omitidas. 164,61 s.
+- RuboCop revisó 78 archivos Ruby sin infracciones. `git diff --check` quedó limpio.
 
 ## Rediseño de Danebo Field Companion
 

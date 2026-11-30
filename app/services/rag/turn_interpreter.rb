@@ -61,10 +61,10 @@ module Rag
       A check is a verification the technician states as done or not done. It is not an observation. subject is a literal substring of the turn. status is done or not_done. result is the outcome the technician states for that verification, copied literally from the turn, or null; that outcome stays the result even when it also reads as an observation. Omit checks when the turn states no verification. Do not turn an observation into a check.
     PROMPT
 
-    # Stage 2, flag on. Coverage of a published part is judged by meaning, by
-    # the interpreter, so Ruby no longer rescues a part by its wording. Appended
-    # to PROMPT only with FIELD_CHECK_OUTCOME on; PROMPT and its hash do not
-    # change. Nothing here names a brand, a model or a component.
+    # Coverage of a published part is judged by meaning, by the interpreter, so
+    # Ruby no longer rescues a part by its wording. Appended to PROMPT.
+    # PROMPT and its hash do not change. Nothing here names a brand, a model
+    # or a component.
     PART_REPLY_GUIDANCE = <<~GUIDANCE.freeze
       Coverage of a part is judged by meaning, not by wording. A slice that states what the part asks in other words is complete. A slice that settles one clause of the part and necessarily implies the rest is complete: "only the first time" answers a part that asks "only the first time, and the next one is normal". A slice that settles one clause and leaves another unstated is partial. An unfavorable result settles its clause: "it closes, but the code is still shown" answers both "does it close" and "does the code clear", so it is complete, and quote keeps the unfavorable result. A negation that names two things ("not X nor Y") covers both. A condition stated once for the whole part applies to each of its clauses. When the part offers alternatives, a slice that picks one by its name or by what it describes answers the part. Stating one alternative completes the part: the alternative that was not stated is not still missing. A slice that names the same component but states a different fact does not pick an alternative: "the door does not finish closing" does not answer "was it open or closed". That slice is an observation and has no part_reply. A slice about another maneuver, another component, or another moment than the one the part asks about does not answer it: it is an observation with no part_reply. A value the technician measured, with its unit, is an observation copied together with that unit. An affirmation with nothing else, when the part asks for more than one thing, is partial.
       For a yes/no clause, a stated negative answers the question just as a stated positive does. Contradictory means the technician gave incompatible readings of the same clause, not that the answer differs from the positive wording of the question. Before choosing partial, identify a clause with no result at all. If the reply says the mechanism works but the display still shows the fault, the fault result is stated.
@@ -95,7 +95,6 @@ module Rag
     GUIDANCE
 
     def self.system_prompt(contextual: false)
-      return PROMPT unless CheckOutcomeFlag.enabled?
       return INDEXED_GUIDANCE if contextual
 
       [ PROMPT, PART_REPLY_GUIDANCE ].join("\n")
@@ -221,7 +220,7 @@ module Rag
     end
 
     def contextual?
-      CheckOutcomeFlag.enabled? && @session.is_a?(FieldCases::TurnContext)
+      @session.is_a?(FieldCases::TurnContext)
     end
 
     def turn_spans
@@ -441,7 +440,7 @@ module Rag
     end
 
     def current_photo
-      return unless CheckOutcomeFlag.enabled? && @session.is_a?(FieldCases::TurnContext)
+      return unless @session.is_a?(FieldCases::TurnContext)
       return unless @active_photo_context&.correlation_id == @correlation_id && @active_photo_context&.reply_text
 
       @active_photo_context

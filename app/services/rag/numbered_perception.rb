@@ -193,8 +193,6 @@ module Rag
     # when observations listed other fragments. Shrink still drops what does
     # not fit, in the existing order.
     def remember_readings!(selected, checks)
-      return unless CheckOutcomeFlag.enabled?
-
       accepted_reply_spans.each { |span| remember_text!(selected, span.text) }
       Array(checks).each { |check| remember_text!(selected, check["result"]) }
       asserted_values.each do |token|

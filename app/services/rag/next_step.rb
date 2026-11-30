@@ -131,7 +131,6 @@ module Rag
 
     def self.closable?(diagnosis, required)
       return false unless diagnosis&.cleared_in_test?
-      return required.empty? unless CheckOutcomeFlag.enabled?
 
       required.none? { |check| check["purpose"] == "safety" }
     end
@@ -174,7 +173,6 @@ module Rag
     end
 
     def equipment_first?
-      return false unless CheckOutcomeFlag.enabled?
       return false if DiagnosticFrame.equipment_known?(@episode)
 
       frame = @episode.frame
@@ -262,7 +260,7 @@ module Rag
       error = ActiveEpisodeTurn.apply_next_step!(@episode.fork, decision, @cid)
       # The deferral already passed the evidence and safety checks. If the
       # replacement cannot be stored, apply only the deferral and ask nothing.
-      if CheckOutcomeFlag.enabled? && error == "pending_overflow" && deferral
+      if error == "pending_overflow" && deferral
         return [ Decision.new(:none, nil, nil, deferral, error), error ]
       end
 
@@ -272,11 +270,9 @@ module Rag
     def backing(field)
       why = field.reason_for_switch
       return unless why.present? && why.length <= PendingQuestion::MAX_WHY_CHARS
-      return indexed_backing(field) if CheckOutcomeFlag.enabled? && field.evidence.present?
-      return manual_backing(field) if CheckOutcomeFlag.enabled?
-      return manual_backing(field) if deferral_sources(why).any?
+      return indexed_backing(field) if field.evidence.present?
 
-      literal_backing(why)
+      manual_backing(field)
     end
 
     def indexed_backing(field)
@@ -291,16 +287,6 @@ module Rag
       cited = field.numbers.presence || field.reason_for_switch.to_s.scan(FollowupQuestion::CITATION).flatten
       source = deferral_sources(cited.map { |number| "[#{number}]" }.join).first
       source.except("number").merge("src" => "manual") if source
-    end
-
-    def literal_backing(why)
-      fragments = why.scan(/«([^»]+)»|“([^”]+)”/).flatten.compact
-      fragments = [ why ] if fragments.empty?
-      fragments.each do |fragment|
-        found = located(fragment)
-        return found if found
-      end
-      nil
     end
 
     def located(fragment)
@@ -332,9 +318,9 @@ module Rag
     # The prose asked for the result of an action while another check was
     # still open, or the episode was already over its byte budget. The
     # published question is that result, and it is the pending that is saved.
-    # A safety check is not replaced. Flag off keeps the previous rejection.
+    # A safety check is not replaced.
     def replace_open_instruction(field, reason, prose)
-      return unless CheckOutcomeFlag.enabled? && prose
+      return unless prose
       return unless field&.well_formed && field.action == "nueva" && field.question.present?
       return unless %w[pending_check_unresolved pending_overflow].include?(reason)
 
@@ -372,7 +358,6 @@ module Rag
     # A declined check (every part unknown) or one the observations already
     # answered is closed. It is not asked again. Safety stays open.
     def settled_decision(reason)
-      return unless CheckOutcomeFlag.enabled?
       return unless declined_pending? || answered_in_observations?
 
       close(reason)

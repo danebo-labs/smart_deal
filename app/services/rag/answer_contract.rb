@@ -101,7 +101,7 @@ module Rag
     def open_part?(episode, question, part)
       return false unless part.is_a?(Hash)
       state = part_state(episode, part["id"])
-      safety_unknown = CheckOutcomeFlag.enabled? && state == "unknown" && question["purpose"] == "safety"
+      safety_unknown = state == "unknown" && question["purpose"] == "safety"
       return false if settled?(state) && !safety_unknown
 
       text = part["text"].to_s
@@ -447,7 +447,7 @@ module Rag
     def store_one!(episode, admitted, correlation_id, raw, photo_context)
       return "not_a_reply" unless raw.is_a?(Hash)
       if raw["source"] == "photo"
-        return "invalid_photo_source" unless CheckOutcomeFlag.enabled? && photo_context&.correlation_id == correlation_id &&
+        return "invalid_photo_source" unless photo_context&.correlation_id == correlation_id &&
           raw["part_id"].present? && raw["state"].in?(%w[complete partial])
       end
       return retire_one!(episode, admitted, correlation_id, raw) if raw["state"] == "obsolete"
@@ -484,7 +484,7 @@ module Rag
       return blocked if blocked
       if question["purpose"] && state == "complete"
         replaced = current_replies(episode, pid).select do |row|
-          row["state"] == "partial" || (CheckOutcomeFlag.enabled? && question["purpose"] == "safety" && row["state"] == "unknown")
+          row["state"] == "partial" || (question["purpose"] == "safety" && row["state"] == "unknown")
         end
         referenced |= replaced.pluck("id")
       end
@@ -517,8 +517,6 @@ module Rag
     end
 
     def retire_one!(episode, admitted, correlation_id, raw)
-      return "invalid_state" unless CheckOutcomeFlag.enabled?
-
       qid = raw["question_id"]
       pid = raw["part_id"]
       current = current_replies(episode, pid)
@@ -549,8 +547,6 @@ module Rag
     # A cleared test leaves diagnostic checks unverified. The fixed status is
     # not a technician fragment and not a manual citation.
     def release_cleared!(episode, correlation_id)
-      return unless CheckOutcomeFlag.enabled?
-
       required_checks(episode).each do |check|
         next unless check["purpose"] == "diagnostic"
 
@@ -708,7 +704,7 @@ module Rag
         conflicting = current.select { |reply| reply["state"] == "contradictory" }.pluck("id")
         return "invalid_supersedes" if (conflicting - ids).any?
       end
-      safety_unknown = CheckOutcomeFlag.enabled? && state_now == "unknown" &&
+      safety_unknown = state_now == "unknown" &&
         episode.pending_question&.dig("purpose") == "safety"
       return "settled" if settled?(state_now) && !safety_unknown && ids.empty? && state != "contradictory"
 

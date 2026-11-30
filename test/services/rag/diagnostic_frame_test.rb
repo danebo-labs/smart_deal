@@ -8,13 +8,7 @@ class Rag::DiagnosticFrameTest < ActiveSupport::TestCase
 
   setup do
     @now = Time.utc(2026, 11, 26, 12, 0, 0)
-    @flag = ENV["FIELD_CHECK_OUTCOME"]
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
     Rag::DiagnosticFrame.reset_rejections!
-  end
-
-  teardown do
-    @flag.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = @flag
   end
 
   test "an empty marco keeps the frame already stored" do
@@ -261,23 +255,21 @@ class Rag::DiagnosticFrameTest < ActiveSupport::TestCase
     assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode.max_bytes
   end
 
-  test "the flag off path neither reads nor writes the frame" do
-    with_check_outcome_flag("false") do
-      episode = open_episode
-      episode.frame = { "equip" => "known", "stage" => "prueba" }
-      assert_nil episode.to_h["frame"]
-      assert_operator JSON.generate(episode.to_h).bytesize, :<=, Rag::ActiveEpisode::MAX_BYTES
+  test "the frame is read and written even when FIELD_CHECK_OUTCOME is false" do
+    episode = open_episode
+    episode.frame = { "equip" => "known", "stage" => "prueba" }
+    assert_equal "known", episode.to_h.dig("frame", "equip")
+    assert_equal Rag::ActiveEpisode::FRAME_MAX_BYTES, Rag::ActiveEpisode.max_bytes
 
-      calls = 0
-      listed = Rag::DiagnosticFrame.attach_entry([], episode, downloader: ->(*) { calls += 1; BODY })
-      assert_equal 0, calls
-      assert_empty listed
-
-      text = "<marco>\nfijar 1 0 obs 0\n</marco>"
-      assert_equal text, Rag::DiagnosticFrame.consume!(episode: episode, text: text, chunks: [ source(URI, BODY) ])
-      assert_equal "known", episode.frame["equip"]
-      assert_nil episode.frame["entry"]
-    end
+    episode.append_observation!("AX1 en 12", correlation_id: "older")
+    episode.frame = {
+      "equip" => "known", "stage" => "prueba",
+      "entry" => { "uri" => URI, "page" => 12, "row" => 1 }
+    }
+    calls = 0
+    listed = Rag::DiagnosticFrame.attach_entry([], episode, downloader: ->(*) { calls += 1; BODY })
+    assert_equal 1, calls
+    assert_equal BODY, listed.last[:content]
   end
 
   private

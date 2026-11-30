@@ -7,27 +7,23 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
 
   test "a reading the interpreter left unselected stays in the reloaded state" do
     turn = "La puerta sigue abierta. El indicador marca 0."
-    with_check_outcome_flag("true") do
-      episode = open_episode
-      apply_reading(episode, turn)
-      reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+    episode = open_episode
+    apply_reading(episode, turn)
+    reloaded = Rag::ActiveEpisode.parse(episode.to_h)
 
-      assert episode.observations.any? { |row| row["text"].include?("marca 0") }
-      assert reloaded.observations.any? { |row| row["text"].include?("marca 0") }
+    assert episode.observations.any? { |row| row["text"].include?("marca 0") }
+    assert reloaded.observations.any? { |row| row["text"].include?("marca 0") }
 
-      asserted = open_episode
-      apply_reading(asserted, turn, identity: "marca 0")
-      assert Rag::ActiveEpisode.parse(asserted.to_h).observations.any? { |row| row["text"].include?("marca 0") }
-    end
+    asserted = open_episode
+    apply_reading(asserted, turn, identity: "marca 0")
+    assert Rag::ActiveEpisode.parse(asserted.to_h).observations.any? { |row| row["text"].include?("marca 0") }
   end
 
-  test "flag off keeps only the spans the interpreter selected" do
-    with_check_outcome_flag("false") do
-      episode = open_episode
-      apply_reading(episode, "La puerta sigue abierta. El indicador marca 0.")
+  test "FIELD_CHECK_OUTCOME=false still keeps a reading the interpreter left unselected" do
+    episode = open_episode
+    apply_reading(episode, "La puerta sigue abierta. El indicador marca 0.")
 
-      assert episode.observations.none? { |row| row["text"].include?("marca 0") }
-    end
+    assert episode.observations.any? { |row| row["text"].include?("marca 0") }
   end
 
   test "a numbered selection keeps only the perception observations" do

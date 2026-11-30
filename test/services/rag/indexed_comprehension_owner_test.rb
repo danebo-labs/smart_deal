@@ -222,20 +222,17 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
   end
 
   test "the contextual prompt describes numbered declarations and uses synthetic designators" do
-    with_check_outcome_flag("true") do
-      prompt = Rag::TurnInterpreter.system_prompt(contextual: true)
-      %w[DCL DOS EA P28 0102].each { |designator| assert_not_includes prompt, designator }
-      %w[AX1 BX2 ZX3].each { |designator| assert_includes prompt, designator }
-      assert_includes prompt, "Use -1 for absent new_work_evidence"
-      assert_includes prompt, "such as AX1, is assert"
-      assert_includes prompt, "BX2 was checking"
-      assert_includes prompt, "work_relation, referent or correction_target"
-      assert_includes prompt, "Select at most #{Rag::TurnPerception::MAX_TURN_OBSERVATIONS} observations"
-    end
-    with_check_outcome_flag("false") do
-      assert_equal Rag::TurnInterpreter::PROMPT, Rag::TurnInterpreter.system_prompt(contextual: true)
-      assert_not_includes Rag::TurnInterpreter.system_prompt(contextual: true), "Select at most"
-    end
+    prompt = Rag::TurnInterpreter.system_prompt(contextual: true)
+    %w[DCL DOS EA P28 0102].each { |designator| assert_not_includes prompt, designator }
+    %w[AX1 BX2 ZX3].each { |designator| assert_includes prompt, designator }
+    assert_includes prompt, "Use -1 for absent new_work_evidence"
+    assert_includes prompt, "such as AX1, is assert"
+    assert_includes prompt, "BX2 was checking"
+    assert_includes prompt, "work_relation, referent or correction_target"
+    assert_includes prompt, "Select at most #{Rag::TurnPerception::MAX_TURN_OBSERVATIONS} observations"
+    prompt = Rag::TurnInterpreter.system_prompt(contextual: true)
+    assert_not_equal Rag::TurnInterpreter::PROMPT, prompt
+    assert_includes prompt, "Select at most #{Rag::TurnPerception::MAX_TURN_OBSERVATIONS} observations"
   end
 
   test "an obsolete reply retires the open diagnostic part and the offer becomes a new question" do
@@ -304,28 +301,26 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
   private
 
   def interpret(turn, question: nil, observation: nil, purpose: "diagnostic", &payload)
-    with_check_outcome_flag("true") do
-      isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "owner") do
-        user = users(:one)
-        kase = FieldCases::Create.call(account: accounts(:legacy), user: user).field_case
-        session = FieldCases::TurnContext.build(kase, focus: [])
-        now = Time.current
-        episode = Rag::ActiveEpisode.open(correlation_id: "query:seed", now: now)
-        episode.append_identifier!("AX1", correlation_id: "query:seed")
-        episode.append_observation!(observation, correlation_id: "query:seed") if observation
-        if question
-          episode.pending_question = { "type" => "documented_context", "question" => question, "targets" => [],
-            "purpose" => purpose, "asked_cid" => "query:seed" }
-          Rag::AnswerContract.stamp!(episode)
-        end
-        session.update!(active_episode: episode.to_h)
-        interpreter = InterpreterDouble.new(&payload)
-        events = Rag::ValidationCapture.capture do
-          session.record_user_turn!(turn, user_id: user.id, correlation_id: "query:current", interpreter_client: interpreter, now: now)
-        end
-        reloaded = Rag::ActiveEpisode.parse(JSON.parse(JSON.generate(session.active_episode)), now: now)
-        [ reloaded, interpreter, events ]
+    isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "owner") do
+      user = users(:one)
+      kase = FieldCases::Create.call(account: accounts(:legacy), user: user).field_case
+      session = FieldCases::TurnContext.build(kase, focus: [])
+      now = Time.current
+      episode = Rag::ActiveEpisode.open(correlation_id: "query:seed", now: now)
+      episode.append_identifier!("AX1", correlation_id: "query:seed")
+      episode.append_observation!(observation, correlation_id: "query:seed") if observation
+      if question
+        episode.pending_question = { "type" => "documented_context", "question" => question, "targets" => [],
+          "purpose" => purpose, "asked_cid" => "query:seed" }
+        Rag::AnswerContract.stamp!(episode)
       end
+      session.update!(active_episode: episode.to_h)
+      interpreter = InterpreterDouble.new(&payload)
+      events = Rag::ValidationCapture.capture do
+        session.record_user_turn!(turn, user_id: user.id, correlation_id: "query:current", interpreter_client: interpreter, now: now)
+      end
+      reloaded = Rag::ActiveEpisode.parse(JSON.parse(JSON.generate(session.active_episode)), now: now)
+      [ reloaded, interpreter, events ]
     end
   end
 

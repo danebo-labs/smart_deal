@@ -54,11 +54,10 @@ module Rag
       new(episode: episode, session: session, correlation_id: correlation_id)
     end
 
-    # Replaces AnswerContract.context_lines when FIELD_CHECK_OUTCOME is on.
+    # The case block the generator reads. AnswerContract.context_lines stays
+    # the reply list; this one states the check.
     def self.context_lines(episode, session, correlation_id: nil)
       parsed = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
-      return AnswerContract.context_lines(parsed, session) unless CheckOutcomeFlag.enabled?
-
       current(episode: parsed, session: session, correlation_id: correlation_id).lines
     end
 
@@ -258,7 +257,7 @@ module Rag
     private
 
     def contextual?
-      CheckOutcomeFlag.enabled? && @session.is_a?(FieldCases::TurnContext)
+      @session.is_a?(FieldCases::TurnContext)
     end
 
     def compute

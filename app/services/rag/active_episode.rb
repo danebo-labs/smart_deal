@@ -88,13 +88,13 @@ module Rag
       episode.qc = data["qc"].to_i == AnswerContract::VERSION ? AnswerContract::VERSION : nil
       episode.id_seq = sanitize_id_seq(data["id_seq"])
       episode.replies = episode.qc == AnswerContract::VERSION ? sanitize_replies(data["replies"]) : []
-      episode.frame = DiagnosticFrame.coerce(data["frame"]) if CheckOutcomeFlag.enabled?
+      episode.frame = DiagnosticFrame.coerce(data["frame"])
       episode.reference_warnings = sanitize_reference_warnings(data["ref_warned"])
       episode
     end
 
     def self.max_bytes
-      CheckOutcomeFlag.enabled? ? FRAME_MAX_BYTES : MAX_BYTES
+      FRAME_MAX_BYTES
     end
 
     def self.reading_text?(text)
@@ -139,7 +139,7 @@ module Rag
       copy.qc = qc
       copy.id_seq = id_seq.deep_dup
       copy.replies = replies.deep_dup
-      copy.frame = frame.deep_dup if CheckOutcomeFlag.enabled?
+      copy.frame = frame.deep_dup
       copy.reference_warnings = reference_warnings.dup
       copy
     end
@@ -273,19 +273,7 @@ module Rag
       candidates = rows.each_index.reject do |index|
         ObservationText.covered_by?(goal_text, rows[index]["text"])
       end
-      return reading_eviction_index(candidates, rows) if CheckOutcomeFlag.enabled?
-
-      # Prefer compacting fragments covered by another observation of the
-      # same turn, including the opening report in a contextual case.
-      if contextual_observations?
-        redundant = rows.each_index.find { |index| covered_observation?(index, rows) }
-        return redundant if redundant
-
-        linked = replies.filter_map { |reply| reply["cid"] if reply["purpose"] }.to_set
-        unlinked = candidates.find { |index| linked.exclude?(rows[index]["correlation_id"]) }
-        return unlinked if unlinked
-      end
-      candidates.find { |index| covered_observation?(index, rows) } || candidates.first
+      reading_eviction_index(candidates, rows)
     end
 
     # A redundant copy yields even when the goal covers it. Among the rest,
@@ -307,10 +295,6 @@ module Rag
           other["answers"] == row["answers"] && other["text"].length > row["text"].length &&
           ObservationText.covered_by?(other["text"], row["text"])
       end
-    end
-
-    def contextual_observations?
-      CheckOutcomeFlag.enabled? && (pending_question&.dig("purpose").present? || replies.any? { |reply| reply["purpose"] })
     end
 
     def clear_observations!
@@ -385,7 +369,7 @@ module Rag
         "replies" => (qc == AnswerContract::VERSION ? replies.presence : nil),
         "ref_warned" => reference_warnings.presence
       }.tap { |payload|
-        payload["frame"] = frame if CheckOutcomeFlag.enabled? && frame.present?
+        payload["frame"] = frame if frame.present?
       }
     end
 
@@ -767,7 +751,6 @@ module Rag
     def shrink_to_budget!(payload)
       limit = self.class.max_bytes
       return if json_bytes(payload) <= limit
-      return shrink_legacy!(payload, limit) unless CheckOutcomeFlag.enabled?
 
       drop_list(payload, "excerpts", limit)
       return if json_bytes(payload) <= limit
@@ -789,38 +772,7 @@ module Rag
       drop_movable_identifiers(payload, limit)
     end
 
-    def shrink_legacy!(payload, limit)
-      stored_excerpts = payload["excerpts"]
-      if stored_excerpts.is_a?(Array)
-        stored_excerpts.shift while stored_excerpts.any? && json_bytes(payload) > limit
-        payload.delete("excerpts") if stored_excerpts.empty?
-        return if json_bytes(payload) <= limit
-      end
-
-      payload["conflicts"] = []
-      return if json_bytes(payload) <= limit
-
-      stored_checks = payload["checks"]
-      if stored_checks.is_a?(Array)
-        stored_checks.shift while stored_checks.any? && json_bytes(payload) > limit
-        payload.delete("checks") if stored_checks.empty?
-        return if json_bytes(payload) <= limit
-      end
-
-      stored_observations = payload["observations"]
-      if stored_observations.is_a?(Array)
-        while stored_observations.any? && json_bytes(payload) > limit
-          index = observation_eviction_index(stored_observations) if contextual_observations?
-          stored_observations.delete_at(index || 0)
-        end
-        payload.delete("observations") if stored_observations.empty?
-        return if json_bytes(payload) <= limit
-      end
-
-      drop_movable_identifiers(payload, limit)
-    end
-
-    # Flag on. A check with a result also lives in the observations and the
+    # A check with a result also lives in the observations and the
     # replies. A check declared not done is the only record that something
     # was never verified, and nothing else rebuilds it. Over budget, the
     # oldest done check goes first and the oldest not-done one only after

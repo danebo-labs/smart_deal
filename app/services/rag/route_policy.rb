@@ -243,10 +243,8 @@ module Rag
     end
 
     # An open documented question is what this turn is about. The generic
-    # clarification does not replace it. Flag off keeps the previous route.
+    # clarification does not replace it.
     def open_pending_line(target)
-      return nil unless CheckOutcomeFlag.enabled?
-
       pending = @previous.pending_question
       return nil unless pending.is_a?(Hash)
 
@@ -259,8 +257,6 @@ module Rag
     # The same clarification was already the pending, so this turn does not
     # publish it again. The route continues with the rest of the episode.
     def repeated_clarification?(target)
-      return false unless CheckOutcomeFlag.enabled?
-
       pending = @previous.pending_question
       text = pending.is_a?(Hash) ? pending["question"].to_s.squish : ""
       text.present? && text == clarification_text(target)

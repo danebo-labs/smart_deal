@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Rag
-  # Stage 2, FIELD_CHECK_OUTCOME on, for a draft that asks in its prose (no
+  # Stage 2, for a draft that asks in its prose (no
   # <seguimiento> field, see Rag::FollowupQuestion). Prose cannot say whether
   # a question is a field clarification or a manual check, so the strict
   # reading applies: one question, and once this turn
@@ -20,7 +20,7 @@ module Rag
   # check paragraph right above it. A reference-only source is no backing.
   # A labelled instruction without "?" counts as the question (guion 26 T4).
   # Only text is cut. The control never publishes nothing: a text that would
-  # end empty is kept. Flag off: the text unchanged.
+  # end empty is kept.
   module QuestionContract
     Result = Data.define(:text, :dropped)
 
@@ -29,7 +29,7 @@ module Rag
     # sources is the numbered list the answer was generated from.
     def call(text, closes_clean:, sources: [], locale: I18n.locale)
       body = text.to_s
-      return Result.new(text: body, dropped: []) unless CheckOutcomeFlag.enabled? && body.present?
+      return Result.new(text: body, dropped: []) if body.blank?
 
       line = PendingQuestion.check_line(body, locale)
       return Result.new(text: body, dropped: []) unless line

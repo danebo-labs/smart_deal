@@ -95,27 +95,25 @@ class FieldCases::CheckOutcomeReopenTest < ActiveSupport::TestCase
   end
 
   test "a six turn text case uses case ordinals with one memoized lookup" do
-    with_check_outcome_flag("true") do
-      kase, turns, = reopen(published_first: QUESTION)
-      admission = admit(kase, message: "Sexto mensaje de texto.")
-      assert admission.ok?, admission.error.inspect
-      context = FieldCases::TurnContext.build(kase.reload, focus: [])
-      state = Rag::ActiveEpisode.parse(context.active_episode)
-      state.checks = [ { "subject" => "Aún no revisé el indicador", "status" => "not_done", "correlation_id" => turns[1].correlation_id } ]
+    kase, turns, = reopen(published_first: QUESTION)
+    admission = admit(kase, message: "Sexto mensaje de texto.")
+    assert admission.ok?, admission.error.inspect
+    context = FieldCases::TurnContext.build(kase.reload, focus: [])
+    state = Rag::ActiveEpisode.parse(context.active_episode)
+    state.checks = [ { "subject" => "Aún no revisé el indicador", "status" => "not_done", "correlation_id" => turns[1].correlation_id } ]
 
-      assert_equal 3, context.conversation_history.count { |message| message["role"] == "user" }
-      assert_equal [ "text" ], kase.field_turns.distinct.pluck(:kind)
-      lookups = []
-      counter = ->(*args) { lookups << args.last[:sql] if args.last[:sql].include?('"field_turns"."correlation_id", "field_turns"."sequence"') }
-      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
-        outcome = Rag::CheckOutcome.new(episode: state, session: context, correlation_id: admission.turn.correlation_id)
-        assert_equal 6, outcome.turn_number
-        assert_equal 2, outcome.unverified.sole.turn
-        assert_equal 6, outcome.to_trace.fetch("turn")
-        assert_equal 1, context.case_turn_number(turns.first.correlation_id)
-      end
-      assert_equal 1, lookups.size
+    assert_equal 3, context.conversation_history.count { |message| message["role"] == "user" }
+    assert_equal [ "text" ], kase.field_turns.distinct.pluck(:kind)
+    lookups = []
+    counter = ->(*args) { lookups << args.last[:sql] if args.last[:sql].include?('"field_turns"."correlation_id", "field_turns"."sequence"') }
+    ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+      outcome = Rag::CheckOutcome.new(episode: state, session: context, correlation_id: admission.turn.correlation_id)
+      assert_equal 6, outcome.turn_number
+      assert_equal 2, outcome.unverified.sole.turn
+      assert_equal 6, outcome.to_trace.fetch("turn")
+      assert_equal 1, context.case_turn_number(turns.first.correlation_id)
     end
+    assert_equal 1, lookups.size
   end
 
   test "the photo snapshot carries the case id" do

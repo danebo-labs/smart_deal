@@ -1271,11 +1271,9 @@ class ConversationSession < ApplicationRecord
     @diagnostic_turn = diagnosis
   end
 
-  # FIELD_CHECK_OUTCOME. Read after the user message is in the history, so the
+  # Read after the user message is in the history, so the
   # technician's words can be rebuilt. The episode is not changed here.
   def record_check_outcome!(episode, perception, correlation_id)
-    return unless Rag::CheckOutcomeFlag.enabled?
-
     outcome = Rag::CheckOutcome.new(
       episode: episode, session: self, correlation_id: correlation_id,
       perception_move: perception.move, report: episode.answer_report
@@ -1306,7 +1304,7 @@ class ConversationSession < ApplicationRecord
     )
     note_owner_exit("service_failure", "interpreter_exhausted", correlation_id)
     before_episode = episode.fork
-    if Rag::CheckOutcomeFlag.enabled? && error_reason == "max_tokens"
+    if error_reason == "max_tokens"
       Rag::WorkContextReducer.retain_reported_measurement!(episode: episode, turn: turn, correlation_id: correlation_id, now: now)
     end
     fields_changed = Rag::ActiveEpisodeTurn.changed_fields(before_episode, episode)

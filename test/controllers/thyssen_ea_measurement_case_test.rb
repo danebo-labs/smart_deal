@@ -121,7 +121,7 @@ class ThyssenEaMeasurementCaseTest < ActionDispatch::IntegrationTest
       assert_equal true, perception["valid"], perception.inspect
       assert_not events.any? { |event| event["kind"] == "route_exit" && event["exit"] == "fallback" }
       stored = kase.reload.technical_state.fetch("observations")
-      facts = Rag::CheckOutcomeFlag.enabled? ? T4_NUMBERED_FACTS + [ "Ya lo alinearon" ] : T4_FACTS
+      facts = T4_NUMBERED_FACTS + [ "Ya lo alinearon" ]
       assert_equal facts, stored.last(facts.size).pluck("text")
       assert_equal [ kase.field_turns.order(:sequence).last.correlation_id ] * facts.size,
         stored.last(facts.size).pluck("correlation_id")
@@ -134,12 +134,8 @@ class ThyssenEaMeasurementCaseTest < ActionDispatch::IntegrationTest
       nominal_row = delivered.find { |row| row["page"].to_i == 9 }
       assert_includes nominal_row.fetch("text").to_s, NOMINAL
       prompt = cassette.generator_prompt
-      if Rag::CheckOutcomeFlag.enabled?
-        assert_includes prompt, 'resultado: «medí 0 Vcc en RA‑53/P28»'
-        assert_includes prompt, "correlación #{stored.last.fetch('correlation_id')}."
-      else
-        assert_includes prompt, "- medí 0 Vcc en RA\u201153/P28"
-      end
+      assert_includes prompt, 'resultado: «medí 0 Vcc en RA‑53/P28»'
+      assert_includes prompt, "correlación #{stored.last.fetch('correlation_id')}."
       assert_not_includes prompt, "¿Qué me dice esa lectura?\nEl ascensor"
       assert_includes prompt, EA_LINE
       publication = events.find { |event| event["kind"] == "companion_publication" }
@@ -191,7 +187,7 @@ class ThyssenEaMeasurementCaseTest < ActionDispatch::IntegrationTest
       before = case_snapshot(kase)
       assert_equal "EA", before.dig(:facts, "fault_code", "value")
       assert_equal "user", before.dig(:facts, "fault_code", "source")
-      numbered = Rag::CheckOutcomeFlag.enabled?
+      numbered = true
       door_observation = numbered ? T4_NUMBERED_FACTS.first : "La puerta cierra y traba bien"
       check_result = numbered ? "medí 0 Vcc en RA\u201153/P28" : "0 Vcc"
       assert_includes before[:observations], door_observation
@@ -233,8 +229,6 @@ class ThyssenEaMeasurementCaseTest < ActionDispatch::IntegrationTest
   private
 
   def supply_draft
-    return PUBLISHED_T4 unless Rag::CheckOutcomeFlag.enabled?
-
     PUBLISHED_T4.sub("¿Qué tensión lees en RA-30/A4+?",
       '<seguimiento accion="nueva" origen="terreno">¿Qué lectura obtuviste en RA-30/A4+?</seguimiento>')
   end

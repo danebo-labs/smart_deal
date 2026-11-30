@@ -287,11 +287,7 @@ class Rag::ProvenanceSegmenterTest < ActiveSupport::TestCase
   private
 
   def with_photo_contract
-    previous = ENV["FIELD_CHECK_OUTCOME"]
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
     yield Rag::ActiveEpisode.new.tap { |episode| episode.qc = Rag::AnswerContract::VERSION }
-  ensure
-    ENV["FIELD_CHECK_OUTCOME"] = previous
   end
 
   def declared_segment(answer, episode:, observation:, citations: [])

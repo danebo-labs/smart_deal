@@ -32,15 +32,13 @@ class Rag::Haiku55DirectCutTest < ActiveSupport::TestCase
   # is only the one the validator names. A nullable enum cannot also declare
   # a union type.
   test "a nullable enum keeps its values and does not declare a union type" do
-    with_check_outcome_flag("true") do
-      body = Rag::InterpreterAnthropicClient.body_for(perception_params)
-      schema = body.dig("tools", 0, "input_schema")
-      field = schema.dig(:properties, :pending_resolution)
+    body = Rag::InterpreterAnthropicClient.body_for(perception_params)
+    schema = body.dig("tools", 0, "input_schema")
+    field = schema.dig(:properties, :pending_resolution)
 
-      assert_equal [ *Rag::TurnPerception::RESOLUTIONS, nil ], field[:enum]
-      assert_nil field[:type]
-      assert_empty union_enums(schema)
-    end
+    assert_equal [ *Rag::TurnPerception::RESOLUTIONS, nil ], field[:enum]
+    assert_nil field[:type]
+    assert_empty union_enums(schema)
   end
 
   test "a native tool use does not instantiate bedrock" do
@@ -121,8 +119,8 @@ class Rag::Haiku55DirectCutTest < ActiveSupport::TestCase
     previous = ENV["COMPANION_DIRECT_MODEL_ID"]
     ENV.delete("COMPANION_DIRECT_MODEL_ID")
     assert_equal "claude-haiku-5-5", Rag::CompanionDirectAnswer.configured_model_id
-    with_check_outcome_flag("false") { assert_equal 4_000, Rag::CompanionDirectAnswer.generation_max_tokens }
-    with_check_outcome_flag("true") { assert_equal 6_000, Rag::CompanionDirectAnswer.generation_max_tokens }
+    assert_equal 6_000, Rag::CompanionDirectAnswer.generation_max_tokens
+    assert_equal 6_000, Rag::CompanionDirectAnswer.generation_max_tokens
     assert_equal "adaptive", Rag::CompanionDirectAnswer.thinking_mode
     assert_nil Rag::CompanionDirectAnswer.effort
     [
@@ -158,21 +156,17 @@ class Rag::Haiku55DirectCutTest < ActiveSupport::TestCase
     ENV.delete("COMPANION_DIRECT_MAX_TOKENS")
     params = { model_id: "claude-haiku-5-5", system: [ { text: "s" } ], messages: [ { role: "user", content: [ { text: "m" } ] } ] }
 
-    with_check_outcome_flag("true") do
-      assert_equal 6_000, Rag::CompanionDirectAnswer.anthropic_payload(params)[:max_tokens]
-      ENV["COMPANION_DIRECT_MAX_TOKENS"] = "1234"
-      assert_equal 1_234, Rag::CompanionDirectAnswer.generation_max_tokens
-      %w[0 -5 abc].each do |bad|
-        ENV["COMPANION_DIRECT_MAX_TOKENS"] = bad
-        assert_equal 6_000, Rag::CompanionDirectAnswer.generation_max_tokens, bad
-      end
+    assert_equal 6_000, Rag::CompanionDirectAnswer.anthropic_payload(params)[:max_tokens]
+    ENV["COMPANION_DIRECT_MAX_TOKENS"] = "1234"
+    assert_equal 1_234, Rag::CompanionDirectAnswer.generation_max_tokens
+    %w[0 -5 abc].each do |bad|
+      ENV["COMPANION_DIRECT_MAX_TOKENS"] = bad
+      assert_equal 6_000, Rag::CompanionDirectAnswer.generation_max_tokens, bad
     end
-    with_check_outcome_flag("false") do
-      ENV.delete("COMPANION_DIRECT_MAX_TOKENS")
-      assert_equal 4_000, Rag::CompanionDirectAnswer.anthropic_payload(params)[:max_tokens]
-      ENV["COMPANION_DIRECT_MAX_TOKENS"] = "abc"
-      assert_equal 4_000, Rag::CompanionDirectAnswer.generation_max_tokens
-    end
+    ENV.delete("COMPANION_DIRECT_MAX_TOKENS")
+    assert_equal 6_000, Rag::CompanionDirectAnswer.anthropic_payload(params)[:max_tokens]
+    ENV["COMPANION_DIRECT_MAX_TOKENS"] = "abc"
+    assert_equal 6_000, Rag::CompanionDirectAnswer.generation_max_tokens
   ensure
     previous.nil? ? ENV.delete("COMPANION_DIRECT_MAX_TOKENS") : ENV["COMPANION_DIRECT_MAX_TOKENS"] = previous
   end

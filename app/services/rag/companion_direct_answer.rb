@@ -8,8 +8,7 @@ module Rag
   # stay on the captured defaults unless the direct-run environment is set.
   class CompanionDirectAnswer
     MAX_TOKENS = 700
-    GENERATION_MAX_TOKENS = 4_000
-    # Flag on. Adaptive thinking spends the same cap as the text. Otis T1 spent
+    # Adaptive thinking spends the same cap as the text. Otis T1 spent
     # all 4_000 in thinking and published the abstention line twice in 130
     # direct calls (20261127T140645Z, 20261127T162001Z); the rest stay under
     # 3_500. Output is billed by use: the cap costs nothing on a turn that
@@ -27,7 +26,7 @@ module Rag
     BASE_PROMPT = BASE_PROMPT_PATH.read.freeze
     CLOSURE_PROMPT = CLOSURE_PROMPT_PATH.read.freeze
     CLOSURE_INSERT_BEFORE = "Una corrección posterior del técnico prevalece"
-    # Flag off sends this exact text. The closure paragraph stays where it was.
+    # Inserts the closure paragraph before the later-correction rule.
     def self.insert_closure_prompt(base)
       raise ArgumentError, "Missing closure anchor in companion_direct.txt" unless base.include?(CLOSURE_INSERT_BEFORE)
 
@@ -41,7 +40,7 @@ module Rag
     VERIFIED_RESULT = <<~TEXT.strip.freeze
       Al cerrar, explica cómo la observación reportada, su condición y el estado del síntoma respaldan el resultado de esa prueba. Usa el criterio de la fuente aplicable, si existe, en una afirmación separada y vincúlalo con lo que el técnico informó. Si falta esa fuente, limita la explicación a lo que respalda el reporte. Separa lo que quedó sin verificar y limita el cierre a esa maniobra, sin volver a pedir lo ya informado.
     TEXT
-    # Stage 2, FIELD_CHECK_OUTCOME on. The follow-up question leaves the prose
+    # The follow-up question leaves the prose
     # and comes back as one field Ruby validates (Rag::FollowupQuestion).
     FOLLOWUP_FORMAT = <<~TEXT.strip
       Pregunta de seguimiento. No escribas preguntas dentro del texto. Si hace falta preguntar, termina con una sola línea en una de estas dos formas:
@@ -159,7 +158,7 @@ module Rag
           chunks, delivered: CompanionCaseRecord.ledger_identities(session, episode_id)
         )
         merged = CompanionCaseRecord.sources(session, episode_id, kept, scope_uris: scope_uris, viewer_account: viewer_account)
-        contextual = CheckOutcomeFlag.enabled? && session.is_a?(FieldCases::TurnContext)
+        contextual = session.is_a?(FieldCases::TurnContext)
         merged = DiagnosticFrame.attach_entry(merged, episode) if contextual && episode
         allowed = scope_uris.nil? ? nil : merged.each_index.filter_map { |index| index + 1 unless CompanionCaseRecord.gap?(merged[index]) }
         turns = history_turns(session, correlation_id, episode, allowed_numbers: allowed)
@@ -174,7 +173,7 @@ module Rag
         case_context = if session.is_a?(FieldCases::TurnContext)
           SessionContextBuilder.companion_case(SessionContextBuilder.companion_episode(session, episode), {}, session: session,
                                                   correlation_id: correlation_id,
-                                                  include_photo: !CheckOutcomeFlag.enabled? || visual_block.blank?)
+                                                  include_photo: visual_block.blank?)
         end
         parameter_review = CompanionParameterReview.build(question: raw_question, episode: episode, chunks: merged)
         carry = "Pregunta del mismo caso que quedó sin responder: #{unresolved_question}" if unresolved_question.present?
@@ -183,11 +182,11 @@ module Rag
         context = [
           continuation, carry, reference_context, referent, case_context, parameter_review&.prompt, visual_block
         ].compact_blank.join("\n\n")
-        outcome = (CheckOutcome.current(episode: episode, session: session, correlation_id: correlation_id) if CheckOutcomeFlag.enabled?)
-        diagnosis = session.diagnostic_turn_for(correlation_id) if CheckOutcomeFlag.enabled? && session.respond_to?(:diagnostic_turn_for)
+        outcome = (CheckOutcome.current(episode: episode, session: session, correlation_id: correlation_id))
+        diagnosis = session.diagnostic_turn_for(correlation_id) if session.respond_to?(:diagnostic_turn_for)
         note = session.turn_next_check_note if session.respond_to?(:turn_next_check_note)
         note = episode.next_check_note if note.blank? && episode.respond_to?(:next_check_note)
-        photo_followup = PHOTO_READING_FOLLOWUP if CheckOutcomeFlag.enabled? && correlation_id.to_s.start_with?("photo:") && photo_evidence.present?
+        photo_followup = PHOTO_READING_FOLLOWUP if correlation_id.to_s.start_with?("photo:") && photo_evidence.present?
         photo = session.admitted_photo_context if session.respond_to?(:admitted_photo_context)
         evidence = NextStep.indexed_evidence(episode, correlation_id, photo) if contextual
         offer = NextStep.offer(episode: episode, outcome: outcome, diagnosis: diagnosis, evidence: evidence) if contextual
@@ -227,35 +226,9 @@ module Rag
         Composed.new(text: text, stop_reason: stop_reason, rejected: nil)
       end
 
-      # Replace an unrelated door check only when the current report and the
-      # fault row support a specific remaining observation.
-      def err14_followup(text, turn:, technician_texts:, sources:, locale:)
-        return text unless locale.to_s == "es"
-
-        question = PendingQuestion.followup_line(text, locale: locale)
-        return text unless question&.match?(/act[uú]a el enclavamiento/i)
-        report = FollowupQueryRewriter.normalize_label(turn)
-        return text unless report.match?(
-          /\A(?:ya )?limpie el filtro (?:pero |y )?(?:sigo viendo|persiste|sigue) (?:el mismo error|el error|err14)\z/
-        )
-        return text unless technician_texts.any? { |item| item.match?(/\bErr14\b/i) }
-        return text unless sources.any? do |source|
-          CompanionTurnPublication.citable_source?(source) && CompanionTurnPublication.content_of(source).lines.any? do |line|
-            line.match?(/\A\|\s*Err14\s*\|\s*Sobrecalentamiento del m[oó]dulo\s*\|.*El ventilador est[aá] dañado.*Limpie el filtro de aire/i)
-          end
-        end
-
-        updated = text.sub(/(?:^Al repetir una maniobra, )?#{Regexp.escape(question)}/, "¿El ventilador del controlador gira cuando el equipo está encendido?")
-        ValidationCapture.record("companion_fault_followup", "fault" => "Err14")
-        updated
-      end
-
       def system_prompt(contextual: false)
-        return SYSTEM_PROMPT unless CheckOutcomeFlag.enabled?
-
         # The closure paragraph varies with the offer, so it stays out of the
         # cached system prompt. The follow-up contract does not.
-        # Flag off keeps BASE_PROMPT intact, including the open-causes sentence.
         base = BASE_PROMPT.rstrip
         base = base.sub(" #{OPEN_CAUSES_SENTENCE}", "") if contextual
         followup = contextual ? DIAGNOSTIC_FOLLOWUP : FOLLOWUP_CONTRACT
@@ -300,7 +273,7 @@ module Rag
       end
 
       def default_max_tokens
-        CheckOutcomeFlag.enabled? ? THINKING_MAX_TOKENS : GENERATION_MAX_TOKENS
+        THINKING_MAX_TOKENS
       end
 
       def effort
@@ -495,7 +468,7 @@ module Rag
           "permite decidirla. #{handoff}"
       end
 
-      # Stage 1, flag on. The closing rule of the system prompt is for a case
+      # The closing rule of the system prompt is for a case
       # with nothing left to check. A part answered only in part is left to
       # check, so this turn names it and asks for one supported check.
       def open_checks_note(head, handoff, settled:)

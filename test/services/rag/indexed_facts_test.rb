@@ -148,25 +148,23 @@ class Rag::IndexedFactsTest < ActiveSupport::TestCase
   private
 
   def interpret(turn, photo: nil, &payload)
-    with_check_outcome_flag("true") do
-      isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "owner") do
-        now = Time.current
-        cid = photo&.correlation_id || "query:trial"
-        episode = Rag::ActiveEpisode.open(correlation_id: cid, now: now)
-        session = FieldCases::TurnContext.new(conversation_history: [], active_episode: episode.to_h)
-        client = InterpreterDouble.new(&payload)
-        result = nil
-        events = Rag::ValidationCapture.capture do
-          result = Rag::TurnInterpreter.call(turn: turn, episode: episode, viewer_account: nil,
-            correlation_id: cid, client: client, session: session, active_photo_context: photo)
-        end
-        assert_equal "ok", result.status, result.inspect
-        perception = result.perception
-        decision = Rag::RoutePolicy.call(previous: episode, perception: perception, turn: turn, focus_count: 1)
-        Rag::WorkContextReducer.apply!(episode: episode, perception: perception, decision: decision,
-          turn: turn, correlation_id: cid, now: now, photo_context: photo)
-        [ Rag::ActiveEpisode.parse(JSON.parse(JSON.generate(episode.to_h))), perception, client, events ]
+    isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "owner") do
+      now = Time.current
+      cid = photo&.correlation_id || "query:trial"
+      episode = Rag::ActiveEpisode.open(correlation_id: cid, now: now)
+      session = FieldCases::TurnContext.new(conversation_history: [], active_episode: episode.to_h)
+      client = InterpreterDouble.new(&payload)
+      result = nil
+      events = Rag::ValidationCapture.capture do
+        result = Rag::TurnInterpreter.call(turn: turn, episode: episode, viewer_account: nil,
+          correlation_id: cid, client: client, session: session, active_photo_context: photo)
       end
+      assert_equal "ok", result.status, result.inspect
+      perception = result.perception
+      decision = Rag::RoutePolicy.call(previous: episode, perception: perception, turn: turn, focus_count: 1)
+      Rag::WorkContextReducer.apply!(episode: episode, perception: perception, decision: decision,
+        turn: turn, correlation_id: cid, now: now, photo_context: photo)
+      [ Rag::ActiveEpisode.parse(JSON.parse(JSON.generate(episode.to_h))), perception, client, events ]
     end
   end
 

@@ -36,7 +36,7 @@ module Rag
 
     def self.consume!(episode:, text:, chunks:, diagnosis: nil, correlation_id: nil)
       raw = text.to_s
-      return raw unless CheckOutcomeFlag.enabled? && episode.respond_to?(:frame=)
+      return raw unless episode.respond_to?(:frame=)
 
       Thread.current[:diagnostic_frame] = nil
       body, inner = extract_marco(raw)
@@ -135,7 +135,7 @@ module Rag
     def self.take!(episode_id)
       payload = Thread.current[:diagnostic_frame]
       Thread.current[:diagnostic_frame] = nil
-      return nil unless CheckOutcomeFlag.enabled?
+
       return nil unless payload.is_a?(Hash) && payload["episode_id"] == episode_id.to_s
 
       payload["frame"]
@@ -154,7 +154,7 @@ module Rag
 
     def self.attach_entry(chunks, episode, downloader: nil)
       list = Array(chunks)
-      return list unless CheckOutcomeFlag.enabled?
+
 
       episode = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
       return list if episode.nil? || episode.blank?
@@ -196,8 +196,6 @@ module Rag
     end
 
     def self.prompt_block(episode)
-      return nil unless CheckOutcomeFlag.enabled?
-
       frame = episode.respond_to?(:frame) ? episode.frame : nil
       return nil if frame.blank?
 
@@ -221,7 +219,6 @@ module Rag
     end
 
     def self.reference_notice(episode, chunks)
-      return nil unless CheckOutcomeFlag.enabled?
       return nil unless episode.respond_to?(:frame)
 
       entry = episode.frame.is_a?(Hash) ? episode.frame["entry"] : nil

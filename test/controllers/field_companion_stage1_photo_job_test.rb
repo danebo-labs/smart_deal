@@ -12,7 +12,7 @@ load Rails.root.join("script/field_companion/run_stage1_live.rb") unless Stage1L
 # Stage 1, offline. The photo job runs through vision, retrieval and the
 # direct generator with scripted providers. After reload, the pending is the
 # one a text turn stores for the same question and the same published answer.
-# Call counts are taken from those doubles, with FIELD_CHECK_OUTCOME off and on.
+# Call counts are taken from those doubles.
 class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
   include ActiveJob::TestHelper
@@ -52,7 +52,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       HAIKU_QUERY_ANALYSIS_MODE FIELD_COMPANION_EPISODE_ENABLED FIELD_COMPANION_TURN_ENABLED
       RAG_COMPANION_TURN DOCUMENT_IDENTITY_SCOPE_ENABLED RAG_EPISODE_SCOPE_ENABLED
       BEDROCK_KNOWLEDGE_BASE_ID RAG_COMPANION_GENERATION BEDROCK_INFERENCE ANTHROPIC_API_KEY
-      SHOW_RAG_SOURCES FIELD_CHECK_OUTCOME
+      SHOW_RAG_SOURCES
     ].index_with { |key| ENV[key] }
     %w[
       HAIKU_QUERY_ANALYSIS_MODE FIELD_COMPANION_EPISODE_ENABLED FIELD_COMPANION_TURN_ENABLED
@@ -84,7 +84,6 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   end
 
   def run_diagnostic_thyssen(photo_continuation: false, capture: nil, visual: nil)
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
     manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
     chunks = JSON.parse(Rails.root.join("test/fixtures/field_companion/thyssen_ea_t4/chunks.json").read).fetch("rows")
     rows = [ chunks.find { |row| row["page"] == 24 }, chunks.find { |row| row["page"] == 9 } ]
@@ -202,43 +201,41 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   end
 
   test "a generator copying the offered opening publishes and records a two-turn check" do
-    with_check_outcome_flag("true") do
-      manual = KbDocument.create!(account: @account, s3_key: "bulk_uploads/3/estado.pdf", display_name: "Estado", aliases: [])
-      row = { "page" => 1, "chunk" => "estado", "content" => "AX1 indica el estado del mecanismo." }
-      turn_one = "El mecanismo se detiene y AX1 vibra."
-      turn_two = "AX1 quedó cerrado."
-      tool = { "move" => "report", "assertions" => [], "observations" => [], "pending_resolution" => nil,
-        "clarification_target" => nil }
-      reply = lambda do |request|
-        numbered = NumberedInterpreterFixture.adapt(tool, request)
-        part = request.dig("work_context", "open_checks").sole
-        assert_equal "p1", part.fetch("part_id")
-        numbered.merge("move" => "answer_pending",
-          "replies" => [ { "part_id" => "p1", "state" => "complete", "spans" => [ 0 ], "missing" => [] } ])
-      end
-      cassette = OpeningTagCassette.new(row, @account.id, manual.canonical_uri, tool: [ tool, reply ])
-      first = nil
-      events = Rag::ValidationCapture.capture do
-        first = with_providers(cassette) { run_text(manual, cassette, question: turn_one) }
-      end
-      assert_equal "completed", first.fetch(:status)
-      proposal = events.find { |event| event["kind"] == "companion_followup" && event["action"] }
-      assert_equal [ true, nil, "new" ], proposal.values_at("accepted", "reason", "action"), proposal.inspect
-      case_id = first.fetch(:body).fetch("field_case_id")
-      kase = FieldCase.find(case_id)
-      published = kase.field_turns.sole.prompt_reply
-      question = "¿Qué estado muestra AX1?"
-      assert_equal 1, published.scan(question).size
-      assert_equal Rag::PendingQuestion.question_in(published), first.fetch(:pending).fetch("question")
-      assert_equal [ "q1", question ], first.fetch(:pending).values_at("id", "question")
-
-      second = with_providers(cassette) { run_text(manual, cassette, question: turn_two, case_id: case_id) }
-      assert_equal "completed", second.fetch(:status)
-      assert_equal 1, second.fetch(:calls).fetch("interpreter")
-      stored = kase.reload.technical_state.fetch("replies").find { |entry| entry["q"] == "q1" && entry["p"] == "p1" }
-      assert_equal "complete", stored.fetch("state")
-      assert_equal turn_two, Rag::AnswerContract.reply_slice(stored, turn_two)
+    manual = KbDocument.create!(account: @account, s3_key: "bulk_uploads/3/estado.pdf", display_name: "Estado", aliases: [])
+    row = { "page" => 1, "chunk" => "estado", "content" => "AX1 indica el estado del mecanismo." }
+    turn_one = "El mecanismo se detiene y AX1 vibra."
+    turn_two = "AX1 quedó cerrado."
+    tool = { "move" => "report", "assertions" => [], "observations" => [], "pending_resolution" => nil,
+      "clarification_target" => nil }
+    reply = lambda do |request|
+      numbered = NumberedInterpreterFixture.adapt(tool, request)
+      part = request.dig("work_context", "open_checks").sole
+      assert_equal "p1", part.fetch("part_id")
+      numbered.merge("move" => "answer_pending",
+        "replies" => [ { "part_id" => "p1", "state" => "complete", "spans" => [ 0 ], "missing" => [] } ])
     end
+    cassette = OpeningTagCassette.new(row, @account.id, manual.canonical_uri, tool: [ tool, reply ])
+    first = nil
+    events = Rag::ValidationCapture.capture do
+      first = with_providers(cassette) { run_text(manual, cassette, question: turn_one) }
+    end
+    assert_equal "completed", first.fetch(:status)
+    proposal = events.find { |event| event["kind"] == "companion_followup" && event["action"] }
+    assert_equal [ true, nil, "new" ], proposal.values_at("accepted", "reason", "action"), proposal.inspect
+    case_id = first.fetch(:body).fetch("field_case_id")
+    kase = FieldCase.find(case_id)
+    published = kase.field_turns.sole.prompt_reply
+    question = "¿Qué estado muestra AX1?"
+    assert_equal 1, published.scan(question).size
+    assert_equal Rag::PendingQuestion.question_in(published), first.fetch(:pending).fetch("question")
+    assert_equal [ "q1", question ], first.fetch(:pending).values_at("id", "question")
+
+    second = with_providers(cassette) { run_text(manual, cassette, question: turn_two, case_id: case_id) }
+    assert_equal "completed", second.fetch(:status)
+    assert_equal 1, second.fetch(:calls).fetch("interpreter")
+    stored = kase.reload.technical_state.fetch("replies").find { |entry| entry["q"] == "q1" && entry["p"] == "p1" }
+    assert_equal "complete", stored.fetch("state")
+    assert_equal turn_two, Rag::AnswerContract.reply_slice(stored, turn_two)
   end
 
   test "the capture reports each completed retrieve, rerank and generator duration" do
@@ -282,129 +279,95 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     tool = opening_tool.merge("move" => "follow_up", "observations" => [ message ],
       "diagnosis" => { "status" => "undetermined", "search" => search })
 
-    [ "true", "false" ].each do |flag|
-      with_check_outcome_flag(flag) do
-        opening = Cassette.new(rows, @account.id, manual.canonical_uri, tool: opening_tool)
-        first = with_providers(opening) { run_text(manual, opening, question: opening_message) }
-        assert_equal "completed", first.fetch(:status)
-        open_check = first.fetch(:pending).fetch("question")
-        kase_id = first.fetch(:body).fetch("field_case_id")
+    opening = Cassette.new(rows, @account.id, manual.canonical_uri, tool: opening_tool)
+    first = with_providers(opening) { run_text(manual, opening, question: opening_message) }
+    assert_equal "completed", first.fetch(:status)
+    open_check = first.fetch(:pending).fetch("question")
+    kase_id = first.fetch(:body).fetch("field_case_id")
 
-        cassette = Cassette.new(rows, @account.id, manual.canonical_uri, tool: tool)
-        result = with_providers(cassette) { run_text(manual, cassette, question: message, case_id: kase_id) }
+    cassette = Cassette.new(rows, @account.id, manual.canonical_uri, tool: tool)
+    result = with_providers(cassette) { run_text(manual, cassette, question: message, case_id: kase_id) }
 
-        assert_equal "completed", result.fetch(:status)
-        assert_equal [ message ], cassette.rerank_queries
-        assert_equal 1, result.fetch(:calls).fetch("interpreter")
-        assert_equal 1, result.fetch(:calls).fetch("generator")
-        if flag == "true"
-          assert_equal 1, result.fetch(:calls).fetch("retrieve")
-          assert_equal [ [ search, open_check ].join("\n") ], cassette.retrieval_queries
+    assert_equal "completed", result.fetch(:status)
+    assert_equal [ message ], cassette.rerank_queries
+    assert_equal 1, result.fetch(:calls).fetch("interpreter")
+    assert_equal 1, result.fetch(:calls).fetch("generator")
+    assert_equal 1, result.fetch(:calls).fetch("retrieve")
+    assert_equal [ [ search, open_check ].join("\n") ], cassette.retrieval_queries
 
-          fallback = Cassette.new(rows, @account.id, manual.canonical_uri, tool: tool.except("diagnosis"))
-          result = with_providers(fallback) { run_text(manual, fallback, question: message, case_id: kase_id) }
-          assert_equal "completed", result.fetch(:status)
-          composed, check = fallback.retrieval_queries.sole.split("\n", 2)
-          assert_includes composed, message
-          assert_equal open_check, check
-        else
-          assert_equal 2, result.fetch(:calls).fetch("retrieve")
-          assert_includes cassette.retrieval_queries.first, opening_message
-          assert_equal message, cassette.retrieval_queries.last
-        end
-      end
-    end
+    fallback = Cassette.new(rows, @account.id, manual.canonical_uri, tool: tool.except("diagnosis"))
+    result = with_providers(fallback) { run_text(manual, fallback, question: message, case_id: kase_id) }
+    assert_equal "completed", result.fetch(:status)
+    composed, check = fallback.retrieval_queries.sole.split("\n", 2)
+    assert_includes composed, message
+    assert_equal open_check, check
   end
 
   test "a documented text turn that settles its check retrieves by search and reranks by the message" do
-    with_check_outcome_flag("true") do
-      manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
-      rows = [ photo_manual_row(24), photo_manual_row(9) ]
-      opening = Cassette.new(rows, @account.id, manual.canonical_uri)
-      first = with_providers(opening) { run_text(manual, opening) }
-      assert_equal "completed", first.fetch(:status)
-      kase = FieldCase.find(first.fetch(:body).fetch("field_case_id"))
-      episode = Rag::ActiveEpisode.parse(kase.technical_state)
-      episode.write_fact!("manufacturer", status: "known", value: "Thyssen", source: "user",
-        correlation_id: kase.field_turns.sole.correlation_id, at: Time.current.iso8601)
-      kase.update!(technical_state: kase.technical_state.merge(episode.to_h))
-      pending = first.fetch(:pending)
-      message = "El trinco engancha, pero la puerta se detiene."
-      search = "interrupción del recorrido de cierre"
-      tool = TOOL.merge("move" => "answer_pending", "assertions" => [], "observations" => [],
-        "diagnosis" => { "status" => "undetermined", "search" => search },
-        "part_replies" => [ { "question_id" => pending.fetch("id"), "part_id" => pending.fetch("parts").sole.fetch("id"),
-          "state" => "complete", "quote" => "El trinco engancha" } ])
-      cassette = Cassette.new(rows, @account.id, manual.canonical_uri, tool: tool)
-      result = nil
-      events = Rag::ValidationCapture.capture do
-        result = with_providers(cassette) { run_text(manual, cassette, question: message, case_id: kase.id) }
-      end
-
-      assert_equal "completed", result.fetch(:status)
-      assert events.any? { |event| event["kind"] == "retrieval_policy" && event["status"] == "scoped" }
-      assert_equal [ search ], cassette.retrieval_queries
-      assert_equal [ message ], cassette.rerank_queries
+    manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
+    rows = [ photo_manual_row(24), photo_manual_row(9) ]
+    opening = Cassette.new(rows, @account.id, manual.canonical_uri)
+    first = with_providers(opening) { run_text(manual, opening) }
+    assert_equal "completed", first.fetch(:status)
+    kase = FieldCase.find(first.fetch(:body).fetch("field_case_id"))
+    episode = Rag::ActiveEpisode.parse(kase.technical_state)
+    episode.write_fact!("manufacturer", status: "known", value: "Thyssen", source: "user",
+      correlation_id: kase.field_turns.sole.correlation_id, at: Time.current.iso8601)
+    kase.update!(technical_state: kase.technical_state.merge(episode.to_h))
+    pending = first.fetch(:pending)
+    message = "El trinco engancha, pero la puerta se detiene."
+    search = "interrupción del recorrido de cierre"
+    tool = TOOL.merge("move" => "answer_pending", "assertions" => [], "observations" => [],
+      "diagnosis" => { "status" => "undetermined", "search" => search },
+      "part_replies" => [ { "question_id" => pending.fetch("id"), "part_id" => pending.fetch("parts").sole.fetch("id"),
+        "state" => "complete", "quote" => "El trinco engancha" } ])
+    cassette = Cassette.new(rows, @account.id, manual.canonical_uri, tool: tool)
+    result = nil
+    events = Rag::ValidationCapture.capture do
+      result = with_providers(cassette) { run_text(manual, cassette, question: message, case_id: kase.id) }
     end
+
+    assert_equal "completed", result.fetch(:status)
+    assert events.any? { |event| event["kind"] == "retrieval_policy" && event["status"] == "scoped" }
+    assert_equal [ search ], cassette.retrieval_queries
+    assert_equal [ message ], cassette.rerank_queries
   end
 
-  test "the photo job stores the same pending as the text turn and the flag adds no calls" do
+  test "the photo job stores the same pending as the text turn" do
     manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
     row = JSON.parse(Rails.root.join("test/fixtures/field_companion/thyssen_ea_t4/chunks.json").read)
       .fetch("rows").find { |item| item["page"] == 9 }
-    counts = {}
-
-    [ "false", "true" ].each do |flag|
-      ENV["FIELD_CHECK_OUTCOME"] = flag
-      label = flag == "true" ? "on" : "off"
-      cassette = Cassette.new(row, @account.id, manual.canonical_uri)
-      with_providers(cassette) do
-        counts[label] = {
-          "text" => run_text(manual, cassette),
-          "photo" => run_photo(manual, cassette)
-        }
-      end
-      next unless flag == "true"
-
-      assert_includes cassette.retrieval_queries.last, QUESTION
-      assert_includes cassette.generator_prompt, QUOTE
-      assert_equal 1, cassette.generator_prompt.scan(/Photo Evidence/).length
-      assert_includes cassette.generator_prompt, "Se ve el panel."
-      case_id = counts[label]["photo"][:body].fetch("field_case_id")
-      photo_turn = FieldCase.find(case_id).field_turns.sole
-      assert_includes cassette.generator_prompt, photo_turn.correlation_id
+    cassette = Cassette.new(row, @account.id, manual.canonical_uri)
+    counts = with_providers(cassette) do
+      {
+        "text" => run_text(manual, cassette),
+        "photo" => run_photo(manual, cassette)
+      }
     end
+    assert_includes cassette.retrieval_queries.last, QUESTION
+    assert_includes cassette.generator_prompt, QUOTE
+    assert_equal 1, cassette.generator_prompt.scan(/Photo Evidence/).length
+    assert_includes cassette.generator_prompt, "Se ve el panel."
+    case_id = counts["photo"][:body].fetch("field_case_id")
+    photo_turn = FieldCase.find(case_id).field_turns.sole
+    assert_includes cassette.generator_prompt, photo_turn.correlation_id
 
-    %w[off on].each do |label|
-      text = counts[label].fetch("text")
-      photo = counts[label].fetch("photo")
-      assert_equal "completed", text[:status], text.inspect
-      assert_equal "completed", photo[:status], photo.inspect
-      assert_equal({ "interpreter" => 1, "retrieve" => 1, "generator" => 1 }, text[:calls])
-      assert_equal 1, photo[:calls].fetch("vision")
-      assert_equal 1, photo[:calls].fetch("interpreter")
-      assert_equal 1, photo[:calls].fetch("generator")
-      assert_equal(label == "on" ? 1 : 2, photo[:calls].fetch("retrieve"), photo[:calls].inspect)
-    end
-    assert_equal counts["off"]["text"][:calls], counts["on"]["text"][:calls]
-
-    # Flag on: PhotoTurn#publish and the text writer both persist from_publication.
-    photo_on = comparable(counts["on"]["photo"][:pending])
-    text_on = comparable(counts["on"]["text"][:pending])
-    assert_equal text_on, photo_on, "flag on photo=#{counts['on']['photo'][:pending].inspect}"
-    assert_equal "¿El trinco engancha con la puerta cerrada?", text_on["question"]
-    assert_equal [], text_on["targets"]
-
-    # Flag off stays on the previous writers. capture_pending! invents a target
-    # for the text turn. install_published_pending! does not run, so the photo
-    # reloads with no pending.
-    assert_nil counts["off"]["photo"][:pending]
-    assert_equal "¿El trinco engancha con la puerta cerrada?", comparable(counts["off"]["text"][:pending])["question"]
-    assert_equal [ "¿El trinco engancha con la puerta cerrada?" ], comparable(counts["off"]["text"][:pending])["targets"].pluck("item")
+    text = counts.fetch("text")
+    photo = counts.fetch("photo")
+    assert_equal "completed", text[:status], text.inspect
+    assert_equal "completed", photo[:status], photo.inspect
+    assert_equal({ "interpreter" => 1, "retrieve" => 1, "generator" => 1 }, text[:calls])
+    assert_equal 1, photo[:calls].fetch("vision")
+    assert_equal 1, photo[:calls].fetch("interpreter")
+    assert_equal 1, photo[:calls].fetch("generator")
+    assert_equal 1, photo[:calls].fetch("retrieve"), photo[:calls].inspect
+    stored = comparable(text[:pending])
+    assert_equal stored, comparable(photo[:pending]), photo[:pending].inspect
+    assert_equal "¿El trinco engancha con la puerta cerrada?", stored["question"]
+    assert_equal [], stored["targets"]
   end
 
   test "a photo without a question publishes and retains the open check without generator calls" do
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
     manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
     cassette = Cassette.new(photo_manual_row, @account.id, manual.canonical_uri)
     text = with_providers(cassette) { run_text(manual, cassette) }
@@ -421,7 +384,6 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   end
 
   test "captured console and guide keep their own photo evidence across the Otis turns" do
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
     fixture = Rails.root.join("test/fixtures/files/field_companion/otis_case29_live_20261120T121417Z.json")
     captures = JSON.parse(fixture.read).fetch("turns")
     readings = photo_readings
@@ -487,7 +449,6 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   end
 
   test "independent Thyssen A photo keeps schematic labels apart from the reported EA" do
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
     message = "Estoy revisando un equipo Thyssen Universal con MCINV4. El ascensor quedó detenido y el display marca EA"
     reading = photo_readings.dig("thyssen_schematic", "reading")
     manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
@@ -514,7 +475,6 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   end
 
   test "a new photo answers the published part and preserves the cited visual slice on reopen" do
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
     manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
     question = "¿Qué rótulo aparece junto al indicador?"
     opening = Cassette.new(photo_manual_row, @account.id, manual.canonical_uri,
@@ -568,8 +528,6 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     question = "¿El contacto de engate del trinco confirma la puerta de piso cerrada cuando usted la traba?"
     measurement = "¿Qué tensión mide entre RA-53/P28 y RA-94/A- con la puerta trabada?"
     body = "La fuente indica «#{QUOTE}» [p9]."
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
-
     %w[true false].each do |visible|
       ENV["SHOW_RAG_SOURCES"] = visible
       kept = Cassette.new(row, @account.id, manual.canonical_uri,
@@ -593,7 +551,6 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
   end
 
   test "the photo job retains the admitted reading on max_tokens and T5 closes that photo question" do
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
     data = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/thyssen_b_live_20261123T151623Z.json").read)
     manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
     row = JSON.parse(Rails.root.join("test/fixtures/field_companion/thyssen_ea_t4/chunks.json").read)
@@ -812,7 +769,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
       prompt = Array(payload[:messages]).flat_map { |message| Array(message[:content]).map { |block| block[:text].to_s } }.join
       @generator_prompt = prompt
       answer = @answer
-      if answer == ANSWER && Rag::CheckOutcomeFlag.enabled?
+      if answer == ANSWER
         answer = answer.sub(/¿[^?]+\?\z/) { |question| %(<seguimiento accion="nueva" origen="terreno">#{question}</seguimiento>) }
       end
       text_reply(answer.gsub(/(?<=\[)p(\d+)(?=\])|(?<=fuente=")p(\d+)(?=")/) do

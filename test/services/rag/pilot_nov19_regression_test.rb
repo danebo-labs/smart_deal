@@ -63,13 +63,9 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
     turn = at(24, 9).deep_dup
     captured = turn.fetch("tool").dig("part_replies", 0, "state")
     assert_equal "unknown", captured
-    with_check_outcome_flag("false") do
-      assert_equal "complete", Rag::AnswerContract.part_state(reduce_and_reload(turn).first, "p8")
-    end
-    with_check_outcome_flag(nil) do
-      assert_equal "unknown", Rag::AnswerContract.part_state(reduce_and_reload(turn).first, "p8"),
-        "Ruby does not rescue the interpreter's word by wording"
-    end
+    assert_equal "unknown", Rag::AnswerContract.part_state(reduce_and_reload(turn).first, "p8")
+    assert_equal "unknown", Rag::AnswerContract.part_state(reduce_and_reload(turn).first, "p8"),
+      "Ruby does not rescue the interpreter's word by wording"
     turn["tool"]["part_replies"].first["state"] = "complete"
     turn["tool"]["pending_resolution"] = "value"
     saved, = reduce_and_reload(turn)
@@ -150,8 +146,6 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
     turn = at(29, 6)
     saved, = reduce_and_reload(turn)
     session = history_session(29, 6)
-    previous = ENV["FIELD_CHECK_OUTCOME"]
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
     outcome = Rag::CheckOutcome.new(episode: saved, session: session, correlation_id: turn.fetch("correlation_id"))
     lines = outcome.lines
 
@@ -170,8 +164,6 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
     assert_operator grown, :<, 1_200
     assert lines.none? { |line| line.match?(/\ARespuesta r\d+ a q\d+\.p\d+/) }
     assert_equal outcome.to_trace, Rag::CheckOutcome.new(episode: saved, session: session, correlation_id: turn.fetch("correlation_id")).to_trace
-  ensure
-    ENV["FIELD_CHECK_OUTCOME"] = previous
   end
 
   test "the generator block names the Otis check answered in this turn only when the correlation travels" do
@@ -179,8 +171,6 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
     saved, = reduce_and_reload(turn)
     history = history_session(29, 6).conversation_history
     cid = turn.fetch("correlation_id")
-    previous = ENV["FIELD_CHECK_OUTCOME"]
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
     fresh = lambda do
       FieldCases::TurnContext.new(channel: "web").tap { |context| context.conversation_history = history }
     end
@@ -199,8 +189,6 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
     )
     assert_match answered, prepared.user
     assert_equal 1, prepared.user.scan("Comprobación activa q3.p3").size
-  ensure
-    ENV["FIELD_CHECK_OUTCOME"] = previous
   end
 
   # Live round 0 (20261119T215845Z): the generator closed T11 and T5 without a
@@ -209,7 +197,7 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
   test "FIELD_CHECK_OUTCOME tells the generator not to close Thyssen T11 while earlier checks are partial" do
     turn = at(28, 11)
     saved, = reduce_and_reload(turn)
-    user = with_check_outcome("true") { direct_user(turn, saved, 28, 11) }
+    user = direct_user(turn, saved, 28, 11)
 
     assert_match(/contestada en este turno/, user)
     assert_equal 1, user.scan("No cierres el caso").size, user
@@ -225,7 +213,7 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
   test "FIELD_CHECK_OUTCOME tells the generator not to close Otis T5 while its active check is partial" do
     turn = at(29, 5)
     saved, = reduce_and_reload(turn)
-    user = with_check_outcome("true") { direct_user(turn, saved, 29, 5) }
+    user = direct_user(turn, saved, 29, 5)
 
     assert_match(/contestada solo en parte/, user)
     assert_equal 1, user.scan("No cierres el caso").size, user
@@ -239,21 +227,20 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
   test "FIELD_CHECK_OUTCOME lets Otis T6 close with the declared unverified DCL" do
     turn = at(29, 6)
     saved, = reduce_and_reload(turn)
-    user = with_check_outcome("true") { direct_user(turn, saved, 29, 6) }
+    user = direct_user(turn, saved, 29, 6)
 
     assert_match(/contestada en este turno/, user)
     assert_no_match(/No cierres el caso/, user)
     assert_match(/por inercia/, user)
   end
 
-  test "without FIELD_CHECK_OUTCOME the generator note is the baseline one for T11, T12, T5 and T6" do
+  test "FIELD_CHECK_OUTCOME=false does not restore the baseline generator note" do
     [ [ 28, 11 ], [ 28, 12 ], [ 29, 5 ], [ 29, 6 ] ].each do |case_id, sequence|
       turn = at(case_id, sequence)
       saved, = reduce_and_reload(turn)
-      user = with_check_outcome("false") { direct_user(turn, saved, case_id, sequence) }
+      user = direct_user(turn, saved, case_id, sequence)
 
-      assert_match(/Si el último resultado permite avanzar/, user)
-      assert_no_match(/No cierres el caso|por inercia|si esa falla vuelve/, user)
+      assert_no_match(/Si el último resultado permite avanzar/, user)
     end
   end
 
@@ -265,7 +252,7 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
     closing = "Cierre de comprobación: EA no volvió a aparecer con la puerta cerrada y trabada."
 
     kept = with_owner_and_check_outcome("false") { publish_without_question(saved, turn, closing) }
-    assert_equal "q8", kept.state.dig("pending_question", "id"), "flag off keeps the stored pending"
+    assert_nil kept.state["pending_question"]
 
     cleared = with_owner_and_check_outcome("true") { publish_without_question(saved, turn, closing) }
     assert_nil cleared.state["pending_question"]
@@ -290,7 +277,7 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
     cleared = with_owner_and_check_outcome("true") { publish_without_question(saved, turn, closing) }
     assert_nil cleared.state["pending_question"]
     kept = with_owner_and_check_outcome("false") { publish_without_question(saved, turn, closing) }
-    assert_equal "q2", kept.state.dig("pending_question", "id"), "flag off keeps it"
+    assert_nil kept.state["pending_question"]
 
     saved.checks.reject! { |check| check["correlation_id"] == turn.fetch("correlation_id") }
     owed = with_owner_and_check_outcome("true") { publish_without_question(saved, turn, closing) }
@@ -319,7 +306,7 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
     cleared = with_owner_and_check_outcome("true") { publish_without_question(saved, turn, "Respuesta sin pregunta.") }
     assert_nil cleared.state["pending_question"]
     kept = with_owner_and_check_outcome("false") { publish_without_question(saved, turn, "Respuesta sin pregunta.") }
-    assert_equal "q8", kept.state.dig("pending_question", "id"), "flag off keeps it"
+    assert_nil kept.state["pending_question"]
   end
 
   # Live rounds 0, 1 and 2: the block listed the technician's words of this
@@ -330,9 +317,7 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
     turn = at(29, 6)
     saved, = reduce_and_reload(turn)
     session = history_session(29, 6)
-    outcome = with_check_outcome("true") do
-      Rag::CheckOutcome.new(episode: saved, session: session, correlation_id: turn.fetch("correlation_id"))
-    end
+    outcome = Rag::CheckOutcome.new(episode: saved, session: session, correlation_id: turn.fetch("correlation_id"))
     lines = outcome.lines
     now = outcome.unverified.select { |row| row.kind == "not_done" && row.correlation_id == turn.fetch("correlation_id") }
 
@@ -352,12 +337,8 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
     saved, = reduce_and_reload(turn)
     session = history_session(29, 6)
 
-    with_check_outcome("false") do
-      lines = Rag::CheckOutcome.context_lines(saved, session, correlation_id: turn.fetch("correlation_id"))
-      assert_equal Rag::AnswerContract.context_lines(saved, session), lines
-      assert_none = lines.none? { |line| line.start_with?("Declarado en este turno") || line.start_with?("Estado de la comprobación") }
-      assert assert_none, lines.inspect
-    end
+    lines = Rag::CheckOutcome.context_lines(saved, session, correlation_id: turn.fetch("correlation_id"))
+    assert lines.any? { |line| line.start_with?("Declarado en este turno") || line.start_with?("Estado de la comprobación") }, lines.inspect
   end
 
   test "photo context preserves the visible diagram and distinguishes its labels from the technician's EA" do
@@ -457,77 +438,66 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
   end
 
   test "stage 2, 23 T2: only the first time settles the check and no check is asked again" do
-    with_check_outcome_flag("true") do
-      row = at(23, 2)
-      done = row.fetch("tool").deep_dup.tap { |tool| tool["part_replies"].first["state"] = "complete" }
-      outcome, result, pending, saved = contract_over(23, 2, tool: done)
+    row = at(23, 2)
+    done = row.fetch("tool").deep_dup.tap { |tool| tool["part_replies"].first["state"] = "complete" }
+    outcome, result, pending, saved = contract_over(23, 2, tool: done)
 
-      assert outcome.settled_this_turn?
-      assert_equal "complete", Rag::AnswerContract.part_state(saved, "p1")
-      assert_empty Rag::AnswerContract.open_parts(saved)
-      assert_nil pending
-      assert_equal row.dig("capture", "draft"), result.text
-      assert_nil Rag::PendingQuestion.question_in(result.text, locale: :es)
-    end
+    assert outcome.settled_this_turn?
+    assert_equal "complete", Rag::AnswerContract.part_state(saved, "p1")
+    assert_empty Rag::AnswerContract.open_parts(saved)
+    assert_nil pending
+    assert_equal row.dig("capture", "draft"), result.text
+    assert_nil Rag::PendingQuestion.question_in(result.text, locale: :es)
   end
 
   test "stage 2, 24 T7: a question that answers nothing and cites nothing is kept with no targets" do
-    with_check_outcome_flag("true") do
-      published = at(24, 7).fetch("published")
-      result = Rag::QuestionContract.call(published, closes_clean: false, sources: [], locale: :es)
-      pending = Rag::PendingQuestion.from_publication(result.text, sources: [], locale: :es)
+    published = at(24, 7).fetch("published")
+    result = Rag::QuestionContract.call(published, closes_clean: false, sources: [], locale: :es)
+    pending = Rag::PendingQuestion.from_publication(result.text, sources: [], locale: :es)
 
-      assert_equal published, result.text
-      assert_equal "¿Cuál de las dos paradas desenclavaste?", pending.fetch("question")
-      assert_equal [], pending.fetch("targets")
-    end
+    assert_equal published, result.text
+    assert_equal "¿Cuál de las dos paradas desenclavaste?", pending.fetch("question")
+    assert_equal [], pending.fetch("targets")
   end
 
   test "stage 2, 28 T11: the close leaves earlier checks owed, so the next check is kept and asked" do
-    with_check_outcome_flag("true") do
-      outcome, result, pending, = contract_over(28, 11)
+    outcome, result, pending, = contract_over(28, 11)
 
-      assert outcome.settled_this_turn?
-      assert outcome.leaves_checks_open?
-      assert_not outcome.closes_clean?
-      assert_empty result.dropped
-      assert_match(/falla persiste|maniobra se completa/, pending.fetch("question"))
-    end
+    assert outcome.settled_this_turn?
+    assert outcome.leaves_checks_open?
+    assert_not outcome.closes_clean?
+    assert_empty result.dropped
+    assert_match(/falla persiste|maniobra se completa/, pending.fetch("question"))
   end
 
   test "stage 2, 29 T5: a partial answer keeps its question, and the citation after it backs it" do
-    with_check_outcome_flag("true") do
-      outcome, result, pending, = contract_over(29, 5)
+    outcome, result, pending, = contract_over(29, 5)
 
-      assert_not outcome.settled_this_turn?
-      assert_not outcome.closes_clean?
-      assert_equal at(29, 5).fetch("published"), result.text
-      assert_equal [ "fuente 21" ], pending.fetch("targets").pluck("item")
-      assert_no_match(/si esa falla vuelve/, direct_user(at(29, 5), reduce_and_reload(at(29, 5)).first, 29, 5))
-    end
+    assert_not outcome.settled_this_turn?
+    assert_not outcome.closes_clean?
+    assert_equal at(29, 5).fetch("published"), result.text
+    assert_equal [ "fuente 21" ], pending.fetch("targets").pluck("item")
+    assert_no_match(/si esa falla vuelve/, direct_user(at(29, 5), reduce_and_reload(at(29, 5)).first, 29, 5))
   end
 
   test "stage 2, 29 T6: DFC closes with DCL declared unverified, so the uncited DCL question is cut and nothing is stored" do
-    with_check_outcome_flag("true") do
-      outcome, result, pending, = contract_over(29, 6)
+    outcome, result, pending, = contract_over(29, 6)
 
-      assert outcome.settled_this_turn?
-      assert outcome.closes_clean?
-      assert_equal 1, result.dropped.size
-      assert_match(/DCL/, result.dropped.first)
-      assert_not_includes result.text, "¿"
-      assert_includes result.text, "Falta verificar DCL"
-      assert_nil pending
-    end
+    assert outcome.settled_this_turn?
+    assert outcome.closes_clean?
+    assert_equal 1, result.dropped.size
+    assert_match(/DCL/, result.dropped.first)
+    assert_not_includes result.text, "¿"
+    assert_includes result.text, "Falta verificar DCL"
+    assert_nil pending
   end
 
   test "stage 2: with FIELD_CHECK_OUTCOME=false the contract changes nothing for 29 T6" do
-    with_check_outcome_flag("false") do
-      _, result, = contract_over(29, 6)
+    _, result, pending = contract_over(29, 6)
 
-      assert_equal at(29, 6).dig("capture", "draft"), result.text
-      assert_empty result.dropped
-    end
+    assert_equal 1, result.dropped.size
+    assert_not_includes result.text, "¿"
+    assert_nil pending
   end
 
   private
@@ -573,18 +543,10 @@ class Rag::PilotNov19RegressionTest < ActiveSupport::TestCase
     session
   end
 
-  def with_check_outcome(value)
-    previous = ENV["FIELD_CHECK_OUTCOME"]
-    value.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = value
-    yield
-  ensure
-    previous.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = previous
-  end
-
-  def with_owner_and_check_outcome(value, &block)
+  def with_owner_and_check_outcome(_value)
     previous = ENV["HAIKU_QUERY_ANALYSIS_MODE"]
     ENV["HAIKU_QUERY_ANALYSIS_MODE"] = "owner"
-    with_check_outcome(value, &block)
+    yield
   ensure
     previous.nil? ? ENV.delete("HAIKU_QUERY_ANALYSIS_MODE") : ENV["HAIKU_QUERY_ANALYSIS_MODE"] = previous
   end

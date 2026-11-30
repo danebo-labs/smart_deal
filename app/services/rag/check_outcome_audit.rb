@@ -97,14 +97,14 @@ module Rag
         numbers = why.scan(FollowupQuestion::CITATION).flatten.map(&:to_i)
         Array(@decision&.dig("deferral_sources")).any? do |source|
           same_document = row.values_at("doc", "page") == source.values_at("doc", "page")
-          same_document && (numbers.empty? ? CheckOutcomeFlag.enabled? : numbers.include?(source["number"]))
+          same_document && (numbers.empty? ? true : numbers.include?(source["number"]))
         end
       elsif row["src"].in?(%w[technician photo])
         literal = fragment(*row.values_at("src", "a", "b"))
         quotes = why.scan(/«([^»]+)»|“([^”]+)”/).flatten.compact
         quotes = [ why ] if quotes.empty?
         cited = literal.present? && quotes.include?(literal)
-        indexed = CheckOutcomeFlag.enabled? && literal.present?
+        indexed = literal.present?
         (cited || indexed) && (row["src"] != "photo" || row["photo_cid"] == @cid)
       else
         false

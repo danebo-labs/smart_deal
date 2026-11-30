@@ -279,7 +279,7 @@ class Rag::CompanionDirectRouteTest < ActiveSupport::TestCase
     assert_equal :answered, result.route_outcome
     # With FIELD_CHECK_OUTCOME on the cited source carries its key, chunk file
     # and page (Otis T5, live round 3). Off, the target keeps the empty ones.
-    located = Rag::CheckOutcomeFlag.enabled? ? { "document_key" => @uri, "filename" => "chunk_p3_1.txt", "page" => "3" } : { "document_key" => "", "filename" => "", "page" => "" }
+    located = { "document_key" => @uri, "filename" => "chunk_p3_1.txt", "page" => "3" }
     assert_equal(
       {
         "type" => "documented_context",

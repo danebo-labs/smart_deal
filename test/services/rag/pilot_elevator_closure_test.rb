@@ -67,14 +67,9 @@ class Rag::PilotElevatorClosureTest < Minitest::Test
 
     explicit = original.fetch("message").sub(" y el display", ". El display")
     episode = replay_perception(previous, original.merge("tool" => tool, "message" => explicit))
-    if Rag::CheckOutcomeFlag.enabled?
-      # Stage 2: Ruby no longer binds the clauses by wording. The captured
-      # tool sent no part_replies, and the part stays open. An interpreter
-      # that follows the prompt sends the reply, and that settles it.
-      assert_nil Rag::AnswerContract.part_state(episode, "p9")
-      reply = { "question_id" => previous.dig("pending_question", "id"), "part_id" => "p9", "state" => "complete", "quote" => explicit }
-      episode = replay_perception(previous, original.merge("tool" => tool.merge("part_replies" => [ reply ]), "message" => explicit))
-    end
+    assert_nil Rag::AnswerContract.part_state(episode, "p9")
+    reply = { "question_id" => previous.dig("pending_question", "id"), "part_id" => "p9", "state" => "complete", "quote" => explicit }
+    episode = replay_perception(previous, original.merge("tool" => tool.merge("part_replies" => [ reply ]), "message" => explicit))
     assert_equal "complete", Rag::AnswerContract.part_state(episode, "p9")
   end
 
@@ -162,12 +157,8 @@ class Rag::PilotElevatorClosureTest < Minitest::Test
     dispatched = prepared.messages.filter_map { |message| message.dig(:content, 0, :text) if message[:role] == "user" }.join("\n")
     assert_includes dispatched, LIVE_DRAFT.fetch("technician_report_in_request")
     assert_includes dispatched, turn.fetch("message")
-    closure = if Rag::CheckOutcomeFlag.enabled?
-      assert prepared.system.split("\n\n").none? { |paragraph| paragraph.start_with?("Si el técnico confirma el funcionamiento") }
-      Rag::CompanionDirectAnswer::CLOSURE_PROMPT
-    else
-      prepared.system.split("\n\n").find { |paragraph| paragraph.start_with?("Si el técnico confirma el funcionamiento") }
-    end
+    assert prepared.system.split("\n\n").none? { |paragraph| paragraph.start_with?("Si el técnico confirma el funcionamiento") }
+    closure = Rag::CompanionDirectAnswer::CLOSURE_PROMPT
     assert_match(/hallazgo[^.]*atribuye al técnico[^.]*qué comprobó/i, closure)
     assert_match(/intervención[^.]*detalle[^.]*especificar/i, closure)
     assert_match(/resultado[^.]*lecturas/i, closure)

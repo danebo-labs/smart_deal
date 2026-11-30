@@ -515,7 +515,7 @@ class FieldPhotoAnalysisJob < ApplicationJob
   end
 
   def contextual_case_photo?
-    @case_photo.present? && Rag::CheckOutcomeFlag.enabled?
+    @case_photo.present?
   end
 
   def evidence_from(acceptance)

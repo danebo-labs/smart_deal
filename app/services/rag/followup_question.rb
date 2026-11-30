@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Rag
-  # Stage 2, FIELD_CHECK_OUTCOME on, direct companion turn. The minimal O3
+  # Stage 2, direct companion turn. The minimal O3
   # contract of the design: the generator returns its one follow-up question
   # as a field, apart from the prose, and Ruby decides whether that field is
   # published. The same decided question is appended to the published text

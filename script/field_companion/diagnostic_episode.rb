@@ -18,7 +18,7 @@ require_relative "ledger_pages"
 #   EPISODE_RUN=1 ... calibrate
 #   EPISODE_RUN=1 ... probe
 #   KNOWLEDGE_BASE_S3_BUCKET=multimodal-source-destination SHARED_SESSION_ENABLED=false \
-#     FIELD_CHECK_OUTCOME=true STAGE1_LIVE_CONFIRM=1 EPISODE_RUN=1 \
+#     STAGE1_LIVE_CONFIRM=1 EPISODE_RUN=1 \
 #     bin/rails runner script/field_companion/diagnostic_episode.rb baseline
 module Stage1Live
   class DiagnosticEpisode
@@ -256,7 +256,6 @@ module Stage1Live
       def guard_live!
         missing = []
         missing << "STAGE1_LIVE_CONFIRM=1" unless ENV["STAGE1_LIVE_CONFIRM"] == "1"
-        missing << "FIELD_CHECK_OUTCOME=true" unless ENV["FIELD_CHECK_OUTCOME"] == "true"
         missing << "SHARED_SESSION_ENABLED=false" unless ENV["SHARED_SESSION_ENABLED"] == "false"
         missing << "KNOWLEDGE_BASE_S3_BUCKET=multimodal-source-destination before boot" unless ENV["KNOWLEDGE_BASE_S3_BUCKET"] == "multimodal-source-destination"
         return if missing.empty?

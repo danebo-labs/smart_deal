@@ -46,7 +46,7 @@ module Rag
       question = { "type" => type }
       text = raw["question"].to_s.squish.first(240)
       kept = type == "controller" || CONVERSATIONAL_TYPES.include?(type)
-      kept ||= CheckOutcomeFlag.enabled? && %w[manufacturer model].include?(type)
+      kept ||= %w[manufacturer model].include?(type)
       question["question"] = text if text.present? && kept
       carry = sanitize_carry(raw["carry"])
       question["carry"] = carry if carry.any?
@@ -96,7 +96,7 @@ module Rag
       question = { "type" => "documented_context", "question" => text, "targets" => targets }
       question["purpose"] = raw["purpose"] if PURPOSES.include?(raw["purpose"])
       why = raw["why"]
-      if CheckOutcomeFlag.enabled? && why.is_a?(String) && why.present?
+      if why.is_a?(String) && why.present?
         question["why"] = why.squish.first(MAX_WHY_CHARS)
       end
       asked = raw["asked_cid"]
@@ -188,7 +188,7 @@ module Rag
       cited_targets(blocks[position - 1].to_s, sources)
     end
 
-    # Stage 2, flag on. The line the output contract reads as the check: the
+    # The line the output contract reads as the check: the
     # last interrogative line, else a last line that carries the fixed label
     # and an instruction without "?" (guion 26 T4: «Comprobación: repite la
     # maniobra…»). The imperative is never stored as a pending question.
@@ -220,11 +220,11 @@ module Rag
 
     CHECK_LABEL_BLOCK = /\A(?:\*\*)?#{LABEL_WORDS}(?:\s*\([^)\n]{1,40}\))?(?:\*\*)?:/i
 
-    # Stage 1, flag on. The writer sometimes puts the manual's line in the
+    # The writer sometimes puts the manual's line in the
     # check's own labelled paragraph and the question alone below it. That
     # paragraph, and only that one, backs the question.
     def labeled_check_block(blocks, position)
-      return "" unless Rag::CheckOutcomeFlag.enabled? && position&.positive?
+      return "" unless position&.positive?
 
       previous = blocks[position - 1].to_s.strip
       previous.match?(CHECK_LABEL_BLOCK) ? previous : ""
@@ -261,18 +261,11 @@ module Rag
     def without_citation_tail(line)
       sentences = line.split(SENTENCE_BREAK)
       dropped = 0
-      while sentences.size > 1 && !sentences.last.match?(QUESTION_END) && (sentences.last.match?(/\[\d+\]/) || explanation_tail?)
+      while sentences.size > 1 && !sentences.last.match?(QUESTION_END)
         sentences.pop
         dropped += 1
       end
       sentences.join(" ") if dropped.positive? && sentences.last.match?(QUESTION_END)
-    end
-
-    # Stage 1, flag on. The reason a question is asked («La respuesta cambia
-    # si…», «Esa lectura decide…») may share its line. It does not stop the
-    # question from being the last thing asked.
-    def explanation_tail?
-      Rag::CheckOutcomeFlag.enabled?
     end
 
     # The publisher drops a line that is only bold before the technician sees

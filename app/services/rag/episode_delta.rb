@@ -19,10 +19,8 @@ module Rag
       assign_list(delta, "facts", fact_rows(before), fact_rows(after))
       assign_list(delta, "observations", observation_texts(before), observation_texts(after))
       assign_list(delta, "rejected", rejected_rows(before), rejected_rows(after))
-      if CheckOutcomeFlag.enabled?
-        assign_list(delta, "checks", check_rows(before), check_rows(after))
+      assign_list(delta, "checks", check_rows(before), check_rows(after))
         assign_list(delta, "replies", reply_rows(before), reply_rows(after))
-      end
       pending_before = pending_text(before)
       pending_after = pending_text(after)
       if pending_before != pending_after

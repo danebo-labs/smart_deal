@@ -1678,26 +1678,22 @@ class ConversationSessionTest < ActiveSupport::TestCase
     assert events.none? { |event| event["event"] == "identity_promotion" }
   end
 
-  test "the legacy technician recorder persists one turn in both check outcome modes" do
-    %w[true false].each do |flag|
-      with_check_outcome_flag(flag) do
-        with_episode_flag("true") do
-          session = web_episode_session
-          question = "Cómo se ajustan los resortes de la fijación de cables?"
-          cid = "query:legacy"
-          updates = []
-          result = nil
+  test "the legacy technician recorder persists one turn" do
+    with_episode_flag("true") do
+        session = web_episode_session
+        question = "Cómo se ajustan los resortes de la fijación de cables?"
+        cid = "query:legacy"
+        updates = []
+        result = nil
 
-          count_updates(updates) do
-            result = session.record_user_turn!(question, user_id: users(:one).id, correlation_id: cid)
-          end
-
-          assert_equal :opened, result.decision
-          assert_equal 1, updates.size
-          assert_equal question, session.reload.active_episode.dig("goal", "text")
-          assert_equal [ "user", question, cid ], session.conversation_history.sole.values_at("role", "content", "correlation_id")
+        count_updates(updates) do
+          result = session.record_user_turn!(question, user_id: users(:one).id, correlation_id: cid)
         end
-      end
+
+        assert_equal :opened, result.decision
+        assert_equal 1, updates.size
+        assert_equal question, session.reload.active_episode.dig("goal", "text")
+        assert_equal [ "user", question, cid ], session.conversation_history.sole.values_at("role", "content", "correlation_id")
     end
   end
 

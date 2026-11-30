@@ -1162,118 +1162,106 @@ class Rag::AnswerContractTest < ActiveSupport::TestCase
   # Stage 1 of docs/field_companion/DISENO_FIELD_COMPANION_20261119.md.
   test "the check outcome says what the technician settled and reads the same after a reload" do
     with_flags do
-      with_outcome("true") do
-        session = boot_session(T1, "la puerta abrió muy despacio")
-        episode = publish(session, SLOW)
-        answer(session, T2, [ reply_for(episode, part_id(episode, "main"), "complete") ], correlation_id: "query:cid-1")
-        stored = reload_episode(session)
-        outcome = Rag::CheckOutcome.new(episode: stored, session: session.reload, correlation_id: "query:cid-1")
+      session = boot_session(T1, "la puerta abrió muy despacio")
+      episode = publish(session, SLOW)
+      answer(session, T2, [ reply_for(episode, part_id(episode, "main"), "complete") ], correlation_id: "query:cid-1")
+      stored = reload_episode(session)
+      outcome = Rag::CheckOutcome.new(episode: stored, session: session.reload, correlation_id: "query:cid-1")
 
-        assert outcome.settled_this_turn?
-        assert_equal "complete", outcome.active.first.state
-        assert_equal "r1", outcome.active.first.reply_id
-        lines = outcome.lines
-        assert_equal Rag::CheckOutcome::HEADING, lines.first
-        assert lines.any? { |line| line.start_with?(Rag::CheckOutcome::ACTIVE_PREFIX) && line.include?("q1.p1") && line.include?("r1") }
-        assert_equal lines, Rag::CheckOutcome.context_lines(stored, session, correlation_id: "query:cid-1")
-        assert_equal outcome.to_trace, Rag::CheckOutcome.new(episode: reload_episode(session), session: session.reload, correlation_id: "query:cid-1").to_trace
-      end
+      assert outcome.settled_this_turn?
+      assert_equal "complete", outcome.active.first.state
+      assert_equal "r1", outcome.active.first.reply_id
+      lines = outcome.lines
+      assert_equal Rag::CheckOutcome::HEADING, lines.first
+      assert lines.any? { |line| line.start_with?(Rag::CheckOutcome::ACTIVE_PREFIX) && line.include?("q1.p1") && line.include?("r1") }
+      assert_equal lines, Rag::CheckOutcome.context_lines(stored, session, correlation_id: "query:cid-1")
+      assert_equal outcome.to_trace, Rag::CheckOutcome.new(episode: reload_episode(session), session: session.reload, correlation_id: "query:cid-1").to_trace
     end
   end
 
   test "a later turn reads the settled check as closed with its reply id" do
     with_flags do
-      with_outcome("true") do
-        session = boot_session(T1, "la puerta abrió muy despacio")
-        episode = publish(session, SLOW)
-        answer(session, T2, [ reply_for(episode, part_id(episode, "main"), "complete") ], correlation_id: "query:cid-1")
-        outcome = Rag::CheckOutcome.new(episode: reload_episode(session), session: session.reload, correlation_id: "query:cid-2")
+      session = boot_session(T1, "la puerta abrió muy despacio")
+      episode = publish(session, SLOW)
+      answer(session, T2, [ reply_for(episode, part_id(episode, "main"), "complete") ], correlation_id: "query:cid-1")
+      outcome = Rag::CheckOutcome.new(episode: reload_episode(session), session: session.reload, correlation_id: "query:cid-2")
 
-        assert_not outcome.answered_this_turn?
-        assert_equal 1, outcome.closed.size
-        assert_equal "r1", outcome.closed.first.reply_id
-        assert outcome.lines.any? { |line| line.include?("q1.p1") && line.include?("complete (r1)") }
-      end
+      assert_not outcome.answered_this_turn?
+      assert_equal 1, outcome.closed.size
+      assert_equal "r1", outcome.closed.first.reply_id
+      assert outcome.lines.any? { |line| line.include?("q1.p1") && line.include?("complete (r1)") }
     end
   end
 
   test "a part the technician cannot give is stated and not asked again" do
     with_flags do
-      with_outcome("true") do
-        session = boot_session
-        episode = publish(session, MAIN)
-        text = "No puedo verificar la válvula 4."
-        answer(session, text, [ reply_for(episode, part_id(episode, "main"), "unknown") ], correlation_id: "query:cid-u")
-        outcome = Rag::CheckOutcome.new(episode: reload_episode(session), session: session.reload, correlation_id: "query:cid-u")
+      session = boot_session
+      episode = publish(session, MAIN)
+      text = "No puedo verificar la válvula 4."
+      answer(session, text, [ reply_for(episode, part_id(episode, "main"), "unknown") ], correlation_id: "query:cid-u")
+      outcome = Rag::CheckOutcome.new(episode: reload_episode(session), session: session.reload, correlation_id: "query:cid-u")
 
-        assert outcome.settled_this_turn?
-        assert outcome.lines.any? { |line| line.include?("no puede aportarla (unknown") && line.include?("No la repitas") }
-      end
+      assert outcome.settled_this_turn?
+      assert outcome.lines.any? { |line| line.include?("no puede aportarla (unknown") && line.include?("No la repitas") }
     end
   end
 
-  test "the flag off keeps the contract context lines" do
+  test "FIELD_CHECK_OUTCOME=false still writes the check-outcome context lines" do
     with_flags do
-      with_outcome("false") do
-        session = boot_session(T1, "la puerta abrió muy despacio")
-        episode = publish(session, SLOW)
-        answer(session, T2, [ reply_for(episode, part_id(episode, "main"), "complete") ])
-        stored = reload_episode(session)
-        lines = Rag::CheckOutcome.context_lines(stored, session.reload)
+      session = boot_session(T1, "la puerta abrió muy despacio")
+      episode = publish(session, SLOW)
+      answer(session, T2, [ reply_for(episode, part_id(episode, "main"), "complete") ])
+      stored = reload_episode(session)
+      lines = Rag::CheckOutcome.context_lines(stored, session.reload)
 
-        assert_equal Rag::AnswerContract.context_lines(stored, session), lines
-        assert_not_includes lines, Rag::CheckOutcome::HEADING
-        assert_nil session.reload.check_outcome
-      end
+      assert_includes lines, Rag::CheckOutcome::HEADING
+      assert lines.any? { |line| line.include?("contestada en este turno") }, lines.inspect
+      assert_not_equal Rag::AnswerContract.context_lines(stored, session), lines
     end
   end
 
   test "the session keeps the outcome and emits the check_outcome event only with the flag" do
     with_flags do
-      with_outcome("true") do
-        session = boot_session(T1, "la puerta abrió muy despacio")
-        episode = publish(session, SLOW)
-        events = Rag::ValidationCapture.capture do
-          answer(session, T2, [ reply_for(episode, part_id(episode, "main"), "complete") ], correlation_id: "query:cid-e")
-        end
-        event = events.find { |item| item["kind"] == "check_outcome" }
-
-        assert event
-        assert_equal true, event["settled_this_turn"]
-        assert_equal "query:cid-e", event["correlation_id"]
-        assert_equal "complete", event["active"].first["state"]
-        assert_equal true, session.check_outcome.settled_this_turn?
-        delta = events.find { |item| item["kind"] == "episode_delta" && item.dig("replies", "added") }
-        assert_equal [ "r1:q1.p1:complete:query:cid-e" ], delta.dig("replies", "added")
+      session = boot_session(T1, "la puerta abrió muy despacio")
+      episode = publish(session, SLOW)
+      events = Rag::ValidationCapture.capture do
+        answer(session, T2, [ reply_for(episode, part_id(episode, "main"), "complete") ], correlation_id: "query:cid-e")
       end
-      with_outcome("false") do
-        session = boot_session(T1, "la puerta abrió muy despacio")
-        episode = publish(session, SLOW)
-        events = Rag::ValidationCapture.capture do
-          answer(session, T2, [ reply_for(episode, part_id(episode, "main"), "complete") ])
-        end
+      event = events.find { |item| item["kind"] == "check_outcome" }
 
-        assert_empty events.select { |item| item["kind"] == "check_outcome" }
-        assert events.none? { |item| item["kind"] == "episode_delta" && item.key?("replies") }
+      assert event
+      assert_equal true, event["settled_this_turn"]
+      assert_equal "query:cid-e", event["correlation_id"]
+      assert_equal "complete", event["active"].first["state"]
+      assert_equal true, session.check_outcome.settled_this_turn?
+      delta = events.find { |item| item["kind"] == "episode_delta" && item.dig("replies", "added") }
+      assert_equal [ "r1:q1.p1:complete:query:cid-e" ], delta.dig("replies", "added")
+      session = boot_session(T1, "la puerta abrió muy despacio")
+      episode = publish(session, SLOW)
+      events = Rag::ValidationCapture.capture do
+        answer(session, T2, [ reply_for(episode, part_id(episode, "main"), "complete") ])
       end
+
+      event = events.find { |item| item["kind"] == "check_outcome" }
+      assert event
+      assert_equal true, event["settled_this_turn"]
+      assert events.any? { |item| item["kind"] == "episode_delta" && item.dig("replies", "added").present? }
     end
   end
 
   test "the next check note stops the inertia only on the turn the active check was settled" do
     with_flags do
-      with_outcome("true") do
-        session = boot_session(T1, "la puerta abrió muy despacio")
-        episode = publish(session, SLOW)
-        answer(session, T2, [ reply_for(episode, part_id(episode, "main"), "complete") ], correlation_id: "query:cid-n")
-        settled = Rag::CheckOutcome.new(episode: reload_episode(session), session: session.reload, correlation_id: "query:cid-n")
-        quiet = Rag::CheckOutcome.new(episode: reload_episode(session), session: session, correlation_id: "query:cid-later")
-        note = ->(turn, outcome) { Rag::CompanionDirectAnswer.send(:referral_note, turn, outcome: outcome) }
+      session = boot_session(T1, "la puerta abrió muy despacio")
+      episode = publish(session, SLOW)
+      answer(session, T2, [ reply_for(episode, part_id(episode, "main"), "complete") ], correlation_id: "query:cid-n")
+      settled = Rag::CheckOutcome.new(episode: reload_episode(session), session: session.reload, correlation_id: "query:cid-n")
+      quiet = Rag::CheckOutcome.new(episode: reload_episode(session), session: session, correlation_id: "query:cid-later")
+      note = ->(turn, outcome) { Rag::CompanionDirectAnswer.send(:referral_note, turn, outcome: outcome) }
 
-        assert_nil note.call(3, settled)
-        assert_includes note.call(4, settled), "no pidas la siguiente comprobación por inercia"
-        assert_includes note.call(4, quiet), "indica la siguiente comprobación respaldada"
-        assert_includes note.call(4, nil), "indica la siguiente comprobación respaldada"
-      end
+      assert_nil note.call(3, settled)
+      assert_includes note.call(4, settled), "no pidas la siguiente comprobación por inercia"
+      assert_includes note.call(4, quiet), "indica la siguiente comprobación respaldada"
+      assert_includes note.call(4, nil), "indica la siguiente comprobación respaldada"
     end
   end
 
@@ -1285,155 +1273,145 @@ class Rag::AnswerContractTest < ActiveSupport::TestCase
 
   test "an exchange closed without a question leaves no pending, and a later DFC reading is recorded without one" do
     with_flags do
-      with_outcome("true") do
-        session = boot_session(T1, SLOW_OBSERVATION)
-        episode = publish(session, SLOW)
-        answer(
-          session, RESIDUE_REPORT, [ reply_for(episode, part_id(episode, "main"), "complete") ],
-          observations: [ "Encontré residuos en la guía y los retiré", "Después la puerta cerró por completo" ],
-          checks: [ { "subject" => "No llegamos a verificar DCL ni DFC", "status" => "not_done", "result" => nil } ],
-          correlation_id: "query:cid-t5"
-        )
-        assert_nil Rag::PendingQuestion.from_publication(CLOSING, locale: :es), "a closing text asks nothing"
-        session.record_assistant_turn!(
-          CLOSING, user_id: @user.id, correlation_id: "query:pub-close",
-          pending_question: Rag::PendingQuestion.from_publication(CLOSING, locale: :es),
-          expected_episode_id: reload_episode(session).episode_id
-        )
-        closed = reload_episode(session)
-        assert_nil closed.pending_question, "nothing waits after the close"
-        assert_empty Rag::AnswerContract.open_parts(closed)
+      session = boot_session(T1, SLOW_OBSERVATION)
+      episode = publish(session, SLOW)
+      answer(
+        session, RESIDUE_REPORT, [ reply_for(episode, part_id(episode, "main"), "complete") ],
+        observations: [ "Encontré residuos en la guía y los retiré", "Después la puerta cerró por completo" ],
+        checks: [ { "subject" => "No llegamos a verificar DCL ni DFC", "status" => "not_done", "result" => nil } ],
+        correlation_id: "query:cid-t5"
+      )
+      assert_nil Rag::PendingQuestion.from_publication(CLOSING, locale: :es), "a closing text asks nothing"
+      session.record_assistant_turn!(
+        CLOSING, user_id: @user.id, correlation_id: "query:pub-close",
+        pending_question: Rag::PendingQuestion.from_publication(CLOSING, locale: :es),
+        expected_episode_id: reload_episode(session).episode_id
+      )
+      closed = reload_episode(session)
+      assert_nil closed.pending_question, "nothing waits after the close"
+      assert_empty Rag::AnswerContract.open_parts(closed)
 
-        answer(session, DFC_REPORT, observations: [ "el LED DFC se encendió y se mantuvo encendido al quedar cerrada" ],
-          correlation_id: "query:cid-t6")
-        recorded = reload_episode(session)
-        assert_includes recorded.observations.pluck("text"), "el LED DFC se encendió y se mantuvo encendido al quedar cerrada"
-        assert_nil recorded.pending_question
+      answer(session, DFC_REPORT, observations: [ "el LED DFC se encendió y se mantuvo encendido al quedar cerrada" ],
+        correlation_id: "query:cid-t6")
+      recorded = reload_episode(session)
+      assert_includes recorded.observations.pluck("text"), "el LED DFC se encendió y se mantuvo encendido al quedar cerrada"
+      assert_nil recorded.pending_question
 
-        outcome = Rag::CheckOutcome.new(episode: recorded, session: session.reload, correlation_id: "query:cid-t6")
-        assert_equal [ "No llegamos a verificar DCL ni DFC" ], outcome.unverified.map(&:text)
-        assert_empty outcome.open_parts
-      end
+      outcome = Rag::CheckOutcome.new(episode: recorded, session: session.reload, correlation_id: "query:cid-t6")
+      assert_equal [ "No llegamos a verificar DCL ni DFC" ], outcome.unverified.map(&:text)
+      assert_empty outcome.open_parts
     end
   end
 
   test "an unanswered pending that the closing publication does not show is cleared; a partial one and an asking turn keep it" do
     with_flags do
-      with_outcome("true") do
-        # Unanswered, and the technician reported a test result this turn: nothing waits.
-        session = boot_session(T1, SLOW_OBSERVATION)
-        publish(session, SLOW)
-        answer(session, RESIDUE_REPORT, :omit, observations: [ "Encontré residuos en la guía y los retiré" ],
-          checks: [ { "subject" => "No llegamos a verificar DCL ni DFC", "status" => "not_done", "result" => nil } ], correlation_id: "query:cid-t5")
-        assert_equal SLOW, reload_episode(session).pending_question["question"], "the report alone does not answer it"
-        close(session, "query:cid-t5")
-        assert_nil reload_episode(session).pending_question
+      session = boot_session(T1, SLOW_OBSERVATION)
+      publish(session, SLOW)
+      answer(session, RESIDUE_REPORT, :omit, observations: [ "Encontré residuos en la guía y los retiré" ],
+        checks: [ { "subject" => "No llegamos a verificar DCL ni DFC", "status" => "not_done", "result" => nil } ], correlation_id: "query:cid-t5")
+      assert_equal SLOW, reload_episode(session).pending_question["question"], "the report alone does not answer it"
+      close(session, "query:cid-t5")
+      assert_nil reload_episode(session).pending_question
 
-        # A part answered only in part is still owed.
-        partial = boot_session(T1, SLOW_OBSERVATION)
-        episode = publish(partial, SLOW)
-        answer(partial, "Solo un tramo", [ reply_for(episode, part_id(episode, "main"), "partial") ], correlation_id: "query:cid-p")
-        close(partial, "query:cid-p")
-        assert_equal SLOW, reload_episode(partial).pending_question["question"]
+      # A part answered only in part is still owed.
+      partial = boot_session(T1, SLOW_OBSERVATION)
+      episode = publish(partial, SLOW)
+      answer(partial, "Solo un tramo", [ reply_for(episode, part_id(episode, "main"), "partial") ], correlation_id: "query:cid-p")
+      close(partial, "query:cid-p")
+      assert_equal SLOW, reload_episode(partial).pending_question["question"]
 
-        # The publication shows the question again: it stays.
-        shown = boot_session(T1, SLOW_OBSERVATION)
-        publish(shown, SLOW)
-        answer(shown, RESIDUE_REPORT, :omit, observations: [ "Encontré residuos en la guía y los retiré" ],
-          checks: [ { "subject" => "No llegamos a verificar DCL ni DFC", "status" => "not_done", "result" => nil } ], correlation_id: "query:cid-s")
-        close(shown, "query:cid-s", text: "#{CLOSING}\n\n#{SLOW}")
-        assert_equal SLOW, reload_episode(shown).pending_question["question"]
+      # The publication shows the question again: it stays.
+      shown = boot_session(T1, SLOW_OBSERVATION)
+      publish(shown, SLOW)
+      answer(shown, RESIDUE_REPORT, :omit, observations: [ "Encontré residuos en la guía y los retiré" ],
+        checks: [ { "subject" => "No llegamos a verificar DCL ni DFC", "status" => "not_done", "result" => nil } ], correlation_id: "query:cid-s")
+      close(shown, "query:cid-s", text: "#{CLOSING}\n\n#{SLOW}")
+      assert_equal SLOW, reload_episode(shown).pending_question["question"]
 
-        # A plain reading, with no test result, leaves the pending owed.
-        reading = boot_session(T1, SLOW_OBSERVATION)
-        publish(reading, SLOW)
-        answer(reading, "El valor es 2,5", :omit, observations: [ "El valor es 2,5" ], correlation_id: "query:cid-r")
-        close(reading, "query:cid-r")
-        assert_equal SLOW, reload_episode(reading).pending_question["question"]
+      # A plain reading, with no test result, leaves the pending owed.
+      reading = boot_session(T1, SLOW_OBSERVATION)
+      publish(reading, SLOW)
+      answer(reading, "El valor es 2,5", :omit, observations: [ "El valor es 2,5" ], correlation_id: "query:cid-r")
+      close(reading, "query:cid-r")
+      assert_equal SLOW, reload_episode(reading).pending_question["question"]
 
-        # A turn that reported nothing leaves the pending for the technician to answer.
-        asked = boot_session(T1, SLOW_OBSERVATION)
-        publish(asked, SLOW)
-        answer(asked, "¿Qué es DCL?", :omit, observations: [], correlation_id: "query:cid-q")
-        close(asked, "query:cid-q")
-        assert_equal SLOW, reload_episode(asked).pending_question["question"]
-      end
+      # A turn that reported nothing leaves the pending for the technician to answer.
+      asked = boot_session(T1, SLOW_OBSERVATION)
+      publish(asked, SLOW)
+      answer(asked, "¿Qué es DCL?", :omit, observations: [], correlation_id: "query:cid-q")
+      close(asked, "query:cid-q")
+      assert_equal SLOW, reload_episode(asked).pending_question["question"]
     end
   end
 
   test "a check published without a source is stored with no targets and a settled answer closes it" do
     with_flags do
-      with_outcome("true") do
-        session = boot_session(T1, "la puerta abrió muy despacio")
-        episode = reload_episode(session)
-        pending = Rag::PendingQuestion.from_publication("Revisa el fusible. #{SLOW}", locale: :es)
-        assert_equal [], pending["targets"]
+      session = boot_session(T1, "la puerta abrió muy despacio")
+      episode = reload_episode(session)
+      pending = Rag::PendingQuestion.from_publication("Revisa el fusible. #{SLOW}", locale: :es)
+      assert_equal [], pending["targets"]
 
-        session.record_assistant_turn!(
-          "Revisa el fusible. #{SLOW}", user_id: @user.id, correlation_id: "query:pub-x",
-          pending_question: pending, expected_episode_id: episode.episode_id
-        )
-        published = reload_episode(session)
-        assert_equal SLOW, published.pending_question["question"]
-        assert_equal [], published.pending_question["targets"]
-        assert published.pending_question["id"].present?
+      session.record_assistant_turn!(
+        "Revisa el fusible. #{SLOW}", user_id: @user.id, correlation_id: "query:pub-x",
+        pending_question: pending, expected_episode_id: episode.episode_id
+      )
+      published = reload_episode(session)
+      assert_equal SLOW, published.pending_question["question"]
+      assert_equal [], published.pending_question["targets"]
+      assert published.pending_question["id"].present?
 
-        answer(session, T2, [ reply_for(published, part_id(published, "main"), "complete") ])
-        settled = reload_episode(session)
-        assert_empty Rag::AnswerContract.open_parts(settled)
-        assert_equal "complete", Rag::AnswerContract.part_state(settled, part_id(settled, "main"))
-      end
+      answer(session, T2, [ reply_for(published, part_id(published, "main"), "complete") ])
+      settled = reload_episode(session)
+      assert_empty Rag::AnswerContract.open_parts(settled)
+      assert_equal "complete", Rag::AnswerContract.part_state(settled, part_id(settled, "main"))
     end
   end
 
-  test "a photo turn installs the published pending only with the flag, like a text turn" do
+  test "a photo turn installs the published pending with the case episode id, like a text turn" do
     with_flags do
       session = boot_session(T1, "la puerta abrió muy despacio")
       pending = Rag::PendingQuestion.from_publication("Mira la foto. #{SLOW}", locale: :es)
       # The context is a private snapshot: CloseTurn is what persists it.
-      with_outcome("false") do
-        context = FieldCases::TurnContext.find(session.id)
-        before = context.active_episode.deep_dup
-        context.install_published_pending!(pending, correlation_id: "query:photo-off")
-        assert_equal before, context.active_episode
-      end
+      context = FieldCases::TurnContext.find(session.id)
+      context.instance_variable_set(:@case_episode_id, reload_episode(session).episode_id)
+      context.install_published_pending!(pending, correlation_id: "query:photo-off")
+      stored = Rag::ActiveEpisode.parse(context.active_episode)
+      assert_equal SLOW, stored.pending_question["question"]
+      assert_equal [], stored.pending_question["targets"]
+      assert_equal [ "p1" ], stored.pending_question["parts"].pluck("id")
 
-      with_outcome("true") do
-        context = FieldCases::TurnContext.find(session.id)
-        context.instance_variable_set(:@case_episode_id, reload_episode(session).episode_id)
-        context.install_published_pending!(pending, correlation_id: "query:photo-on")
-        stored = Rag::ActiveEpisode.parse(context.active_episode)
-        assert_equal SLOW, stored.pending_question["question"]
-        assert_equal [], stored.pending_question["targets"]
-        assert_equal [ "p1" ], stored.pending_question["parts"].pluck("id")
-      end
+      context = FieldCases::TurnContext.find(session.id)
+      context.instance_variable_set(:@case_episode_id, reload_episode(session).episode_id)
+      context.install_published_pending!(pending, correlation_id: "query:photo-on")
+      stored = Rag::ActiveEpisode.parse(context.active_episode)
+      assert_equal SLOW, stored.pending_question["question"]
+      assert_equal [], stored.pending_question["targets"]
+      assert_equal [ "p1" ], stored.pending_question["parts"].pluck("id")
     end
   end
 
   test "a photo turn that asks nothing settles an answered pending like a text turn, and keeps an open one" do
     with_flags do
-      with_outcome("true") do
-        session = boot_session(T1, "la puerta abrió muy despacio")
-        episode = reload_episode(session)
-        pending = Rag::PendingQuestion.from_publication("Revisa el fusible. #{SLOW}", locale: :es)
-        session.record_assistant_turn!(
-          "Revisa el fusible. #{SLOW}", user_id: @user.id, correlation_id: "query:pub-photo",
-          pending_question: pending, expected_episode_id: episode.episode_id
-        )
+      session = boot_session(T1, "la puerta abrió muy despacio")
+      episode = reload_episode(session)
+      pending = Rag::PendingQuestion.from_publication("Revisa el fusible. #{SLOW}", locale: :es)
+      session.record_assistant_turn!(
+        "Revisa el fusible. #{SLOW}", user_id: @user.id, correlation_id: "query:pub-photo",
+        pending_question: pending, expected_episode_id: episode.episode_id
+      )
 
-        open_context = FieldCases::TurnContext.find(session.id)
-        open_context.instance_variable_set(:@case_episode_id, reload_episode(session).episode_id)
-        open_context.install_published_pending!(nil, correlation_id: "query:photo-open", text: "Foto revisada.")
-        assert_equal SLOW, Rag::ActiveEpisode.parse(open_context.active_episode).pending_question["question"]
+      open_context = FieldCases::TurnContext.find(session.id)
+      open_context.instance_variable_set(:@case_episode_id, reload_episode(session).episode_id)
+      open_context.install_published_pending!(nil, correlation_id: "query:photo-open", text: "Foto revisada.")
+      assert_equal SLOW, Rag::ActiveEpisode.parse(open_context.active_episode).pending_question["question"]
 
-        published = reload_episode(session)
-        answer(session, T2, [ reply_for(published, part_id(published, "main"), "complete") ])
-        context = FieldCases::TurnContext.find(session.id)
-        context.instance_variable_set(:@case_episode_id, reload_episode(session).episode_id)
-        context.install_published_pending!(nil, correlation_id: "query:photo-none", text: "Foto revisada.")
+      published = reload_episode(session)
+      answer(session, T2, [ reply_for(published, part_id(published, "main"), "complete") ])
+      context = FieldCases::TurnContext.find(session.id)
+      context.instance_variable_set(:@case_episode_id, reload_episode(session).episode_id)
+      context.install_published_pending!(nil, correlation_id: "query:photo-none", text: "Foto revisada.")
 
-        assert_nil Rag::ActiveEpisode.parse(context.active_episode).pending_question
-      end
+      assert_nil Rag::ActiveEpisode.parse(context.active_episode).pending_question
     end
   end
 
@@ -1457,66 +1435,60 @@ class Rag::AnswerContractTest < ActiveSupport::TestCase
 
   test "missing is accepted with a partial reply and the reply is stored as it always was" do
     with_flags do
-      with_outcome("true") do
-        with_missing = boot_session(T1, "la puerta abrió muy despacio")
-        publish(with_missing, SLOW)
-        _, stored = partial_turn(with_missing, correlation_id: "query:cid-m")
-        without = boot_session(T1, "la puerta abrió muy despacio")
-        publish(without, SLOW)
-        _, plain = partial_turn(without, correlation_id: "query:cid-m", missing: :omit)
+      with_missing = boot_session(T1, "la puerta abrió muy despacio")
+      publish(with_missing, SLOW)
+      _, stored = partial_turn(with_missing, correlation_id: "query:cid-m")
+      without = boot_session(T1, "la puerta abrió muy despacio")
+      publish(without, SLOW)
+      _, plain = partial_turn(without, correlation_id: "query:cid-m", missing: :omit)
 
-        assert_equal "partial", Rag::AnswerContract.part_state(stored, part_id(stored, "main"))
-        assert_equal plain.replies, stored.replies
-        assert stored.replies.none? { |row| row.key?("missing") }
-      end
+      assert_equal "partial", Rag::AnswerContract.part_state(stored, part_id(stored, "main"))
+      assert_equal plain.replies, stored.replies
+      assert stored.replies.none? { |row| row.key?("missing") }
     end
   end
 
   test "missing is traced by reply id and stays out of the generator block, which still names the reply id" do
     with_flags do
-      with_outcome("true") do
-        session = boot_session(T1, "la puerta abrió muy despacio")
-        publish(session, SLOW)
-        events, stored = partial_turn(session, correlation_id: "query:cid-m")
-        outcome = Rag::CheckOutcome.new(
-          episode: stored, session: session.reload, correlation_id: "query:cid-m",
-          report: { "missing" => { "r1" => MISSING } }
-        )
-        event = events.find { |item| item["kind"] == "check_outcome" }
+      session = boot_session(T1, "la puerta abrió muy despacio")
+      publish(session, SLOW)
+      events, stored = partial_turn(session, correlation_id: "query:cid-m")
+      outcome = Rag::CheckOutcome.new(
+        episode: stored, session: session.reload, correlation_id: "query:cid-m",
+        report: { "missing" => { "r1" => MISSING } }
+      )
+      event = events.find { |item| item["kind"] == "check_outcome" }
 
-        assert_equal({ "r1" => MISSING }, event["missing"])
-        assert_equal({ "r1" => MISSING }, outcome.to_trace["missing"])
-        block = outcome.lines.join("\n")
-        assert_includes block, "(r1)"
-        assert_not_includes block, "siguiente apertura"
-        assert_equal outcome.lines, Rag::CheckOutcome.new(episode: stored, session: session, correlation_id: "query:cid-m").lines
-        assert_not Rag::CheckOutcome.new(episode: stored, session: session, correlation_id: "query:cid-m").to_trace.key?("missing")
-      end
+      assert_equal({ "r1" => MISSING }, event["missing"])
+      assert_equal({ "r1" => MISSING }, outcome.to_trace["missing"])
+      block = outcome.lines.join("\n")
+      assert_includes block, "(r1)"
+      assert_not_includes block, "siguiente apertura"
+      assert_equal outcome.lines, Rag::CheckOutcome.new(episode: stored, session: session, correlation_id: "query:cid-m").lines
+      assert_not Rag::CheckOutcome.new(episode: stored, session: session, correlation_id: "query:cid-m").to_trace.key?("missing")
     end
   end
 
   test "a missing that is not a string is dropped and the reply stays valid" do
     with_flags do
-      with_outcome("true") do
-        session = boot_session(T1, "la puerta abrió muy despacio")
-        publish(session, SLOW)
-        events, stored = partial_turn(session, correlation_id: "query:cid-m", missing: { "x" => 1 })
+      session = boot_session(T1, "la puerta abrió muy despacio")
+      publish(session, SLOW)
+      events, stored = partial_turn(session, correlation_id: "query:cid-m", missing: { "x" => 1 })
 
-        assert_equal "partial", Rag::AnswerContract.part_state(stored, part_id(stored, "main"))
-        assert_nil events.find { |item| item["kind"] == "check_outcome" }["missing"]
-      end
+      assert_equal "partial", Rag::AnswerContract.part_state(stored, part_id(stored, "main"))
+      assert_nil events.find { |item| item["kind"] == "check_outcome" }["missing"]
     end
   end
 
-  test "with FIELD_CHECK_OUTCOME=false a reply carrying missing is refused as an unknown key, as before" do
+  test "FIELD_CHECK_OUTCOME=false still accepts missing on a partial reply and stores the reply" do
     with_flags do
-      with_outcome("false") do
-        session = boot_session(T1, "la puerta abrió muy despacio")
-        publish(session, SLOW)
-        _, stored = partial_turn(session, correlation_id: "query:cid-m")
+      session = boot_session(T1, "la puerta abrió muy despacio")
+      publish(session, SLOW)
+      _, stored = partial_turn(session, correlation_id: "query:cid-m")
 
-        assert_empty stored.replies
-      end
+      assert_equal "partial", Rag::AnswerContract.part_state(stored, part_id(stored, "main"))
+      assert_equal 1, stored.replies.size
+      assert stored.replies.none? { |row| row.key?("missing") }
     end
   end
 
@@ -1527,72 +1499,68 @@ class Rag::AnswerContractTest < ActiveSupport::TestCase
   # contract reads settled and closes_clean from it. No brand.
   test "a three-criteria check: complete, paraphrased partial, ambiguous yes, unfavorable, contradiction, other maneuver and implication" do
     with_flags do
-      with_outcome("true") do
-        cases = [
-          [ "complete", "Cierra del todo, el LED queda fijo y el código no reaparece.", "complete", nil, true, true ],
-          [ "paraphrased partial", "Se cerró bien y la luz quedó firme.", "partial", "si el código reaparece", false, false ],
-          [ "ambiguous yes", "Sí.", "partial", "cuál de las tres comprobaciones", false, false ],
-          [ "unfavorable", "No cierra del todo y el LED parpadea.", "complete", nil, true, true ],
-          [ "contradiction", "Cierra del todo. No, no cierra del todo.", "contradictory", "cuál de las dos respuestas vale", false, false ],
-          [ "implication", "Todo normal desde el corte.", "complete", nil, true, true ],
-          [ "other maneuver", "Con la puerta de cabina abierta no pasa nada.", nil, nil, false, false ]
-        ]
-        cases.each do |label, text, state, missing, settled, clean|
-          session = boot_session(T1, "la puerta abrió muy despacio")
-          episode = publish(session, TRIPLE)
-          rows = state ? [ reply_for(episode, part_id(episode, "main"), state).merge(missing ? { "missing" => missing } : {}) ] : :omit
-          answer(session, text, rows, observations: state ? [] : [ text ], correlation_id: "query:cid-x")
-          stored = reload_episode(session)
-          outcome = Rag::CheckOutcome.new(episode: stored, session: session.reload, correlation_id: "query:cid-x")
+      cases = [
+        [ "complete", "Cierra del todo, el LED queda fijo y el código no reaparece.", "complete", nil, true, true ],
+        [ "paraphrased partial", "Se cerró bien y la luz quedó firme.", "partial", "si el código reaparece", false, false ],
+        [ "ambiguous yes", "Sí.", "partial", "cuál de las tres comprobaciones", false, false ],
+        [ "unfavorable", "No cierra del todo y el LED parpadea.", "complete", nil, true, true ],
+        [ "contradiction", "Cierra del todo. No, no cierra del todo.", "contradictory", "cuál de las dos respuestas vale", false, false ],
+        [ "implication", "Todo normal desde el corte.", "complete", nil, true, true ],
+        [ "other maneuver", "Con la puerta de cabina abierta no pasa nada.", nil, nil, false, false ]
+      ]
+      cases.each do |label, text, state, missing, settled, clean|
+        session = boot_session(T1, "la puerta abrió muy despacio")
+        episode = publish(session, TRIPLE)
+        rows = state ? [ reply_for(episode, part_id(episode, "main"), state).merge(missing ? { "missing" => missing } : {}) ] : :omit
+        answer(session, text, rows, observations: state ? [] : [ text ], correlation_id: "query:cid-x")
+        stored = reload_episode(session)
+        outcome = Rag::CheckOutcome.new(episode: stored, session: session.reload, correlation_id: "query:cid-x")
 
-          actual = Rag::AnswerContract.part_state(stored, part_id(stored, "main"))
-          state ? assert_equal(state, actual, label) : assert_nil(actual, label)
-          assert_equal settled, outcome.settled_this_turn?, label
-          assert_equal clean, outcome.closes_clean?, label
-          assert_equal state.nil?, outcome.active.empty?, label
-        end
+        actual = Rag::AnswerContract.part_state(stored, part_id(stored, "main"))
+        state ? assert_equal(state, actual, label) : assert_nil(actual, label)
+        assert_equal settled, outcome.settled_this_turn?, label
+        assert_equal clean, outcome.closes_clean?, label
+        assert_equal state.nil?, outcome.active.empty?, label
       end
     end
   end
 
   test "a correction replaces the reply it names, and the check closes clean with the corrected state" do
     with_flags do
-      with_outcome("true") do
-        session = boot_session(T1, "la puerta abrió muy despacio")
-        episode = publish(session, TRIPLE)
-        main = part_id(episode, "main")
-        answer(session, "Cierra del todo.", [ reply_for(episode, main, "partial", nil, nil).merge("missing" => "LED y código") ], correlation_id: "query:cid-1")
-        first = reload_episode(session)
-        assert_equal "partial", Rag::AnswerContract.part_state(first, main)
+      session = boot_session(T1, "la puerta abrió muy despacio")
+      episode = publish(session, TRIPLE)
+      main = part_id(episode, "main")
+      answer(session, "Cierra del todo.", [ reply_for(episode, main, "partial", nil, nil).merge("missing" => "LED y código") ], correlation_id: "query:cid-1")
+      first = reload_episode(session)
+      assert_equal "partial", Rag::AnswerContract.part_state(first, main)
 
-        fix = reply_for(first, main, "complete", nil, nil, supersedes: [ "r1" ])
-        answer(session, "Corrijo: cierra del todo, el LED queda fijo y el código no reaparece.", [ fix ], correlation_id: "query:cid-2")
-        stored = reload_episode(session)
-        outcome = Rag::CheckOutcome.new(episode: stored, session: session.reload, correlation_id: "query:cid-2")
+      fix = reply_for(first, main, "complete", nil, nil, supersedes: [ "r1" ])
+      answer(session, "Corrijo: cierra del todo, el LED queda fijo y el código no reaparece.", [ fix ], correlation_id: "query:cid-2")
+      stored = reload_episode(session)
+      outcome = Rag::CheckOutcome.new(episode: stored, session: session.reload, correlation_id: "query:cid-2")
 
-        assert_equal "complete", Rag::AnswerContract.part_state(stored, main)
-        assert outcome.closes_clean?
-      end
+      assert_equal "complete", Rag::AnswerContract.part_state(stored, main)
+      assert outcome.closes_clean?
     end
   end
 
   test "the interpreter request offers missing and the coverage guidance only with the flag on" do
     with_flags do
       sent = lambda do |flag|
-        with_outcome(flag) do
-          session = boot_session(T1, "la puerta abrió muy despacio")
-          episode = publish(session, SLOW)
-          client = tool_client("report", [], part_replies: [ reply_for(episode, part_id(episode, "main"), "partial") ])
-          session.record_user_turn!(T2, user_id: @user.id, correlation_id: "query:cid-s", interpreter_client: client)
-          client.payloads.last
-        end
+        session = boot_session(T1, "la puerta abrió muy despacio")
+        episode = publish(session, SLOW)
+        client = tool_client("report", [], part_replies: [ reply_for(episode, part_id(episode, "main"), "partial") ])
+        session.record_user_turn!(T2, user_id: @user.id, correlation_id: "query:cid-s", interpreter_client: client)
+        client.payloads.last
       end
       on = sent.call("true")
       off = sent.call("false")
       items = ->(params) { params.dig(:tool_config, :tools, 0, :tool_spec, :input_schema, :json, :properties, :part_replies, :items) }
 
-      assert_equal Rag::TurnInterpreter::PROMPT, off[:system].sole[:text]
-      assert_not_includes items.call(off)[:properties].keys, :missing
+      assert off[:system].sole[:text].start_with?(Rag::TurnInterpreter::PROMPT)
+      assert_includes off[:system].sole[:text], Rag::TurnInterpreter::PART_REPLY_GUIDANCE
+      assert_equal({ type: "string", maxLength: 160 }, items.call(off)[:properties][:missing])
+      assert_not_includes items.call(off)[:required], "missing"
       assert_includes on[:system].sole[:text], Rag::TurnInterpreter::PART_REPLY_GUIDANCE
       assert on[:system].sole[:text].start_with?(Rag::TurnInterpreter::PROMPT)
       assert_equal({ type: "string", maxLength: 160 }, items.call(on)[:properties][:missing])
@@ -1601,14 +1569,6 @@ class Rag::AnswerContractTest < ActiveSupport::TestCase
   end
 
   private
-
-  def with_outcome(value)
-    previous = ENV["FIELD_CHECK_OUTCOME"]
-    ENV["FIELD_CHECK_OUTCOME"] = value
-    yield
-  ensure
-    ENV["FIELD_CHECK_OUTCOME"] = previous
-  end
 
   def with_flags
     previous_mode = ENV["HAIKU_QUERY_ANALYSIS_MODE"]

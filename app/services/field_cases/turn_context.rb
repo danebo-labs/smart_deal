@@ -42,7 +42,7 @@ module FieldCases
       end
       return if !interpret || turn.message.blank?
 
-      if Rag::CheckOutcomeFlag.enabled? && observation
+      if observation
         @admitted_photo_context = Rag::ActivePhotoContext.from_observation(
           field_photo_id: turn.field_photo_id, observation: observation,
           correlation_id: turn.correlation_id, current_turn: true
@@ -62,7 +62,7 @@ module FieldCases
         return @admitted_photo_context
       end
 
-      Rag::ActivePhotoContext.resolve(episode: episode, viewer_account: account, include_summary: Rag::CheckOutcomeFlag.enabled?)
+      Rag::ActivePhotoContext.resolve(episode: episode, viewer_account: account, include_summary: true)
     end
 
     def case_photo_context_for(correlation_id)
@@ -97,31 +97,6 @@ module FieldCases
       active_episode.merge("case_evidence" => case_evidence)
     end
 
-    # The next turn interprets short replies against the question the
-    # technician actually saw. Preserve structured targets when they match.
-    def capture_pending!(result)
-      # With FIELD_CHECK_OUTCOME the generation already wrote the pending
-      # through Rag::PendingQuestion.from_publication, for text and photo.
-      return if Rag::CheckOutcomeFlag.enabled?
-      return unless result.case_outcome == "published"
-
-      followup = Rag::PendingQuestion.followup_line(result.answer.to_s, locale: result.response_locale)
-      return if followup.blank?
-
-      proposed = result.pending_question
-      return if proposed&.dig("question") == followup
-
-      current = Rag::ActiveEpisode.parse(active_episode).pending_question
-      shown = current&.dig("shown")
-      candidate = if current&.dig("question") == followup
-        current.except("shown")
-      else
-        { "type" => "documented_context", "question" => followup,
-          "targets" => (shown["targets"].presence if shown&.dig("question") == followup) || [ { "item" => followup } ] }
-      end
-      result.pending_question = Rag::PendingQuestion.coerce(candidate)
-    end
-
     # A photo answer is not written through record_assistant_turn!. Its
     # question becomes the pending the same way a text answer's does, so the
     # next turn is interpreted against the question the technician saw.
@@ -130,8 +105,6 @@ module FieldCases
     # rule a text answer does, so a reload never waits on a question the
     # publication no longer shows.
     def install_published_pending!(question, correlation_id:, text: nil, next_step: nil)
-      return unless Rag::CheckOutcomeFlag.enabled?
-
       episode = Rag::ActiveEpisode.parse(active_episode)
       return if episode.blank?
 
@@ -207,8 +180,6 @@ module FieldCases
     private
 
     def owner_photo_context(episode)
-      return super unless Rag::CheckOutcomeFlag.enabled?
-
       @admitted_photo_context || Rag::ActivePhotoContext.resolve(episode: episode, viewer_account: account, include_summary: true)
     end
 
@@ -223,10 +194,7 @@ module FieldCases
     end
 
     def restored_reply(turn)
-      return turn.prompt_reply if turn.kind != "photo" || Rag::CheckOutcomeFlag.enabled?
-
-      summary = turn.response.dig("render", "visual_summary")
-      [ ("[FOTO] #{summary}" if summary.present?), turn.prompt_reply ].compact.uniq.join("\n")
+      turn.prompt_reply
     end
 
     def episode_recording?

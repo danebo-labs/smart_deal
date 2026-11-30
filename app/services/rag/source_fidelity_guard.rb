@@ -112,7 +112,7 @@ module Rag
       source = text.to_s
       found = source.scan(PAIR_PATTERN).map { |number, unit| normalize_pair(number, unit) }
       found.concat(range_pairs(source))
-      found.concat(volt_word_pairs(source)) if CheckOutcomeFlag.enabled?
+      found.concat(volt_word_pairs(source))
       found
     end
 

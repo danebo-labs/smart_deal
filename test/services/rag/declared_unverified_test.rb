@@ -73,20 +73,16 @@ class Rag::DeclaredUnverifiedTest < ActiveSupport::TestCase
     episode = episode_with(checks: [ check("No llegamos a verificar DCL ni DFC", T5) ])
     question = { "type" => "documented_context", "question" => "¿DCL aparece activo en la consola?", "targets" => [] }
 
-    with_check_outcome_flag("true") do
-      assert_equal "pending_declared_unverified", Rag::ActiveEpisodeTurn.install_pending!(episode, question, T6)
-      assert_nil episode.pending_question
-    end
+    assert_equal "pending_declared_unverified", Rag::ActiveEpisodeTurn.install_pending!(episode, question, T6)
+    assert_nil episode.pending_question
   end
 
-  test "persistence without the flag installs the question as the base does" do
+  test "persistence refuses a repeated declared datum even when FIELD_CHECK_OUTCOME is false" do
     episode = episode_with(checks: [ check("No llegamos a verificar DCL ni DFC", T5) ])
     question = { "type" => "documented_context", "question" => "¿DCL aparece activo en la consola?", "targets" => [] }
 
-    with_check_outcome_flag("false") do
-      assert_nil Rag::ActiveEpisodeTurn.install_pending!(episode, question, T6)
-      assert_equal "¿DCL aparece activo en la consola?", episode.pending_question["question"]
-    end
+    assert_equal "pending_declared_unverified", Rag::ActiveEpisodeTurn.install_pending!(episode, question, T6)
+    assert_nil episode.pending_question
   end
 
   private

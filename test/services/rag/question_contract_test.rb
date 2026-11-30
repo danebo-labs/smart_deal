@@ -2,7 +2,7 @@
 
 require "test_helper"
 
-# Stage 2 output contract, FIELD_CHECK_OUTCOME on. One question, and after the
+# Stage 2 output contract. One question, and after the
 # active check is closed with nothing owed, another is published only when its
 # own line cites [n]. Synthetic text, no brand. The imperative and the
 # cite-after-question borders use the published text of guiones 26 T4 and 29 T5.
@@ -12,17 +12,6 @@ class Rag::QuestionContractTest < ActiveSupport::TestCase
     { "document" => "manual-b", "document_key" => "docs/b.pdf", "filename" => "b.pdf", "page" => "9" }
   ].freeze
   CASES = JSON.parse(Rails.root.join("test/fixtures/files/field_companion/pilot_2026_11_19.json").read).fetch("cases")
-
-  # Flag-on contract. The suite also runs with the variable set to false, and
-  # the tests that name the off state say so with with_check_outcome_flag.
-  setup do
-    @flag_before = ENV["FIELD_CHECK_OUTCOME"]
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
-  end
-
-  teardown do
-    @flag_before.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = @flag_before
-  end
 
   def call(text, closes_clean:, sources: SOURCES)
     Rag::QuestionContract.call(text, closes_clean: closes_clean, sources: sources, locale: :es)
@@ -173,14 +162,12 @@ class Rag::QuestionContractTest < ActiveSupport::TestCase
     assert_equal "Eso cierra el paso.\n\n#{notice}", result.text
   end
 
-  test "with FIELD_CHECK_OUTCOME=false the text is returned as it came" do
+  test "FIELD_CHECK_OUTCOME=false still drops the uncited questions after a clean close" do
     text = "Eso cierra el paso.\n\n¿Aparece de nuevo la falla?\n\n¿Otra más?"
-    with_check_outcome_flag("false") do
-      result = call(text, closes_clean: true)
+    result = call(text, closes_clean: true)
 
-      assert_equal text, result.text
-      assert_empty result.dropped
-    end
+    assert_equal "Eso cierra el paso.", result.text
+    assert_equal 2, result.dropped.size
   end
 
   def closed_episode(turn, correlation_id)
@@ -208,7 +195,7 @@ class Rag::QuestionContractTest < ActiveSupport::TestCase
     assert_equal "Con eso queda cerrada.", run.call(closed_episode("Sí, cierra.", "query:t"))
     assert_equal text, run.call(closed_episode("Sí, cierra.", "query:t"), "query:later"), "another turn: nothing settled now"
     assert_equal text, run.call(nil)
-    with_check_outcome_flag("false") { assert_equal text, run.call(closed_episode("Sí, cierra.", "query:t")) }
+    assert_equal "Con eso queda cerrada.", run.call(closed_episode("Sí, cierra.", "query:t"))
     service.instance_variable_set(:@companion_direct_turn, false)
     assert_equal text, run.call(closed_episode("Sí, cierra.", "query:t"))
   end

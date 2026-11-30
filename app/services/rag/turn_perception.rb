@@ -242,11 +242,11 @@ module Rag
       { type: "object", additionalProperties: false, required: properties.keys.map(&:to_s), properties: properties }
     end
 
-    # Stage 2, flag on. The interpreter may say in its own words what the part
-    # still asks. Optional, read by Ruby for the trace only: it is never stored
+    # The interpreter may say in its own words what the part still asks.
+    # Optional, read by Ruby for the trace only: it is never stored
     # and never reaches the generator block.
     def self.part_reply_missing_property
-      CheckOutcomeFlag.enabled? ? { missing: { type: "string", maxLength: MAX_MISSING_CHARS } } : {}
+      { missing: { type: "string", maxLength: MAX_MISSING_CHARS } }
     end
 
     # Same rejections coerce_tool applied before rewriting slot_hint.
@@ -311,10 +311,8 @@ module Rag
       # remove a negation, or conflate different designators.
       folded = orthographic_fold(candidate)
       haystack = orthographic_fold(original)
-      if CheckOutcomeFlag.enabled?
-        folded = spaced_typing_dots(folded)
+      folded = spaced_typing_dots(folded)
         haystack = spaced_typing_dots(haystack)
-      end
       haystack.match?(/(?<![[:alnum:]])#{Regexp.escape(folded)}(?![[:alnum:]+])/u)
     end
 
@@ -346,15 +344,15 @@ module Rag
     # none carries anything the contract reads. A note does not have to name
     # a schema key, so a new free-text note cannot void a whole turn. A list
     # or an object under such a key is not inert and stays a defect, except
-    # an empty one with FIELD_CHECK_OUTCOME on ("pending_questions_part_replies": []
-    # voided Thyssen T11 in live round 1): it holds nothing to read.
+    # an empty one ("pending_questions_part_replies": [] voided Thyssen T11
+    # in live round 1): it holds nothing to read.
     def self.prepare_tool(raw)
       return [ raw, [] ] unless raw.is_a?(Hash)
 
       data = raw.deep_stringify_keys
       notes = []
       known = ROOT_KEYS + OPTIONAL_KEYS
-      empty_inert = CheckOutcomeFlag.enabled?
+      empty_inert = true
       inert = (data.keys - known).select do |key|
         value = data[key]
         scalar = !value.is_a?(Hash) && !value.is_a?(Array)
@@ -404,7 +402,7 @@ module Rag
       return nil unless item.is_a?(Hash)
 
       item = item.deep_stringify_keys
-      allowed = CheckOutcomeFlag.enabled? ? PART_REPLY_KEYS + %w[missing reason source] : PART_REPLY_KEYS
+      allowed = PART_REPLY_KEYS + %w[missing reason source]
       return nil if (item.keys - allowed).any?
       if item.key?("source")
         return nil unless item["source"] == "photo" && item["part_id"].present? && item["state"].in?(%w[complete partial])
@@ -412,7 +410,7 @@ module Rag
       return nil unless item["question_id"].is_a?(String)
       return nil unless item.key?("part_id")
       return nil unless item["part_id"].nil? || item["part_id"].is_a?(String)
-      states = CheckOutcomeFlag.enabled? ? AnswerContract::CONTEXTUAL_STATES : AnswerContract::STATES
+      states = AnswerContract::CONTEXTUAL_STATES
       return nil unless states.include?(item["state"].to_s)
       return nil if item.key?("quote") && !item["quote"].is_a?(String)
 
@@ -492,13 +490,9 @@ module Rag
 
       assertions = literal_assertions(data["assertions"])
       observations = literal_observations(data["observations"])
-      # Stage 2: with the flag on the interpreter lists a measured reading as an
-      # observation (prompt), and Ruby no longer finds it by wording.
-      if !CheckOutcomeFlag.enabled? && data["move"].in?(%w[report answer_pending follow_up]) && (reading = stated_temperature)
-        unless ObservationText.covered_by?(observations.join(" "), reading)
-          observations.unshift(reading)
-        end
-      end
+      # The interpreter lists a measured reading as an observation. Ruby no
+      # longer finds it by wording.
+
       if observations.empty? && data["move"].in?(%w[report answer_pending follow_up])
         report = stated_numbered_observation(assertions)
         observations << report if report
@@ -513,12 +507,12 @@ module Rag
         end
       end
       checks = literal_checks(data["checks"])
-      diagnosis = DiagnosticTurn.parse(data["diagnosis"], turn: @turn) if CheckOutcomeFlag.enabled?
-      if CheckOutcomeFlag.enabled? && data.key?("diagnosis") && diagnosis.nil?
+      diagnosis = DiagnosticTurn.parse(data["diagnosis"], turn: @turn)
+      if data.key?("diagnosis") && diagnosis.nil?
         note_rule("diagnostic_turn", "diagnosis", "invalid_proposal")
       end
-      checks = settle_declared_not_done(checks) if CheckOutcomeFlag.enabled?
-      checks = recover_stated_not_done(checks) if CheckOutcomeFlag.enabled? && diagnosis.nil?
+      checks = settle_declared_not_done(checks)
+      checks = recover_stated_not_done(checks) if diagnosis.nil?
       replies = prepared.is_a?(Hash) ? Array(prepared["part_replies"]) : []
       visual_replies, replies = replies.partition { |reply| reply["source"] == "photo" }
       visual_replies.select! { |reply| @photo_context&.reply_span(reply["quote"]) }
@@ -559,17 +553,9 @@ module Rag
     end
 
     def legacy_part_replies(replies, data, checks, observations)
-      if !CheckOutcomeFlag.enabled? && @part_replies_field == "empty" && data["move"] == "answer_pending" &&
-          data["pending_resolution"] == "value" && AnswerContract.active?(@episode) &&
-          documented_context_pending? && (reply = CompoundCheckReply.recover(@episode, @turn, checks: checks, observations: observations))
-        replies = [ reply ]
-        @part_replies_field = "present"
-        note_rule("bind_compound_check", reply["part_id"], "literal_results_cover_question")
-      end
-      replies = complete_literal_reply(replies) if !CheckOutcomeFlag.enabled? && data["move"] == "answer_pending"
-      replies = release_unmatched_choice(replies) if CheckOutcomeFlag.enabled?
-      replies = complete_stated_alternative(replies) if CheckOutcomeFlag.enabled?
-      CheckOutcomeFlag.enabled? ? hold_open_outcome(replies) : replies
+      replies = release_unmatched_choice(replies)
+      replies = complete_stated_alternative(replies)
+      hold_open_outcome(replies)
     end
 
     # Past the per-turn cap the valid facts stay in the order stated and each
@@ -1324,7 +1310,7 @@ module Rag
             # Off: the whole check goes. On: only the invented result goes;
             # the subject is a span of the turn and the status is the
             # technician's own, so the declaration is kept.
-            next unless CheckOutcomeFlag.enabled?
+
 
             stored = nil
           end
@@ -2136,9 +2122,9 @@ module Rag
           return AnswerContract.open_reply_proposed?(@episode, @turn, replies, photo_context: @photo_context)
         end
 
-        # Stage 2: on a contract episode with the flag on, only a part_reply
-        # settles a part. A wording match is not an answer.
-        return false if AnswerContract.active?(@episode) && CheckOutcomeFlag.enabled?
+        # On a contract episode, only a part_reply settles a part. A wording
+        # match is not an answer.
+        return false if AnswerContract.active?(@episode)
 
         return resolution == "value" && WorkContextReducer.open_reply?(@episode.pending_question, @turn)
       end

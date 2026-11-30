@@ -83,7 +83,7 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     assert_not_includes prepare(purpose: "safety", diagnosis: diagnosis, report: report).user, guidance
 
     legacy = prepare(diagnosis: diagnosis, report: report, flag: "false")
-    assert_not_includes legacy.user, guidance
+    assert_includes legacy.user, guidance
     assert_not_includes legacy.system, guidance
   end
 
@@ -92,19 +92,13 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     diagnosis = cleared
     session = FieldCases::TurnContext.new(active_episode: episode.to_h, conversation_history: [])
     session.send(:remember_diagnostic_turn, "query:trial", diagnosis)
-    prompt = with_check_outcome_flag("true") do
-      Rag::CompanionDirectAnswer.prepare(raw_question: "AX1 vibró.", chunks: [], episode: episode.to_h,
-        session: session, correlation_id: "query:trial")
-    end
-    outcome = with_check_outcome_flag("true") do
-      Rag::CheckOutcome.current(episode: episode.to_h, session: session, correlation_id: "query:trial")
-    end
-    finish, parsed = with_check_outcome_flag("true") do
-      [
-        Rag::NextStep.offer(episode: episode.to_h, outcome: outcome, diagnosis: diagnosis),
-        Rag::NextStep.offer(episode: Rag::ActiveEpisode.parse(episode.to_h), outcome: outcome, diagnosis: diagnosis)
-      ]
-    end
+    prompt = Rag::CompanionDirectAnswer.prepare(raw_question: "AX1 vibró.", chunks: [], episode: episode.to_h,
+      session: session, correlation_id: "query:trial")
+    outcome = Rag::CheckOutcome.current(episode: episode.to_h, session: session, correlation_id: "query:trial")
+    finish, parsed = [
+      Rag::NextStep.offer(episode: episode.to_h, outcome: outcome, diagnosis: diagnosis),
+      Rag::NextStep.offer(episode: Rag::ActiveEpisode.parse(episode.to_h), outcome: outcome, diagnosis: diagnosis)
+    ]
 
     assert_equal parsed.fetch(:actions), offered_actions(prompt.user)
     assert_equal parsed.fetch(:actions), finish.fetch(:actions)
@@ -115,10 +109,8 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     episode = open_episode(purpose: "diagnostic")
     episode.append_observation!("AX1 vibró", correlation_id: "query:trial")
     session = FieldCases::TurnContext.new(active_episode: episode.to_h, conversation_history: [])
-    prompt = with_check_outcome_flag("true") do
-      Rag::CompanionDirectAnswer.prepare(raw_question: "AX1 vibró.", chunks: [], episode: episode,
-        session: session, correlation_id: "query:trial")
-    end
+    prompt = Rag::CompanionDirectAnswer.prepare(raw_question: "AX1 vibró.", chunks: [], episode: episode,
+      session: session, correlation_id: "query:trial")
 
     assert_includes prompt.user, "1. AX1 vibró"
     assert_includes prompt.user, 'origen="terreno" evidencia="k"'
@@ -134,20 +126,18 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
   end
 
   test "the contextual guide asks for the result after an uncorrected condition" do
-    with_check_outcome_flag("true") do
-      contextual = Rag::CompanionDirectAnswer.system_prompt(contextual: true)
-      result = "después de esa corrección, sin describir el procedimiento"
-      indexed = "Cuando la rama del manual es una acción (revisar, comprobar, medir), pide al técnico que la haga y dile qué debe informarte."
-        assert_includes contextual, result
-      assert_includes contextual, indexed
-      assert_not_includes contextual, "Si hay ramas abiertas, la pregunta es una de ellas"
-      assert_not_includes contextual, "No repitas una pregunta por inercia."
-      assert_includes contextual, "Di qué indica el código y adónde orienta el síntoma."
-      assert_not_includes contextual, "Si abre varias causas documentadas, pide comprobar una."
-      assert_not_includes Rag::CompanionDirectAnswer::BASE_PROMPT, result
-      assert_not_includes Rag::CompanionDirectAnswer.system_prompt, result
-      assert_not_includes Rag::CompanionDirectAnswer.system_prompt, indexed
-    end
+    contextual = Rag::CompanionDirectAnswer.system_prompt(contextual: true)
+    result = "después de esa corrección, sin describir el procedimiento"
+    indexed = "Cuando la rama del manual es una acción (revisar, comprobar, medir), pide al técnico que la haga y dile qué debe informarte."
+      assert_includes contextual, result
+    assert_includes contextual, indexed
+    assert_not_includes contextual, "Si hay ramas abiertas, la pregunta es una de ellas"
+    assert_not_includes contextual, "No repitas una pregunta por inercia."
+    assert_includes contextual, "Di qué indica el código y adónde orienta el síntoma."
+    assert_not_includes contextual, "Si abre varias causas documentadas, pide comprobar una."
+    assert_not_includes Rag::CompanionDirectAnswer::BASE_PROMPT, result
+    assert_not_includes Rag::CompanionDirectAnswer.system_prompt, result
+    assert_not_includes Rag::CompanionDirectAnswer.system_prompt, indexed
   end
 
   test "a pending diagnostic check can yield to a more useful supported observation" do
@@ -161,30 +151,26 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     assert_includes prompt.system, "un dato aún faltante sobre cómo se manifiesta el síntoma"
     assert_includes prompt.system, "Trata el vínculo de la foto con el síntoma como hipótesis"
 
-    with_check_outcome_flag("true") do
-      assert_not_includes Rag::CompanionDirectAnswer.system_prompt, guidance
-    end
+    assert_not_includes Rag::CompanionDirectAnswer.system_prompt, guidance
     legacy = prepare(purpose: "diagnostic", flag: "false")
-    assert_not_includes legacy.system, guidance
+    assert_includes legacy.system, guidance
     assert_not_includes legacy.user, guidance
   end
 
   test "the contextual guide keeps a technician reading apart from the manual value" do
-    with_check_outcome_flag("true") do
-      contextual = Rag::CompanionDirectAnswer.system_prompt(contextual: true)
-      sentence = "La lectura que reporta el técnico va en su propia oración, atribuida a él y sin [n]"
-      assert_includes contextual, sentence
-      assert_not_includes Rag::CompanionDirectAnswer::BASE_PROMPT, sentence
-      assert_not_includes Rag::CompanionDirectAnswer.system_prompt, sentence
-    end
+    contextual = Rag::CompanionDirectAnswer.system_prompt(contextual: true)
+    sentence = "La lectura que reporta el técnico va en su propia oración, atribuida a él y sin [n]"
+    assert_includes contextual, sentence
+    assert_not_includes Rag::CompanionDirectAnswer::BASE_PROMPT, sentence
+    assert_not_includes Rag::CompanionDirectAnswer.system_prompt, sentence
   end
 
-  test "the flag off system prompt keeps the recorded bytes" do
-    with_check_outcome_flag("false") do
-      text = Rag::CompanionDirectAnswer.system_prompt
-      assert_equal Rag::CompanionDirectAnswer::SYSTEM_PROMPT, text
-      assert_equal "575ec4b5f52f26cb022d27cca648e0c6d24ae90c9fa26763d0cd61d224dba6bc", Digest::SHA256.hexdigest(text)
-    end
+  test "FIELD_CHECK_OUTCOME=false does not restore the recorded system prompt" do
+    text = Rag::CompanionDirectAnswer.system_prompt
+    assert_includes text, Rag::CompanionDirectAnswer::FOLLOWUP_CONTRACT
+    assert_not_equal Rag::CompanionDirectAnswer::SYSTEM_PROMPT, text
+    assert_equal "575ec4b5f52f26cb022d27cca648e0c6d24ae90c9fa26763d0cd61d224dba6bc",
+      Digest::SHA256.hexdigest(Rag::CompanionDirectAnswer::SYSTEM_PROMPT)
   end
 
   test "loading the system prompt requires the closure anchor" do
@@ -200,10 +186,8 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     episode = open_episode(purpose: purpose)
     session = FieldCases::TurnContext.new(active_episode: episode.to_h, conversation_history: [])
     session.send(:remember_diagnostic_turn, "query:trial", diagnosis) if diagnosis
-    with_check_outcome_flag(flag) do
-      Rag::CompanionDirectAnswer.prepare(raw_question: report, chunks: [], episode: (serialized ? episode.to_h : episode),
-        session: session, correlation_id: "query:trial")
-    end
+    Rag::CompanionDirectAnswer.prepare(raw_question: report, chunks: [], episode: (serialized ? episode.to_h : episode),
+      session: session, correlation_id: "query:trial")
   end
 
   def open_episode(purpose: nil)

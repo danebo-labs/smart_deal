@@ -22,50 +22,38 @@ class Rag::PendingBudgetTest < ActiveSupport::TestCase
 
   test "a documented question near the limit keeps every observation and check, in both flag modes" do
     [ nil, "true" ].each do |flag|
-      with_check_outcome_flag(flag) do
-        outcomes = lengths.map { |length| outcome(question("documented_context", length)) }
+      outcomes = lengths.map { |length| outcome(question("documented_context", length)) }
 
-        assert_includes outcomes.map(&:first), nil, "short questions are stored (flag #{flag.inspect})"
-        assert_includes outcomes.map(&:first), "pending_overflow", "the sweep reaches the budget (flag #{flag.inspect})"
-        outcomes.each { |_code, kept, stored| assert_case_kept(kept, stored) }
-      end
+      assert_includes outcomes.map(&:first), nil, "short questions are stored (flag #{flag.inspect})"
+      assert_includes outcomes.map(&:first), "pending_overflow", "the sweep reaches the budget (flag #{flag.inspect})"
+      outcomes.each { |_code, kept, stored| assert_case_kept(kept, stored) }
     end
   end
 
   test "dropping excerpts is what makes room, and the question is then stored" do
-    with_check_outcome_flag("true") do
-      episode = build_episode(excerpts: 8)
-      before = episode.observations.deep_dup
-      question = question("documented_context", 380)
+    episode = build_episode(excerpts: 8)
+    before = episode.observations.deep_dup
+    question = question("documented_context", 380)
 
-      assert Rag::ActiveEpisode.budget_refused?(episode.serial_hash.merge("pending_question" => question).compact),
-        "with its excerpts the payload does not fit"
-      assert_nil Rag::ActiveEpisodeTurn.install_pending!(episode, question, CID)
+    assert Rag::ActiveEpisode.budget_refused?(episode.serial_hash.merge("pending_question" => question).compact),
+      "with its excerpts the payload does not fit"
+    assert_nil Rag::ActiveEpisodeTurn.install_pending!(episode, question, CID)
 
-      stored = episode.to_h
-      assert_equal question["question"], stored.dig("pending_question", "question")
-      assert_equal before, stored["observations"]
-      assert_operator stored["excerpts"].to_a.size, :<, 8, "the oldest excerpts went first"
-      assert_equal episode.excerpts.last(stored["excerpts"].to_a.size), stored["excerpts"].to_a, "and the newest stayed"
-      assert_equal CHECKS.pluck("subject"), stored["checks"].pluck("subject")
-    end
+    stored = episode.to_h
+    assert_equal question["question"], stored.dig("pending_question", "question")
+    assert_equal before, stored["observations"]
+    assert_operator stored["excerpts"].to_a.size, :<, 8, "the oldest excerpts went first"
+    assert_equal episode.excerpts.last(stored["excerpts"].to_a.size), stored["excerpts"].to_a, "and the newest stayed"
+    assert_equal CHECKS.pluck("subject"), stored["checks"].pluck("subject")
   end
 
-  test "with the flag on the controller label question is stored as the documented one is; flag off it is refused" do
+  test "a controller label question is stored the same way as a documented one" do
     question = question("controller", 380)
 
-    with_check_outcome_flag("true") do
-      episode = build_episode(excerpts: 8)
-      assert_nil Rag::ActiveEpisodeTurn.install_pending!(episode, question, CID)
-      assert_case_kept(episode, episode.to_h)
-      assert_equal "controller", episode.to_h.dig("pending_question", "type")
-    end
-    with_check_outcome_flag("false") do
-      episode = build_episode(excerpts: 8)
-      assert_equal "pending_overflow", Rag::ActiveEpisodeTurn.install_pending!(episode, question, CID)
-      assert_case_kept(episode, episode.to_h)
-      assert_nil episode.to_h["pending_question"]
-    end
+    episode = build_episode(excerpts: 8)
+    assert_nil Rag::ActiveEpisodeTurn.install_pending!(episode, question, CID)
+    assert_case_kept(episode, episode.to_h)
+    assert_equal "controller", episode.to_h.dig("pending_question", "type")
   end
 
   # Otis T6, live 20261127T152201Z: the episode was serialized with the
@@ -73,40 +61,34 @@ class Rag::PendingBudgetTest < ActiveSupport::TestCase
   # oldest checks (DCL declared not done) went. The question is cleared later
   # in the turn, so the room was there when they were already lost.
   test "over the budget a check with a result goes before a declared not-done one, with the flag on" do
-    with_check_outcome_flag("true") do
-      episode = overflowing_episode(by: 40)
-      stored = episode.to_h
+    episode = overflowing_episode(by: 40)
+    stored = episode.to_h
 
-      assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode.max_bytes
-      assert_equal [ "Todavía no he confirmado el estado de DCL", "No llegamos a verificar DFC" ], stored["checks"].pluck("subject")
-      assert_equal %w[not_done not_done], stored["checks"].pluck("status")
-      assert_equal 4, stored["observations"].size, "observations are not what makes room"
+    assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode.max_bytes
+    assert_equal [ "Todavía no he confirmado el estado de DCL", "No llegamos a verificar DFC" ], stored["checks"].pluck("subject")
+    assert_equal %w[not_done not_done], stored["checks"].pluck("status")
+    assert_equal 4, stored["observations"].size, "observations are not what makes room"
 
-      # Needing more room, the done check still goes first. A not-done one is
-      # dropped, oldest first, only when no done check is left.
-      stored = overflowing_episode(by: 190).to_h
-      assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode.max_bytes
-      assert_equal [ "not_done" ], stored["checks"].pluck("status").uniq
-      assert_equal [ "No llegamos a verificar DFC" ], stored["checks"].pluck("subject")
-    end
+    # Needing more room, the done check still goes first. A not-done one is
+    # dropped, oldest first, only when no done check is left.
+    stored = overflowing_episode(by: 190).to_h
+    assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode.max_bytes
+    assert_equal [ "not_done" ], stored["checks"].pluck("status").uniq
+    assert_equal [ "No llegamos a verificar DFC" ], stored["checks"].pluck("subject")
   end
 
-  test "with the flag off the previous budget drops the oldest check first" do
-    with_check_outcome_flag("false") do
-      episode = overflowing_episode(by: 40)
-      stored = episode.to_h
+  test "FIELD_CHECK_OUTCOME=false still drops a done check before a declared not-done one" do
+    episode = overflowing_episode(by: 40)
+    stored = episode.to_h
 
-      assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode.max_bytes
-      assert_not_includes stored.fetch("checks", []).pluck("subject"), "Todavía no he confirmado el estado de DCL"
-    end
+    assert_operator JSON.generate(stored).bytesize, :<=, Rag::ActiveEpisode.max_bytes
+    assert_equal [ "Todavía no he confirmado el estado de DCL", "No llegamos a verificar DFC" ], stored["checks"].pluck("subject")
   end
 
   test "a payload that fits keeps every check in both modes" do
     [ "true", "false" ].each do |flag|
-      with_check_outcome_flag(flag) do
-        episode = overflowing_episode(by: -300)
-        assert_equal CHECKS.pluck("subject"), episode.to_h["checks"].pluck("subject")
-      end
+      episode = overflowing_episode(by: -300)
+      assert_equal CHECKS.pluck("subject"), episode.to_h["checks"].pluck("subject")
     end
   end
 

@@ -822,7 +822,7 @@ module Rag
     # A measurement heading can introduce a recorded fact. Exempt only the
     # noun, so an instruction in the same sentence remains subject to the guard.
     def self.reported_measurement_label?(original, match, reported)
-      return false unless CheckOutcomeFlag.enabled? && match[0] == "medicion" && original.to_s.match?(REPORTED_MEASUREMENT_LABEL)
+      return false unless match[0] == "medicion" && original.to_s.match?(REPORTED_MEASUREMENT_LABEL)
 
       values = signed_measurement_pairs(original)
       return false if values.empty?
@@ -864,8 +864,6 @@ module Rag
     # have reported the same operation without negating it, and any other
     # operation in the sentence is still judged on its own.
     def self.reported_action_narration?(normalized, match, reported)
-      return false unless CheckOutcomeFlag.enabled?
-
       texts = Array(reported).filter_map { |text| applicability_normalize(text) if text.present? }
       return false if texts.empty?
 

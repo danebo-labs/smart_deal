@@ -9,14 +9,14 @@ module Rag
     TRAILING_MARKERS = /\A(?:[ \t]*\[(?:\d+|F)\])+/
 
     def self.episode_for(session, episode = nil)
-      return unless CheckOutcomeFlag.enabled? && session.is_a?(FieldCases::TurnContext)
+      return unless session.is_a?(FieldCases::TurnContext)
 
       materialized = SessionContextBuilder.companion_episode(session, episode)
       materialized if AnswerContract.active?(materialized)
     end
 
     def self.active?(episode)
-      CheckOutcomeFlag.enabled? && AnswerContract.active?(episode)
+      AnswerContract.active?(episode)
     end
 
     def self.marked?(text)

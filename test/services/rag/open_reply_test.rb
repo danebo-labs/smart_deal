@@ -146,11 +146,13 @@ class Rag::OpenReplyTest < ActiveSupport::TestCase
     ])
     service.instance_variable_set(:@companion_direct_sources, sources)
 
-    stored = service.send(:direct_documented_question, "#{LATCH_OPEN} [1]")
+    stored = Rag::PendingQuestion.from_publication("#{LATCH_OPEN} [1]", sources: sources)
+    question = "Al intentar cerrar la puerta, ¿los trincos del piso quedan cerrados o alguno queda abierto?"
 
-    assert_equal LATCH_OPEN, stored["question"]
+    assert_equal question, stored["question"]
     assert_equal "Manual de maniobra.", stored.dig("targets", 0, "item")
-    assert_nil service.send(:direct_documented_question, "#{LATCH_OPEN} ¿Y el freno? [1]")
+    second = Rag::PendingQuestion.from_publication("#{LATCH_OPEN} ¿Y el freno? [1]", sources: sources)
+    assert_equal "#{question} ¿Y el freno?", second["question"]
   end
 
   test "an open-or-not-closed door gets the reported closure and a brake does not" do
@@ -214,12 +216,15 @@ class Rag::OpenReplyTest < ActiveSupport::TestCase
     labeled = "EA es falla de señales. La tabla indica: «linha dos trincos» [1].\n\nPregunta: con la puerta de piso cerrada a mano, ¿el display sigue marcando EA?"
     paraphrase = "Consulta: ¿la pantalla sigue marcando EC con la puerta cerrada a mano? [1]"
 
-    assert_equal "Pregunta: con la puerta de piso cerrada a mano, ¿el display sigue marcando EA?",
-      service.send(:direct_documented_question, labeled)["question"]
+    sources = service.instance_variable_get(:@companion_direct_sources)
+    assert_equal "con la puerta de piso cerrada a mano, ¿el display sigue marcando EA?",
+      Rag::PendingQuestion.from_publication(labeled, sources: sources)["question"]
     assert_equal "Consulta: ¿la pantalla sigue marcando EC con la puerta cerrada a mano?",
-      service.send(:direct_documented_question, paraphrase)["question"]
-    assert_nil service.send(:direct_documented_question, "#{labeled} ¿Y el freno?")
-    assert_nil service.send(:direct_documented_question, "La tabla indica ¿el freno engancha? [1].")
+      Rag::PendingQuestion.from_publication(paraphrase, sources: sources)["question"]
+    assert_equal "con la puerta de piso cerrada a mano, ¿el display sigue marcando EA? ¿Y el freno?",
+      Rag::PendingQuestion.from_publication("#{labeled} ¿Y el freno?", sources: sources)["question"]
+    assert_equal "La tabla indica ¿el freno engancha?",
+      Rag::PendingQuestion.from_publication("La tabla indica ¿el freno engancha? [1].", sources: sources)["question"]
   end
 
   test "a code check with the repaired door uses the reported mechanical result" do
@@ -243,13 +248,14 @@ class Rag::OpenReplyTest < ActiveSupport::TestCase
     ])
     text = "#{LATCH}\n\nLa tabla dice «Quando falha de P28 - porta aberta - revisar linha dos trincos» [1]."
 
-    stored = service.send(:direct_documented_question, text)
+    sources = service.instance_variable_get(:@companion_direct_sources)
+    stored = Rag::PendingQuestion.from_publication(text, sources: sources)
 
     assert_equal LATCH, stored["question"]
-    assert_equal "Manual de maniobra.", stored.dig("targets", 0, "item")
+    assert_equal [], stored["targets"]
     assert_equal stored, Rag::PendingQuestion.presented(stored, text)
-    assert_nil service.send(:direct_documented_question, "#{LATCH} ¿Y el freno?")
-    assert_nil service.send(:direct_documented_question, "Sin pregunta y sin cita [1].")
+    assert_equal "#{LATCH} ¿Y el freno?", Rag::PendingQuestion.from_publication("#{LATCH} ¿Y el freno?", sources: sources)["question"]
+    assert_nil Rag::PendingQuestion.from_publication("Sin pregunta y sin cita [1].", sources: sources)
   end
 
   test "the runner follows the published latch question when the episode still has a different question" do

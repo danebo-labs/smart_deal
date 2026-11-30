@@ -27,15 +27,12 @@ class Rag::FollowupQuestionTest < ActiveSupport::TestCase
       unconfirmed_reference: unconfirmed_reference)
   end
 
-  test "the generator is asked for the field only with FIELD_CHECK_OUTCOME on" do
-    with_check_outcome_flag("true") do
+  test "the generator is asked for the follow-up field" do
+    [ "true", "false" ].each do |flag|
       assert_includes Rag::CompanionDirectAnswer.system_prompt, Rag::CompanionDirectAnswer::FOLLOWUP_CONTRACT
       contextual = Rag::CompanionDirectAnswer.system_prompt(contextual: true)
       assert_includes contextual, Rag::CompanionDirectAnswer::DIAGNOSTIC_FOLLOWUP.strip
       assert_not_includes contextual, Rag::CompanionDirectAnswer::LEGACY_FOLLOWUP_RULES
-    end
-    with_check_outcome_flag("false") do
-      assert_equal Rag::CompanionDirectAnswer::SYSTEM_PROMPT, Rag::CompanionDirectAnswer.system_prompt
     end
   end
 

@@ -104,16 +104,12 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
     published = "Pregunta: ¿en qué punto exacto se detiene la hoja? ¿Dentro de la zona con residuos de la guía del piso 3 o antes de llegar a ella? La respuesta cambia si la acumulación está en el recorrido de la hoja."
     stored = "¿en qué punto exacto se detiene la hoja? ¿Dentro de la zona con residuos de la guía del piso 3 o antes de llegar a ella?"
 
-    with_check_outcome_flag("true") do
-      assert_equal stored, Rag::PendingQuestion.from_publication(published, locale: :es)["question"]
-      assert_equal "¿Qué LED está encendido?",
-        Rag::PendingQuestion.from_publication("¿Qué LED está encendido? Esa lectura decide la rama. Sigue [2].", locale: :es)["question"]
-      assert_nil Rag::PendingQuestion.from_publication("Revisa el cableado. La respuesta cambia si hay corte.", locale: :es),
-        "no question, nothing stored"
-    end
-    with_check_outcome_flag("false") do
-      assert_nil Rag::PendingQuestion.from_publication(published, locale: :es), "flag off keeps the base reading"
-    end
+    assert_equal stored, Rag::PendingQuestion.from_publication(published, locale: :es)["question"]
+    assert_equal "¿Qué LED está encendido?",
+      Rag::PendingQuestion.from_publication("¿Qué LED está encendido? Esa lectura decide la rama. Sigue [2].", locale: :es)["question"]
+    assert_nil Rag::PendingQuestion.from_publication("Revisa el cableado. La respuesta cambia si hay corte.", locale: :es),
+      "no question, nothing stored"
+    assert_equal stored, Rag::PendingQuestion.from_publication(published, locale: :es)["question"]
   end
 
   test "from_publication keeps a compound question whole and returns nil without a question" do
@@ -149,13 +145,9 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
   test "an identity pending keeps the question for its type" do
     %w[manufacturer model controller].each do |type|
       raw = { "type" => type, "question" => "¿Cuál queda por confirmar?" }
-      stored = with_check_outcome_flag("true") { Rag::PendingQuestion.coerce_stored(raw) }
-      assert_equal raw["question"], stored["question"], type
-      off = with_check_outcome_flag("false") { Rag::PendingQuestion.coerce_stored(raw) }
-      if type == "controller"
-        assert_equal raw["question"], off["question"]
-      else
-        assert_nil off["question"], type
+      [ "true", "false" ].each do |flag|
+        stored = Rag::PendingQuestion.coerce_stored(raw)
+        assert_equal raw["question"], stored["question"], "#{type} #{flag}"
       end
     end
   end
@@ -335,19 +327,18 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
     published = "Comprobación: con la puerta de piso 3 cerrada, ¿el LED DFC del panel está encendido? Según [1], DFC encendido indica puertas cerradas."
     service = BedrockRagService.allocate
 
-    with_check_outcome_flag("true") do
-      stored = Rag::PendingQuestion.from_publication(published, sources: service.send(:companion_publication_sources, [ chunk ]))
-      target = stored.fetch("targets").sole
-      assert_equal "MANUAL DE AYUDA TÉCNICA (p1-123)", target.fetch("item")
-      assert_equal "s3://bucket/bulk_uploads/3/otis (p1-123).pdf", target.fetch("document_key")
-      assert_equal "chunk_p121_1.txt", target.fetch("filename")
-      assert_equal "121", target.fetch("page")
-    end
+    stored = Rag::PendingQuestion.from_publication(published, sources: service.send(:companion_publication_sources, [ chunk ]))
+    target = stored.fetch("targets").sole
+    assert_equal "MANUAL DE AYUDA TÉCNICA (p1-123)", target.fetch("item")
+    assert_equal "s3://bucket/bulk_uploads/3/otis (p1-123).pdf", target.fetch("document_key")
+    assert_equal "chunk_p121_1.txt", target.fetch("filename")
+    assert_equal "121", target.fetch("page")
 
-    with_check_outcome_flag("false") do
-      source = service.send(:companion_publication_sources, [ chunk ]).sole
-      assert_equal %w[applicability content document index reference_only], source.keys.sort, "flag off keeps the base shape"
-    end
+    source = service.send(:companion_publication_sources, [ chunk ]).sole
+    assert_includes source.keys, "document_key"
+    assert_includes source.keys, "filename"
+    assert_includes source.keys, "page"
+    assert_includes source.keys, "number"
   end
 
   # Otis T5, live round 3 (correlation query:73c59b4b…). The generator cited [9]
@@ -361,15 +352,13 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
     published = "Comprobación: con la puerta de piso 3 cerrada, ¿el LED DFC del panel está encendido? " \
                 "Según [9], DFC encendido indica \"Puertas completamente cerradas (Cadena de seguridad cerrada)\"."
 
-    with_check_outcome_flag("true") do
-      sources = BedrockRagService.allocate.send(:companion_publication_sources, chunks)
-      target = Rag::PendingQuestion.from_publication(published, sources: sources).fetch("targets").sole
+    sources = BedrockRagService.allocate.send(:companion_publication_sources, chunks)
+    target = Rag::PendingQuestion.from_publication(published, sources: sources).fetch("targets").sole
 
-      assert_equal "MANUAL DE AYUDA TÉCNICA (p1-123)", target.fetch("item")
-      assert_equal "s3://bucket/bulk_uploads/3/MANUAL (p1-123).pdf", target.fetch("document_key")
-      assert_equal "chunk_p121_9.txt", target.fetch("filename")
-      assert_equal "121", target.fetch("page"), "a float page is stored as the page the technician reads"
-    end
+    assert_equal "MANUAL DE AYUDA TÉCNICA (p1-123)", target.fetch("item")
+    assert_equal "s3://bucket/bulk_uploads/3/MANUAL (p1-123).pdf", target.fetch("document_key")
+    assert_equal "chunk_p121_9.txt", target.fetch("filename")
+    assert_equal "121", target.fetch("page"), "a float page is stored as the page the technician reads"
   end
 
   test "FIELD_CHECK_OUTCOME reads a reopened case's cited number, not its position" do
@@ -377,13 +366,11 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
     second = otis_chunk(55, "p124-245", 1).merge("case_number" => 9)
     published = "Comprobación: ¿el LED DFC del panel está encendido? Según [9], DFC encendido indica puertas cerradas."
 
-    with_check_outcome_flag("true") do
-      sources = BedrockRagService.allocate.send(:companion_publication_sources, [ first, second ])
-      target = Rag::PendingQuestion.from_publication(published, sources: sources).fetch("targets").sole
+    sources = BedrockRagService.allocate.send(:companion_publication_sources, [ first, second ])
+    target = Rag::PendingQuestion.from_publication(published, sources: sources).fetch("targets").sole
 
-      assert_equal "chunk_p55_2.txt", target.fetch("filename"), "[9] is the passage numbered 9, which sits second"
-      assert_equal "55", target.fetch("page")
-    end
+    assert_equal "chunk_p55_2.txt", target.fetch("filename"), "[9] is the passage numbered 9, which sits second"
+    assert_equal "55", target.fetch("page")
   end
 
   test "FIELD_CHECK_OUTCOME falls back to the chunk's own source uri when the sidecar metadata has no key" do
@@ -391,17 +378,15 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
     chunk["metadata"].delete("original_source_uri")
     chunk["original_source_uri"] = "s3://bucket/bulk_uploads/3/MANUAL (p1-123).pdf"
 
-    with_check_outcome_flag("true") do
-      locator = BedrockRagService.allocate.send(:companion_source_locator, chunk["metadata"], chunk)
-      assert_equal "s3://bucket/bulk_uploads/3/MANUAL (p1-123).pdf", locator.fetch("document_key")
-      assert_equal "chunk_p121_9.txt", locator.fetch("filename")
-    end
+    locator = BedrockRagService.allocate.send(:companion_source_locator, chunk["metadata"], chunk)
+    assert_equal "s3://bucket/bulk_uploads/3/MANUAL (p1-123).pdf", locator.fetch("document_key")
+    assert_equal "chunk_p121_9.txt", locator.fetch("filename")
   end
 
-  test "flag off reads the cited source by position and leaves the source shape alone" do
+  test "a cited number is read from the source number even when FIELD_CHECK_OUTCOME is false" do
     chunks = [ otis_chunk(121, "p1-123", 0).merge("case_number" => 9), otis_chunk(55, "p124-245", 1) ]
-    sources = with_check_outcome_flag("false") { BedrockRagService.allocate.send(:companion_publication_sources, chunks) }
-    assert_empty sources.flat_map(&:keys) & %w[number document_key filename page]
+    sources = BedrockRagService.allocate.send(:companion_publication_sources, chunks)
+    assert_includes sources.flat_map(&:keys), "number"
 
     target = Rag::PendingQuestion.from_publication("¿El LED DFC está encendido? Según [2], DFC indica puertas cerradas.", sources: sources).fetch("targets").sole
     assert_equal "MANUAL DE AYUDA TÉCNICA (p124-245)", target.fetch("item")
@@ -423,39 +408,33 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
   test "FIELD_CHECK_OUTCOME gives the question the passage cited in its labelled check paragraph" do
     chunks = (1..10).map { |index| otis_chunk(index == 9 ? 121 : 20 + index, index == 9 ? "p1-123" : "p124-245", index - 1) }
 
-    with_check_outcome_flag("true") do
-      sources = BedrockRagService.allocate.send(:companion_publication_sources, chunks)
-      stored = Rag::PendingQuestion.from_publication(ROUND4_T5, sources: sources)
+    sources = BedrockRagService.allocate.send(:companion_publication_sources, chunks)
+    stored = Rag::PendingQuestion.from_publication(ROUND4_T5, sources: sources)
 
-      assert_equal "¿Con la puerta del piso 3 cerrada, el LED DFC del panel está encendido?", stored.fetch("question")
-      target = stored.fetch("targets").sole
-      assert_equal "MANUAL DE AYUDA TÉCNICA (p1-123)", target.fetch("item")
-      assert_equal "chunk_p121_9.txt", target.fetch("filename")
-      assert_equal "121", target.fetch("page")
-      assert_equal "s3://bucket/bulk_uploads/3/MANUAL (p1-123).pdf", target.fetch("document_key")
-    end
+    assert_equal "¿Con la puerta del piso 3 cerrada, el LED DFC del panel está encendido?", stored.fetch("question")
+    target = stored.fetch("targets").sole
+    assert_equal "MANUAL DE AYUDA TÉCNICA (p1-123)", target.fetch("item")
+    assert_equal "chunk_p121_9.txt", target.fetch("filename")
+    assert_equal "121", target.fetch("page")
+    assert_equal "s3://bucket/bulk_uploads/3/MANUAL (p1-123).pdf", target.fetch("document_key")
   end
 
   test "the labelled check paragraph is read only with the flag on, and only that paragraph" do
     sources = (1..10).map { |index| { "document" => "Manual #{index}", "index" => index } }
 
-    with_check_outcome_flag("false") do
-      assert_empty Rag::PendingQuestion.from_publication(ROUND4_T5, sources: sources).fetch("targets"), "flag off keeps targets []"
-    end
+    assert_equal [ "Manual 9" ], Rag::PendingQuestion.from_publication(ROUND4_T5, sources: sources).fetch("targets").pluck("item")
 
-    with_check_outcome_flag("true") do
-      unlabeled = ROUND4_T5.sub("Siguiente comprobación (DFC): Según", "Según")
-      assert_empty Rag::PendingQuestion.from_publication(unlabeled, sources: sources).fetch("targets"),
-                   "a paragraph without the check label backs nothing"
+    unlabeled = ROUND4_T5.sub("Siguiente comprobación (DFC): Según", "Según")
+    assert_empty Rag::PendingQuestion.from_publication(unlabeled, sources: sources).fetch("targets"),
+                 "a paragraph without the check label backs nothing"
 
-      far = ROUND4_T5.sub("\n\n¿Con la puerta", "\n\nLectura aparte sin cita.\n\n¿Con la puerta")
-      assert_empty Rag::PendingQuestion.from_publication(far, sources: sources).fetch("targets"),
-                   "only the paragraph right above the question counts"
+    far = ROUND4_T5.sub("\n\n¿Con la puerta", "\n\nLectura aparte sin cita.\n\n¿Con la puerta")
+    assert_empty Rag::PendingQuestion.from_publication(far, sources: sources).fetch("targets"),
+                 "only the paragraph right above the question counts"
 
-      own = ROUND4_T5.sub("encendido?", "encendido? Según [2], DFC indica puertas cerradas.")
-      assert_equal [ "Manual 2" ], Rag::PendingQuestion.from_publication(own, sources: sources).fetch("targets").pluck("item"),
-                   "a citation in the question's own paragraph wins"
-    end
+    own = ROUND4_T5.sub("encendido?", "encendido? Según [2], DFC indica puertas cerradas.")
+    assert_equal [ "Manual 2" ], Rag::PendingQuestion.from_publication(own, sources: sources).fetch("targets").pluck("item"),
+                 "a citation in the question's own paragraph wins"
   end
 
   private
@@ -510,14 +489,6 @@ class Rag::PendingQuestionTest < ActiveSupport::TestCase
     RagQueryConcern::CompanionPublication.new(
       presented: presented, history: history, route_outcome: route_outcome, companion_reason: companion_reason
     )
-  end
-
-  def with_check_outcome_flag(value)
-    previous = ENV["FIELD_CHECK_OUTCOME"]
-    value.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = value
-    yield
-  ensure
-    previous.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = previous
   end
 
   def episode_state

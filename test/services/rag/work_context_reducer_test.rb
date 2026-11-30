@@ -627,8 +627,6 @@ class Rag::WorkContextReducerTest < ActiveSupport::TestCase
       [ "¿ves algún impedimento visible en el recorrido de la puerta?", "El trinco no engancha, se ve desalineado", "answer_pending", "partial" ],
       [ "¿la puerta de cabina se mueve o no se mueve?", "No se mueve", "answer_pending", "complete" ]
     ]
-    previous = ENV["FIELD_CHECK_OUTCOME"]
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
     cases.each do |question, turn, move, state|
       episode = open_episode
       replies = []
@@ -648,8 +646,6 @@ class Rag::WorkContextReducerTest < ActiveSupport::TestCase
 
       assert_nil episode.next_check_note, turn
     end
-  ensure
-    ENV["FIELD_CHECK_OUTCOME"] = previous
   end
 
   test "a fact that answers none of the offered states drops that question" do
@@ -663,8 +659,6 @@ class Rag::WorkContextReducerTest < ActiveSupport::TestCase
         "missing" => "abierta o cerrada"
       } ]
     }
-    previous = ENV["FIELD_CHECK_OUTCOME"]
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
     episode = open_episode
     episode.pending_question = {
       "type" => "documented_context", "question" => question, "id" => "q1", "targets" => [],
@@ -678,17 +672,17 @@ class Rag::WorkContextReducerTest < ActiveSupport::TestCase
     assert_match(/No repitas esa elección con otras palabras/, episode.next_check_note)
     assert_no_match(/se mueve|abierta|cerrada/, episode.next_check_note)
 
-    ENV["FIELD_CHECK_OUTCOME"] = "false"
     kept = open_episode
     kept.pending_question = {
       "type" => "documented_context", "question" => question, "id" => "q1", "targets" => [],
       "parts" => [ { "id" => "p1", "role" => "main", "text" => question } ]
     }
+    Rag::AnswerContract.stamp!(kept)
     with_owner { settle(kept, payload, turn) }
 
-    assert_equal question, kept.pending_question["question"]
-  ensure
-    ENV["FIELD_CHECK_OUTCOME"] = previous
+    assert_nil kept.pending_question
+    assert_includes kept.observations.pluck("text"), turn
+    assert_match(/No repitas esa elección con otras palabras/, kept.next_check_note)
   end
 
   test "a mentioned equipment designator stays when bounded context is dropped" do
@@ -730,22 +724,17 @@ class Rag::WorkContextReducerTest < ActiveSupport::TestCase
       correction: Rag::ObservationCorrection.none
     )
     ready = Struct.new(:decision, :pending_question) { def performs_retrieval? = true }.new("ready", nil)
-    previous = ENV["FIELD_CHECK_OUTCOME"]
-    ENV["FIELD_CHECK_OUTCOME"] = "true"
     Rag::WorkContextReducer.apply!(
       episode: reading, perception: reading_perception, decision: ready,
       turn: "marca 7", correlation_id: "seed", now: @now
     )
     assert_includes reading.observations.pluck("text"), "7"
-    ENV["FIELD_CHECK_OUTCOME"] = "false"
     silent = open_episode
     Rag::WorkContextReducer.apply!(
       episode: silent, perception: reading_perception, decision: ready,
       turn: "marca 7", correlation_id: "seed", now: @now
     )
-    assert_empty silent.observations
-  ensure
-    previous.nil? ? ENV.delete("FIELD_CHECK_OUTCOME") : ENV["FIELD_CHECK_OUTCOME"] = previous
+    assert_includes silent.observations.pluck("text"), "7"
 
     episode.append_identifier!("marco", correlation_id: "seed")
     # Size the reply so that, once excerpts, checks, conflicts and observations

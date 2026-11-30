@@ -83,7 +83,7 @@ class Rag::DiagnosticContinuityTest < ActiveSupport::TestCase
     result = replay(turn) { |spans| thyssen_complete(spans) }
     episode = result[:episode]
 
-    offer = flagged { Rag::NextStep.offer(episode: episode, outcome: nil, diagnosis: nil) }
+    offer = Rag::NextStep.offer(episode: episode, outcome: nil, diagnosis: nil)
     assert_equal [ "nueva" ], offer.fetch(:actions)
     assert_nil offer[:defer]
 
@@ -108,7 +108,7 @@ class Rag::DiagnosticContinuityTest < ActiveSupport::TestCase
 
     assert_equal :none, decision.action
     assert_nil decision.line
-    assert_nil flagged { Rag::ActiveEpisodeTurn.apply_next_step!(result[:episode], decision, turn.fetch("correlation_id")) }
+    assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(result[:episode], decision, turn.fetch("correlation_id"))
     assert_nil reload(result[:episode]).pending_question
   end
 
@@ -137,7 +137,7 @@ class Rag::DiagnosticContinuityTest < ActiveSupport::TestCase
   end
 
   test "restating a reading keeps two rows at most: the first one and the latest turn" do
-    episode = flagged { Rag::ActiveEpisode.open(correlation_id: "query:open", now: Time.current) }
+    episode = Rag::ActiveEpisode.open(correlation_id: "query:open", now: Time.current)
     text = "Medí 0 Vcc en AX1"
     episode.append_observation!(text, correlation_id: "query:a", restate: true)
     episode.append_observation!(text, correlation_id: "query:a", restate: true)
@@ -195,7 +195,7 @@ class Rag::DiagnosticContinuityTest < ActiveSupport::TestCase
     assert_equal DECLINE, message[reply["a"]...reply["b"]]
     assert_equal turn.dig("episode_before", "pending_question", "asked_cid"), reply["asked_cid"]
     assert_empty Rag::AnswerContract.required_checks(episode)
-    unverified = flagged { Rag::CheckOutcome.current(episode: episode, session: result[:session], correlation_id: turn.fetch("correlation_id")) }.unverified
+    unverified = Rag::CheckOutcome.current(episode: episode, session: result[:session], correlation_id: turn.fetch("correlation_id")).unverified
     assert_equal 1, unverified.size
   end
 
@@ -204,7 +204,7 @@ class Rag::DiagnosticContinuityTest < ActiveSupport::TestCase
     result = replay(turn) { |spans| decline(spans, "unknown") }
     episode = result[:episode]
 
-    offer = flagged { Rag::NextStep.offer(episode: episode, outcome: nil, diagnosis: nil) }
+    offer = Rag::NextStep.offer(episode: episode, outcome: nil, diagnosis: nil)
     assert_equal [ "nueva" ], offer.fetch(:actions)
     assert_nil offer[:defer]
 
@@ -245,12 +245,12 @@ class Rag::DiagnosticContinuityTest < ActiveSupport::TestCase
     end
 
     decision = decide(result, turn, "")
-    assert_nil flagged { Rag::ActiveEpisodeTurn.apply_next_step!(episode, decision, turn.fetch("correlation_id")) }
+    assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(episode, decision, turn.fetch("correlation_id"))
     reloaded = reload(episode)
     assert_nil reloaded.pending_question
     # The decline is kept as unverified; nothing declares the cause found.
     assert_equal "unknown", Rag::AnswerContract.part_state(reloaded, "p1")
-    assert_equal 1, flagged { Rag::CheckOutcome.current(episode: reloaded, session: result[:session]) }.unverified.size
+    assert_equal 1, Rag::CheckOutcome.current(episode: reloaded, session: result[:session]).unverified.size
   end
 
   # Otis n1 T6 and Otis n3 T6 of 27-nov-2026: a valid unknown on the open check
@@ -336,7 +336,7 @@ class Rag::DiagnosticContinuityTest < ActiveSupport::TestCase
     assert JSON.generate(episode.to_h).bytesize <= Rag::ActiveEpisode.max_bytes
     assert_equal reload(episode).observations.pluck("text"), episode.observations.pluck("text")
 
-    offer = flagged { Rag::NextStep.offer(episode: episode, outcome: nil, diagnosis: nil) }
+    offer = Rag::NextStep.offer(episode: episode, outcome: nil, diagnosis: nil)
     assert_equal [ "nueva" ], offer.fetch(:actions)
   end
 
@@ -355,14 +355,12 @@ class Rag::DiagnosticContinuityTest < ActiveSupport::TestCase
   # --- Interpreter contract -------------------------------------------------
 
   test "the numbered guidance defines the four outcomes with synthetic designators" do
-    flagged do
-      prompt = Rag::TurnInterpreter.system_prompt(contextual: true)
-      assert_includes prompt, "Unknown is the technician saying they do not have, cannot obtain or cannot verify what the part asks"
-      assert_includes prompt, "Unanswered is only for a message that says nothing about the part"
-      assert_includes prompt, "Before choosing partial, read every fragment of this message"
-      assert_includes prompt, "a reading stated after or together with an intervention"
-      %w[DCL DOS DFC EA P28 LRD 0102].each { |designator| assert_not_includes prompt, designator }
-    end
+    prompt = Rag::TurnInterpreter.system_prompt(contextual: true)
+    assert_includes prompt, "Unknown is the technician saying they do not have, cannot obtain or cannot verify what the part asks"
+    assert_includes prompt, "Unanswered is only for a message that says nothing about the part"
+    assert_includes prompt, "Before choosing partial, read every fragment of this message"
+    assert_includes prompt, "a reading stated after or together with an intervention"
+    %w[DCL DOS DFC EA P28 LRD 0102].each { |designator| assert_not_includes prompt, designator }
   end
 
   test "an unknown that cites a fragment about another designator is not stored for the open check" do
@@ -382,10 +380,6 @@ class Rag::DiagnosticContinuityTest < ActiveSupport::TestCase
     @captured.fetch(group).fetch(name)
   end
 
-  def flagged(&block)
-    with_check_outcome_flag("true", &block)
-  end
-
   # One captured turn: the state before it, the technician's words and an
   # interpreter that answers with `payload`.
   def replay(turn, &payload)
@@ -393,22 +387,20 @@ class Rag::DiagnosticContinuityTest < ActiveSupport::TestCase
     now = Time.iso8601(before.fetch("updated_at")) + 20
     result = nil
     travel_to(now) do
-      flagged do
-        isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "owner") do
-          user = users(:one)
-          kase = FieldCases::Create.call(account: accounts(:legacy), user: user).field_case
-          session = FieldCases::TurnContext.build(kase, focus: [])
-          session.update!(active_episode: before)
-          interpreter = InterpreterDouble.new do |spans|
-            payload.arity.zero? ? payload.call : payload.call(spans)
-          end
-          events = Rag::ValidationCapture.capture do
-            session.record_user_turn!(turn.fetch("message"), user_id: user.id, correlation_id: turn.fetch("correlation_id"),
-              interpreter_client: interpreter, now: now)
-          end
-          episode = Rag::ActiveEpisode.parse(JSON.parse(JSON.generate(session.active_episode)), now: now)
-          result = { episode: episode, session: session, events: events, interpreter: interpreter, now: now }
+      isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "owner") do
+        user = users(:one)
+        kase = FieldCases::Create.call(account: accounts(:legacy), user: user).field_case
+        session = FieldCases::TurnContext.build(kase, focus: [])
+        session.update!(active_episode: before)
+        interpreter = InterpreterDouble.new do |spans|
+          payload.arity.zero? ? payload.call : payload.call(spans)
         end
+        events = Rag::ValidationCapture.capture do
+          session.record_user_turn!(turn.fetch("message"), user_id: user.id, correlation_id: turn.fetch("correlation_id"),
+            interpreter_client: interpreter, now: now)
+        end
+        episode = Rag::ActiveEpisode.parse(JSON.parse(JSON.generate(session.active_episode)), now: now)
+        result = { episode: episode, session: session, events: events, interpreter: interpreter, now: now }
       end
     end
     result
@@ -456,19 +448,17 @@ class Rag::DiagnosticContinuityTest < ActiveSupport::TestCase
 
   def decide(result, turn, markup, sources: [ MANUAL ])
     field = Rag::FollowupQuestion.extract(markup)
-    flagged do
-      outcome = Rag::CheckOutcome.current(episode: result[:episode], session: result[:session], correlation_id: turn.fetch("correlation_id"))
-      Rag::NextStep.new(
-        episode: result[:episode], outcome: outcome, diagnosis: result[:session].diagnostic_turn_for(turn.fetch("correlation_id")),
-        sources: sources, technician_texts: [ turn.fetch("message") ], photo_context: nil,
-        correlation_id: turn.fetch("correlation_id"), locale: :es
-      ).call(field)
-    end
+    outcome = Rag::CheckOutcome.current(episode: result[:episode], session: result[:session], correlation_id: turn.fetch("correlation_id"))
+    Rag::NextStep.new(
+      episode: result[:episode], outcome: outcome, diagnosis: result[:session].diagnostic_turn_for(turn.fetch("correlation_id")),
+      sources: sources, technician_texts: [ turn.fetch("message") ], photo_context: nil,
+      correlation_id: turn.fetch("correlation_id"), locale: :es
+    ).call(field)
   end
 
   # I1: the line a technician reads is the pending saved after the reload.
   def assert_published_equals_saved(episode, decision)
-    assert_nil flagged { Rag::ActiveEpisodeTurn.apply_next_step!(episode, decision, "query:publish") }
+    assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(episode, decision, "query:publish")
     published = decision.publish("Texto previo.", locale: :es).split("\n\n").last
     saved = reload(episode).pending_question
     assert_equal saved["question"], published.sub(/ \[\d+\]\z/, "")

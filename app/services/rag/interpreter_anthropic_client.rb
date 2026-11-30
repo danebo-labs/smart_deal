@@ -17,11 +17,9 @@ module Rag
         output_cap: [ requested, OUTPUT_CAP ].min
       )
       body = translated.fetch("body")
-      if CheckOutcomeFlag.enabled?
-        tool = body.fetch("tools").sole
+      tool = body.fetch("tools").sole
         tool["strict"] = true
         tool["input_schema"] = strict_schema(tool.fetch("input_schema"))
-      end
       body["output_config"] = { "effort" => TurnInterpreter::EFFORT }
       body
     end

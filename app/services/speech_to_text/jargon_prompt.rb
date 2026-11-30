@@ -40,7 +40,7 @@ module SpeechToText
   # "La puerta de cabina roza en el marco" verbatim in the prompt; the certifier's
   # edit is the fix for that, and Rails normalisation for the code spacing.
   #
-  # Carries no numbers at all, and that is a constraint rather than an omission:
+  # The certification hint carries no numbers:
   # the field biases the transcript toward whatever it names, so a fault code or
   # a count here could put a value in a certification report that nobody said.
   # The norm number was tried and fixed nothing, which left no reason to keep the
@@ -57,6 +57,10 @@ module SpeechToText
               "Variador de frecuencia, operador de puertas, carga útil. " \
               "Equipos Kone MonoSpace, Otis, Schindler, ThyssenKrupp, Mitsubishi."
 
+    FIELD_DEFAULT = "Dictado técnico de ascensores. Variador de frecuencia, operador de puertas, " \
+                    "trinco, enclavamiento, finales de carrera y cadena de seguridad."
+    FIELD_MAX_BYTES = 480
+
     module_function
 
     # @return [String] the configured hint, or "" to send none. Setting
@@ -65,6 +69,21 @@ module SpeechToText
     #   A/B of it possible at all.
     def text
       ENV.fetch(ENV_KEY, DEFAULT).to_s
+    end
+
+    def for_field_case(identifiers:, aliases:, question:)
+      return "" if ENV[ENV_KEY] == ""
+
+      hints = [ FIELD_DEFAULT ]
+      identified = identifiers.grep(String).map { |value| value.squish.truncate_bytes(18, omission: "") }
+      manuals = aliases.grep(String).map { |value| value.squish.truncate_bytes(39, omission: "") }
+      codes = identified.compact_blank.uniq.first(4).join(", ")
+      names = manuals.compact_blank.uniq.first(2).join(", ")
+      check = question.to_s.squish.truncate_bytes(112, omission: "")
+      hints << "Identificadores del episodio: #{codes}." if codes.present?
+      hints << "Manual fijado: #{names}." if names.present?
+      hints << "Comprobación activa: #{check}" if check.present?
+      hints.join(" ").truncate_bytes(FIELD_MAX_BYTES, omission: "")
     end
   end
 end

@@ -41,6 +41,7 @@ Rails.application.routes.draw do
   # Case history. FieldCaseHistoryGuard returns 404 for a shared session.
   # A personal workspace stays open without FIELD_CASE_HISTORY_ENABLED.
   resources :field_cases, only: %i[index create show] do
+    post :transcribe, on: :collection
     member do
       get "turns/:turn_id", action: :turn, as: :turn
       post "turns/:turn_id/retry_photo", action: :retry_photo

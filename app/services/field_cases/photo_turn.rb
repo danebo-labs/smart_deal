@@ -4,11 +4,12 @@ module FieldCases
   # A durable photo is written before admission. The submission key scopes
   # that object and its reading independently of identical bytes in other cases.
   class PhotoTurn < TextTurn
-    def self.submit(account:, user:, field_case_id:, creation_key:, submission_id:, message:, image:, locale:, document_ids: [])
+    def self.submit(account:, user:, field_case_id:, creation_key:, submission_id:, message:, image:, locale:, document_ids: [], voice_raw: nil)
       refusal = Guard.gate(account:, user:)
       return refusal if refusal
       return Result.new(:invalid, error: :submission_id) unless Payload.key?(submission_id)
       return Result.new(:invalid, error: :message) if message.length > Payload::MESSAGE_MAX
+      return Result.new(:invalid, error: :voice) unless Payload.voice_raw_ok?(voice_raw) && (voice_raw.nil? || message.present?)
 
       if field_case_id
         kase = FieldCase.find_by(id: field_case_id, account: account, user: user)
@@ -21,7 +22,7 @@ module FieldCases
       photo = store_upload(account:, user:, image:, scope:)
       return Result.new(:invalid, error: :photo_storage) unless photo
 
-      attributes = { account:, user:, client_submission_id: submission_id, message:, locale: }
+      attributes = { account:, user:, client_submission_id: submission_id, message:, locale:, voice_raw: }
       admission = if kase
         AdmitTurn.call(**attributes, field_case_id: kase.id, kind: "photo", field_photo_id: photo.id)
       else

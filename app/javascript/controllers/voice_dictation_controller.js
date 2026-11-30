@@ -1,5 +1,6 @@
 import { Controller } from "@hotwired/stimulus"
 import { createConsumer } from "@rails/actioncable"
+import { AudioRecording, recordingExtension } from "audio/recording"
 
 // Dictation capture for a certification report (Fase 5). One control, one
 // status line, upload the moment recording stops.
@@ -18,7 +19,6 @@ import { createConsumer } from "@rails/actioncable"
 // full transcript from the database, not the broadcast's preview.
 const MIN_RECORDING_MS = 1000
 const STATUS_RESET_MS = 2500
-const MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"]
 const IN_FLIGHT = new Set(["pending", "transcribing"])
 
 export default class extends Controller {
@@ -32,6 +32,7 @@ export default class extends Controller {
 
   connect() {
     this.state = "idle"
+    this.recording = new AudioRecording()
     this.pendingBlob = null
     this.pendingRefresh = new Set()
     this.cableConnectedBefore = false
@@ -41,7 +42,7 @@ export default class extends Controller {
     window.addEventListener("online", this.onOnline)
     document.addEventListener("visibilitychange", this.onVisible)
 
-    if (!this.#supported()) {
+    if (!AudioRecording.supported()) {
       this.#setState("unsupported", this.labelsValue.unsupported)
       this.buttonTarget.disabled = true
       return
@@ -55,7 +56,8 @@ export default class extends Controller {
     window.removeEventListener("online", this.onOnline)
     document.removeEventListener("visibilitychange", this.onVisible)
     this.#stopTimer()
-    this.#releaseStream()
+    this.recording.cancel()
+    clearTimeout(this.flashTimer)
     this.subscription?.unsubscribe()
     this.consumer?.disconnect()
   }
@@ -64,7 +66,7 @@ export default class extends Controller {
   toggle() {
     switch (this.state) {
       case "idle":      return this.#startRecording()
-      case "recording": return this.#stopRecording()
+      case "recording": return this.recording.stop()
       case "failed":    return this.#retryPendingUpload()
       default:          return // starting / uploading: a second tap does nothing
     }
@@ -76,47 +78,35 @@ export default class extends Controller {
     // Claimed synchronously so a second tap while the permission prompt is up
     // cannot open a second recorder.
     this.#setState("starting", this.labelsValue.idle)
-    let stream
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const started = await this.recording.start({
+        onStop: (clip) => this.#recordingStopped(clip),
+        onError: () => {
+          this.#stopTimer()
+          this.#flash(this.labelsValue.mic_error)
+        }
+      })
+      if (!started) return
     } catch (error) {
       const denied = error?.name === "NotAllowedError" || error?.name === "SecurityError"
       this.#flash(denied ? this.labelsValue.mic_denied : this.labelsValue.mic_error)
       return
     }
 
-    this.stream = stream
-    const mimeType = MIME_CANDIDATES.find((type) => MediaRecorder.isTypeSupported(type))
-    this.recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
-    this.chunks = []
-    this.recorder.addEventListener("dataavailable", (event) => { if (event.data.size > 0) this.chunks.push(event.data) })
-    this.recorder.addEventListener("stop", () => this.#recordingStopped())
-
-    this.startedAt = Date.now()
-    this.recorder.start(1000)
     this.#setState("recording", this.#recordingLabel(0))
-    this.timer = setInterval(() => this.statusTarget.textContent = this.#recordingLabel(this.#elapsedMs()), 250)
+    this.timer = setInterval(() => this.statusTarget.textContent = this.#recordingLabel(this.recording.elapsedMs()), 250)
   }
 
-  #stopRecording() {
-    if (this.recorder?.state === "inactive") return
+  #recordingStopped({ blob, mimeType, durationMs }) {
     this.#stopTimer()
-    this.recorder.stop()
-  }
-
-  #recordingStopped() {
-    const elapsedMs = this.#elapsedMs()
-    const mimeType = this.recorder.mimeType || this.chunks[0]?.type || "audio/webm"
-    const blob = new Blob(this.chunks, { type: mimeType })
-    this.#releaseStream()
 
     // A glove double-tap is a ~300ms recording of nothing: don't bill it.
-    if (elapsedMs < MIN_RECORDING_MS || blob.size === 0) {
+    if (durationMs < MIN_RECORDING_MS || blob.size === 0) {
       this.#flash(this.labelsValue.too_short)
       return
     }
 
-    this.pendingBlob = { blob, mimeType, durationSeconds: Math.max(1, Math.round(elapsedMs / 1000)) }
+    this.pendingBlob = { blob, mimeType, durationSeconds: Math.max(1, Math.round(durationMs / 1000)) }
     this.#upload()
   }
 
@@ -128,7 +118,7 @@ export default class extends Controller {
 
     const { blob, mimeType, durationSeconds } = this.pendingBlob
     const form = new FormData()
-    form.append("audio", blob, `dictado.${this.#extensionFor(mimeType)}`)
+    form.append("audio", blob, `dictado.${recordingExtension(mimeType)}`)
     form.append("duration_seconds", String(durationSeconds))
 
     try {
@@ -239,27 +229,9 @@ export default class extends Controller {
 
   // --- helpers -----------------------------------------------------------
 
-  #supported() {
-    return typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia
-  }
-
-  #extensionFor(mimeType) {
-    if (mimeType.includes("mp4")) return "m4a"
-    if (mimeType.includes("ogg")) return "ogg"
-    return "webm"
-  }
-
-  #elapsedMs() {
-    return this.startedAt ? Date.now() - this.startedAt : 0
-  }
-
   #stopTimer() {
     clearInterval(this.timer)
     this.timer = null
   }
 
-  #releaseStream() {
-    this.stream?.getTracks().forEach((track) => track.stop())
-    this.stream = null
-  }
 }

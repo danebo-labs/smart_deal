@@ -37,8 +37,15 @@ module FieldCases
       value.to_s.match?(KEY_FORMAT)
     end
 
-    def digest(message:, attachment_sha256:)
-      Digest::SHA256.hexdigest("#{message}\n#{attachment_sha256}")
+    def digest(message:, attachment_sha256:, voice_raw: nil)
+      input = "#{message}\n#{attachment_sha256}"
+      return Digest::SHA256.hexdigest(input) if voice_raw.nil?
+
+      Digest::SHA256.hexdigest([ message, attachment_sha256, voice_raw ].to_json)
+    end
+
+    def voice_raw_ok?(raw)
+      raw.nil? || (raw.is_a?(String) && raw.length <= MESSAGE_MAX && raw.present? && raw.exclude?("\0"))
     end
 
     def correlation_for(kind)

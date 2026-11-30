@@ -7,17 +7,17 @@ module FieldCases
   class AdmitTurn
     LEASE = 10.minutes
 
-    def self.call(account:, user:, field_case_id:, client_submission_id:, message: nil, kind: "text",
+    def self.call(account:, user:, field_case_id:, client_submission_id:, message: nil, kind: "text", voice_raw: nil,
                   field_photo_id: nil, attachment_sha256: nil, content_type: nil, byte_size: nil,
                   correlation_id: nil, locale: nil, now: Time.current)
       new(
-        account:, user:, field_case_id:, client_submission_id:, message:, kind:,
+        account:, user:, field_case_id:, client_submission_id:, message:, kind:, voice_raw:,
         field_photo_id:, attachment_sha256:, content_type:, byte_size:,
         correlation_id:, locale:, now:
       ).call
     end
 
-    def initialize(account:, user:, field_case_id:, client_submission_id:, message:, kind:,
+    def initialize(account:, user:, field_case_id:, client_submission_id:, message:, kind:, voice_raw:,
                    field_photo_id:, attachment_sha256:, content_type:, byte_size:,
                    correlation_id:, locale:, now:)
       @account = account
@@ -25,6 +25,7 @@ module FieldCases
       @field_case_id = field_case_id
       @client_submission_id = client_submission_id
       @message = message
+      @voice_raw = voice_raw
       @kind = kind
       @field_photo_id = field_photo_id
       @attachment_sha256 = attachment_sha256
@@ -41,6 +42,7 @@ module FieldCases
       return invalid(:submission_id) unless Payload.key?(@client_submission_id)
       return invalid(:kind) unless FieldTurn::KINDS.include?(@kind)
       return invalid(:message) unless message_ok?
+      return invalid(:voice) unless Payload.voice_raw_ok?(@voice_raw) && (@voice_raw.nil? || @message.present?)
       return invalid(:locale) unless locale_ok?
       return invalid(:correlation_id) if @correlation_id.present? && !Payload.correlation_ok?(@correlation_id, @kind)
 
@@ -56,7 +58,8 @@ module FieldCases
       return invalid(error) if error
       return invalid(:attachment) if @kind == "photo" && sha.blank?
 
-      @digest = Payload.digest(message: @message.to_s, attachment_sha256: sha)
+      descriptor["voice"] = { "raw" => @voice_raw, "sent" => @message } if @voice_raw
+      @digest = Payload.digest(message: @message.to_s, attachment_sha256: sha, voice_raw: @voice_raw)
       @correlation = @correlation_id.presence || Payload.correlation_for(@kind)
       @descriptor = descriptor
       @photo = photo

@@ -35,6 +35,21 @@ class FieldCasesController < ApplicationController
     )
   end
 
+  def transcribe
+    result = FieldCases::Transcribe.call(
+      account: current_account, user: current_user, field_case_id: params[:field_case_id],
+      audio: params[:audio], duration_ms: params[:duration_ms]
+    )
+    case result.status
+    when :unavailable
+      render json: { "error" => result.error }, status: :service_unavailable
+    when :provider_error
+      render json: { "error" => result.error }, status: :bad_gateway
+    else
+      render_result(result)
+    end
+  end
+
   def retry_photo
     result = FieldCases::PhotoTurn.retry(
       account: current_account, user: current_user, field_case_id: params[:id], turn_id: params[:turn_id]

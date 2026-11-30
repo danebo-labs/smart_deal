@@ -17,8 +17,16 @@ Cómo leer este documento:
 | F2 | El intérprete decide qué se respondió y el contrato lo guarda | Aceptada en vivo (caso 120) |
 | F3 | La foto entra al caso con procedencia | Medición del 30-nov. Un Retrieve por turno. Cuatro de cinco declaraciones `[F]` validaron y quedaron en banda visual. Una oración visual llegó sin marca. |
 | Pasos 0–8 de este plan | Corregir cómo se decide la siguiente pregunta y simplificar | **Pasos 0–6 aceptados offline. Paso 7 aceptado en vivo el 30-nov.** Otis 29 (`124735Z`) y Thyssen B (`125214Z`) tienen la misma huella y `ok=true` de Sonnet. Hipótesis y verificación en ambos, cero violaciones deterministas, 11/11 seguimientos válidos y una reparación en 11 turnos. El cotejo criterio por archivo está en el cierre del Paso 7. **Paso 8 completado offline el 30-nov, sin commit, sobre `f42ea6e2`.** Una sola batería. |
-| F4 | Texto hablado y botón «Escuchar» | Implementada y verificada offline el 30-nov. Audio pendiente en Redmi 13 con HyperOS. |
-| F5 | Dictado en el chat | Después de F4 |
+| F4 | Texto hablado y botón «Escuchar» | Aceptada en vivo el 30-nov. Caso 33, imagen `e21b407c`, cuenta Piloto Elevator. El audio sonó en español y, al recargar la página, se conservó el mismo texto. |
+| F5 | Dictado en el chat | Implementada y verificada offline el 30-nov. Aceptación en vivo pendiente de autorización. |
+
+### Backlog
+
+No bloquea F5. No se implementa en el cierre de F4.
+
+- **Comprobación rotulada sin pregunta.** En el caso 33 T3 la respuesta pedía medir RA-53/P28 bajo «Próxima comprobación:» y esa frase no terminaba en pregunta. «Escuchar» no la leyó. El contrato vigente solo lee la pregunta publicada.
+- **Cierre que vuelve a narrar comprobaciones ya dejadas atrás.** En el caso 33 T5 el audio repitió la pregunta del trinco y el valor de RA-30/A4+, que la respuesta escrita ya había dejado fuera. El contrato de F4 pide leer los aplazados y quién los dejó así. Quitarlo es un cambio de ese contrato, no un fallo de la pronunciación.
+- **Traza del toque «Escuchar».** En el caso 33 la traza durable guardó el diálogo y `field_turns.response["spoken"]`. No guardó la grabación ni el toque: `browser_render` quedó `uncaptured`. Lo pendiente es una fila del toque, con el resultado (`started`, `unavailable` o `error`) y la huella del texto ya guardado. Sin bytes de audio y sin transcripción enviada por el cliente. No se implementa ahora.
 
 Qué falló el 24 de noviembre y por qué:
 
@@ -509,7 +517,7 @@ Lee `CheckOutcome` y `NextStep`. El texto hablado contiene:
 - como máximo una pregunta;
 - nada de `[n]` ni páginas.
 
-Es estable al recargar. El resto, como en la sección 5 original (historial).
+Es estable al recargar. Aceptada en vivo el 30-nov-2026: pronunciación en español y el mismo texto al recargar el caso 33. Lo que el audio no leyó, y la traza del toque «Escuchar», están en el backlog de la sección 1. El resto, como en la sección 5 original (historial).
 
 ### Paso 10 · F5: dictado en el chat
 
@@ -1669,7 +1677,18 @@ Sin commit sobre `19905525`. Rails guarda `response["spoken"]` al publicar texto
 
 - Ruby 3.4.7, PostgreSQL 54331, semilla 4143, `TEST_WORKERS=1` y `FIELD_CHECK_OUTCOME` sin definir. Pruebas focalizadas de 29 T3/T5/T6 y 28 T4/T12, más las regresiones del Paso 7. 202 pruebas, 2287 aserciones, 0 fallos, 0 errores y 0 omitidas.
 - Suite completa. 6355 pruebas, 51195 aserciones, 0 fallos, 0 errores y 248 omitidas. RuboCop revisó 7 archivos Ruby sin infracciones. `git diff --check` quedó limpio.
-- Chrome de escritorio, a 430 × 800 px. Publicación, toque y recarga con la foto y las fuentes accesibles y la API de voz simulada. 1 prueba, 25 aserciones, 0 fallos, 0 errores y 0 omitidas. La pronunciación en el Redmi 13 con HyperOS queda pendiente.
+- Chrome de escritorio, a 430 × 800 px. Publicación, toque y recarga con la foto y las fuentes accesibles y la API de voz simulada. 1 prueba, 25 aserciones, 0 fallos, 0 errores y 0 omitidas.
+
+##### F4 en vivo · pronunciación y recarga · 30-nov-2026
+
+Caso 33 de `gonzalo.campos@danebo.ai`, imagen `e21b407c`, manual Thyssen MCINV4 enfocado. Los cinco turnos del caso B pasan por significado. El técnico confirmó que «Escuchar» sonó en español y que, al recargar la página, el audio se conservó. La traza durable guarda el diálogo y `field_turns.response["spoken"]`; no guarda la grabación ni el toque (`browser_render=uncaptured`). El hueco del texto hablado y la traza de ese toque quedan en el backlog de la sección 1. No se implementan en esta entrada. F5 no empieza aquí.
+
+##### Paso 10 · Dictado en el chat · 30-nov-2026
+
+Implementado sobre `e21b407c`, sin commit nuevo. El botón graba de 0,8 a 30 s y deja un borrador editable con lectura y resaltado. El envío explícito pasa por `AdmitTurn` y guarda el texto bruto y el enviado en `field_turns.attachment["voice"]`. El audio del chat es transitorio. Groq usa el cliente de STT existente y el vocabulario del caso, con un tope de 480 bytes para el prompt completo (479 bytes en la muestra de contexto largo). La captura compartida conserva la subida al detener en certificación.
+
+- Ruby 3.4.7, PostgreSQL 54331 y semilla 4143. Chrome con micrófono y STT simulados verificó dictado, edición, reintento local, vuelta al teclado, certificación y «Escuchar». 16 pruebas, 219 aserciones, 0 fallos, 0 errores y 0 omitidas.
+- Suite completa. 6362 pruebas, 51194 aserciones, 0 fallos, 0 errores y 248 omitidas. RuboCop revisó 17 archivos Ruby sin infracciones. Aceptación en vivo pendiente de autorización.
 
 ## Rediseño de Danebo Field Companion
 

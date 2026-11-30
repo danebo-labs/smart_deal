@@ -4,11 +4,9 @@
 # docs/PLAN_IMPLEMENTACION_CERTIFICADOR_2026-08-09.md).
 #
 # Audio-to-text is one of the two independently swappable layers of the module —
-# the other is text-to-findings (Fase 7, conditional). Everything a provider is
-# allowed to know lives here: an S3 key in, a Result out. Adapters never touch
-# the database, never write telemetry and never broadcast; state, cost and
-# delivery belong to TranscriptionJob. That separation is what makes changing
-# provider a configuration change instead of an architectural one.
+# the other is text-to-findings (Fase 7, conditional). Reports pass an S3 key
+# and field chat passes its short clip directly. Both receive the same Result.
+# Adapters never touch the database, write telemetry or broadcast.
 module SpeechToText
   # Canonical BCP-47 tag for the dialect actually being spoken. No provider
   # takes it verbatim, and that is the point: each adapter narrows it to its own

@@ -56,6 +56,12 @@ module SpeechToText
       audio = s3.download(s3_key)
       raise ConfigurationError, "no audio found at #{s3_key} for #{@provider}" if audio.blank?
 
+      transcribe_audio(audio:, filename: File.basename(s3_key.to_s), language:, duration_hint_seconds:)
+    end
+
+    # The field chat passes the clip directly from the request.
+    def transcribe_audio(audio:, filename:, language: SpeechToText::DEFAULT_LANGUAGE,
+                         duration_hint_seconds: nil, prompt: @prompt, timeout_seconds: nil)
       if audio.bytesize > MAX_UPLOAD_BYTES
         raise ProviderError,
               "#{@provider} rejects uploads over #{MAX_UPLOAD_BYTES / 1.megabyte} MB " \
@@ -63,9 +69,7 @@ module SpeechToText
       end
 
       payload = post_audio(
-        audio: audio,
-        filename: File.basename(s3_key.to_s),
-        language: primary_subtag(language)
+        audio:, filename:, language: primary_subtag(language), prompt:, timeout_seconds:
       )
       text = payload["text"]
       raise ProviderError, "#{@provider} returned no text field" if text.nil?
@@ -84,16 +88,16 @@ module SpeechToText
 
     private
 
-    def post_audio(audio:, filename:, language:)
+    def post_audio(audio:, filename:, language:, prompt:, timeout_seconds:)
       boundary = "----DaneboSTT#{SecureRandom.hex(12)}"
       uri      = URI(self.class::ENDPOINT)
 
       request = Net::HTTP::Post.new(uri)
       request["Authorization"] = "Bearer #{api_key}"
       request["Content-Type"]  = "multipart/form-data; boundary=#{boundary}"
-      request.body = multipart_body(boundary, audio, filename, language, @prompt)
+      request.body = multipart_body(boundary, audio, filename, language, prompt)
 
-      response = transport(uri).request(request)
+      response = transport(uri, timeout_seconds:).request(request)
       unless response.code.to_i == 200
         raise ProviderError,
               "#{@provider} responded #{response.code}: #{response.body.to_s.first(300)}"
@@ -101,7 +105,7 @@ module SpeechToText
 
       JSON.parse(response.body)
     rescue Net::OpenTimeout, Net::ReadTimeout => e
-      raise ProviderError, "#{@provider} timed out after #{TIMEOUT_SECONDS}s: #{e.class}"
+      raise ProviderError, "#{@provider} timed out after #{timeout_seconds || TIMEOUT_SECONDS}s: #{e.class}"
     rescue JSON::ParserError => e
       raise ProviderError, "#{@provider} returned unparseable JSON: #{e.message}"
     end
@@ -141,12 +145,13 @@ module SpeechToText
             "or credentials #{self.class::CREDENTIALS_PATH.join('.')}"
     end
 
-    def transport(uri)
+    def transport(uri, timeout_seconds:)
       @client ||= begin
         http = Net::HTTP.new(uri.host, uri.port)
         http.use_ssl      = true
-        http.open_timeout = 10
-        http.read_timeout = TIMEOUT_SECONDS
+        http.open_timeout = [ 10, timeout_seconds || TIMEOUT_SECONDS ].min
+        http.read_timeout = timeout_seconds || TIMEOUT_SECONDS
+        http.write_timeout = timeout_seconds if timeout_seconds
         http
       end
     end

@@ -169,7 +169,7 @@
           <textarea
             class="min-h-[44px] max-h-[120px] flex-1 resize-none bg-transparent py-2.5 text-sm text-[hsl(222,47%,10%)] placeholder:text-[hsl(215,20%,62%)] focus:outline-none md:min-h-[40px] md:py-1"
             data-rag-chat-target="input"
-            data-action="keydown->rag-chat#handleKeyPress"
+            data-action="keydown->rag-chat#handleKeyPress input->rag-chat#voiceDraftChanged"
             placeholder="Escribe tu pregunta aquí..."
             rows="1"></textarea>
           <button type="submit"
@@ -180,6 +180,22 @@
             </svg>
           </button>
         </div>
+
+        <% if FieldCaseHistoryFlag.enabled? %>
+          <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <button type="button" data-action="rag-chat#toggleVoice" data-rag-chat-target="voiceButton" disabled
+                    data-transcribe-url="<%= transcribe_field_cases_path %>"
+                    class="min-h-[48px] min-w-[96px] rounded-xl bg-slate-800 px-3 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50">
+              Dictar
+            </button>
+            <button type="button" data-action="rag-chat#readVoice" data-rag-chat-target="voiceRead" hidden
+                    class="min-h-[48px] rounded-xl px-3 text-sm font-medium text-blue-700 disabled:opacity-50">
+              Leer borrador
+            </button>
+            <span data-rag-chat-target="voiceStatus" role="status" class="min-w-0 text-xs text-slate-700"></span>
+            <div data-rag-chat-target="voiceHighlights" aria-hidden="true" hidden class="w-full flex-wrap gap-1 text-xs"></div>
+          </div>
+        <% end %>
 
         <p class="mt-2 text-center text-[10px] text-[hsl(215,20%,58%)] hidden md:block">
           Imágenes máx. 3.75 MB (JPEG/PNG) · Documentos máx. 50 MB

@@ -36,12 +36,12 @@ class RagController < ApplicationController
         FieldCases::OpenText.call(
           account: current_account, user: current_user,
           creation_key: params[:creation_key], client_submission_id: params[:client_submission_id],
-          message: question, document_ids: opening_pins
+          message: question, document_ids: opening_pins, voice_raw: params[:voice_raw]
         )
       else
         FieldCases::AdmitTurn.call(
           account: current_account, user: current_user, field_case_id: params[:field_case_id],
-          client_submission_id: params[:client_submission_id], message: question
+          client_submission_id: params[:client_submission_id], message: question, voice_raw: params[:voice_raw]
         )
       end
       return render_case_admission(admission) unless admission.created?
@@ -308,7 +308,7 @@ class RagController < ApplicationController
     result = FieldCases::PhotoTurn.submit(
       account: current_account, user: current_user, field_case_id: params[:field_case_id],
       creation_key: params[:creation_key], submission_id: params[:client_submission_id],
-      message: question, image: images.first, locale: I18n.locale.to_s, document_ids:
+      message: question, image: images.first, locale: I18n.locale.to_s, document_ids:, voice_raw: params[:voice_raw]
     )
     render_case_admission(result)
   end

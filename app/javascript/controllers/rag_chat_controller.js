@@ -2,12 +2,13 @@
 
 import { Controller } from "@hotwired/stimulus"
 import { createConsumer } from "@rails/actioncable"
+import { FieldDictation } from "rag/field_dictation"
 import { renderSources } from "rag/sources_renderer"
 import { formatAnswerForWeb, renderVerificationNotice } from "rag/answer_presenter"
 import { hasSelectableEvidenceCards, renderEvidenceResolution } from "rag/evidence_cards_renderer"
 
 export default class extends Controller {
-  static targets = ["input", "sendButton", "messages", "chatContainer", "fileInput", "filePreview", "imageThumb", "docIcon", "fileName", "inputStack", "archivosTabBtn", "chatTabBtn", "archivosPanel", "chatPanel", "sourcesBadge", "caseHistoryMenu", "caseList", "caseMore", "caseTitle", "caseNotice"]
+  static targets = ["input", "sendButton", "messages", "chatContainer", "fileInput", "filePreview", "imageThumb", "docIcon", "fileName", "inputStack", "archivosTabBtn", "chatTabBtn", "archivosPanel", "chatPanel", "sourcesBadge", "caseHistoryMenu", "caseList", "caseMore", "caseTitle", "caseNotice", "voiceButton", "voiceRead", "voiceStatus", "voiceHighlights"]
   // locale: chat chrome's own language state (notices/invites/nudges/errors).
   // Deliberately NOT derived from document.documentElement.lang — that reflects
   // the Devise auth-time locale switcher (session[:locale]), which must never
@@ -79,6 +80,16 @@ export default class extends Controller {
     this.setupMobileTabs()
     this.setupKeyboardLift()
     if (this.caseHistoryValue) {
+      if (this.hasVoiceButtonTarget) {
+        this.fieldDictation = new FieldDictation({
+          input: this.inputTarget,
+          button: this.voiceButtonTarget,
+          readButton: this.voiceReadTarget,
+          status: this.voiceStatusTarget,
+          highlights: this.voiceHighlightsTarget,
+          url: this.voiceButtonTarget.dataset.transcribeUrl
+        })
+      }
       this.caseSends = new Set()
       this.caseView = 0
       this.openingSend = false
@@ -102,6 +113,7 @@ export default class extends Controller {
   }
 
   disconnect() {
+    this.fieldDictation?.reset()
     clearTimeout(this.casePoll)
     this.caseFocusObserver?.disconnect()
     this.caseView++
@@ -419,6 +431,18 @@ export default class extends Controller {
     this.filePreviewTarget.style.display = "none"
   }
 
+  toggleVoice() {
+    this.fieldDictation?.toggle(this.caseId)
+  }
+
+  readVoice() {
+    this.fieldDictation?.read()
+  }
+
+  voiceDraftChanged() {
+    this.fieldDictation?.inputChanged()
+  }
+
   async sendMessage(event) {
     event.preventDefault()
 
@@ -432,6 +456,7 @@ export default class extends Controller {
     }
     if (!await this.awaitDocumentFocus()) return
 
+    this.fieldDictation?.reset()
     this.legacySending = true
     this.switchToChatTab()
     this.disableForm()
@@ -530,7 +555,9 @@ export default class extends Controller {
 
     clearTimeout(this.casePoll)
     this.caseView = (this.caseView || 0) + 1
+    this.fieldDictation?.reset()
     this.caseId = null
+    this.caseMode = null
     this.casePending = null
     this.caseCreationKey = null
     this.unsentCaseTurn = null
@@ -596,6 +623,7 @@ export default class extends Controller {
     clearTimeout(this.casePoll)
     const view = ++this.caseView
     const switched = this.caseId !== id
+    if (switched) this.fieldDictation?.cancelCapture()
     this.caseLoading = true
     this.disableForm()
     try {
@@ -610,6 +638,7 @@ export default class extends Controller {
       if (view !== this.caseView) return
 
       this.caseId = id
+      this.caseMode = kase.mode
       this.caseNoticeTarget.textContent = ""
       this.caseTitleTarget.textContent = kase.title || `Caso ${id}`
       const url = new URL(location.href)
@@ -617,6 +646,7 @@ export default class extends Controller {
       history.replaceState(history.state, "", url)
       if (switched) {
         this.inputTarget.value = ""
+        this.fieldDictation?.reset()
         this.pendingFieldPhotoId = null
         this.removeFile()
         this.switchToChatTab()
@@ -707,8 +737,10 @@ export default class extends Controller {
     }
     const id = this.caseId
     const view = this.caseView
+    const voiceRaw = this.fieldDictation?.raw || null
     if (!opening && (!await this.awaitDocumentFocus() || view !== this.caseView || this.caseSends.has(id))) return
 
+    this.fieldDictation?.reset()
     this.switchToChatTab()
     let openingLoadingId = null
     if (opening) {
@@ -723,9 +755,9 @@ export default class extends Controller {
       this.addLoadingMessage()
     }
     const previous = this.unsentCaseTurn
-    const submissionId = previous && previous.id === id && previous.question === question && previous.file === file
+    const submissionId = previous && previous.id === id && previous.question === question && previous.file === file && previous.voiceRaw === voiceRaw
       ? previous.submissionId : crypto.randomUUID()
-    this.unsentCaseTurn = { id, question, file, submissionId }
+    this.unsentCaseTurn = { id, question, file, voiceRaw, submissionId }
     const submission = opening
       ? {
           question,
@@ -734,6 +766,7 @@ export default class extends Controller {
           kb_document_ids: [ ...(this.caseFocusIds || []) ]
         }
       : { question, field_case_id: id, client_submission_id: submissionId }
+    if (voiceRaw) submission.voice_raw = voiceRaw
     if (file) submission.image = { data: file.data, media_type: file.media_type, filename: file.filename }
     let error
     let openedId = null
@@ -761,6 +794,10 @@ export default class extends Controller {
       if (openingLoadingId) this.removeMessage(openingLoadingId)
       if (error && (opening ? this.caseView === view && !this.caseId : this.caseId === id)) {
         this.inputTarget.value = question
+        if (this.fieldDictation) {
+          this.fieldDictation.raw = voiceRaw
+          this.fieldDictation.updateDraft()
+        }
         this.caseNoticeTarget.textContent = error
         this.enableForm()
       }
@@ -806,11 +843,13 @@ export default class extends Controller {
   disableForm() {
     this.inputTarget.disabled = true
     this.sendButtonTarget?.setAttribute("disabled", true)
+    this.fieldDictation?.setDisabled(true)
   }
 
   enableForm() {
     this.inputTarget.disabled = false
     this.sendButtonTarget?.removeAttribute("disabled")
+    this.fieldDictation?.setDisabled(this.caseMode === "read_only")
     if (window.innerWidth >= 768) {
       this.inputTarget.focus()
     }
@@ -1618,6 +1657,7 @@ export default class extends Controller {
     const query = event.currentTarget.dataset.query
     if (!query) return
 
+    this.fieldDictation?.reset()
     this.inputTarget.value = query
     this.sendMessage({ preventDefault() {} })
   }

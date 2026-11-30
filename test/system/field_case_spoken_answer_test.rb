@@ -12,6 +12,36 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
 
   teardown { Warden.test_reset! }
 
+  test "the listen button stays on screen when this browser cannot speak" do
+    with_shared_session(false) do
+      kase = open_case
+      admission = admit(kase, message: "La hoja se detiene")
+      published = "La hoja se detuvo antes de completar el cierre. " * 80
+      assert close_turn(kase, admission.turn, response: {
+        "published_text" => published,
+        "spoken" => SPOKEN
+      }).ok?
+      login_as kase.user, scope: :user
+      page.current_window.resize_to(430, 800)
+      watch_speech(available: false)
+
+      visit root_path(caso: kase.id)
+
+      button = find_button("Escuchar")
+      assert page.evaluate_script(<<~JS, button)
+        (function (button) {
+          var box = button.getBoundingClientRect()
+          var chat = document.querySelector("[data-rag-chat-target='chatContainer']").getBoundingClientRect()
+          return box.height >= 48 && box.bottom > chat.top + 8 && box.top < chat.bottom - 8
+        })(arguments[0])
+      JS
+      assert_nil page.evaluate_script("window.speechSynthesis")
+      button.click
+      assert_text "Audio no disponible en este dispositivo."
+      assert_empty page.evaluate_script("window.spokenCalls")
+    end
+  end
+
   test "a field answer can be heard on tap before and after reloading" do
     with_shared_session(false) do
       isolate_env("SHOW_RAG_SOURCES", "true") do
@@ -65,15 +95,20 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
     assert_equal [ { "text" => SPOKEN, "lang" => "es-CL", "activated" => true } ], page.evaluate_script("window.spokenCalls")
   end
 
-  def watch_speech
+  def watch_speech(available: true)
     page.driver.browser.execute_cdp("Page.addScriptToEvaluateOnNewDocument", source: <<~JS)
       window.spokenCalls = []
-      window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text } }
-      Object.defineProperty(window, "speechSynthesis", { value: {
-        getVoices: () => [{ lang: "en-US", localService: true }, { lang: "es-ES", localService: false }, { lang: "es-CL", localService: true }],
-        cancel: () => {},
-        speak: ({ text, lang, voice }) => window.spokenCalls.push({ text, lang: voice.lang === lang ? lang : null, activated: navigator.userActivation.isActive })
-      } })
+      if (!#{available}) {
+        Object.defineProperty(window, "speechSynthesis", { configurable: true, value: undefined })
+        Object.defineProperty(window, "SpeechSynthesisUtterance", { configurable: true, value: undefined })
+      } else {
+        window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text } }
+        Object.defineProperty(window, "speechSynthesis", { value: {
+          getVoices: () => [{ lang: "en-US", localService: true }, { lang: "es-ES", localService: false }, { lang: "es-CL", localService: true }],
+          cancel: () => {},
+          speak: ({ text, lang, voice }) => window.spokenCalls.push({ text, lang: voice.lang === lang ? lang : null, activated: navigator.userActivation.isActive })
+        } })
+      }
     JS
   end
 

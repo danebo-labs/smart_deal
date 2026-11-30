@@ -625,7 +625,7 @@ export default class extends Controller {
       this.messagesTarget.replaceChildren()
       this.casePending = null
       for (const turn of turns) this.renderCaseTurn(turn)
-      this.scroll()
+      this.revealLatestAnswer()
       if (this.casePending) this.watchCaseTurn(id, this.casePending, view)
     } catch {
       if (view === this.caseView) this.caseNoticeTarget.textContent = "No se pudo abrir el caso. Intenta de nuevo."
@@ -1155,6 +1155,17 @@ export default class extends Controller {
       this.chatContainerTarget.scrollHeight
   }
 
+  // A long answer used to land scrolled to its last line, above the listen
+  // button. Opening a case shows that button. A pending or failed tail stays
+  // at the bottom, where the spinner or the error is.
+  revealLatestAnswer() {
+    const last = this.messagesTarget.lastElementChild
+    if (!last) return
+    const button = last.querySelector("[data-listen]") || last.previousElementSibling?.querySelector("[data-listen]")
+    if (button && !last.dataset.temporary) this.scrollToMessageTop(button)
+    else this.scroll()
+  }
+
   scrollToMessageTop(element) {
     const container = this.chatContainerTarget
     const containerRect = container.getBoundingClientRect()
@@ -1301,8 +1312,11 @@ export default class extends Controller {
     const noticeHtml = renderVerificationNotice(lang)
 
     const answerRow = this.addMessageHtml(answerHtml + suggestionHtml + focusHtml + resolutionHtml + sourcesHtml + noticeHtml, "assistant")
-    if (data.spoken && window.speechSynthesis && window.SpeechSynthesisUtterance) {
-      this.addListenButton(answerRow.querySelector(".chat-message"), data.spoken, lang)
+    const bubble = answerRow.querySelector(".chat-message")
+    // The tap reports a browser that cannot speak. Hiding the control until
+    // speechSynthesis exists made it disappear on the phones in the field.
+    if (bubble && typeof data.spoken === "string" && data.spoken.trim()) {
+      this.addListenButton(bubble, data.spoken, lang)
     }
     const cardsOwnSelection = this.evidenceCardsValue && hasSelectableEvidenceCards(data.resolution)
     if (!cardsOwnSelection && Array.isArray(data.quick_replies) && data.quick_replies.length) {
@@ -1312,12 +1326,21 @@ export default class extends Controller {
   }
 
   addListenButton(bubble, text, lang) {
-    const english = lang.startsWith("en")
+    const english = String(lang || "").startsWith("en")
+    const unavailable = english ? "Audio is unavailable on this device." : "Audio no disponible en este dispositivo."
     const button = document.createElement("button")
     button.type = "button"
+    button.dataset.listen = "true"
     button.className = "mb-3 rounded-lg bg-slate-800 px-5 font-semibold text-white hover:bg-slate-700"
     button.style.minHeight = "48px"
     button.style.minWidth = "144px"
+    button.style.display = "inline-flex"
+    button.style.alignItems = "center"
+    button.style.justifyContent = "center"
+    button.style.backgroundColor = "#1e293b"
+    button.style.color = "#ffffff"
+    button.style.fontSize = "16px"
+    button.style.fontWeight = "600"
     button.textContent = english ? "Listen" : "Escuchar"
 
     const status = document.createElement("span")
@@ -1326,20 +1349,29 @@ export default class extends Controller {
 
     button.addEventListener("click", () => {
       const synthesis = window.speechSynthesis
-      const utterance = new window.SpeechSynthesisUtterance(text)
-      const language = english ? "en" : "es"
-      const voices = synthesis.getVoices().filter((voice) => voice.lang.split(/[-_]/)[0].toLowerCase() === language)
-      const voice = voices.find((candidate) => candidate.localService) || voices[0]
-      if (voice) utterance.voice = voice
-      utterance.lang = voice?.lang || language
-      utterance.onerror = ({ error }) => {
-        if (error === "canceled" || error === "interrupted") return
-        status.textContent = english ? "Audio is unavailable on this device." : "Audio no disponible en este dispositivo."
+      const Utterance = window.SpeechSynthesisUtterance
+      if (!synthesis || typeof synthesis.speak !== "function" || typeof Utterance !== "function") {
+        status.textContent = unavailable
+        return
       }
-      status.textContent = ""
-      synthesis.cancel()
-      // Android requires the first speak() in this user gesture, even when voices are still loading.
-      synthesis.speak(utterance)
+      try {
+        const utterance = new Utterance(text)
+        const language = english ? "en" : "es"
+        const voices = synthesis.getVoices().filter((voice) => voice.lang.split(/[-_]/)[0].toLowerCase() === language)
+        const voice = voices.find((candidate) => candidate.localService) || voices[0]
+        if (voice) utterance.voice = voice
+        utterance.lang = voice?.lang || language
+        utterance.onerror = ({ error }) => {
+          if (error === "canceled" || error === "interrupted") return
+          status.textContent = unavailable
+        }
+        status.textContent = ""
+        synthesis.cancel()
+        // Android requires the first speak() in this user gesture, even when voices are still loading.
+        synthesis.speak(utterance)
+      } catch {
+        status.textContent = unavailable
+      }
     })
     bubble.prepend(button, status)
   }

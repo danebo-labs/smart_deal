@@ -2,7 +2,7 @@
 
 Origen: 19 de noviembre de 2026. Plan vigente revisado el 24 de noviembre de 2026.
 
-Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; la proyección fotográfica se conservó en la aceptación del 30-nov. **Pasos 0 a 6 aceptados offline. Paso 7 aceptado en vivo el 30-nov-2026.** Sonnet `claude-sonnet-5-5` devolvió `ok=true` para Otis 29 (`20261130T124735Z`, 6/6) y Thyssen B (`20261130T125214Z`, 5/5), sobre la base `b6f612d9` y la misma huella de código, en el commit de cierre de este paso. Hipótesis y verificación en ambos, cero violaciones deterministas, 11/11 seguimientos válidos y 1/11 reparaciones. La evidencia está en el cierre del Paso 7 y en la sección 8. El Paso 8 no está iniciado. La latencia no es criterio de aceptación. O3 no se activa.
+Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; la proyección fotográfica se conservó en la aceptación del 30-nov. **Pasos 0 a 6 aceptados offline. Paso 7 aceptado en vivo el 30-nov-2026.** Sonnet `claude-sonnet-5-5` devolvió `ok=true` para Otis 29 (`20261130T124735Z`, 6/6) y Thyssen B (`20261130T125214Z`, 5/5), sobre la base `b6f612d9` y la misma huella de código, en el commit `5b01f082eedf7f7657036b31c6c49e3cfe60380c`. Hipótesis y verificación en ambos, cero violaciones deterministas, 11/11 seguimientos válidos y 1/11 reparaciones. La evidencia está en el cierre del Paso 7 y en la sección 8. El Paso 8 no está iniciado. La latencia no es criterio de aceptación. O3 no se activa.
 
 Cómo leer este documento:
 
@@ -468,7 +468,7 @@ Una corrida por guion, sin reintento: Otis 29 y Thyssen B.
 
 O3 solo se evalúa con el criterio de la sección 3.10. Una pregunta publicada distinta de la guardada es I1, no O3.
 
-**Aceptado el 30-nov-2026.** Una corrida de Otis 29 y luego una de Thyssen B, sin reintento, misma base `b6f612d97d5d5de05289b3ccd8d3c052789f2d15`. Huella de código, scripts y pruebas `1c64f94bc3a6e0f929bd221ff702bfeeb6f9fc6a029add5fd8609baa961b5c1e`. Huella de `candidate.json` `19dc9f56b39cf6c1d04b5c82f6b9b482971af98c6e005c7fc454a9d2e181896d`. Esa huella queda en el commit de cierre de este paso. El detalle de latencia, `[F]` y la reparación queda en la sección 8, apartado «Paso 7 · Aceptación en vivo del 30-nov-2026».
+**Aceptado el 30-nov-2026.** Una corrida de Otis 29 y luego una de Thyssen B, sin reintento, misma base `b6f612d97d5d5de05289b3ccd8d3c052789f2d15`. Huella de código, scripts y pruebas `1c64f94bc3a6e0f929bd221ff702bfeeb6f9fc6a029add5fd8609baa961b5c1e`. Huella de `candidate.json` `19dc9f56b39cf6c1d04b5c82f6b9b482971af98c6e005c7fc454a9d2e181896d`. Esa huella queda en el commit `5b01f082eedf7f7657036b31c6c49e3cfe60380c`. El detalle de latencia, `[F]` y la reparación queda en la sección 8, apartado «Paso 7 · Aceptación en vivo del 30-nov-2026».
 
 | Criterio | Resultado | Dónde se verifica |
 | --- | --- | --- |

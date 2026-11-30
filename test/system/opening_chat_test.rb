@@ -75,14 +75,14 @@ class OpeningChatTest < ApplicationSystemTestCase
     ENV["FIELD_CASE_HISTORY_ENABLED"] = "false"
     sign_in_through_the_form
     page.execute_script(<<~JS)
-      const root = document.querySelector("[data-controller='rag-chat']")
+      const host = document.querySelector("[data-rag-chat-target='caseNotice']").parentElement
       const button = document.createElement("button")
       button.type = "button"
       button.dataset.docId = "4242"
       button.dataset.selected = "false"
       button.dataset.action = "click->rag-chat#toggleDocSelection"
       button.textContent = "Manual Thyssen"
-      root.appendChild(button)
+      host.appendChild(button)
     JS
 
     click_button "Manual Thyssen"

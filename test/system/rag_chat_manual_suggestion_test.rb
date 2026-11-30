@@ -70,6 +70,12 @@ class RagChatManualSuggestionTest < ApplicationSystemTestCase
 
     assert_equal 0, evaluate_script("window.pinFetches")
     assert_equal "none", find(".manual-suggestion", visible: :all)["data-selected"]
+    execute_script(<<~JS)
+      const element = document.querySelector('[data-controller~="rag-chat"]')
+      const controller = window.Stimulus.getControllerForElementAndIdentifier(element, "rag-chat")
+      controller.caseId = "42"
+      controller.caseLoading = false
+    JS
 
     execute_script("document.querySelectorAll('.manual-focus-action')[0].click()")
 

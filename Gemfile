@@ -4,17 +4,19 @@ ruby '~> 3.4.0'
 source 'https://rubygems.org'
 
 # Bundle edge Rails instead: gem "rails", github: "rails/rails", branch: "main"
-# Bundler-audit: CVE-2026-66066 (Active Storage variant processing) — need >= 8.1.3.1
-gem 'rails', '~> 8.1.1', '>= 8.1.3.1'
+# Bundler-audit: Rails 8.1.4.1 closes the 2026-11 Action Pack, Action View,
+# Active Storage, Active Support, and Action Mailbox advisories.
+gem 'rails', '~> 8.1.1', '>= 8.1.4.1'
 # The modern asset pipeline for Rails [https://github.com/rails/propshaft]
 gem 'propshaft'
 # Use sqlite3 as the database for Active Record
-# Bundler-audit: GHSA-mwm8-39rw-8826 (UAF in aggregate arguments) — need >= 2.9.6
-gem 'sqlite3', '>= 2.9.6'
+# Bundler-audit: sqlite3 query truncation — need >= 2.10.2
+gem 'sqlite3', '>= 2.10.2'
 # PostgreSQL adapter for client business databases (Text-to-SQL)
 gem 'pg', '~> 1.5.0'
 # Use the Puma web server [https://github.com/puma/puma]
-gem 'puma', '>= 7.2.1'
+# Bundler-audit: Puma 8.0.4 closes the 8.0 reactor, TLS, and parser advisories.
+gem 'puma', '~> 8.0.4'
 # Use JavaScript with ESM import maps [https://github.com/rails/importmap-rails]
 gem 'importmap-rails'
 # Hotwire's SPA-like page accelerator [https://turbo.hotwired.dev]
@@ -30,11 +32,11 @@ gem 'devise', '>= 5.0.4'
 # Patched Trix (Rails actiontext; GHSA-53p3-c7vp-4mcc / prior GHSA-qmpg-8xg6-ph5q)
 gem 'action_text-trix', '>= 2.1.18'
 
-# Bundler-audit: GHSA-h27x-rffw-24p4 (addressable < 2.9.0 ReDoS in templates)
-gem 'addressable', '>= 2.9.0'
+# Bundler-audit: addressable template ReDoS and path normalization — need >= 2.9.1
+gem 'addressable', '>= 2.9.1'
 
-# Bundler-audit: nokogiri advisories (NodeSet OOB, UAF, etc.) — need >= 1.19.4
-gem 'nokogiri', '>= 1.19.4'
+# Bundler-audit: nokogiri UAF and HTML5 serialization — need >= 1.19.5
+gem 'nokogiri', '>= 1.19.5'
 
 # Bundler-audit: CVE-2026-54297 (faraday NestedParamsEncoder DoS) — need >= 2.14.3
 gem 'faraday', '>= 2.14.3'
@@ -54,11 +56,19 @@ gem 'json', '>= 2.21.2', '< 3'
 # Bundler-audit: CVE-2026-63435 (mail RFC 2047 address spoofing) — need >= 2.9.1
 gem 'mail', '>= 2.9.1'
 
-# Bundler-audit: CVE-2026-54522 (msgpack UAF in Buffer#clear) — need >= 1.8.2
-gem 'msgpack', '>= 1.8.2'
+# Bundler-audit: msgpack decoder allocation — need >= 1.8.7
+gem 'msgpack', '>= 1.8.7'
 
-# Bundler-audit: CVE-2026-54463/54464/54465 + GHSA-2x63 (websocket-driver DoS) — need >= 0.8.2
-gem 'websocket-driver', '>= 0.8.2'
+# Bundler-audit: GHSA-pf93-24xc-xgxc (websocket-driver message corruption) — need >= 0.9.0
+gem 'websocket-driver', '>= 0.9.0'
+# Bundler-audit: loofah HTML/CSS sanitizer bypasses — need >= 2.25.3
+gem 'loofah', '>= 2.25.3'
+# Bundler-audit: rack host, multipart, and static path advisories — need >= 3.2.8
+gem 'rack', '>= 3.2.8'
+# Bundler-audit: rails-html-sanitizer ReDoS and shared scrubber state — need >= 1.7.2
+gem 'rails-html-sanitizer', '>= 1.7.2'
+# Bundler-audit: net-ssh host verification and pre-auth DoS — need >= 7.3.10
+gem 'net-ssh', '~> 7.3.10'
 
 # Windows does not include zoneinfo files, so bundle the tzinfo-data gem
 gem 'tzinfo-data', platforms: %i[windows jruby]

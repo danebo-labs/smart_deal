@@ -7,7 +7,9 @@ class Rag::ManualCandidateRankerTest < ActiveSupport::TestCase
   Ranker = Rag::ManualCandidateRanker
   SCORE_PATH = Rails.root.join("tmp/field_companion/f0_discovery.json")
   ELIGIBLE_PATH = Rails.root.join("tmp/field_companion/f0_discovery_eligible.json")
-  SCORE_SHA = "0119f27bd05a86efe5371008bd1886f9791bf5d427eea1364682adad9b9e5ee0"
+  # The third Otis brand tie is the confirmed OTIS 2000 help manual.
+  # The frozen list still had the escalator manual from before that identity.
+  SCORE_SHA = "e873fd5f6906e84171c5b8eb8309883de92f064ccc1a9a03ee82086474c879fb"
   ELIGIBLE_SHA = "47efb001265ee5985fd33cee156054acd81b9fad8736e111ac4291914cbeff36"
 
   test "pre-scope ranking matches the frozen F0 score artifact" do

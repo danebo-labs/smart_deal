@@ -345,10 +345,10 @@ class FieldPhotoAnalysisJob < ApplicationJob
       correlation = kase&.field_turns&.where(id: args[:field_turn_id])&.pick(:correlation_id)
       return yield unless correlation
     end
-    unless correlation.to_s.match?(/\A(?:photo|query):[a-f0-9-]+\z/)
-      raise Rag::LocalPassLedger::Stop, "invalid_photo_correlation"
-    end
-    key = "worker-#{correlation.tr(':', '-')}"
+    safe_correlation = correlation.to_s[/\A(?:photo|query):[a-f0-9-]+\z/]
+    raise Rag::LocalPassLedger::Stop, "invalid_photo_correlation" unless safe_correlation
+
+    key = "worker-#{safe_correlation.tr(':', '-')}"
     key += "-retry-#{executions}" if executions > 1
     @photo_capture_dir = Rails.root.join(Rag::WebRequestCapture::ROOT, Rag::WebRequestCapture.run_id, key)
     FileUtils.mkdir_p(@photo_capture_dir, mode: 0o700)

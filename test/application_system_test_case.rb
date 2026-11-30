@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'test_helper'
+require_relative 'support/chrome_storage_reset'
 
 # IPv4 only. Binding "localhost" makes Puma listen on [::1] too; Chrome (and
 # Cursor's Simple Browser) then send Host: [::1], which Rails blocks.

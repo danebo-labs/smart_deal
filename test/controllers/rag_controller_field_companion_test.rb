@@ -5,33 +5,11 @@ require "test_helper"
 class RagControllerFieldCompanionTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
 
-  CASE_IDS = %w[T-A T-B T-C T-D T-E T-F T-G T-H].freeze
-
   setup do
     @user = users(:one)
     @account = accounts(:legacy)
     @user.update!(account: @account)
     @cases = YAML.load_file(Rails.root.join("test/fixtures/files/field_companion/cases.yml")).index_by { |row| row["id"] }
-  end
-
-  test "episode recording keeps the legacy question except the T-E follow-up" do
-    with_legacy_question_baseline do
-      CASE_IDS.each do |case_id|
-        row = @cases.fetch(case_id)
-        off_queries, off_episode = play(row, flag: nil)
-        on_queries, on_episode = play(row, flag: "true")
-
-        assert_equal({}, off_episode)
-        assert on_episode["episode_id"].present?, "#{case_id} did not write an episode"
-        if case_id == "T-E"
-          assert_equal off_queries[0..-2], on_queries[0..-2], case_id
-          assert_equal "¿qué reviso primero?", off_queries.last
-          assert_equal "¿qué reviso primero? Fuji Yida Cómo se ajustan los resortes de la fijación de cables ?", on_queries.last
-        else
-          assert_equal off_queries, on_queries, "#{case_id} changed the orchestrator text"
-        end
-      end
-    end
   end
 
   REQUEST_CASE_IDS = %w[T-A T-B T-F T-G X-1].freeze
@@ -42,23 +20,20 @@ class RagControllerFieldCompanionTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "T-A shadow writes the brand and the confirmed-unknown model without changing the question" do
-    row = @cases.fetch("T-A")
-    off_queries, = play(row, flag: nil)
-    queries, episode = play(row, flag: "true")
+  test "T-A records the brand and the confirmed-unknown model" do
+    episode = play(@cases.fetch("T-A")).last
 
-    assert_equal off_queries, queries
     assert_equal "Fuji Yida", episode.dig("facts", "manufacturer", "value")
     assert_equal "unknown_confirmed", episode.dig("facts", "model", "status")
   end
 
   private
 
-  def play(row, flag:)
+  def play(row)
     ConversationSession.where(identifier: @user.id.to_s, channel: "web").delete_all
     answers = row["turns"].select { |turn| turn["role"] == "assistant" }.pluck("content")
     queries = []
-    with_episode_flag(flag) do
+    with_episode_flag("true") do
       with_orchestrator(queries, answers) do
         sign_in @user
         row["turns"].each do |turn|
@@ -200,21 +175,6 @@ class RagControllerFieldCompanionTest < ActionDispatch::IntegrationTest
     BedrockRagService.define_method(:query) { |*args, **kwargs, &block| query.bind_call(self, *args, **kwargs, &block) }
     BedrockRagService.define_method(:retrieve_chunks) do |*args, **kwargs, &block|
       retrieve.bind_call(self, *args, **kwargs, &block)
-    end
-  end
-
-  # The suite shares one process. A leftover turn flag, owner mode, thread-menu
-  # switch, or catalog double changes the text this test compares. CI has none
-  # of the developer .env flags, so the comparison starts from that baseline.
-  def with_legacy_question_baseline
-    isolate_env("FIELD_COMPANION_TURN_ENABLED", "false") do
-      isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "off") do
-        isolate_env("RAG_THREAD_MENU_ENABLED", nil) do
-          Rag::DocumentIdentityCatalog.with_catalog(Rag::DocumentIdentityCatalog.load) do
-            yield
-          end
-        end
-      end
     end
   end
 

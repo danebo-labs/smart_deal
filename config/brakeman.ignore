@@ -1,27 +1,6 @@
 {
   "ignored_warnings": [
     {
-      "warning_type": "Command Injection",
-      "warning_code": 14,
-      "fingerprint": "2da5f8e110cc1479d1ee3bf2603efdece05efbf242b5b3718ebc644fff9fa792",
-      "check_name": "Execute",
-      "message": "Possible command injection",
-      "file": "app/services/office_to_pdf_converter.rb",
-      "line": 51,
-      "link": "https://brakemanscanner.org/docs/warning_types/command_injection/",
-      "code": "Open3.capture3(\"soffice\", \"--headless\", \"--convert-to\", \"pdf\", \"--outdir\", tmpdir, \"-env:UserInstallation=file://#{tmpdir}/profile\", File.join(tmpdir, \"input.#{extension.to_s.downcase.delete_prefix(\".\")}\"), :stdin_data => \"\")",
-      "render_path": null,
-      "location": {
-        "type": "method",
-        "class": "OfficeToPdfConverter",
-        "method": "convert"
-      },
-      "user_input": "extension.to_s.downcase.delete_prefix(\".\")",
-      "confidence": "Medium",
-      "cwe_id": [77],
-      "note": "Safe: Open3.capture3 with separate args does not invoke a shell, and @extension is validated against ALLOWED_EXTENSIONS allowlist (alphanumeric office/document formats) in #initialize before reaching this call."
-    },
-    {
       "warning_type": "Redirect",
       "warning_code": 18,
       "fingerprint": "2057076e8c5a2c3113a6e0c3dc0b20b0fd8438c5b03b1e3711f322c910052376",
@@ -41,7 +20,28 @@
       "confidence": "Weak",
       "cwe_id": [601],
       "note": "Intentional external redirect to a short-lived S3 presigned URL. Destination is not taken from params: FieldPhotoUrlService signs the account-scoped object key, and FieldPhotosController#show only redirects when service.trusted_redirect_url?(url) confirms HTTPS + this bucket's S3 host (virtual-hosted or path-style). allow_other_host is required because the browser must fetch bytes from S3; rewriting the host would invalidate SigV4."
+    },
+    {
+      "warning_type": "File Access",
+      "warning_code": 16,
+      "fingerprint": "7cd41cfd9cad005fcb1b7c6e0eae5b20030fe27b2ab4a7607ce16dfcc8df4974",
+      "check_name": "FileAccess",
+      "message": "Model attribute used in file name",
+      "file": "app/jobs/field_photo_analysis_job.rb",
+      "line": 354,
+      "link": "https://brakemanscanner.org/docs/warning_types/file_access/",
+      "code": "FileUtils.mkdir_p(Rails.root.join(Rag::WebRequestCapture::ROOT, Rag::WebRequestCapture.run_id, (\"worker-#{(arguments.first.to_h.symbolize_keys[:correlation_id] or FieldCase.find_by(:id => arguments.first.to_h.symbolize_keys[:field_case_id], :account_id => arguments.first.to_h.symbolize_keys[:account_id], :user_id => arguments.first.to_h.symbolize_keys[:user_id]).field_turns.where(:id => arguments.first.to_h.symbolize_keys[:field_turn_id]).pick(:correlation_id)).to_s[/\\A(?:photo|query):[a-f0-9-]+\\z/].tr(\":\", \"-\")}\" + \"-retry-#{executions}\")), :mode => 448)",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "FieldPhotoAnalysisJob",
+        "method": "capture_guarded_photo"
+      },
+      "user_input": "FieldCase.find_by(:id => arguments.first.to_h.symbolize_keys[:field_case_id], :account_id => arguments.first.to_h.symbolize_keys[:account_id], :user_id => arguments.first.to_h.symbolize_keys[:user_id]).field_turns",
+      "confidence": "Weak",
+      "cwe_id": [22],
+      "note": "The directory component is only the correlation after it matches \\A(?:photo|query):[a-f0-9-]+\\z. Anything else raises before mkdir. That pattern has no slash, dot-dot, or other path separator."
     }
   ],
-  "brakeman_version": "8.0.5"
+  "brakeman_version": "8.1.1"
 }

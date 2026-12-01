@@ -619,7 +619,7 @@ export default class extends Controller {
     return this.openCase(event.currentTarget.dataset.caseId)
   }
 
-  async openCase(id) {
+  async openCase(id, { speakTurnId } = {}) {
     clearTimeout(this.casePoll)
     const view = ++this.caseView
     const switched = this.caseId !== id
@@ -654,7 +654,7 @@ export default class extends Controller {
       this.applyServerFocus(page.case.document_focus.map((pin) => pin.kb_document_id))
       this.messagesTarget.replaceChildren()
       this.casePending = null
-      for (const turn of turns) this.renderCaseTurn(turn)
+      for (const turn of turns) this.renderCaseTurn(turn, turn.id === speakTurnId)
       this.revealLatestAnswer()
       if (this.casePending) this.watchCaseTurn(id, this.casePending, view)
     } catch {
@@ -667,7 +667,7 @@ export default class extends Controller {
     }
   }
 
-  renderCaseTurn(turn) {
+  renderCaseTurn(turn, autoSpeak) {
     const saved = turn.response || {}
     if (turn.kind === "photo" && turn.field_photo_id) {
       this.addImageMessage(`/field_photos/${encodeURIComponent(turn.field_photo_id)}`, turn.message)
@@ -679,7 +679,7 @@ export default class extends Controller {
       this.renderAssistantAnswer({
         ...saved.render, answer: saved.published_text, spoken: saved.spoken,
         citations: saved.citations, provenance_segments: saved.provenance
-      })
+      }, autoSpeak)
     } else if (turn.status === "pending" && Date.parse(turn.lease_expires_at) > Date.now()) {
       this.casePending = turn
       this.addLoadingMessage()
@@ -702,7 +702,7 @@ export default class extends Controller {
     button.disabled = true
     try {
       await this.caseRequest(`/field_cases/${id}/turns/${turnId}/retry_photo`, {})
-      if (view === this.caseView) await this.openCase(id)
+      if (view === this.caseView) await this.openCase(id, { speakTurnId: turnId })
     } catch {
       if (view === this.caseView) this.caseNoticeTarget.textContent = "No se pudo reintentar el análisis."
     } finally {
@@ -714,11 +714,11 @@ export default class extends Controller {
     this.casePoll = setTimeout(async () => {
       if (view !== this.caseView) return
 
-      if (Date.parse(turn.lease_expires_at) <= Date.now()) return this.openCase(id)
+      if (Date.parse(turn.lease_expires_at) <= Date.now()) return this.openCase(id, { speakTurnId: turn.id })
       try {
         const data = await this.caseRequest(`/field_cases/${id}/turns/${turn.id}`)
         if (view !== this.caseView) return
-        if (data.turn.status !== "pending") return this.openCase(id)
+        if (data.turn.status !== "pending") return this.openCase(id, { speakTurnId: turn.id })
       } catch {
         if (view !== this.caseView) return
       }
@@ -770,8 +770,10 @@ export default class extends Controller {
     if (file) submission.image = { data: file.data, media_type: file.media_type, filename: file.filename }
     let error
     let openedId = null
+    let speakTurnId
     try {
       const data = await this.caseRequest("/rag/ask", submission)
+      if (view === this.caseView) speakTurnId = data.field_turn?.id
       if (data.field_case_id) openedId = String(data.field_case_id)
       else error = "No se pudo enviar. Puedes intentarlo de nuevo."
     } catch (failure) {
@@ -783,7 +785,7 @@ export default class extends Controller {
       else this.caseSends.delete(id)
       const here = opening ? this.caseView === view && !this.caseId : this.caseId === id && !this.caseLoading
       if (here && openedId) {
-        await this.openCase(openedId)
+        await this.openCase(openedId, { speakTurnId })
         if (this.caseId === openedId) {
           this.caseCreationKey = null
           this.unsentCaseTurn = null
@@ -1321,7 +1323,7 @@ export default class extends Controller {
     return div.innerHTML
   }
 
-  renderAssistantAnswer(data) {
+  renderAssistantAnswer(data, autoSpeak = false) {
     // Prefer this specific answer's own response_locale (already applied via
     // _setLocale in sendMessage, but data may arrive from a caller — e.g. the
     // system test — that doesn't go through sendMessage) over the controller's
@@ -1355,7 +1357,7 @@ export default class extends Controller {
     // The tap reports a browser that cannot speak. Hiding the control until
     // speechSynthesis exists made it disappear on the phones in the field.
     if (bubble && typeof data.spoken === "string" && data.spoken.trim()) {
-      this.addListenButton(bubble, data.spoken, lang)
+      this.addListenButton(bubble, data.spoken, lang, autoSpeak)
     }
     const cardsOwnSelection = this.evidenceCardsValue && hasSelectableEvidenceCards(data.resolution)
     if (!cardsOwnSelection && Array.isArray(data.quick_replies) && data.quick_replies.length) {
@@ -1364,7 +1366,7 @@ export default class extends Controller {
     this.scrollToMessageTop(answerRow)
   }
 
-  addListenButton(bubble, text, lang) {
+  addListenButton(bubble, text, lang, autoSpeak) {
     const english = String(lang || "").startsWith("en")
     const unavailable = english ? "Audio is unavailable on this device." : "Audio no disponible en este dispositivo."
     const button = document.createElement("button")
@@ -1386,11 +1388,14 @@ export default class extends Controller {
     status.className = "block text-sm"
     status.setAttribute("role", "status")
 
-    button.addEventListener("click", () => {
+    const speak = (playbackStatus) => {
+      const showUnavailable = () => {
+        if (playbackStatus) playbackStatus.textContent = unavailable
+      }
       const synthesis = window.speechSynthesis
       const Utterance = window.SpeechSynthesisUtterance
       if (!synthesis || typeof synthesis.speak !== "function" || typeof Utterance !== "function") {
-        status.textContent = unavailable
+        showUnavailable()
         return
       }
       try {
@@ -1402,17 +1407,22 @@ export default class extends Controller {
         utterance.lang = voice?.lang || language
         utterance.onerror = ({ error }) => {
           if (error === "canceled" || error === "interrupted") return
-          status.textContent = unavailable
+          showUnavailable()
         }
-        status.textContent = ""
+        if (playbackStatus) playbackStatus.textContent = ""
         synthesis.cancel()
-        // Android requires the first speak() in this user gesture, even when voices are still loading.
         synthesis.speak(utterance)
       } catch {
-        status.textContent = unavailable
+        showUnavailable()
       }
+    }
+
+    button.addEventListener("click", () => {
+      // Android requires speak() within this user gesture, even when voices are still loading.
+      speak(status)
     })
     bubble.prepend(button, status)
+    if (autoSpeak) speak()
   }
 
   // The card does not choose a tie and does not pin by itself.

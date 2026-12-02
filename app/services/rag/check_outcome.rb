@@ -271,7 +271,10 @@ module Rag
           end
           row.merge("text" => text).compact
         end
-        @deferred = replies.select { |reply| reply["state"] == "deferred" }.map do |reply|
+        reported = reported_declarations
+        @deferred = replies.select { |reply|
+          reply["state"] == "deferred" && !(reply["src"] == "technician" && reported.include?(reply["cid"].to_s))
+        }.map do |reply|
           reply.merge("text" => history_question(reply) || reply["text"]).compact
         end
       end
@@ -312,6 +315,15 @@ module Rag
       }
       @closed = closed.last(MAX_CLOSED)
       @unverified = unverified_rows(replies + released, covered)
+    end
+
+    # Turns whose not-done declarations a later turn has all reported. The
+    # technician deferred the check in that turn because of the declaration.
+    def reported_declarations
+      checks = Array(@episode.checks).select { |item| item.is_a?(Hash) }
+      settled = checks.filter_map { |item| item["declared_cid"].presence if item["status"] == "done" }
+      open = checks.filter_map { |item| item["correlation_id"].to_s if item["status"] != "done" }
+      settled.to_set - open
     end
 
     def part_of(question, reply)

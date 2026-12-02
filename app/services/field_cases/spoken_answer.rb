@@ -8,12 +8,15 @@ module FieldCases
     PAGE = /\s*\(?(?<!\p{L})(?:p{1,2}\.|págs?\.?|páginas?|pages?)\s*\d+(?:\s*[-–]\s*\d+)?\)?/i
     BULLET = /\A\s*(?:[-•*]|\d+[.)])\s+/
     HEADING = /\A\s*(?:\#{1,6}\s+.*|\*\*[^.!?¿*]+\*\*:?|[^.!?¿:]+:)\s*\z/
+    MARKDOWN_HEADING = /\A\#{1,6}[ \t]+/
     FINDING_LABELS = %w[hallazgo finding].freeze
     RESULT_LABELS = %w[resultado result].freeze
     UNVERIFIED_LABELS = [ "pendiente", "pendientes", "sin verificar", "unverified" ].freeze
-    PLAIN_LABELS = (FINDING_LABELS + RESULT_LABELS + UNVERIFIED_LABELS + %w[manual foto photo]).freeze
+    PLAIN_LABELS = (FINDING_LABELS + RESULT_LABELS + UNVERIFIED_LABELS +
+      %w[manual foto photo intervención intervention recomendación recommendation comprobación check]).freeze
     LABEL = /\A\s*(?:\*\*([^*:]+)(?::\*\*|\*\*:)|(#{PLAIN_LABELS.join('|')}):)[ \t]*/i
     QUESTION = /[¿?？]/
+    MAX_RESULT_SENTENCES = 4
     INTERROGATIVE = /\A(?:(?:a|con|de|desde|en|hasta|para|por|sobre)\s+)?(?:qué|quién(?:es)?|cómo|cuál(?:es)?|cuándo|cuánt[oa]s?|(?:a)?dónde)\b/i
 
     def self.call(answer, session:, correlation_id:, locale:)
@@ -37,11 +40,13 @@ module FieldCases
 
     private
 
+    # The whole result is spoken: its first sentence often only states the
+    # maneuver, and the outcome of the test comes after it.
     def finding
       observations = statements.reject { |label, _| UNVERIFIED_LABELS.include?(label) }
       finding = observations.find { |label, _| FINDING_LABELS.include?(label) }
-      result = observations.find { |label, _| RESULT_LABELS.include?(label) }
-      return [ finding.last, result.last ] if finding && result
+      results = observations.select { |label, _| RESULT_LABELS.include?(label) }
+      return [ finding&.last, *results.first(MAX_RESULT_SENTENCES).map(&:last) ].compact if results.any?
 
       observations.first(2).map(&:last)
     end
@@ -60,15 +65,26 @@ module FieldCases
 
     def extract_statements
       notices = Rag::PendingQuestion.trailing_notice_lines(@locale)
-      @answer.lines.flat_map do |raw|
-        next [] if raw.match?(HEADING) || notices.include?(raw.squish)
+      label = nil
+      lines = @answer.lines.filter_map do |raw|
+        line = raw.sub(BULLET, "").strip
+        next if line.blank? || notices.include?(line.squish) || line.match?(Rag::PendingQuestion::PUBLICATION_LABEL)
 
-        line = raw.sub(BULLET, "")
-        next [] if line.strip.match?(Rag::PendingQuestion::PUBLICATION_LABEL)
+        if line.match?(HEADING)
+          label = line.sub(MARKDOWN_HEADING, "").delete("*").delete_suffix(":").strip.downcase
+          next
+        end
 
         heading = LABEL.match(line)
-        label = heading && (heading[1] || heading[2]).strip.downcase
-        line.sub(LABEL, "").split(Rag::PendingQuestion::SENTENCE_BREAK).filter_map do |fragment|
+        label = (heading[1] || heading[2]).strip.downcase if heading
+        [ label, line.sub(LABEL, "") ]
+      end
+
+      # A result continues until the next section. Join wrapped lines before
+      # splitting sentences so formatting cannot truncate a test outcome.
+      lines.chunk_while { |left, right| RESULT_LABELS.include?(left.first) && left.first == right.first }.flat_map do |group|
+        label = group.first.first
+        group.map(&:last).join("\n").split(Rag::PendingQuestion::SENTENCE_BREAK).filter_map do |fragment|
           # Direct quotations from a cited source stay in the written answer.
           next if fragment.match?(MARKER) && fragment.match?(/[«“"]/)
 
@@ -102,7 +118,7 @@ module FieldCases
         }[row["src"]]
         intro = @english ? "Danebo deferred a check" : "Danebo aplazó una comprobación"
         intro = [ intro, basis&.fetch(@english ? 1 : 0) ].compact.join(" ")
-        [ sentence(intro), topic, detail(row["why"]) ].compact.join(" ")
+        [ sentence(intro), topic ].compact.join(" ")
       end.uniq
     end
 
@@ -139,11 +155,15 @@ module FieldCases
     end
 
     def sentence(text)
+      text = text.sub(/\A\p{Ll}/, &:upcase)
       text.match?(/[.!…]\z/) ? text : "#{text.sub(/[,;:]\z/, '')}."
     end
 
+    # «[4] da la misma opción» names the source as its subject; without the
+    # marker the spoken sentence would have none.
     def plain(value)
-      value.to_s.sub(LABEL, "").delete("*`«»“”\"")
+      value.to_s.sub(LABEL, "").sub(/\A[[:space:]]*#{MARKER}[[:space:]]+(?=\p{Ll})/, @english ? "The source " : "La fuente ")
+        .delete("*`«»“”\"")
         .sub(Rag::PendingQuestion::PUBLICATION_LABEL, "").gsub(/\[([^\]]+)\]\([^)]+\)/, '\1')
         .gsub(/\b(?:según|according to)\s+#{MARKER}\s*[,;:]?\s*/i, "")
         .gsub(MARKER, "").gsub(PAGE, " ").squish.gsub(/ +([,.!?])/, '\1')

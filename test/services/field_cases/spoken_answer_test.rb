@@ -47,6 +47,55 @@ class FieldCases::SpokenAnswerTest < ActiveSupport::TestCase
                  FieldCases::SpokenAnswer.call(answer, session: context, correlation_id: "query:unlinked", locale: :es)
   end
 
+  test "a closing speaks both trips and the new-code check, with the source as subject" do
+    kase = open_case
+    admission = admit(kase, locale: "es")
+    context = FieldCases::TurnContext.build(admission.field_case, focus: [])
+    cid = admission.turn.correlation_id
+    context.update!(active_episode: Rag::ActiveEpisode.open(correlation_id: cid, now: Time.current).to_h)
+    finding = "Hallazgo: [1] documenta la causa de S03 en su fila."
+    trips = "Hiciste un viaje en subida con la dirección correcta. Hiciste otro en bajada con la dirección correcta."
+    result = "El indicador no parpadeó. No apareció un código nuevo en esas maniobras."
+    outcomes = [
+      "Resultado: #{trips} #{result}",
+      "Resultado: #{trips}\n#{result}",
+      "**Resultado**\n\n#{trips}\n#{result}",
+      "### Resultado\n#{trips}\n#{result.sub('código nuevo', "código\nnuevo")}"
+    ]
+
+    outcomes.each do |outcome|
+      answer = "#{finding}\n\n#{outcome}\n\nIntervención: Restituiste los conductores."
+      spoken = FieldCases::SpokenAnswer.call(answer, session: context, correlation_id: cid, locale: :es)
+
+      assert_equal "La fuente documenta la causa de S03 en su fila. #{trips} #{result}", spoken, outcome
+    end
+  end
+
+  test "a result section speaks a persistent Thyssen fault and a pending check without a finding heading" do
+    kase = open_case
+    admission = admit(kase, locale: "es")
+    context = FieldCases::TurnContext.build(admission.field_case, focus: [])
+    cid = admission.turn.correlation_id
+    context.update!(active_episode: Rag::ActiveEpisode.open(correlation_id: cid, now: Time.current).to_h)
+    answer = <<~TEXT
+      Revisamos el cierre de la puerta en el Thyssen.
+      Todavía se está evaluando la falla.
+
+      **Resultado:**
+      La puerta completó el cierre.
+      El display sigue mostrando EA.
+      Falta comprobar otro ciclo de apertura y cierre.
+
+      ## Manual
+      Este apartado describe el circuito de puertas.
+    TEXT
+
+    spoken = FieldCases::SpokenAnswer.call(answer, session: context, correlation_id: cid, locale: :es)
+
+    assert_equal "La puerta completó el cierre. El display sigue mostrando EA. " \
+                 "Falta comprobar otro ciclo de apertura y cierre.", spoken
+  end
+
   private
 
   def replay(rows, number, facts)

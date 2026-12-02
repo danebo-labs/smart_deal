@@ -234,7 +234,19 @@ module Rag
         return false if starts_with_marker?(after)
         return true unless marker_in?(before)
 
-        carried?(families_in(before), "#{lead} #{opening_words(match[0])} #{stated_conditions(before, context)}")
+        families = governing_families(before)
+        return true if families.empty?
+
+        carried?(families, "#{lead} #{opening_words(match[0])} #{stated_conditions(before, context)}")
+      end
+
+      # A condition of a table row governs every cell after it. A negation or
+      # restriction governs only its own cell or «;» clause: «Fases no
+      # válidas» in the cause column does not negate the action column.
+      def governing_families(before)
+        clause = before.to_s.split(/[|;]/).last.to_s
+        local = families_in(clause)
+        families_in(before).select { |family| family == "condition" || local.include?(family) }
       end
 
       # The answer may quote the condition of the passage in a neighbouring

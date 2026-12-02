@@ -1104,6 +1104,10 @@ module Rag
     def write_checks
       return unless @perception.respond_to?(:checks)
 
+      # Before new rows: an upsert past MAX_CHECKS shifts the stored indexes.
+      Array(@perception.try(:settled_checks)).each do |row|
+        @episode.settle_check!(row["prior"], result: row["result"], correlation_id: @correlation_id)
+      end
       Array(@perception.checks).each do |check|
         @episode.upsert_check!(check_with_operation(check), correlation_id: @correlation_id)
       end

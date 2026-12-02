@@ -231,6 +231,22 @@ module Rag
       end
     end
 
+    # A later turn reported what an earlier turn declared not done. The row
+    # takes that report as its subject; declared_cid keeps the turn that had
+    # declared it, so the deferral filed with that declaration can be closed.
+    def settle_check!(index, result:, correlation_id:)
+      row = checks[index]
+      return unless row.is_a?(Hash) && row["status"] == "not_done"
+
+      text = result.to_s.squish.first(MAX_CHECK_CHARS)
+      return if text.blank?
+
+      checks[index] = row.merge(
+        "subject" => text, "status" => "done", "result" => text,
+        "correlation_id" => correlation_id.to_s, "declared_cid" => row["correlation_id"].to_s
+      )
+    end
+
     # restate keeps a reading the interpreter marked on this turn when an
     # earlier turn stored the same words. The value can repeat after an
     # intervention, so the older row is another moment, not a copy. Only the
@@ -719,6 +735,7 @@ module Rag
         row["result"] = result if result
         operation = sanitize_operation(item["operation"])
         row["operation"] = operation if operation
+        row["declared_cid"] = item["declared_cid"].to_s if status == "done" && item["declared_cid"].present?
         row
       }.last(MAX_CHECKS)
     end

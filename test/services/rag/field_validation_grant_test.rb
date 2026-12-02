@@ -28,7 +28,7 @@ class Rag::FieldValidationGrantTest < ActiveSupport::TestCase
     # The historical grant prices below stay fixed. The current prompts are
     # larger, so these ceilings are no longer those old prices.
     assert_equal BigDecimal("0.001895"), turn["interpreter"]
-    assert_equal BigDecimal("0.006517"), turn["generation"]
+    assert_equal BigDecimal("0.006568"), turn["generation"]
     assert_equal 10, acceptance_amounts.size
     assert_equal BigDecimal("0.033640"), acceptance_amounts.sum(BigDecimal("0"))
     assert_equal 37, regression_amounts.size

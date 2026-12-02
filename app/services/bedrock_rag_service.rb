@@ -1867,15 +1867,22 @@ class BedrockRagService
       FieldCases::Payload.correlation_ok?(correlation_id, "text") && companion_generation_direct?
   end
 
+  # The interpreter's search plus the designators the case already holds.
+  # The open check's wording is only a fallback when there is no search:
+  # appended to a search that names a reported code, it displaced that
+  # code's row from the results.
   def companion_text_retrieve_question(question, diagnosis:, episode:)
     parsed = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
-    check_text = Rag::AnswerContract.open_parts(parsed).first&.fetch("text")
-    search = diagnosis&.search
-    return search || question unless check_text
+    limit = Rag::FollowupQueryRewriter::MAX_COMPOSED_CHARS
+    if (search = diagnosis&.search.presence)
+      return [ search, *Rag::CaseRetrievalAnchors.call(parsed, search: search, limit: limit) ].join(" ")
+    end
 
-    remaining = Rag::FollowupQueryRewriter::MAX_COMPOSED_CHARS - check_text.length - 1
-    search ||= question.to_s.first(remaining).rstrip
-    [ search, check_text ].join("\n")
+    check_text = Rag::AnswerContract.open_parts(parsed).first&.fetch("text")
+    return question unless check_text
+
+    remaining = limit - check_text.length - 1
+    [ question.to_s.first(remaining).rstrip, check_text ].join("\n")
   end
 
   def direct_case_retrieve_question(question, raw_question:, conv_session:, correlation_id:, companion_focus:, episode: nil, scope_uris: nil)
@@ -2796,11 +2803,13 @@ class BedrockRagService
     missing = [ diagnosis.test, diagnosis.symptom ].compact_blank.reject { |span| Rag::ObservationText.covered_by?(text, span) }
     return if missing.empty?
 
-    quotes = missing.map { |span| "«#{span}»" }.join(". ")
+    # «A.». «B.» read as two broken sentences; the closing mark stays outside.
+    spans = missing.map { |span| span.strip.sub(/[.!?…]+\z/, "") }
+    quotes = spans.map { |span| "«#{span}»" }.join(locale.to_s.start_with?("en") ? " and " : " y ")
     report = I18n.t("rag.diagnostic_reported_result", locale: locale, result: quotes)
     guarded = Rag::AnswerSafetyProcessor.new(locale: locale).call(report, evidence: [], require_cited_evidence: true)
     publication = Rag::CompanionTurnPublication.call(text: report, guarded_text: guarded, sources: [], technician_texts: [ question ], locale: locale)
-    return unless publication.accepted? && missing.all? { |span| guarded.include?(span) }
+    return unless publication.accepted? && spans.all? { |span| guarded.include?(span) }
 
     result[:answer] = [ guarded, text ].compact_blank.join("\n\n")
     Rag::ValidationCapture.record("diagnostic_result_restored", "spans" => missing)

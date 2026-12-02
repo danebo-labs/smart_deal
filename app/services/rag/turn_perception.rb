@@ -67,7 +67,7 @@ module Rag
       :valid, :move, :observations, :pending_resolution, :clarification_target,
       :identities, :ambiguities, :field_rejections, :catalog_disagreements, :invalid_reason,
       :correction, :checks, :adjustments, :part_replies, :part_replies_given,
-      :part_replies_field, :diagnosis, :indexed, :superseded_observations,
+      :part_replies_field, :diagnosis, :indexed, :superseded_observations, :settled_checks,
       keyword_init: true
     ) do
       def facts
@@ -233,6 +233,10 @@ module Rag
       schema = indexed_object(**properties)
       schema[:properties][:supersedes] = {
         type: "array", maxItems: ActiveEpisode::MAX_STORED_OBSERVATIONS,
+        items: indexed_object(span: { type: "integer" }, prior: { type: "integer" })
+      }
+      schema[:properties][:settled_checks] = {
+        type: "array", maxItems: ActiveEpisode::MAX_CHECKS,
         items: indexed_object(span: { type: "integer" }, prior: { type: "integer" })
       }
       schema
@@ -1052,11 +1056,12 @@ module Rag
 
       build_result(move: data.fetch("move"), observations: observations, target: data["clarification_target"],
         identities: identities, ambiguities: ambiguities, checks: data.fetch("checks"), replies: replies,
-        diagnosis: @indexed.diagnosis, indexed: true, superseded_observations: @indexed.superseded_observations)
+        diagnosis: @indexed.diagnosis, indexed: true, superseded_observations: @indexed.superseded_observations,
+        settled_checks: @indexed.settled_checks)
     end
 
     def build_result(move:, observations:, target:, identities:, ambiguities:, checks:, replies:, diagnosis:, resolution: nil,
-                     indexed: false, superseded_observations: nil)
+                     indexed: false, superseded_observations: nil, settled_checks: nil)
       result = Result.new(
         valid: true,
         move: move,
@@ -1076,7 +1081,8 @@ module Rag
         part_replies_field: @part_replies_field,
         diagnosis: diagnosis,
         indexed: indexed,
-        superseded_observations: superseded_observations
+        superseded_observations: superseded_observations,
+        settled_checks: settled_checks
       )
       record_perception(result)
       result

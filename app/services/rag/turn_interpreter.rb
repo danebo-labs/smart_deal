@@ -91,7 +91,8 @@ module Rag
 
       Observations and checks select numbered fragments of the current technician message. Ruby copies the fragment text. Select any reported state, a measured reading with its unit, and separate findings before and after an intervention. Select facts you want stored as observations even when their fragments also support a reply or the symptom status. Select at most #{TurnPerception::MAX_TURN_OBSERVATIONS} observations, the facts this message states, never every fragment; a longer list is rejected and costs a second call. A photo reading is not a technician observation. For checks, select the subject span and the result_span, both up to #{ActiveEpisode::MAX_CHECK_CHARS} characters, with status done or not_done. Use -1 for a missing result. In "No verifiqué AX1, BX2 quedó cerrado.", use a different fragment for each check so the negation stays with AX1.
       Use supersedes with the current observation's span and the prior observation's index when correcting an earlier case observation without repeating it, for example "BX2 reads 4 V" replacing the stored "AX1 reads 4 V".
-      Identities copy the exact token with assert, negate or mention, and a slot_hint only when supported. Assert an explicitly identified value. A model or controller the technician declares for the equipment of this case, such as AX1, is assert with its slot, not mention. Use mention for a question, hypothesis or uncertain identity. Use [] for empty lists and null for absent clarification_target.
+      declared_checks lists verifications the technician declared not done in an earlier turn. When this message states the outcome of one of them, even worded as an observation, add settled_checks with the fragment that states the outcome and that row's index as prior, for example "AX1 quedó encendido" for the stored "Todavía no leí AX1". Also select that fragment as an observation. A plan, a question, or a repeat that it is still not done settles nothing.
+      Identities copy the exact token with assert, negate or mention, and a slot_hint only when supported. Assert an explicitly identified value. A model or controller the technician declares for the equipment of this case, such as AX1, is assert with its slot, not mention; so is the board they say they are reading, as in "el indicador que miro es el de la BX2". A code the technician reads on the equipment, its display, its event log or a service tool, as in "en el útil quedó registrado CX3", is assert with slot_hint fault_code. Use mention for a question, hypothesis or uncertain identity. Use [] for empty lists and null for absent clarification_target.
     GUIDANCE
 
     def self.system_prompt(contextual: false)
@@ -215,8 +216,19 @@ module Rag
         end
         context["spans"] = turn_spans.to_prompt
         context["open_checks"] = AnswerContract.open_checks(@episode)
+        declared = declared_checks
+        context["declared_checks"] = declared if declared.any?
       end
       context
+    end
+
+    # The index is the stored row settled_checks.prior names.
+    def declared_checks
+      Array(@episode&.checks).each_with_index.filter_map do |check, index|
+        next unless check.is_a?(Hash) && check["status"] == "not_done"
+
+        { "index" => index, "text" => check["subject"].to_s }
+      end
     end
 
     def contextual?

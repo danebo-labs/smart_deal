@@ -39,9 +39,19 @@ class BedrockRagServiceDiagnosticRestoreTest < ActiveSupport::TestCase
     assert_equal "El display sigue marcando EA y la puerta cierra.", result[:answer]
   end
 
+  test "two restored spans read as one sentence with the closing marks outside the quotes" do
+    result = { answer: "Sigo con el caso." }
+
+    turn = "Hice un viaje en subida y otro en bajada. El indicador dejó de parpadear."
+    restore(result, Diagnosis.new("Hice un viaje en subida y otro en bajada.", "El indicador dejó de parpadear."), question: turn)
+
+    assert_includes result[:answer], "«Hice un viaje en subida y otro en bajada» y «El indicador dejó de parpadear»"
+    assert_not_includes result[:answer], ".»"
+  end
+
   private
 
-  def restore(result, diagnosis)
-    BedrockRagService.allocate.send(:restore_diagnostic_result!, result, diagnosis, "¿Qué observas?", :es)
+  def restore(result, diagnosis, question: "¿Qué observas?")
+    BedrockRagService.allocate.send(:restore_diagnostic_result!, result, diagnosis, question, :es)
   end
 end

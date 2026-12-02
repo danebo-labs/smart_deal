@@ -269,7 +269,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a text follow-up retrieves the interpreter search and the open check, then reranks by the message" do
+  test "a text follow-up retrieves by the interpreter search, the open check only without search, then reranks by the message" do
     manual = KbDocument.create!(account: @account, s3_key: MANUAL_KEY, display_name: MANUAL_NAME, aliases: [])
     rows = [ photo_manual_row(24), photo_manual_row(9) ]
     opening_message = "El mecanismo se detiene durante el cierre."
@@ -293,7 +293,7 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     assert_equal 1, result.fetch(:calls).fetch("interpreter")
     assert_equal 1, result.fetch(:calls).fetch("generator")
     assert_equal 1, result.fetch(:calls).fetch("retrieve")
-    assert_equal [ [ search, open_check ].join("\n") ], cassette.retrieval_queries
+    assert_equal [ search ], cassette.retrieval_queries
 
     fallback = Cassette.new(rows, @account.id, manual.canonical_uri, tool: tool.except("diagnosis"))
     result = with_providers(fallback) { run_text(manual, fallback, question: message, case_id: kase_id) }
@@ -329,7 +329,10 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
 
     assert_equal "completed", result.fetch(:status)
     assert events.any? { |event| event["kind"] == "retrieval_policy" && event["status"] == "scoped" }
-    assert_equal [ search ], cassette.retrieval_queries
+    query = cassette.retrieval_queries.sole
+    assert query.start_with?("#{search} "), query
+    assert_includes query, "EA"
+    assert_not_includes query, pending.fetch("parts").sole.fetch("text")
     assert_equal [ message ], cassette.rerank_queries
   end
 

@@ -6,7 +6,7 @@ module Rag
   class NumberedPerception
     EQUIPMENT_SLOTS = %w[manufacturer model controller].freeze
 
-    attr_reader :errors, :field_drops, :payload, :replies, :diagnosis, :superseded_observations
+    attr_reader :errors, :field_drops, :payload, :replies, :diagnosis, :superseded_observations, :settled_checks
 
     def initialize(raw, spans:, episode:, turn:, explicit_case: false)
       @spans = spans
@@ -27,6 +27,7 @@ module Rag
       remember_readings!(selected_observations, checks)
       observations = selected_observations.values
       @superseded_observations = read_supersedes(selected_observations)
+      @settled_checks = read_settled_checks
       evidence_index = read_field("new_work_evidence")
       evidence = technician_span(evidence_index, "new_work_evidence")&.text if evidence_index && evidence_index != -1
       move = read_move(target: target, identities: identities, observations: observations, checks: checks, evidence: evidence)
@@ -256,6 +257,24 @@ module Rag
 
         prior
       end.uniq
+    end
+
+    # A verification an earlier turn declared not done, which this message
+    # reports. The interpreter names the stored row by its index in
+    # declared_checks and the fragment that carries the result.
+    def read_settled_checks
+      return [] unless @raw.key?("settled_checks")
+
+      read_list("settled_checks") do |row, index|
+        field = "settled_checks[#{index}]"
+        span = technician_span(row["span"], "#{field}.span", max_chars: ActiveEpisode::MAX_CHECK_CHARS)
+        next unless span
+
+        prior = @episode.checks[row["prior"]] if row["prior"] >= 0
+        next drop("#{field}.prior", "prior_check_out_of_range") unless prior.is_a?(Hash) && prior["status"] == "not_done"
+
+        { "prior" => row["prior"], "result" => span.text }
+      end.uniq { |row| row["prior"] }
     end
 
     def read_checks

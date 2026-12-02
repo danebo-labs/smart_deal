@@ -169,7 +169,7 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     text = Rag::CompanionDirectAnswer.system_prompt
     assert_includes text, Rag::CompanionDirectAnswer::FOLLOWUP_CONTRACT
     assert_not_equal Rag::CompanionDirectAnswer::SYSTEM_PROMPT, text
-    assert_equal "575ec4b5f52f26cb022d27cca648e0c6d24ae90c9fa26763d0cd61d224dba6bc",
+    assert_equal "7313965b57032993c7c8bd2a89de1faa4754fde3d20c8b27f36ddc043fd5c9e5",
       Digest::SHA256.hexdigest(Rag::CompanionDirectAnswer::SYSTEM_PROMPT)
   end
 

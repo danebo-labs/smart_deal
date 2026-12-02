@@ -27,6 +27,8 @@ No bloquea F5. No se implementa en el cierre de F4.
 - **Comprobación rotulada sin pregunta.** En el caso 33 T3 la respuesta pedía medir RA-53/P28 bajo «Próxima comprobación:» y esa frase no terminaba en pregunta. «Escuchar» no la leyó. El contrato vigente solo lee la pregunta publicada.
 - **Cierre que vuelve a narrar comprobaciones ya dejadas atrás.** En el caso 33 T5 el audio repitió la pregunta del trinco y el valor de RA-30/A4+, que la respuesta escrita ya había dejado fuera. El contrato de F4 pide leer los aplazados y quién los dejó así. Quitarlo es un cambio de ese contrato, no un fallo de la pronunciación.
 - **Traza del toque «Escuchar».** En el caso 33 la traza durable guardó el diálogo y `field_turns.response["spoken"]`. No guardó la grabación ni el toque: `browser_render` quedó `uncaptured`. Lo pendiente es una fila del toque, con el resultado (`started`, `unavailable` o `error`) y la huella del texto ya guardado. Sin bytes de audio y sin transcripción enviada por el cliente. No se implementa ahora.
+- **Comparación entre la respuesta entregada al chat y el texto hablado.** El 1-dic-2026, caso 39, episodio `ep_73e817ed8df5998e`, imagen `302ad612`, cuenta Piloto Elevator. `TextTurn#complete` guarda la respuesta ya publicada en `field_turns.response["published_text"]` y, a partir de ese mismo texto, arma `response["spoken"]`. El chat pinta `published_text`. «Escuchar» y la lectura automática usan `spoken`. El export de ese día (`report.json`, hilos de caso y `technical_response`) llevó la respuesta publicada y no el texto hablado, así que la auditoría no pudo cotejarlos. Lo pendiente es copiar `spoken` y su sha256 al lado de `published_text` en el turno del caso y en la tarjeta durable. Sin bytes de audio y sin transcripción del cliente. No cambia el selector de `SpokenAnswer` ni reabre el defecto de publicación del LED fijo. No se implementa ahora.
+- **Costo de Groq del dictado, con traza y en el panel.** En el caso 34, el 30-nov, hubo ocho transcripciones y ninguna dejó costo. El dictado de certificación sí guarda `cost_estimate_usd` en `voice_dictations`, con cuenta y usuario. El del chat llama a Groq y no escribe esa cifra ni una fila de traza. Lo pendiente es calcular el costo con `SpeechToText::Pricing` y dejarlo en la traza del turno: proveedor, modelo, duración, estimación, `account_id` y `user_id`. Sin bytes de audio. El mismo total tiene que verse en el panel de uso (`/dashboard` y, en conteo, `/actividad`), partido por cuenta y por usuario. La consola de Groq muestra el gasto del proyecto entero y no conoce las cuentas ni los usuarios de Danebo. La tarifa publicada de `whisper-large-v3-turbo` es 0,0007 USD por minuto; esos 64,8 segundos dan unos 0,0008 USD, y esa cifra no quedó anotada. Es una estimación, no la factura. No se implementa ahora.
 
 Qué falló el 24 de noviembre y por qué:
 
@@ -517,7 +519,7 @@ Lee `CheckOutcome` y `NextStep`. El texto hablado contiene:
 - como máximo una pregunta;
 - nada de `[n]` ni páginas.
 
-Es estable al recargar. Aceptada en vivo el 30-nov-2026: pronunciación en español y el mismo texto al recargar el caso 33. Lo que el audio no leyó, y la traza del toque «Escuchar», están en el backlog de la sección 1. El resto, como en la sección 5 original (historial).
+Es estable al recargar. Aceptada en vivo el 30-nov-2026: pronunciación en español y el mismo texto al recargar el caso 33. Lo que el audio no leyó, la traza del toque «Escuchar» y la comparación entre la respuesta entregada al chat y el texto hablado están en el backlog de la sección 1. El resto, como en la sección 5 original (historial).
 
 ### Paso 10 · F5: dictado en el chat
 
@@ -1689,6 +1691,7 @@ Implementado sobre `e21b407c`, sin commit nuevo. El botón graba de 0,8 a 30 s y
 
 - Ruby 3.4.7, PostgreSQL 54331 y semilla 4143. Chrome con micrófono y STT simulados verificó dictado, edición, reintento local, vuelta al teclado, certificación y «Escuchar». 16 pruebas, 219 aserciones, 0 fallos, 0 errores y 0 omitidas.
 - Suite completa. 6362 pruebas, 51194 aserciones, 0 fallos, 0 errores y 248 omitidas. RuboCop revisó 17 archivos Ruby sin infracciones. Aceptación en vivo pendiente de autorización.
+- El mismo día, en el caso 34, ocho transcripciones de Groq no dejaron costo ni fila. El cálculo y su traza quedan en el backlog de la sección 1. No se implementan aquí.
 
 ## Rediseño de Danebo Field Companion
 

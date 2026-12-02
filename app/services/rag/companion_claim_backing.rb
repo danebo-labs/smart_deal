@@ -288,12 +288,23 @@ module Rag
       # Live 20261121T181728Z. The translation sat before a colon and the
       # line list after it. The comma cut never saw it, so the fault name left
       # with the list.
-      body.scan(/,\s+|\s+\ben\b\s+|:\s+/i) { cuts << Regexp.last_match.begin(0) }
+      body.scan(/,\s+|\s+\ben\b\s+|:\s+/i) do
+        match = Regexp.last_match
+        cuts << [ match.begin(0), match[0].strip == "," ]
+      end
       return nil if cuts.empty?
 
-      cuts.reverse_each do |cut|
+      marker_words = marker_inside_words(sentence, marker)
+      cuts.reverse_each do |cut, comma|
         head = body[0...cut].strip
         next if head.blank?
+
+        # A comma may open the main clause instead of an added scope: a tail
+        # at least as long as the head is that clause, and so is the one that
+        # carries the citation. Otherwise «Para el estado 3 del LED, la fuente
+        # describe …» keeps only its opening.
+        next if comma && body[cut..].split.size >= head.split.size
+        next if marker_words && marker_words >= head.split.size
 
         stop = sentence[/[.!?]\s*\z/].to_s.strip
         # Bold around the translated words hides a claim the plain words back.
@@ -307,6 +318,15 @@ module Rag
         return "#{candidate} #{marker}#{stop}"
       end
       nil
+    end
+
+    # Words before a [n] that does not close the sentence; nil when it closes it.
+    def marker_inside_words(sentence, marker)
+      at = sentence.index(marker)
+      rest = sentence[(at + marker.length)..].to_s.sub(/[.!?]\s*\z/, "")
+      return nil if rest.strip.empty?
+
+      sentence[0...at].gsub(CITATION_PATTERN, " ").split.size
     end
 
     # «al conectar el sensor, pasó a 7 mA, y el rango pedido es 6-8 [1]»
@@ -545,9 +565,14 @@ module Rag
       markers.present? && line[(index + markers.length)..].match?(/\A[ \t]+[[:lower:]][^.!?]*[«“"]/)
     end
 
+    # «S03 Encoder Dir. tiene como causa» continues the sentence: a period
+    # followed by a lowercase word ends an abbreviation, not a claim.
     def boundary?(line, index)
       nxt = line[index]
-      nxt.nil? || nxt.match?(/[[:space:]\[*]/)
+      return true if nxt.nil?
+      return false unless nxt.match?(/[[:space:]\[*]/)
+
+      !line[index..].match?(/\A[[:space:]]+[[:lower:]]/)
     end
 
     def abbreviation?(current)

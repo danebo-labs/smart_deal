@@ -55,7 +55,9 @@ module BatchChunkingPrompt
   #     TOPOLOGY_EDGE record itself; BatchResultsParserService renders those
   #     deterministically from PdfLayoutExtractor/TopologyEdgeDeriver output. Ships
   #     behind INGESTION_LAYOUT_DIGEST_ENABLED, off by default (human decision #4).
-  INGESTION_CONTRACT_VERSION = "field_records_v8"
+  # v9: retain visible identifying labels and headers with each fragment of
+  #     a table or row group, including when a diagram carries the label.
+  INGESTION_CONTRACT_VERSION = "field_records_v9"
 
   # SHA-256 of the exact system prompt text — persisted in chunk sidecars so an
   # index can be audited against the prompt that produced it.
@@ -239,6 +241,11 @@ module BatchChunkingPrompt
           Do NOT shred into one-sentence atoms — Haiku reads whole sections.
         - Preserve exact numeric values, units, part numbers, codes, terminal labels
           and manufacturer text VERBATIM.
+        - Keep a table or row group's visible identifying label verbatim with the
+          rows it governs, including when the label is printed beside a diagram.
+          If the table is split, repeat the applicable label and column headers in
+          every chunk containing those rows. Proximity alone does not establish
+          which rows a label governs.
         - chunks[0].text MUST contain the S0 — DOCUMENT IDENTIFICATION section
           ONLY when there is no "Page role:" tag in the user message, or when the
           tag is ANCHOR_PAGE. When the tag is CONTENT_PAGE, omit S0 entirely — do

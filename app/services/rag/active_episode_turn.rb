@@ -165,8 +165,11 @@ module Rag
         error = AnswerContract.defer!(working, decision.deferral, correlation_id)
         return error if error
       end
+      new_check = decision.action == :new && decision.pending["type"] == "documented_context" &&
+        (Array(decision.pending["targets"]).empty? || decision.line.to_s.match?(FollowupQuestion::CITATION))
       error = install_pending!(working, decision.pending.deep_dup, correlation_id, decided: true,
-                               compact_history: compact_history && decision.deferral.present?)
+                               compact_history: compact_history && (decision.deferral.present? || new_check),
+                               compact_context: compact_history && new_check)
       return error if error
       # A documented check needs its part. A fact question, such as the
       # equipment label, has no parts and is still a complete question.
@@ -181,7 +184,8 @@ module Rag
       nil
     end
 
-    def self.install_pending!(episode, question, correlation_id, decided: false, compact_history: false)
+    def self.install_pending!(episode, question, correlation_id, decided: false, compact_history: false,
+                              compact_context: false)
       previous_question = episode.pending_question
       if !decided && DeclaredUnverified.repeated_question?(question["question"], episode)
         episode.clear_pending!
@@ -212,9 +216,24 @@ module Rag
       if AnswerContract.active?(episode)
         bounded = payload.except("excerpts")
         return nil unless ActiveEpisode.budget_refused?(bounded)
+        if compact_context
+          bounded = ActiveEpisode.compact_work_payload(bounded)
+          return nil unless ActiveEpisode.budget_refused?(bounded)
+        end
         if compact_history &&
             AnswerContract.make_room_for_pending!(episode, bounded, previous_question, correlation_id)
           return nil
+        end
+        if compact_context && episode.pending_question["why"].present?
+          # The rationale is advisory context. Keep the published wording,
+          # purpose and source even when the rationale would crowd them out.
+          smaller_question = episode.pending_question.except("why")
+          without_rationale = bounded.merge("pending_question" => PendingQuestion.storage_form(smaller_question))
+          if !ActiveEpisode.budget_refused?(without_rationale) ||
+              AnswerContract.make_room_for_pending!(episode, without_rationale, previous_question, correlation_id)
+            episode.pending_question = smaller_question
+            return nil
+          end
         end
       end
 
@@ -226,7 +245,7 @@ module Rag
       bare["pending_question"] = nil
       bare["pending_fact"] = nil
       bare.compact!
-      return nil if decided && ActiveEpisode.budget_refused?(bare)
+      return nil if decided && ActiveEpisode.budget_refused?(ActiveEpisode.compact_work_payload(bare))
 
       episode.pending_question = previous_question
       episode.pending_fact = previous_fact

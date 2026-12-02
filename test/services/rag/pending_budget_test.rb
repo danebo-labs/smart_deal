@@ -100,8 +100,8 @@ class Rag::PendingBudgetTest < ActiveSupport::TestCase
   def overflowing_episode(by:)
     episode = build_episode(excerpts: 0)
     episode.observations = []
-    OBSERVATIONS.each { |text| episode.append_observation!(text, correlation_id: CID) }
-    episode.append_observation!("el LED DFC se encendió " + "d" * 100, correlation_id: CID)
+    OBSERVATIONS.each_with_index { |text, index| episode.append_observation!(text, correlation_id: "#{CID}:#{index}") }
+    episode.append_observation!("el LED DFC se encendió " + "d" * 100, correlation_id: "#{CID}:final")
     episode.pending_question = { "type" => "documented_context", "question" => "¿" + "q" * 20 + "?", "targets" => [] }
     gap = Rag::ActiveEpisode.max_bytes - JSON.generate(episode.serial_hash.compact).bytesize
     episode.pending_question["question"] = "¿" + "q" * [ 20 + gap + by, 1 ].max + "?"

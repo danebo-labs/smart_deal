@@ -35,9 +35,8 @@ module Rag
     end
 
     Resolution = Data.define(:status, :value, :type, :manufacturer, :candidates)
-    # Brand plus designator of one visible entry. Exact tokens only: a shorter
-    # token does not select a longer designator. text is the matched window.
-    CompoundBrand = Data.define(:brand, :designator, :text)
+    # Brand plus designator of one visible entry. Text is the literal window.
+    CompoundBrand = Data.define(:brand, :designator, :text, :type)
 
     def initialize(raw, loaded: true)
       @loaded = loaded
@@ -90,8 +89,8 @@ module Rag
       designator_resolution(prefixed.select { |row| row[:norm] == canons.first[:norm] }, :prefix)
     end
 
-    # One contiguous window is one exact brand and one exact designator of that
-    # same visible, confirmed entry. Words around that window do not hide it.
+    # One contiguous window names a brand and designator of the same visible,
+    # confirmed entry. A model may have a space before digits in dictation.
     # Two different pairs return nil. A shorter token does not select a longer
     # designator. No prefix match.
     def resolve_compound_brand(span, viewer_account: nil)
@@ -328,11 +327,8 @@ module Rag
       rest_norm = designator_label(tokens.drop(1).join(" "))
       return false if brand_norm.blank? || rest_norm.blank?
 
-      entries.any? { |entry|
-        next false unless entry.confirmed
-
-        Array(entry.brands).any? { |item| FollowupQueryRewriter.normalize_label(item) == brand_norm } &&
-          Array(entry.designators).any? { |value| designator_label(value) == rest_norm }
+      compound_designators(rest_norm).any? { |row|
+        Array(row[:entry].brands).any? { |item| FollowupQueryRewriter.normalize_label(item) == brand_norm }
       }
     end
 
@@ -350,19 +346,30 @@ module Rag
       brand_matches = visible_entry_matches(brand_matches, viewer_account)
       return nil unless brand_matches.map { |row| row[:brand].downcase }.uniq.one?
 
-      hits = visible_rows(
-        designator_rows.select { |row| row[:norm] == rest_norm && row[:entry].confirmed },
-        viewer_account
-      )
+      hits = visible_rows(compound_designators(rest_norm), viewer_account)
       brand_keys = brand_matches.map { |row| entry_key(row[:entry]) }
       shared = hits.select { |row| brand_keys.include?(entry_key(row[:entry])) }
+      exact = shared.select { |row| row[:norm] == rest_norm }
+      shared = exact if exact.any?
       return nil unless shared.uniq { |row| entry_key(row[:entry]) }.one?
+      return nil unless shared.uniq { |row| row[:norm] }.one?
 
-      entry = shared.first[:entry]
+      designator = shared.first
+      entry = designator[:entry]
       brand = Array(entry.brands).find { |item| FollowupQueryRewriter.normalize_label(item) == brand_norm }
       return nil if brand.blank?
 
-      CompoundBrand.new(brand: brand, designator: shared.first[:value], text: tokens.join(" "))
+      CompoundBrand.new(brand: brand, designator: designator[:value], text: tokens.join(" "), type: designator[:type])
+    end
+
+    def compound_designators(label)
+      compact = label.gsub(/(?<=\p{L}) (?=\d)/, "")
+      designator_rows.select do |row|
+        next false unless row[:entry].confirmed
+
+        row[:norm] == label || (row[:type] == "model" &&
+          row[:norm].gsub(/(?<=\p{L}) (?=\d)/, "") == compact)
+      end
     end
 
     def unresolved

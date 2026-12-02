@@ -1359,6 +1359,24 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
     assert_includes field_problem(episode), "Manufacturer: Elemont (technician)"
   end
 
+  test "a declared compound model survives spacing from dictation without collapsing different variants" do
+    models = %w[Comfort Premier].map { |variant| { "value" => "GeN2 #{variant}", "type" => "model" } }
+    catalog = equipment_catalog([ equipment_row(brand: "Otis", designators: models) ])
+
+    [ "Otis GeN2 Comfort", "Otis Gen 2 Comfort", "Otis Gen 2 Premier" ].each do |label|
+      turn = "Estoy revisando un #{label}. El indicador parpadea."
+      raw = report([ assert_span(label) ])
+      episode = Rag::ActiveEpisode.open(correlation_id: "seed", now: Time.current)
+      settle(episode, perceive_with(catalog, raw, turn), turn)
+
+      assert_equal "Otis", episode.fact("manufacturer")["value"]
+      assert_equal "GeN2 #{label.split.last}", episode.fact("model")["value"]
+      assert_equal "user", episode.fact("model")["source"]
+    end
+    assert_nil catalog.resolve_compound_brand("Otis Gen 2")
+    assert_nil catalog.resolve_compound_brand("Otis Gen 2+ Comfort")
+  end
+
   test "an observation that names the equipment does not store the floor or the indicator" do
     catalog = equipment_catalog([
       equipment_row(brand: "Elemont", designators: [ "MH" ], display_name: DOOR_DISPLAY),

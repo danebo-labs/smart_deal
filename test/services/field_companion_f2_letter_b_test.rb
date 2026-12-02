@@ -119,10 +119,10 @@ class FieldCompanionF2LetterBTest < ActiveSupport::TestCase
     ClaudeChunkingClient.define_singleton_method(:new) { |*args, **kwargs| original.call(*args, **kwargs) } if original
   end
 
-  test "field photo prompt fingerprint and ingestion contract versions stay put" do
+  test "field photo prompt stays stable alongside the current document contract" do
     assert_equal FINGERPRINT, FieldPhotoPrompt.prompt_fingerprint_sha256
     assert_equal "field_photo_records_v3", FieldPhotoPrompt::INGESTION_CONTRACT_VERSION
-    assert_equal "field_records_v8", BatchChunkingPrompt::INGESTION_CONTRACT_VERSION
+    assert_equal "field_records_v9", BatchChunkingPrompt::INGESTION_CONTRACT_VERSION
   end
 
   test "recorded visual benchmark artifacts keep their hashes" do

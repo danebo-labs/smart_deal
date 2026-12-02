@@ -103,7 +103,7 @@ module Rag
       question["asked_cid"] = asked if question["purpose"] && asked.is_a?(String) && asked.length.between?(1, 100)
       id = raw["id"].to_s
       question["id"] = id if id.match?(/\Aq\d+\z/)
-      parts = contract_parts(raw["parts"])
+      parts = contract_parts(raw["parts"], main_text: text)
       question["parts"] = parts if parts.any?
       about = raw["about"].to_s.squish.first(ActiveEpisode::MAX_OBSERVATION_CHARS)
       question["about"] = about if about.present?
@@ -361,7 +361,19 @@ module Rag
       { "question" => text, "targets" => targets }
     end
 
-    def contract_parts(raw)
+    # A tight episode can store the main text once. The reader reconstructs
+    # it from question when the main part has no separate wording.
+    def storage_form(question)
+      return question unless question.is_a?(Hash)
+
+      parts = question["parts"]
+      main = Array(parts).find { |part| part.is_a?(Hash) && part["role"] == "main" }
+      return question unless main && main["text"].present? && main["text"] == question["question"]
+
+      question.merge("parts" => parts.map { |part| part.equal?(main) ? part.except("text") : part })
+    end
+
+    def contract_parts(raw, main_text: nil)
       return [] unless raw.is_a?(Array)
 
       kept = []
@@ -380,7 +392,7 @@ module Rag
           next
         end
 
-        text = part["text"].to_s.squish.first(240)
+        text = part.fetch("text") { main_text if role == "main" }.to_s.squish.first(240)
         next if text.blank? || kept.any? { |item| item["role"] == role }
 
         kept << { "id" => id, "role" => role, "text" => text }

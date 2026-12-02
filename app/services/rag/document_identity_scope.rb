@@ -443,8 +443,10 @@ module Rag
       labels = []
       applicability = []
       proven = {}
-      scoped_chunks = Array(chunks).map do |chunk|
-        kind = chunk_applicability(
+      other_sections = competing_model_sections(Array(chunks), identity, needles, uris)
+      scoped_chunks = Array(chunks).map.with_index do |chunk, index|
+        kind = :reference_only if other_sections.include?(index)
+        kind ||= chunk_applicability(
           chunk, needles, focus_membership(chunk, uris), identity, resolution, viewer_account, proven
         )
         case kind
@@ -1291,6 +1293,38 @@ module Rag
       Array.new(Array(chunks).size)
     end
     private_class_method :blank_labels
+
+    # A mixed manual can put the same manufacturer in every section. Use
+    # the printed section identities when the same PDF actually returned a
+    # section matching the technician's model. Generic headings and older
+    # chunks without section identity do not establish a conflicting model.
+    def self.competing_model_sections(chunks, identity, needles, uris)
+      models = slot_facts(identity&.facts, "model").pluck("value") & needles
+      return Set.new unless models.one?
+
+      model = DocumentIdentityCatalog.designator_label(models.first)
+      return Set.new if model.blank?
+
+      pattern = /(?<![\p{L}\d+])#{Regexp.escape(model)}(?![\p{L}\d+])/
+      headings = chunks.each_with_index.filter_map do |chunk, index|
+        next if focus_membership(chunk, uris) == :out
+
+        section = metadata_of(chunk)["section_identity"].to_s
+        next if section.blank?
+
+        heading = DocumentIdentityCatalog.designator_label(section)
+        matches = heading.match?(pattern)
+        next unless matches || section.upcase.match?(REVISION_DESIGNATOR)
+
+        source = document_source(chunk)
+        [ source, index, matches ] if source
+      end
+      supporting_sources = headings.select(&:last).map(&:first).to_set
+      headings.filter_map do |source, index, matches|
+        index if !matches && supporting_sources.include?(source)
+      end.to_set
+    end
+    private_class_method :competing_model_sections
 
     # :out stays reference-only so a pin is not widened.
     # An explicit manufacturer conflict is reference-only before a selected

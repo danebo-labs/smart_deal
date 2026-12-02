@@ -298,8 +298,8 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     assert_operator JSON.generate(result.state).bytesize, :<=, Rag::ActiveEpisode::FRAME_MAX_BYTES
     assert_equal fixture.dig("state", "observations"), reloaded.observations
     assert_equal fixture.dig("state", "checks"), reloaded.checks
-    assert_equal %w[r2 r4 r5], reloaded.replies.pluck("id")
-    assert_equal %w[deferred deferred deferred], reloaded.replies.pluck("state")
+    assert_equal fixture.dig("state", "replies"), reloaded.replies.first(4)
+    assert_equal [ "r5", "deferred" ], reloaded.replies.last.values_at("id", "state")
     assert_equal %w[q5 p5], [ reloaded.pending_question["id"], reloaded.pending_question.dig("parts", 0, "id") ]
 
     legacy = Rag::ActiveEpisode.parse(fixture.fetch("state"), now: Time.iso8601(fixture.dig("state", "updated_at")))
@@ -312,6 +312,17 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     fixture, episode, field = captured_overflow
     episode.replies = episode.replies.reject { |row| %w[r1 r3].include?(row["id"]) }
     episode.observations << { "text" => "o" * 120, "correlation_id" => "query:earlier" }
+    cid = fixture.fetch("correlation_id")
+    initially_fits = captured_step(fixture, episode).call(field)
+    measure = episode.fork
+    assert_equal :new, initially_fits.action
+    assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(measure, initially_fits, cid)
+    measure.pending_question.delete("why")
+    work = Rag::ActiveEpisode.compact_work_payload(measure.serial_hash.except("excerpts").compact)
+    padding = Rag::ActiveEpisode.max_bytes - JSON.generate(work).bytesize + 1
+    assert_operator padding, :>, 0
+    episode.observations << { "text" => "x" * padding, "correlation_id" => "query:older" }
+
     prior = episode.pending_question.fetch("question")
     decision = captured_step(fixture, episode).call(field)
 
@@ -322,7 +333,88 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(episode, decision, fixture.fetch("correlation_id"))
     assert_nil episode.pending_question
     assert_equal %w[deferred deferred deferred], episode.replies.pluck("state")
-    assert_operator JSON.generate(episode.serial_hash.compact).bytesize, :<=, Rag::ActiveEpisode::FRAME_MAX_BYTES
+    assert_operator JSON.generate(episode.to_h).bytesize, :<=, Rag::ActiveEpisode::FRAME_MAX_BYTES
+  end
+
+  test "a validated new question can replace superseded diagnostic history without a new deferral" do
+    fixture, episode, _field = captured_overflow
+    episode.clear_pending!
+    cid = fixture.fetch("correlation_id")
+    text = "¿Qué indica el visor después de la comprobación?"
+    decision = Rag::NextStep::Decision.new(:new, {
+      "type" => "documented_context", "question" => text, "targets" => [],
+      "purpose" => "diagnostic", "why" => "Confirma el estado posterior."
+    }, text, nil, nil)
+
+    measure = episode.fork
+    assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(measure, decision, cid, compact_history: false)
+    work = Rag::ActiveEpisode.compact_work_payload(measure.serial_hash.except("excerpts").compact)
+    padding = Rag::ActiveEpisode.max_bytes - JSON.generate(work).bytesize + 1
+    assert_operator padding, :>, 0
+    episode.observations << { "text" => "x" * padding, "correlation_id" => "query:older" }
+    assert_equal "pending_overflow",
+      Rag::ActiveEpisodeTurn.apply_next_step!(episode.fork, decision, cid, compact_history: false)
+
+    observations = episode.observations.deep_dup
+    assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(episode, decision, cid)
+    assert_equal text, episode.pending_question["question"]
+    assert_equal observations, episode.observations
+    assert_equal fixture.dig("state", "checks"), episode.checks
+    assert_equal %w[r2 r4], episode.replies.select { |row| row["state"] == "deferred" }.pluck("id")
+    assert_operator episode.replies.size, :<, fixture.dig("state", "replies").size
+  end
+
+  test "compact pending keeps the main part's text and ID on reload" do
+    pending = @episode.pending_question
+    compact = Rag::PendingQuestion.storage_form(pending)
+
+    assert_not compact["parts"].first.key?("text")
+    assert_equal pending, Rag::PendingQuestion.coerce_stored(compact)
+
+    different = pending.deep_dup
+    different["parts"].first["text"] = NEW_QUESTION
+    assert_same different, Rag::PendingQuestion.storage_form(different)
+  end
+
+  test "compact working context keeps every literal and its turn across repeated and changed correlations" do
+    @episode.append_observation!("A llega a P7.5 en la lectura inicial", correlation_id: "query:1")
+    @episode.append_observation!("B llega a P7.4 en la lectura inicial", correlation_id: "query:1")
+    @episode.append_observation!("A llega a P7.4 después de la intervención", correlation_id: "query:2")
+    @episode.append_observation!("SDI-DIR sigue en 0", correlation_id: "query:2")
+    payload = @episode.serial_hash.compact
+    compact = Rag::ActiveEpisode.compact_work_payload(payload)
+    reloaded = Rag::ActiveEpisode.parse(compact)
+
+    assert_operator JSON.generate(compact).bytesize, :<, JSON.generate(payload).bytesize
+    assert_equal true, compact["packed_observations"]
+    assert_equal [ "query:1", nil, "query:2", nil ], compact["observations"].pluck("correlation_id")
+    assert_equal @episode.observations, reloaded.observations
+    assert_equal @episode.pending_question, reloaded.pending_question
+  end
+
+  test "a sourced question keeps its printed reference when its optional rationale would overflow" do
+    fixture, episode, _field = captured_overflow
+    episode.clear_pending!
+    episode.replies = []
+    cid = fixture.fetch("correlation_id")
+    text = "¿Qué indica el visor después de la comprobación?"
+    source = { "item" => "Manual del equipo", "document_key" => "s3://manuales/prueba.pdf",
+               "filename" => "chunk_p2_1.txt", "page" => "2" }
+    pending = { "type" => "documented_context", "question" => text, "targets" => [ source ],
+                "purpose" => "diagnostic", "why" => "w" * Rag::PendingQuestion::MAX_WHY_CHARS }
+    decision = Rag::NextStep::Decision.new(:new, pending, "#{text} [1]", nil, nil)
+    measure = episode.fork
+    assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(measure, decision, cid, compact_history: false)
+    work = Rag::ActiveEpisode.compact_work_payload(measure.serial_hash.except("excerpts").compact)
+    padding = Rag::ActiveEpisode.max_bytes - JSON.generate(work).bytesize + 1
+    assert_operator padding, :>, 0
+    episode.observations << { "text" => "x" * padding, "correlation_id" => "query:older" }
+
+    assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(episode, decision, cid)
+    assert_equal text, episode.pending_question["question"]
+    assert_equal [ source ], episode.pending_question["targets"]
+    assert_nil episode.pending_question["why"]
+    assert_equal fixture.dig("state", "checks"), episode.checks
   end
 
   test "a new question uses the guard for citable sources and defaults to diagnostic" do

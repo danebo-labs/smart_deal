@@ -8,7 +8,7 @@ class BatchChunkingPromptTest < ActiveSupport::TestCase
   end
 
   test "declares a contract version and a stable prompt fingerprint" do
-    assert_equal "field_records_v8", BatchChunkingPrompt::INGESTION_CONTRACT_VERSION
+    assert_equal "field_records_v9", BatchChunkingPrompt::INGESTION_CONTRACT_VERSION
     assert_match(/\A[0-9a-f]{64}\z/, BatchChunkingPrompt.prompt_fingerprint_sha256)
     assert_equal BatchChunkingPrompt.prompt_fingerprint_sha256,
                  Digest::SHA256.hexdigest(BatchChunkingPrompt::SYSTEM_BLOCKS.pluck(:text).join("\n"))
@@ -39,6 +39,12 @@ class BatchChunkingPromptTest < ActiveSupport::TestCase
     assert_includes prompt, "Use compact tables `| ID | Function | Connection | Voltage |` where useful."
     assert_not_includes prompt, "header by header"
     assert_not_includes prompt, "Do not merge two adjacent cells"
+  end
+
+  test "each fragment of a table retains its governing label and column headers" do
+    assert_match(/visible identifying label verbatim with the\s+rows it governs/, prompt)
+    assert_match(/repeat the applicable label and column headers in\s+every chunk containing those rows/, prompt)
+    assert_match(/Proximity alone does not establish\s+which rows a label governs/, prompt)
   end
 
   test "printed headings and examples stay in the chunk body" do

@@ -81,7 +81,7 @@ module Rag
       episode.pending_question = PendingQuestion.coerce_stored(data["pending_question"])
       episode.active_photo = sanitize_photo(data["active_photo"])
       episode.conflicts = sanitize_conflicts(data["conflicts"])
-      episode.observations = sanitize_observations(data["observations"])
+      episode.observations = sanitize_observations(data["observations"], packed: data["packed_observations"] == true)
       episode.checks = sanitize_checks(data["checks"])
       episode.rejected = sanitize_rejected(data["rejected"])
       episode.excerpts = sanitize_excerpts(data["excerpts"])
@@ -531,16 +531,22 @@ module Rag
     end
     private_class_method :sanitize_excerpts
 
-    def self.sanitize_observations(raw)
+    def self.sanitize_observations(raw, packed: false)
       return [] unless raw.is_a?(Array)
 
+      correlation_id = nil
       raw.filter_map { |item|
-        next unless item.is_a?(Hash)
+        unless item.is_a?(Hash)
+          correlation_id = nil
+          next
+        end
+
+        correlation_id = item["correlation_id"].to_s unless packed && !item.key?("correlation_id")
 
         text = item["text"].to_s.squish.first(MAX_OBSERVATION_CHARS)
         next if text.blank?
 
-        row = { "text" => text, "correlation_id" => item["correlation_id"].to_s }
+        row = { "text" => text, "correlation_id" => correlation_id.to_s }
         answers = sanitize_answers(item["answers"])
         row["answers"] = answers if answers
         row
@@ -714,6 +720,29 @@ module Rag
       JSON.generate(payload).bytesize > (limit || max_bytes)
     end
 
+    # A lossless storage form for a full working episode. The question and
+    # literal observations keep the same text, subjects and turn provenance.
+    def self.compact_work_payload(payload)
+      compact = payload.dup
+      if payload["pending_question"]
+        compact["pending_question"] = PendingQuestion.storage_form(payload["pending_question"])
+      end
+      if payload["observations"]
+        previous = nil
+        compact["observations"] = payload["observations"].map do |row|
+          current = row["correlation_id"]
+          if current.present? && current == previous
+            compact["packed_observations"] = true
+            row.except("correlation_id")
+          else
+            previous = current
+            row
+          end
+        end
+      end
+      compact
+    end
+
     def self.sanitize_operation(raw)
       families = Array(raw).map(&:to_s) & ReportedOperation::ACTS.keys
       families.presence
@@ -771,6 +800,9 @@ module Rag
 
       drop_list(payload, "excerpts", limit)
       return if json_bytes(payload) <= limit
+
+      compact = self.class.compact_work_payload(payload)
+      return payload.replace(compact) if json_bytes(compact) <= limit
 
       payload["conflicts"] = []
       return if json_bytes(payload) <= limit

@@ -1397,15 +1397,24 @@ module Rag
         note_rule("compound_brand", match.text, "negated_same_entry", { "brand" => match.brand })
         rows = [ identifier_negation(match.text) ]
         rows.unshift(manufacturer_negation(item["span"], match.brand)) if stored_brand?(match.brand)
+        if match.type == "model" && catalog_normalizes?(match.designator, @episode&.fact("model")&.dig("value"))
+          rows << Identity.new(span: item["span"], act: "negate", kind: "negate", slot: "model",
+                               value: match.designator, source: nil, manufacturer: match.brand)
+        end
         return rows
       end
 
       disagree(item["span"], item["slot_hint"], "manufacturer")
       note_rule("compound_brand", match.text, "same_entry", { "brand" => match.brand })
-      [
-        fact(item["span"], "assert", "manufacturer", match.brand, declared_source(item["span"], match.brand), match.brand),
+      source = declared_source(item["span"], match.brand)
+      rows = [
+        fact(item["span"], "assert", "manufacturer", match.brand, source, match.brand),
         identifier(match.text, "assert")
       ]
+      if match.type == "model"
+        rows << fact(item["span"], "assert", "model", match.designator, source, match.brand)
+      end
+      rows
     end
 
     def manufacturer_negation(span, brand)

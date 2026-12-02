@@ -757,7 +757,7 @@ module Rag
       # An unindexed sentence does not crowd out a reply. The save drops
       # excerpts before it drops a check or an observation.
       payload.delete("excerpts")
-      return true unless ActiveEpisode.budget_refused?(payload)
+      return true unless ActiveEpisode.budget_refused?(ActiveEpisode.compact_work_payload(payload))
 
       # A complete answer to an open part, or the technician declining it, may
       # displace older bounded context in the same order as serialization.

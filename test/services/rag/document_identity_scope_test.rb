@@ -3266,6 +3266,24 @@ class Rag::DocumentIdentityScopeTest < ActiveSupport::TestCase
     assert_not_includes result.chunks[1][:content], "procedimiento ajeno"
   end
 
+  test "the declared model separates variants within a mixed manual while generic pages stay available" do
+    uri = "s3://bucket/manual-combinado.pdf"
+    models = [ "OTIS GeN2 Comfort", "OTIS GeN2 Premier", "OTIS OVF20 CRO/CRC", "OTIS general", nil ]
+    pages = models.map.with_index do |heading, index|
+      chunk("manual-combinado", "paso de página #{index}", canonical_name: "Manual Otis",
+            page: index + 1, section_identity: heading).merge(original_source_uri: uri)
+    end
+    result = Rag::DocumentIdentityScope.apply(pages, job_identity("OTIS", "GeN2 Comfort"), focus_uris: [ uri ])
+    assert_equal %w[compatible reference_only reference_only compatible compatible], result.applicability
+    assert_includes result.chunks.first[:content], "paso de página 0"
+    assert_not_includes result.chunks[1][:content], "paso de página 1"
+
+    brand = episode(identifiers: [])
+    brand["facts"]["manufacturer"]["value"] = "OTIS"
+    assert_equal %w[compatible compatible compatible compatible compatible],
+      Rag::DocumentIdentityScope.apply(pages, brand, focus_uris: [ uri ]).applicability
+  end
+
   def chunk(document_id, content, account_id: "1", canonical_name: document_id, page: 1,
             section_identity: nil, original_filename: nil, aliases: nil)
     metadata = {

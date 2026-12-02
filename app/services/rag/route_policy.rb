@@ -59,6 +59,9 @@ module Rag
 
     def call
       previous = @perception.move == "new_work" ? ActiveEpisode.new : @previous
+      if @perception.move == "review_answer"
+        return finish("ready", outside_discovery: true, owns_query: true, capture: true, condition: "review_previous_answer")
+      end
       if @perception.move == "meta"
         return finish("meta", outside_discovery: false, owns_query: false, clarification: I18n.t("rag.meta_continue", locale: @locale), capture: true, condition: "move_meta")
       end

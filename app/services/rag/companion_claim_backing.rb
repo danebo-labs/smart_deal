@@ -22,6 +22,13 @@ module Rag
     INABILITY = /(?<![[:alnum:]])(?:no\s+(?:s[ée]|sabr[ií]a|puedo|podr[ií]a|consigo|logro)(?:\s+(?:c[oó]mo|bien))?|can(?:'|no)?t|(?:do\s+not|don't)\s+know\s+how\s+to)\s+(?:identificar|comprobar|verificar|medir|ver|saber|revisar|localizar|ubicar|encontrar|distinguir|identify|check|verify|measure|tell|find|locate)(?![[:alnum:]])[^.!?]*/i.freeze
     ACTION_LEAD = /\A[[:space:]*_]*(?:¿\s*)?(?:(?:puedes|podr[ií]as|necesito\s+que)\s+)?((?:confirm|comprob|comprueb|verific|revis|identific|ubic|localiz|med[ií]r|mid[ae]|chequ|inspeccion|check|verify|measure|inspect|identify|locate)[[:alpha:]]*)(?![[:alpha:]]*:)/i.freeze
     DEPENDENT_LEAD = /\A(?:esto|eso|ello|esta indicaci[oó]n|esa indicaci[oó]n|this|that)\b/i.freeze
+    DEPENDENT_ALTERNATIVE = /\A
+      (?:(?:por\s+eso|por\s+lo\s+tanto|as[ií]\s+que|therefore|so|for\s+that\s+reason|that(?:['’]s|\s+is)\s+why)\s*,?\s+)?
+      (?:
+        (?:no\s+)?(?:la|lo|las|los)\s+(?:recomiend\w*|descart\w*) |
+        (?:no\s+)?(?:se\s+)?(?:recomiend\w*|descart\w*)\s+(?:eso|(?:esa|esta)\s+(?:opci[oó]n|alternativa)) |
+        (?:I\s+)?(?:(?:do\s+not|don['’]t|wouldn['’]t)\s+)?(?:recommend|rule\s+out)\s+(?:it|(?:that|this)\s+(?:option|alternative))
+      )\b/ix.freeze
     INLINE_LABEL = /\A\s*\*\*[^*]+:\*\*\s*/.freeze
     REPORTED_FORM = /(?:aste|asteis|aron|ieron|ado|ada|ados|adas|ido|ida|ed)\z/i.freeze
     MAX_CARRY_PASSES = 3
@@ -104,7 +111,7 @@ module Rag
         prefix = line[LIST_PREFIX, 1].to_s
         kept = sentences(line.delete_prefix(prefix)).reject do |sentence|
           internal = sentence.match?(AnswerSafetyProcessor::INTERNAL_MARKER_PATTERN)
-          dependent = after_marker && sentence.sub(INLINE_LABEL, "").match?(DEPENDENT_LEAD)
+          dependent = after_marker && (sentence.sub(INLINE_LABEL, "").match?(DEPENDENT_LEAD) || dependent_alternative?(sentence))
           after_marker = internal || dependent
           if after_marker
             topics.concat(CompanionTurnPublication.claim_tokens(sentence.gsub(QUOTE_PATTERN, " ")))
@@ -118,7 +125,31 @@ module Rag
     end
 
     def filter_lines
-      @text.split("\n", -1).filter_map { |line| filter_line(line) }
+      # Track the original predecessor across line and paragraph breaks.
+      # Adjacency in the shortened answer can give a pronoun a new meaning.
+      previous_removed = false
+      @text.split("\n", -1).filter_map do |line|
+        next line if line.strip.empty?
+
+        prefix = line[LIST_PREFIX, 1].to_s
+        previous = nil
+        kept = sentences(line.delete_prefix(prefix)).filter_map do |sentence|
+          before = @removed.size
+          if previous_removed && dependent_alternative?(sentence)
+            @removed << { "sentence" => sentence, "reason" => "removed_antecedent" }
+            previous = nil
+          else
+            previous = kept_sentence(sentence, previous: previous)
+          end
+          previous_removed = previous.nil? || (@removed.size > before && @removed.last["reason"] == "unbacked_citation") unless label?(sentence)
+          previous
+        end
+        "#{prefix}#{kept.join(' ')}" if kept.any?
+      end
+    end
+
+    def dependent_alternative?(sentence)
+      sentence.sub(INLINE_LABEL, "").delete("*_").match?(DEPENDENT_ALTERNATIVE)
     end
 
     # A limit quoted on its own keeps its passage condition when a kept
@@ -196,19 +227,6 @@ module Rag
 
     def label?(line)
       line.strip.gsub("**", "").end_with?(":")
-    end
-
-    def filter_line(line)
-      return line if line.strip.empty?
-
-      prefix = line[LIST_PREFIX, 1].to_s
-      previous = nil
-      kept = sentences(line.delete_prefix(prefix)).filter_map do |sentence|
-        previous = kept_sentence(sentence, previous: previous)
-      end
-      return nil if kept.empty?
-
-      "#{prefix}#{kept.join(' ')}"
     end
 
     def kept_sentence(sentence, previous: nil)

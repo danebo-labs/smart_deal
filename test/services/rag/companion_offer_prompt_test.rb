@@ -129,8 +129,10 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     contextual = Rag::CompanionDirectAnswer.system_prompt(contextual: true)
     result = "después de esa corrección, sin describir el procedimiento"
     indexed = "Cuando la rama del manual es una acción (revisar, comprobar, medir), pide al técnico que la haga y dile qué debe informarte."
-      assert_includes contextual, result
+    assert_includes contextual, result
     assert_includes contextual, indexed
+    assert_includes contextual, "pregunta también si se registró un evento nuevo de ese código"
+    assert_includes contextual, "la restricción que conserva"
     assert_not_includes contextual, "Si hay ramas abiertas, la pregunta es una de ellas"
     assert_not_includes contextual, "No repitas una pregunta por inercia."
     assert_includes contextual, "Di qué indica el código y adónde orienta el síntoma."

@@ -5,6 +5,20 @@ module Rag
   # existing perception and answer contract.
   class NumberedPerception
     EQUIPMENT_SLOTS = %w[manufacturer model controller].freeze
+    ANSWER_REVIEW_REFERENCE = /
+      \b(?:
+        (?:respuesta|recomendaci[oó]n|indicaci[oó]n)\s+(?:anterior|previa|contradictoria)|
+        (?:previous|last|earlier|contradictory)\s+(?:answer|recommendation|instruction)|
+        (?:te|se)\s+contradic(?:es|e|iste)|you\s+contradict(?:ed)?\s+yourself|
+        primero\s+(?:(?:me|usted)\s+)?(?:dice|dijo|dijiste|indica|indic[oó]|indicaste|recomienda|recomend[oó])\b.+\b(?:luego|despu[eé]s)|
+        first\s+you\s+(?:said|say|recommended)\b.+\bthen
+      )\b
+    /ixm.freeze
+    ANSWER_REVIEW_REQUEST = /
+      \b(?:aclar\w*|explic\w*|revis\w*|resolv\w*|confirm\w*|clarify|explain|review|resolve|
+        (?:cu[aá]l|qu[eé])[^?¿.!;]{0,35}\brecomiend\w*|
+        (?:what|which)[^?¿.!;]{0,35}\brecommend\w*)\b
+    /ix.freeze
 
     attr_reader :errors, :field_drops, :payload, :replies, :diagnosis, :superseded_observations, :settled_checks
 
@@ -32,6 +46,10 @@ module Rag
       evidence = technician_span(evidence_index, "new_work_evidence")&.text if evidence_index && evidence_index != -1
       move = read_move(target: target, identities: identities, observations: observations, checks: checks, evidence: evidence)
       target = nil unless move == "unclear"
+      target ||= "referent" if move == "unclear" && @raw["move"] == "review_answer"
+      if move == "review_answer" && @diagnosis && @diagnosis.status != "undetermined"
+        @diagnosis = DiagnosticTurn.new("undetermined", nil, nil, nil, @diagnosis.search, indexed: true)
+      end
       @payload = {
         "move" => move,
         "assertions" => identities,
@@ -92,6 +110,10 @@ module Rag
 
         drop("move", "new_work_without_evidence")
         return "follow_up"
+      when "review_answer"
+        return "answer_pending" if answered_pending?
+        return "report" if observations.any? || checks.any? || replies.any?
+        return diagnostic_review_move
       when "unclear"
         # The same turn holds an accepted reply on the open check, backed by the
         # technician's own fragment. That is not an ambiguous referent: the
@@ -99,6 +121,14 @@ module Rag
         if target == "referent" && answered_pending?
           drop("move", "unclear_with_accepted_reply")
           return "answer_pending"
+        end
+        if target == "referent" && observations.empty? && checks.empty? && replies.empty? &&
+            @turn.to_s.match?(ANSWER_REVIEW_REFERENCE) && @turn.to_s.match?(ANSWER_REVIEW_REQUEST)
+          recovered = diagnostic_review_move
+          if recovered == "review_answer"
+            drop("move", "explicit_answer_review")
+            return recovered
+          end
         end
         return move if target
       when "meta"
@@ -109,6 +139,16 @@ module Rag
         return move if move
       end
       "report"
+    end
+
+    def diagnostic_review_move
+      question = @episode&.pending_question
+      return "follow_up" unless question&.dig("type") == "documented_context"
+      return "follow_up" if AnswerContract.open_parts(@episode).empty?
+
+      return "unclear" if question["purpose"] == "safety"
+
+      question["purpose"] == "diagnostic" ? "review_answer" : "follow_up"
     end
 
     def answered_pending?

@@ -41,6 +41,24 @@ class Rag::CompanionClaimBackingTest < ActiveSupport::TestCase
     assert_equal [ "unbacked_citation" ], result.removed.pluck("reason")
   end
 
+  test "Fermator keeps the supported correction and only rejects alternatives that lost their referent" do
+    # VF5, adjustment 54.
+    supported = "La acción documentada es «Ajuste de la fuerza de reapertura. Girar hacia + para aumentar» [1]."
+    unsupported = "Desconectar la entrada de reapertura también aumenta la fuerza [1]."
+    dependent = "Por eso no recomiendo esa alternativa."
+    named_rejection = "No recomiendo desconectar la entrada de reapertura en esta prueba."
+    result = call([ supported, "#{unsupported} #{dependent}", named_rejection ].join("\n\n"), VF5_54)
+
+    assert_equal "#{supported}\n\n#{named_rejection}", result.text
+    assert_equal [ "unbacked_citation", "removed_antecedent" ], result.removed.pluck("reason")
+
+    valid_antecedent = "El técnico propuso desconectar la entrada de reapertura."
+    result = call([ supported, valid_antecedent, dependent ].join("\n\n"), VF5_54)
+
+    assert_includes result.text, dependent
+    assert_empty result.removed
+  end
+
   test "a one-character label does not back a direction" do
     result = call("Gira el potenciómetro #54 hacia el lado «+» [1].", VF5_54)
 

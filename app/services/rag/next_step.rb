@@ -62,6 +62,9 @@ module Rag
       required = AnswerContract.required_checks(episode)
       active = required.find { |check| check["question_id"] == episode.pending_question&.dig("id") }
       previous = outcome&.required&.find { |check| check["text"].present? }
+      if outcome&.perception_move == "review_answer" && active
+        return { actions: [ "repetir" ], required: required, active: active, review_answer: true }
+      end
       actions = []
       actions << "repetir" if active || previous
       actions << "nueva" if required.empty?
@@ -96,6 +99,12 @@ module Rag
     end
 
     def call(field, prose: false)
+      if @offer[:review_answer]
+        decision = repeat
+        record_decision(field, decision, nil)
+        return decision
+      end
+
       decision, reason = proposed(field)
       if decision && (decision.line.present? || decision.deferral)
         record_decision(field, decision, reason)

@@ -11,8 +11,8 @@ class FieldCases::SpokenAnswerTest < ActiveSupport::TestCase
 
   {
     3 => [ /guía inferior.*suciedad y residuos/i, /no puede confirmar.*DCL/i,
-           /Danebo aplazó.*informado por el técnico/i, /la comprobación era si ya observó.*DOS/i ],
-    5 => [ /retirar los residuos.*cerró por completo.*0102 no volvió/i, /sin verificar.*DFC.*DCL/i ],
+           /Danebo aplazó.*informado por el técnico/i, /la comprobación era qué estado observó.*DCL/i ],
+    5 => [ /retirar los residuos.*cerró por completo.*0102 no volvió/i, /DCL y DFC quedan pendientes/i ],
     6 => [ /DFC se encendió.*0102 no reapareció/i, /DCL sigue sin verificar/i ]
   }.each do |number, facts|
     test "Otis 29 T#{number} speaks the published finding and verification state after reload" do
@@ -165,6 +165,7 @@ class FieldCases::SpokenAnswerTest < ActiveSupport::TestCase
     facts.each { |pattern| assert_match pattern, saved }
     assert_operator saved.count("?"), :<=, 1
     assert_no_match(/\[\d|\bpáginas?\b|\bp\.\s*\d|\bPregunta:/i, saved)
+    assert_no_match(/\bDOS\b/, saved) if number == 3
 
     reopened = FieldCases::Read.fetch(account: kase.account, user: kase.user, field_case_id: kase.id)
     assert_equal saved, reopened.payload.fetch("turns").last.dig("response", "spoken")

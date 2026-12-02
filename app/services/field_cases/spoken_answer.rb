@@ -12,19 +12,25 @@ module FieldCases
     FINDING_LABELS = %w[hallazgo finding].freeze
     RESULT_LABELS = %w[resultado result].freeze
     RECOMMENDATION_LABELS = [ "recomendación", "recommendation", "acción recomendada", "recommended action" ].freeze
+    CHECK_LABELS = %w[comprobación check].freeze
     PRIORITY_LABELS = (RESULT_LABELS + RECOMMENDATION_LABELS).freeze
     UNVERIFIED_LABELS = [ "pendiente", "pendientes", "sin verificar", "unverified" ].freeze
+    UNVERIFIED_STATEMENT = /\b(?:qued(?:a|an|ó|aron)\s+(?:pendientes?|sin\s+verificar)|sigu(?:e|en)\s+sin\s+verificar|remain(?:s)?\s+unverified)\b/i
     PLAIN_LABELS = (FINDING_LABELS + PRIORITY_LABELS + UNVERIFIED_LABELS +
       %w[manual foto photo intervención intervention comprobación check lectura reading alcance scope]).freeze
     LABEL_QUALIFIER = /[ \t]+\([^()\r\n:]+\)/
     LABEL = /\A\s*(?:\*\*([^*:]+)(?::\*\*|\*\*:)|(#{PLAIN_LABELS.join('|')})(?:#{LABEL_QUALIFIER})?:)[ \t]*/i
     RECOMMENDATION = /\b(?:
       recomiendo | mi\s+recomendación\s+es |
-      la\s+(?:corrección|acción|opción)\s+(?:compatible|recomendada|indicada)
+      la\s+(?:corrección|acción|opción)\s+(?:compatible|recomendada|indicada|que\s+encaja)
         (?:\s+(?:con|para)\s+[^.!?;:]+)?\s+(?:es|sería) |
       I\s+recommend | my\s+recommendation\s+is |
       the\s+(?:recommended|appropriate)\s+(?:action|correction)(?:\s+for\s+[^.!?;:]+)?\s+is
     )\b/ix
+    NEGATED_RECOMMENDATION = /\b(?:no(?:\s+(?:lo|la|los|las))?\s+recomiend\w*|
+      (?:do\s+not|don['’]t|would\s+not|wouldn['’]t)\s+recommend)\b/ix
+    UNNAMED_REJECTION = /\b(?:no\s+(?:lo|la|los|las)\s+recomiend\w*|
+      (?:do\s+not|don['’]t|would\s+not|wouldn['’]t)\s+recommend\s+(?:it|that|this))\s*(?:aqu[ií]|here)?[.!…]?\z/ix
     QUESTION = /[¿?？]/
     MAX_RESULT_SENTENCES = 4
     INTERROGATIVE = /\A(?:(?:a|con|de|desde|en|hasta|para|por|sobre)\s+)?(?:qué|quién(?:es)?|cómo|cuál(?:es)?|cuándo|cuánt[oa]s?|(?:a)?dónde)\b/i
@@ -45,7 +51,9 @@ module FieldCases
     end
 
     def call
-      (finding + unverified + deferred + published_unverified + [ published_question ]).compact.join(" ").presence
+      question = published_question
+      check = statements.find { |label, _| CHECK_LABELS.include?(label) }&.last if question
+      (finding + unverified + deferred + published_unverified + [ check, question ]).compact.uniq.join(" ").presence
     end
 
     private
@@ -58,21 +66,23 @@ module FieldCases
       results = observations.select { |label, _| RESULT_LABELS.include?(label) }
       return [ finding&.last, *results.first(MAX_RESULT_SENTENCES).map(&:last) ].compact if results.any?
 
-      recommendations = observations.filter_map { |label, text| text if RECOMMENDATION_LABELS.include?(label) }
+      candidates = observations.reject { |_, text| text.match?(NEGATED_RECOMMENDATION) }
+      recommendations = candidates.filter_map { |label, text| text if RECOMMENDATION_LABELS.include?(label) }
       if recommendations.empty?
-        recommendations = observations.filter_map { |_, text| text if text.match?(RECOMMENDATION) }
+        recommendations = candidates.filter_map { |_, text| text if text.match?(RECOMMENDATION) }
       end
       return recommendations.first(2) if recommendations.any?
 
-      observations.first(2).map(&:last)
+      observations.reject { |_, text| text.match?(UNNAMED_REJECTION) }.first(2).map(&:last)
     end
 
     def published_unverified
       pending = statements.filter_map { |label, text| text if UNVERIFIED_LABELS.include?(label) }
-      return [] if pending.empty?
+      explicit = statements.filter_map { |label, text| text if UNVERIFIED_LABELS.exclude?(label) && text.match?(UNVERIFIED_STATEMENT) }
+      return explicit if pending.empty?
 
       intro = @english ? "Danebo recorded the following as unverified." : "Danebo dejó constancia de lo que falta verificar."
-      [ intro, *pending ]
+      [ intro, *pending, *explicit ]
     end
 
     def statements
@@ -82,17 +92,27 @@ module FieldCases
     def extract_statements
       notices = Rag::PendingQuestion.trailing_notice_lines(@locale)
       label = nil
+      inline_label = false
       lines = @answer.lines.filter_map do |raw|
         line = raw.sub(BULLET, "").strip
-        next if line.blank? || notices.include?(line.squish) || line.match?(Rag::PendingQuestion::PUBLICATION_LABEL)
+        if line.blank?
+          label = nil if inline_label
+          next
+        end
+        next if notices.include?(line.squish)
+        next if line.match?(Rag::PendingQuestion::PUBLICATION_LABEL) && !line.match?(LABEL)
 
         if line.match?(HEADING)
           label = section_label(line.sub(MARKDOWN_HEADING, "").delete("*").delete_suffix(":"))
+          inline_label = false
           next
         end
 
         heading = LABEL.match(line)
-        label = section_label(heading[1] || heading[2]) if heading
+        if heading
+          label = section_label(heading[1] || heading[2])
+          inline_label = true
+        end
         [ label, line.sub(LABEL, "") ]
       end
 
@@ -126,7 +146,7 @@ module FieldCases
     end
 
     def deferred
-      @outcome.deferred.map do |row|
+      @outcome.deferred.select { |row| row["cid"] == @outcome.correlation_id }.map do |row|
         topic = deferred_topic(row["text"])
         if row["src"] == "status"
           intro = @english ? "Danebo left a check unverified when the test passed." : "Danebo dejó una comprobación sin verificar al superarse la prueba."

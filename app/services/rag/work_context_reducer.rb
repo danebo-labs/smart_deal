@@ -637,6 +637,10 @@ module Rag
     def apply!
       return @episode if @perception.nil?
       return @episode if @decision&.decision == "meta"
+      if @perception.move == "review_answer"
+        @episode.touch!(@now)
+        return @episode
+      end
 
       write_checks unless @perception.move == "unclear"
       write_equipment_mentions

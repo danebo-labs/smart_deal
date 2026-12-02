@@ -38,7 +38,7 @@ module Rag
     LIKELY_RESULT = "Relaciona la intervención con el resultado como la explicación más probable, " \
       "sin darla por causa confirmada.".freeze
     VERIFIED_RESULT = <<~TEXT.strip.freeze
-      Al cerrar, explica cómo la observación reportada, su condición y el estado del síntoma respaldan el resultado de esa prueba. Usa el criterio de la fuente aplicable, si existe, en una afirmación separada y vincúlalo con lo que el técnico informó. Si falta esa fuente, limita la explicación a lo que respalda el reporte. Separa lo que quedó sin verificar y limita el cierre a esa maniobra, sin volver a pedir lo ya informado.
+      Al cerrar, explica cómo la observación reportada, su condición y el estado del síntoma respaldan el resultado de esa prueba. Fecha el hallazgo anterior como «antes de la intervención» y reserva el presente para el resultado posterior. Si el dictado deja una cláusula incompleta, conserva únicamente lo que la frase sí afirma. Usa el criterio de la fuente aplicable, si existe, en una afirmación separada y vincúlalo con lo que el técnico informó. Si falta esa fuente, limita la explicación a lo que respalda el reporte. Separa lo que quedó sin verificar, menciónalo una sola vez y limita el cierre a esa maniobra, sin volver a pedir lo ya informado.
     TEXT
     # The follow-up question leaves the prose
     # and comes back as one field Ruby validates (Rag::FollowupQuestion).

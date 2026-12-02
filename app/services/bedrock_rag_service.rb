@@ -2566,6 +2566,9 @@ class BedrockRagService
     elsif structured_followup
       extracted, = Rag::FollowupQuestion.without_questions(extracted)
     end
+    if diagnosis&.cleared_in_test? && field&.action == "cerrar"
+      extracted = Rag::DiagnosticClosureText.call(extracted, turn: question)
+    end
     if parameter_review&.kind == :reading_requested
       held = Rag::UnconfirmedProcedure.hold(text: extracted, sources: sources, technician_texts: technician_texts)
       if held
@@ -2800,7 +2803,8 @@ class BedrockRagService
     text = result[:answer].to_s
     # An undetermined diagnosis has no symptom and no test: nothing was
     # reported to restore. A blank span is never quoted back.
-    missing = [ diagnosis.test, diagnosis.symptom ].compact_blank.reject { |span| Rag::ObservationText.covered_by?(text, span) }
+    symptom = Rag::DiagnosticClosureText.symptom_fragment(diagnosis.symptom)
+    missing = [ diagnosis.test, symptom ].compact_blank.reject { |span| Rag::ObservationText.covered_by?(text, span) }
     return if missing.empty?
 
     # «A.». «B.» read as two broken sentences; the closing mark stays outside.

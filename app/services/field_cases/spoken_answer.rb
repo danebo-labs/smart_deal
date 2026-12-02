@@ -11,6 +11,7 @@ module FieldCases
     MARKDOWN_HEADING = /\A\#{1,6}[ \t]+/
     FINDING_LABELS = %w[hallazgo finding].freeze
     RESULT_LABELS = %w[resultado result].freeze
+    INTERVENTION_LABELS = %w[intervención intervention].freeze
     RECOMMENDATION_LABELS = [ "recomendación", "recommendation", "acción recomendada", "recommended action" ].freeze
     CHECK_LABELS = %w[comprobación check].freeze
     PRIORITY_LABELS = (RESULT_LABELS + RECOMMENDATION_LABELS).freeze
@@ -32,7 +33,7 @@ module FieldCases
     UNNAMED_REJECTION = /\b(?:no\s+(?:lo|la|los|las)\s+recomiend\w*|
       (?:do\s+not|don['’]t|would\s+not|wouldn['’]t)\s+recommend\s+(?:it|that|this))\s*(?:aqu[ií]|here)?[.!…]?\z/ix
     QUESTION = /[¿?？]/
-    EXECUTION_CONDITION = /\b(?:procedimiento autorizado|authori[sz]ed procedure|l[eé]el[oa] en el equipo|read the current value)\b/i
+    EXECUTION_CONDITION = /\b(?:procedimiento (?:autorizado|de seguridad)|(?:authori[sz]ed|safety) procedure|l[eé]el[oa] en el equipo|read the current value)\b/i
     MAX_RESULT_SENTENCES = 4
     INTERROGATIVE = /\A(?:(?:a|con|de|desde|en|hasta|para|por|sobre)\s+)?(?:qué|quién(?:es)?|cómo|cuál(?:es)?|cuándo|cuánt[oa]s?|(?:a)?dónde)\b/i
 
@@ -55,7 +56,9 @@ module FieldCases
     def call
       question = published_question
       check = statements.find { |label, _| CHECK_LABELS.include?(label) }&.last if question
-      (finding + execution_conditions + unverified + deferred + published_unverified + [ check, question ]).compact.uniq.join(" ").presence
+      before_action, other_conditions = execution_conditions.partition { |text| text.match?(/\A(?:antes de|before)\b/i) }
+      verification_notes = published_unverified.presence || unverified
+      (before_action + finding + other_conditions + deferred + verification_notes + [ check, question ]).compact.uniq.join(" ").presence
     end
 
     private
@@ -66,7 +69,12 @@ module FieldCases
       observations = statements.reject { |label, _| UNVERIFIED_LABELS.include?(label) }
       finding = observations.find { |label, _| FINDING_LABELS.include?(label) }
       results = observations.select { |label, _| RESULT_LABELS.include?(label) }
-      return [ finding&.last, *results.first(MAX_RESULT_SENTENCES).map(&:last) ].compact if results.any?
+      if results.any?
+        introduction = observations.take_while { |label, _| RESULT_LABELS.exclude?(label) }
+        intervention = introduction.find { |label, _| INTERVENTION_LABELS.include?(label) }
+        results = results.reject { |_, text| text.match?(UNVERIFIED_STATEMENT) } if labeled_unverified.any?
+        return [ finding&.last, intervention&.last, *results.first(MAX_RESULT_SENTENCES).map(&:last) ].compact
+      end
 
       return recommendations.first(2) if recommendations.any?
 
@@ -88,12 +96,15 @@ module FieldCases
     end
 
     def published_unverified
-      pending = statements.filter_map { |label, text| text if UNVERIFIED_LABELS.include?(label) }
-      explicit = statements.filter_map { |label, text| text if UNVERIFIED_LABELS.exclude?(label) && text.match?(UNVERIFIED_STATEMENT) }
-      return explicit if pending.empty?
+      pending = labeled_unverified
+      return statements.filter_map { |_, text| text if text.match?(UNVERIFIED_STATEMENT) } if pending.empty?
 
       intro = @english ? "Danebo recorded the following as unverified." : "Danebo dejó constancia de lo que falta verificar."
-      [ intro, *pending, *explicit ]
+      [ intro, *pending ]
+    end
+
+    def labeled_unverified
+      statements.filter_map { |label, text| text if UNVERIFIED_LABELS.include?(label) }
     end
 
     def statements
@@ -148,7 +159,7 @@ module FieldCases
     end
 
     def unverified
-      details = @outcome.unverified.reject { |row| row.kind == "unverified" }
+      details = @outcome.unverified.select { |row| row.correlation_id == @outcome.correlation_id && row.kind != "unverified" }
         .filter_map { |row| detail(row.text) }.uniq
       return [] if details.empty?
 

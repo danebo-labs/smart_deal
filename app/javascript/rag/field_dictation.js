@@ -1,7 +1,7 @@
 import { AudioRecording, recordingExtension } from "audio/recording"
 
 const MIN_MS = 800
-const MAX_MS = 30_000
+const MAX_MS = 45_000
 const REQUEST_TIMEOUT_MS = 25_000
 const TECHNICAL_TEXT = /(?<![\p{L}\p{N}])(?:[+-]?\d+(?:[.,]\d+)?\s*(?:Vcc|Vca|mV|V|mA|A|kΩ|Ω|Hz|mm|cm|m\/s|°C|%)|(?=[A-Z0-9/-]*\d)[A-Z][A-Z0-9]*(?:[-/][A-Z0-9]+)*\+?|0\d+)(?![\p{L}\p{N}])/gu
 
@@ -57,7 +57,7 @@ export class FieldDictation {
         },
         onError: () => this.setState("idle", "Falló la grabación. Puedes escribir.")
       })
-      if (started) this.setState("recording", "Grabando. Máximo 30 segundos.")
+      if (started) this.setState("recording", `Grabando. Máximo ${MAX_MS / 1000} segundos.`)
     } catch (error) {
       const denied = ["NotAllowedError", "SecurityError"].includes(error?.name)
       this.setState("idle", denied ? "Permite el uso del micrófono o escribe." : "Micrófono no disponible. Puedes escribir.")
@@ -96,7 +96,7 @@ export class FieldDictation {
         return
       }
 
-      const { text } = await response.json()
+      const { text, dictation_id: dictationId } = await response.json()
       if (this.request !== request) return
       if (typeof text !== "string") throw new Error("Invalid transcription response")
       this.clip = null
@@ -113,6 +113,7 @@ export class FieldDictation {
         this.draftPrefix = ""
       }
       this.raw = this.raw && !replace ? [this.raw, text].join("\n") : text
+      this.dictationIds = [...(replace ? [] : this.dictationIds || []), ...(dictationId ? [dictationId] : [])].slice(-20)
       this.input.value = [this.draftPrefix, text.trim()].filter(Boolean).join("\n")
       this.setState("idle", "Revisa el dictado antes de enviarlo.")
     } catch {
@@ -132,6 +133,7 @@ export class FieldDictation {
   inputChanged() {
     if (!this.input.value.trim()) {
       this.raw = null
+      this.dictationIds = []
       this.draftPrefix = ""
     }
     if (this.state === "retry") {
@@ -185,6 +187,7 @@ export class FieldDictation {
 
   reset() {
     this.raw = null
+    this.dictationIds = []
     this.draftPrefix = ""
     this.cancelCapture()
   }

@@ -77,12 +77,14 @@ class PilotMetricsReport
         evidence_route_summary: evidence_route_summary(log_data[:pilot]),
         traceability: traceability(log_data[:pilot]),
         cost_summary: cost_summary(rows, log_data[:pilot]),
+        voice_usage: VoiceUsageReport.call(range: @range, account_id: @account_id, user_ids: @user_ids),
         per_user: users,
         per_account: accounts
       },
       interactions: interaction_report,
       session_archive: session_archive_export,
       field_case_threads: Array(@field_case_threads),
+      voice_transcriptions: voice_transcriptions,
       durable_traces: Array(@durable_package && @durable_package[:turns]),
       adoption_signals: adoption_signals(rows, log_data[:pilot], messages, sessions),
       repeat_usage: repeat_usage(log_data[:pilot]),
@@ -121,6 +123,14 @@ class PilotMetricsReport
   end
 
   private
+
+  def voice_transcriptions
+    VoiceUsageReport.scope(range: @range, account_id: @account_id, user_ids: @user_ids).order(:occurred_at, :id)
+      .pluck(:correlation_id, :account_id, :user_id, :occurred_at, :payload).map do |id, account_id, user_id, time, payload|
+        payload.except("ts", "event").merge("dictation_id" => id, "account_id" => account_id, "user_id" => user_id,
+          "occurred_at" => time.iso8601)
+      end
+  end
 
   def bedrock_rows
     scope = BedrockQuery.where(created_at: @range)
@@ -319,6 +329,8 @@ class PilotMetricsReport
         text: turn[:published_text], citations: turn[:citations], provenance: "field_turn",
         published_to_history: turn[:status] == "completed"
       )
+      trace[:technical_response][:spoken] = turn[:spoken]
+      trace[:voice] = turn[:voice]
     end
   end
 

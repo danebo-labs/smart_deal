@@ -61,7 +61,10 @@ class FieldCaseDictationTest < ApplicationSystemTestCase
           send_text(EDITED)
           turn = kase.field_turns.sole
           assert_equal EDITED, turn.message
-          assert_equal({ "voice" => { "raw" => RAW, "sent" => EDITED } }, turn.attachment)
+          dictated = turn.attachment.fetch("voice")
+          assert_equal [ RAW, EDITED ], dictated.values_at("raw", "sent")
+          event = PilotEvent.where(event: "voice_transcription", correlation_id: dictated.fetch("dictation_ids")).sole
+          assert_equal [ kase.account_id, kase.user_id, kase.id ], [ event.account_id, event.user_id, event.payload["field_case_id"] ]
           assert_no_button "Leer borrador"
 
           send_text(TYPED)
@@ -142,6 +145,7 @@ class FieldCaseDictationTest < ApplicationSystemTestCase
   def record_clip
     click_button "Dictar"
     assert_selector "#{VOICE}[data-state='recording']"
+    assert_selector STATUS, text: "Grabando. Máximo 45 segundos."
     sleep 1.1
     click_button "Detener dictado"
   end
@@ -156,7 +160,10 @@ class FieldCaseDictationTest < ApplicationSystemTestCase
 
   def with_transcript(text, &block)
     stt = Object.new
-    stt.define_singleton_method(:transcribe_audio) { |**| Struct.new(:text).new(text) }
+    stt.define_singleton_method(:transcribe_audio) do |**request|
+      SpeechToText::Result.new(text: text, duration_seconds: request.fetch(:duration_hint_seconds), provider: "groq",
+        model: "whisper-large-v3-turbo", raw: {})
+    end
 
     with_field_stt(stt, &block)
   end

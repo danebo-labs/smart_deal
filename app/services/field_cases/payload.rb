@@ -41,11 +41,28 @@ module FieldCases
       input = "#{message}\n#{attachment_sha256}"
       return Digest::SHA256.hexdigest(input) if voice_raw.nil?
 
-      Digest::SHA256.hexdigest([ message, attachment_sha256, voice_raw ].to_json)
+      voice = voice_raw.is_a?(String) ? voice_raw : [ voice_raw["raw"], voice_raw["dictation_ids"] ]
+      Digest::SHA256.hexdigest([ message, attachment_sha256, voice ].to_json)
     end
 
     def voice_raw_ok?(raw)
       raw.nil? || (raw.is_a?(String) && raw.length <= MESSAGE_MAX && raw.present? && raw.exclude?("\0"))
+    end
+
+    def voice_submission_ok?(value)
+      return true if voice_raw_ok?(value)
+      return false unless value.is_a?(Hash) || value.is_a?(ActionController::Parameters)
+      return false unless value.keys.size == 2 && value.key?("raw") && value.key?("dictation_ids")
+
+      ids = value["dictation_ids"]
+      value["raw"].is_a?(String) && voice_raw_ok?(value["raw"]) && ids.is_a?(Array) && ids.size.between?(1, 20) &&
+        ids.all? { |id| id.is_a?(String) && id.match?(DictationAudio::ID) } && ids.uniq.size == ids.size
+    end
+
+    def voice_attachment(value, message)
+      return { "raw" => value, "sent" => message } if value.is_a?(String)
+
+      { "raw" => value["raw"], "sent" => message, "dictation_ids" => value["dictation_ids"] }
     end
 
     def correlation_for(kind)

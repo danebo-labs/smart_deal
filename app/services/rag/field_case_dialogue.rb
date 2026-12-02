@@ -66,10 +66,60 @@ module Rag
         attempt: turn.attempt,
         message: turn.message,
         published_text: response["published_text"],
+        spoken: response["spoken"],
+        voice: voice_trace(kase, turn, response),
         citations: Array(response["citations"]),
         checkpoint: turn.checkpoint || {},
         trace: linked_trace(@traces[turn.correlation_id.to_s], turn)
       }
+    end
+
+    def voice_trace(kase, turn, response)
+      spoken = response["spoken"].presence
+      sha = Digest::SHA256.hexdigest(spoken) if spoken
+      playbacks = scoped_voice_events(kase, turn.correlation_id, FieldCases::VoicePlayback::EVENT).filter_map do |event|
+        data = event.payload
+        next unless data["field_turn_id"] == turn.id && data["field_case_id"] == kase.id && data["spoken_sha256"] == sha
+
+        { playback_id: data["playback_id"], trigger: data["playback_trigger"], status: data["playback_status"],
+          occurred_at: event.occurred_at.iso8601 }
+      end.uniq { |entry| entry.values_at(:playback_id, :status) }
+      dictations = dictation_ids(turn).filter_map do |id|
+        event = scoped_voice_events(kase, id, FieldCases::DictationAudio::EVENT).find do |candidate|
+          recorded_case = candidate.payload["field_case_id"]
+          recorded_case.nil? || recorded_case == kase.id
+        end
+        voice_dictation(event, id)
+      end
+
+      { spoken_status: spoken ? "captured" : "uncaptured", spoken_sha256: sha,
+        playback_status: playbacks.any? ? "observed" : "uncaptured", playback_events: playbacks,
+        output_recording_status: "uncaptured", dictations: dictations }
+    end
+
+    def voice_dictation(event, id)
+      return { dictation_id: id, audio_status: "uncaptured" } unless event
+
+      event.payload.slice("audio_status", "audio_object_key", "audio_bucket", "audio_sha256", "audio_content_type", "audio_expires_at",
+                          "provider", "model", "duration_seconds", "billed_seconds", "cost", "total_tokens", "input_tokens", "output_tokens")
+        .symbolize_keys.merge(dictation_id: id, occurred_at: event.occurred_at.iso8601)
+    end
+
+    def dictation_ids(turn)
+      Array(turn.attachment.dig("voice", "dictation_ids"))
+    end
+
+    def scoped_voice_events(kase, correlation_id, event)
+      voice_events.fetch([ kase.account_id, kase.user_id, correlation_id, event ], [])
+    end
+
+    def voice_events
+      @voice_events ||= begin
+        keys = load_turns.flat_map { |turn| [ turn.correlation_id, *dictation_ids(turn) ] }.uniq
+        PilotEvent.where(event: [ FieldCases::VoicePlayback::EVENT, FieldCases::DictationAudio::EVENT ], correlation_id: keys)
+          .where(account_id: account_ids).order(:occurred_at, :id)
+          .group_by { |event| [ event.account_id, event.user_id, event.correlation_id, event.event ] }
+      end
     end
 
     def missing_trace

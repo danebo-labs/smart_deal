@@ -98,6 +98,12 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
 
         button.click
         assert_equal [ automatic, automatic.merge("activated" => true) ], page.evaluate_script("window.spokenCalls")
+        assert_equal [ 204, 204, 204 ], page.evaluate_async_script(<<~JS)
+          Promise.all(window.playbackRequests).then(arguments[0]);
+        JS
+        events = PilotEvent.where(event: "voice_playback", correlation_id: admission.turn.correlation_id).pluck(:payload)
+        assert_equal [ %w[automatic error], %w[manual ended], %w[manual started] ],
+          events.map { |event| event.values_at("playback_trigger", "playback_status") }.sort
       end
     end
   end
@@ -137,6 +143,15 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
   def watch_speech(available: true, block_automatic: false)
     page.driver.browser.execute_cdp("Page.addScriptToEvaluateOnNewDocument", source: <<~JS)
       window.spokenCalls = []
+      window.playbackRequests = []
+      const fetchFromBrowser = window.fetch.bind(window)
+      window.fetch = (url, options) => {
+        const response = fetchFromBrowser(url, options)
+        if (typeof url === "string" && url.endsWith("/playback")) {
+          window.playbackRequests.push(response.then(result => result.status))
+        }
+        return response
+      }
       if (!#{available}) {
         Object.defineProperty(window, "speechSynthesis", { configurable: true, value: undefined })
         Object.defineProperty(window, "SpeechSynthesisUtterance", { configurable: true, value: undefined })
@@ -145,10 +160,11 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
         Object.defineProperty(window, "speechSynthesis", { value: {
           getVoices: () => [{ lang: "en-US", localService: true }, { lang: "es-ES", localService: false }, { lang: "es-CL", localService: true }],
           cancel: () => {},
-          speak: ({ text, lang, voice, onerror }) => {
+          speak: ({ text, lang, voice, onerror, onstart, onend }) => {
             const activated = navigator.userActivation.isActive
             window.spokenCalls.push({ text, lang: voice?.lang === lang ? lang : null, activated })
             if (#{block_automatic} && !activated) queueMicrotask(() => onerror?.({ error: "not-allowed" }))
+            else queueMicrotask(() => { onstart?.(); onend?.() })
           }
         } })
       }

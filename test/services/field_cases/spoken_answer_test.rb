@@ -60,7 +60,9 @@ class FieldCases::SpokenAnswerTest < ActiveSupport::TestCase
       "Resultado: #{trips} #{result}",
       "Resultado: #{trips}\n#{result}",
       "**Resultado**\n\n#{trips}\n#{result}",
-      "### Resultado\n#{trips}\n#{result.sub('código nuevo', "código\nnuevo")}"
+      "### Resultado\n#{trips}\n#{result.sub('código nuevo', "código\nnuevo")}",
+      "Resultado (usted): #{trips}\n#{result}",
+      "**Resultado (técnico):**\n#{trips}\n#{result}"
     ]
 
     outcomes.each do |outcome|
@@ -94,6 +96,51 @@ class FieldCases::SpokenAnswerTest < ActiveSupport::TestCase
 
     assert_equal "La puerta completó el cierre. El display sigue mostrando EA. " \
                  "Falta comprobar otro ciclo de apertura y cierre.", spoken
+  end
+
+  test "speech prioritizes the published correction after the recorded cable positions" do
+    kase = open_case
+    admission = admit(kase, locale: "es")
+    context = FieldCases::TurnContext.build(admission.field_case, focus: [])
+    cid = admission.turn.correlation_id
+    episode = Rag::ActiveEpisode.open(correlation_id: cid, now: Time.current)
+    question = "¿Qué observó en el SDI durante la prueba?"
+    episode.pending_question = Rag::PendingQuestion.from_publication(question).merge("asked_cid" => cid, "purpose" => "diagnostic")
+    context.update!(active_episode: episode.to_h)
+    answer = <<~TEXT
+      Según su lectura, hoy A está en P7.5 y B en P7.4. En la última prueba correcta, A estaba en P7.4 y B en P7.5.
+
+      Como usted quiere conservar SDI-DIR en 0, la corrección compatible es intercambiar los cables de P7.4 y P7.5 para volver al cableado registrado.
+
+      #{question}
+    TEXT
+
+    spoken = FieldCases::SpokenAnswer.call(answer, session: context, correlation_id: cid, locale: :es)
+
+    assert_equal "Como usted quiere conservar SDI-DIR en 0, la corrección compatible es intercambiar los cables de " \
+                 "P7.4 y P7.5 para volver al cableado registrado. #{question}", spoken
+  end
+
+  test "speech keeps the condition on a qualified recommendation without reading the manual separately" do
+    kase = open_case
+    admission = admit(kase, locale: "en")
+    context = FieldCases::TurnContext.build(admission.field_case, focus: [])
+    cid = admission.turn.correlation_id
+    context.update!(active_episode: Rag::ActiveEpisode.open(correlation_id: cid, now: Time.current).to_h)
+    answer = <<~TEXT
+      The Thyssen door still shows EA. The preliminary cycle was interrupted.
+
+      **Recommended action (technician):**
+      If the restraint is visibly misaligned, I recommend “checking the alignment against the recorded position” [2].
+      Report whether the door closes after the check.
+
+      Manual: The material also contains a separate procedure for the drive.
+    TEXT
+
+    spoken = FieldCases::SpokenAnswer.call(answer, session: context, correlation_id: cid, locale: :en)
+
+    assert_equal "If the restraint is visibly misaligned, I recommend checking the alignment against the recorded position. " \
+                 "Report whether the door closes after the check.", spoken
   end
 
   private

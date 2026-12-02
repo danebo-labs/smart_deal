@@ -12,12 +12,12 @@ module SpeechToText
   # This is an estimate, not invoice truth. Fase 6 reconciles against real
   # billing the same way BedrockInvocationLogReconciler does for Bedrock.
   module Pricing
-    VERSION = "2026-08-09"
+    VERSION = "2026-12-02"
 
     RATES_USD_PER_MINUTE = {
       "amazon_transcribe" => 0.024,
       "openai"            => 0.003,
-      "groq"              => 0.0007
+      "groq"              => 0.04 / 60
     }.freeze
 
     # The model, not the provider, is what sets the rate once a provider offers
@@ -25,14 +25,14 @@ module SpeechToText
     MODEL_RATES_USD_PER_MINUTE = {
       "gpt-4o-transcribe"      => 0.006,
       "gpt-4o-mini-transcribe" => 0.003,
-      "whisper-large-v3-turbo" => 0.0007,
+      "whisper-large-v3-turbo" => 0.04 / 60,
       "whisper-large-v3"       => 0.00185
     }.freeze
 
     # Amazon Transcribe bills a 15 second minimum per request, so a five-second
     # "the door scrapes" costs the same as fifteen. Relevant precisely because
     # short single-finding dictations are the expected shape of use.
-    MINIMUM_BILLED_SECONDS = { "amazon_transcribe" => 15 }.freeze
+    MINIMUM_BILLED_SECONDS = { "amazon_transcribe" => 15, "groq" => 10 }.freeze
 
     module_function
 
@@ -51,9 +51,10 @@ module SpeechToText
     # from wall-clock audio length: a 5 s Amazon clip is billed as 15 s, and
     # that is the number the Fase 6 "cost per minute" column has to use.
     def billed_seconds(provider:, duration_seconds:)
-      return nil if duration_seconds.to_i <= 0
+      seconds = provider.to_s == "groq" ? Float(duration_seconds, exception: false) : duration_seconds.to_i
+      return nil unless seconds&.finite? && seconds.positive?
 
-      [ duration_seconds.to_i, MINIMUM_BILLED_SECONDS.fetch(provider.to_s, 0) ].max
+      [ seconds, MINIMUM_BILLED_SECONDS.fetch(provider.to_s, 0) ].max
     end
   end
 end

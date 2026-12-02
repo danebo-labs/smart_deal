@@ -50,6 +50,15 @@ class FieldCasesController < ApplicationController
     end
   end
 
+  def voice_playback
+    result = FieldCases::Read.turn(account: current_account, user: current_user, field_case_id: params[:id], turn_id: params[:turn_id])
+    return render_result(result) unless result.ok?
+
+    saved = FieldCases::VoicePlayback.record(result.turn,
+      id: params[:playback_id], trigger: params[:trigger], status: params[:status])
+    head(saved ? :no_content : :unprocessable_entity)
+  end
+
   def retry_photo
     result = FieldCases::PhotoTurn.retry(
       account: current_account, user: current_user, field_case_id: params[:id], turn_id: params[:turn_id]

@@ -32,7 +32,7 @@ class FieldCaseTranscriptionsTest < ActionDispatch::IntegrationTest
     with_field_stt(Object.new) do
       transcribe(field_case_id: other_case.id)
       assert_response :not_found
-      transcribe(duration_ms: "30001")
+      transcribe(duration_ms: "45001")
       assert_response :unprocessable_entity
       assert_equal "duration", response.parsed_body["error"]
       transcribe(audio: "audio")
@@ -50,7 +50,7 @@ class FieldCaseTranscriptionsTest < ActionDispatch::IntegrationTest
     [ SpeechToText::ProviderError, Net::WriteTimeout ].each do |error|
       stt.define_singleton_method(:transcribe_audio) { |**| raise error }
       with_field_stt(stt) do
-        transcribe(duration_ms: "30000")
+        transcribe(duration_ms: "45000")
         assert_response :bad_gateway
         assert_equal "stt_failed", response.parsed_body["error"]
       end

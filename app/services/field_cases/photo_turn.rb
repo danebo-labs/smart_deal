@@ -9,7 +9,7 @@ module FieldCases
       return refusal if refusal
       return Result.new(:invalid, error: :submission_id) unless Payload.key?(submission_id)
       return Result.new(:invalid, error: :message) if message.length > Payload::MESSAGE_MAX
-      return Result.new(:invalid, error: :voice) unless Payload.voice_raw_ok?(voice_raw) && (voice_raw.nil? || message.present?)
+      return Result.new(:invalid, error: :voice) unless Payload.voice_submission_ok?(voice_raw) && (voice_raw.nil? || message.present?)
 
       if field_case_id
         kase = FieldCase.find_by(id: field_case_id, account: account, user: user)

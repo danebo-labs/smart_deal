@@ -6,7 +6,7 @@ module FieldCases
   class Transcribe
     FORMATS = { "audio/webm" => "webm", "audio/mp4" => "m4a", "audio/ogg" => "ogg" }.freeze
     MAX_BYTES = 2.megabytes
-    DURATION_MS = 800..30_000
+    DURATION_MS = 800..45_000
     PROVIDER = "groq"
     TIMEOUT_SECONDS = 10
 
@@ -31,22 +31,50 @@ module FieldCases
       return Result.new(:unavailable, error: :stt_unavailable) unless stt || SpeechToText::Client.configured?(PROVIDER)
 
       stt ||= SpeechToText::Client.for(PROVIDER)
-      transcript = stt.transcribe_audio(
-        audio: audio.read, filename: "dictado.#{extension}", language: SpeechToText::DEFAULT_LANGUAGE,
+      bytes = audio.read
+      result = stt.transcribe_audio(
+        audio: bytes, filename: "dictado.#{extension}", language: SpeechToText::DEFAULT_LANGUAGE,
         duration_hint_seconds: duration.fdiv(1000), prompt: jargon_prompt(kase, account),
         timeout_seconds: TIMEOUT_SECONDS
-      ).text
+      )
+      transcript = result.text
+      audit_id = record_usage(result, account:, user:, kase:, duration:, bytes:, audio:, extension:)
       unless transcript.is_a?(String)
         return Result.new(:provider_error, error: :stt_failed)
       end
       return Result.new(:invalid, error: :transcript) unless transcript.blank? || Payload.voice_raw_ok?(transcript)
 
-      Result.new(:ok, payload: { "text" => transcript.presence || "" })
+      Result.new(:ok, payload: { "text" => transcript.presence || "", "dictation_id" => audit_id }.compact)
     rescue SpeechToText::ConfigurationError
       Result.new(:unavailable, error: :stt_unavailable)
     rescue SpeechToText::ProviderError, Timeout::Error, SocketError, IOError, SystemCallError, OpenSSL::SSL::SSLError
       Result.new(:provider_error, error: :stt_failed)
     end
+
+    def self.record_usage(result, account:, user:, kase:, duration:, bytes:, audio:, extension:)
+      return unless result.is_a?(SpeechToText::Result)
+
+      id = "dictation:#{SecureRandom.uuid}"
+      seconds = result.duration_seconds.presence || duration.fdiv(1000)
+      cost = SpeechToText::Pricing.estimate_usd(provider: result.provider, duration_seconds: seconds, model: result.model)
+      archive = DictationAudio.capture(account:, user:, id:, bytes:, extension:, content_type: audio.content_type.to_s.split(';').first)
+      saved = PilotUsageLog.log(DictationAudio::EVENT, account_id: account.id, user_id: user.id, field_case_id: kase&.id,
+        correlation_id: id, provider: result.provider, model: result.model, duration_seconds: seconds,
+        billed_seconds: SpeechToText::Pricing.billed_seconds(provider: result.provider, duration_seconds: seconds),
+        cost:, pricing_version: SpeechToText::Pricing::VERSION, **provider_tokens(result.raw), **archive)
+      id if saved
+    end
+    private_class_method :record_usage
+
+    def self.provider_tokens(raw)
+      usage = raw.is_a?(Hash) ? raw["usage"] : nil
+      return {} unless usage.is_a?(Hash)
+
+      values = { input_tokens: usage["input_tokens"] || usage["prompt_tokens"],
+                 output_tokens: usage["output_tokens"] || usage["completion_tokens"], total_tokens: usage["total_tokens"] }
+      values.select { |_, value| value.is_a?(Integer) && value >= 0 }
+    end
+    private_class_method :provider_tokens
 
     def self.audio_extension(audio)
       return unless audio.is_a?(ActionDispatch::Http::UploadedFile) && audio.size.between?(1, MAX_BYTES)

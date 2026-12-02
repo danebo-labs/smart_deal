@@ -42,7 +42,7 @@ module FieldCases
       return invalid(:submission_id) unless Payload.key?(@client_submission_id)
       return invalid(:kind) unless FieldTurn::KINDS.include?(@kind)
       return invalid(:message) unless message_ok?
-      return invalid(:voice) unless Payload.voice_raw_ok?(@voice_raw) && (@voice_raw.nil? || @message.present?)
+      return invalid(:voice) unless Payload.voice_submission_ok?(@voice_raw) && (@voice_raw.nil? || @message.present?)
       return invalid(:locale) unless locale_ok?
       return invalid(:correlation_id) if @correlation_id.present? && !Payload.correlation_ok?(@correlation_id, @kind)
 
@@ -58,7 +58,7 @@ module FieldCases
       return invalid(error) if error
       return invalid(:attachment) if @kind == "photo" && sha.blank?
 
-      descriptor["voice"] = { "raw" => @voice_raw, "sent" => @message } if @voice_raw
+      descriptor["voice"] = Payload.voice_attachment(@voice_raw, @message) if @voice_raw
       @digest = Payload.digest(message: @message.to_s, attachment_sha256: sha, voice_raw: @voice_raw)
       @correlation = @correlation_id.presence || Payload.correlation_for(@kind)
       @descriptor = descriptor

@@ -31,7 +31,7 @@ module FieldCases
       return invalid(:creation_key) unless Payload.key?(key)
       return invalid(:submission_id) unless Payload.key?(@client_submission_id)
       return invalid(:message) if text.nil? || (!@photo && text.blank?) || text.length > Payload::MESSAGE_MAX
-      return invalid(:voice) unless Payload.voice_raw_ok?(@voice_raw) && (@voice_raw.nil? || text.present?)
+      return invalid(:voice) unless Payload.voice_submission_ok?(@voice_raw) && (@voice_raw.nil? || text.present?)
 
       ids = normalized_document_ids
       return invalid(:pins) if ids.nil?

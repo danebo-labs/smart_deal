@@ -11,10 +11,20 @@ module FieldCases
     MARKDOWN_HEADING = /\A\#{1,6}[ \t]+/
     FINDING_LABELS = %w[hallazgo finding].freeze
     RESULT_LABELS = %w[resultado result].freeze
+    RECOMMENDATION_LABELS = [ "recomendación", "recommendation", "acción recomendada", "recommended action" ].freeze
+    PRIORITY_LABELS = (RESULT_LABELS + RECOMMENDATION_LABELS).freeze
     UNVERIFIED_LABELS = [ "pendiente", "pendientes", "sin verificar", "unverified" ].freeze
-    PLAIN_LABELS = (FINDING_LABELS + RESULT_LABELS + UNVERIFIED_LABELS +
-      %w[manual foto photo intervención intervention recomendación recommendation comprobación check]).freeze
-    LABEL = /\A\s*(?:\*\*([^*:]+)(?::\*\*|\*\*:)|(#{PLAIN_LABELS.join('|')}):)[ \t]*/i
+    PLAIN_LABELS = (FINDING_LABELS + PRIORITY_LABELS + UNVERIFIED_LABELS +
+      %w[manual foto photo intervención intervention comprobación check lectura reading alcance scope]).freeze
+    LABEL_QUALIFIER = /[ \t]+\([^()\r\n:]+\)/
+    LABEL = /\A\s*(?:\*\*([^*:]+)(?::\*\*|\*\*:)|(#{PLAIN_LABELS.join('|')})(?:#{LABEL_QUALIFIER})?:)[ \t]*/i
+    RECOMMENDATION = /\b(?:
+      recomiendo | mi\s+recomendación\s+es |
+      la\s+(?:corrección|acción|opción)\s+(?:compatible|recomendada|indicada)
+        (?:\s+(?:con|para)\s+[^.!?;:]+)?\s+(?:es|sería) |
+      I\s+recommend | my\s+recommendation\s+is |
+      the\s+(?:recommended|appropriate)\s+(?:action|correction)(?:\s+for\s+[^.!?;:]+)?\s+is
+    )\b/ix
     QUESTION = /[¿?？]/
     MAX_RESULT_SENTENCES = 4
     INTERROGATIVE = /\A(?:(?:a|con|de|desde|en|hasta|para|por|sobre)\s+)?(?:qué|quién(?:es)?|cómo|cuál(?:es)?|cuándo|cuánt[oa]s?|(?:a)?dónde)\b/i
@@ -48,6 +58,12 @@ module FieldCases
       results = observations.select { |label, _| RESULT_LABELS.include?(label) }
       return [ finding&.last, *results.first(MAX_RESULT_SENTENCES).map(&:last) ].compact if results.any?
 
+      recommendations = observations.filter_map { |label, text| text if RECOMMENDATION_LABELS.include?(label) }
+      if recommendations.empty?
+        recommendations = observations.filter_map { |_, text| text if text.match?(RECOMMENDATION) }
+      end
+      return recommendations.first(2) if recommendations.any?
+
       observations.first(2).map(&:last)
     end
 
@@ -71,27 +87,33 @@ module FieldCases
         next if line.blank? || notices.include?(line.squish) || line.match?(Rag::PendingQuestion::PUBLICATION_LABEL)
 
         if line.match?(HEADING)
-          label = line.sub(MARKDOWN_HEADING, "").delete("*").delete_suffix(":").strip.downcase
+          label = section_label(line.sub(MARKDOWN_HEADING, "").delete("*").delete_suffix(":"))
           next
         end
 
         heading = LABEL.match(line)
-        label = (heading[1] || heading[2]).strip.downcase if heading
+        label = section_label(heading[1] || heading[2]) if heading
         [ label, line.sub(LABEL, "") ]
       end
 
-      # A result continues until the next section. Join wrapped lines before
-      # splitting sentences so formatting cannot truncate a test outcome.
-      lines.chunk_while { |left, right| RESULT_LABELS.include?(left.first) && left.first == right.first }.flat_map do |group|
+      # Keep wrapped lines together in the sections the technician needs to hear.
+      lines.chunk_while { |left, right| PRIORITY_LABELS.include?(left.first) && left.first == right.first }.flat_map do |group|
         label = group.first.first
         group.map(&:last).join("\n").split(Rag::PendingQuestion::SENTENCE_BREAK).filter_map do |fragment|
-          # Direct quotations from a cited source stay in the written answer.
-          next if fragment.match?(MARKER) && fragment.match?(/[«“"]/)
+          # Keep standalone manual quotations in writing, except where they
+          # are part of an explicitly published recommendation or result.
+          if fragment.match?(MARKER) && fragment.match?(/[«“"]/)
+            next unless PRIORITY_LABELS.include?(label) || fragment.match?(RECOMMENDATION)
+          end
 
           text = plain(fragment)
           [ label, sentence(text) ] if text.present? && !text.match?(QUESTION)
         end
       end
+    end
+
+    def section_label(text)
+      text.strip.sub(/#{LABEL_QUALIFIER}\z/, "").downcase
     end
 
     def unverified

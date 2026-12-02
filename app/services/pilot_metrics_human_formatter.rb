@@ -16,6 +16,7 @@ class PilotMetricsHumanFormatter
       adoption_section,
       interactions_section,
       turns_section,
+      voice_section,
       durable_trace_section,
       repeat_usage_section,
       evidence_route_section,
@@ -227,6 +228,32 @@ class PilotMetricsHumanFormatter
       lines << "uncaptured=#{missing.join(',')}" if missing.any?
       source = Array(turn[:recovered_from]).join(",")
       lines << "recovered_from=#{source}" if source.present?
+    end
+    lines.join("\n")
+  end
+
+  def voice_section
+    turns = Array(report[:field_case_threads]).flat_map { |thread| Array(thread[:turns]) }
+    usage = report.dig(:technical_and_cost, :voice_usage, :total)
+    return nil if turns.empty? && usage.to_h[:transcriptions].to_i.zero?
+
+    lines = [ "== Voice audit ==" ]
+    if usage && usage[:transcriptions].positive?
+      tokens = usage[:total_tokens] || "not reported"
+      lines << "Dictations: #{usage[:transcriptions]} · audio seconds: #{usage[:duration_seconds]} · estimated USD: #{usage[:estimated_cost_usd]} · tokens: #{tokens}"
+    end
+    turns.each do |turn|
+      voice = turn[:voice].to_h
+      lines << "CASE #{turn[:field_case_id]} TURN #{turn[:field_turn_id]} correlation_id=#{turn[:correlation_id]}"
+      lines << "spoken=#{turn[:spoken] || 'uncaptured'}"
+      lines << "spoken_sha256=#{voice[:spoken_sha256]}" if voice[:spoken_sha256]
+      lines << "playback=#{voice[:playback_status] || 'uncaptured'} · output_recording=#{voice[:output_recording_status] || 'uncaptured'}"
+      Array(voice[:playback_events]).each do |event|
+        lines << "  #{event[:occurred_at]} #{event[:playback_id]} #{event[:trigger]} #{event[:status]}"
+      end
+      Array(voice[:dictations]).each do |dictation|
+        lines << "  #{dictation[:dictation_id]} input_audio=#{dictation[:audio_status]} #{dictation[:audio_object_key]}".strip
+      end
     end
     lines.join("\n")
   end

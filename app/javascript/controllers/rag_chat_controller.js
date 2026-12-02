@@ -678,7 +678,8 @@ export default class extends Controller {
       this._setLocale(saved.render?.response_locale)
       this.renderAssistantAnswer({
         ...saved.render, answer: saved.published_text, spoken: saved.spoken,
-        citations: saved.citations, provenance_segments: saved.provenance
+        citations: saved.citations, provenance_segments: saved.provenance,
+        playbackPath: `/field_cases/${encodeURIComponent(this.caseId)}/turns/${encodeURIComponent(turn.id)}/playback`
       }, autoSpeak)
     } else if (turn.status === "pending" && Date.parse(turn.lease_expires_at) > Date.now()) {
       this.casePending = turn
@@ -738,6 +739,7 @@ export default class extends Controller {
     const id = this.caseId
     const view = this.caseView
     const voiceRaw = this.fieldDictation?.raw || null
+    const dictationIds = [...(this.fieldDictation?.dictationIds || [])]
     if (!opening && (!await this.awaitDocumentFocus() || view !== this.caseView || this.caseSends.has(id))) return
 
     this.fieldDictation?.reset()
@@ -755,9 +757,10 @@ export default class extends Controller {
       this.addLoadingMessage()
     }
     const previous = this.unsentCaseTurn
-    const submissionId = previous && previous.id === id && previous.question === question && previous.file === file && previous.voiceRaw === voiceRaw
+    const submissionId = previous && previous.id === id && previous.question === question && previous.file === file &&
+      previous.voiceRaw === voiceRaw && previous.dictationIds.join() === dictationIds.join()
       ? previous.submissionId : crypto.randomUUID()
-    this.unsentCaseTurn = { id, question, file, voiceRaw, submissionId }
+    this.unsentCaseTurn = { id, question, file, voiceRaw, dictationIds, submissionId }
     const submission = opening
       ? {
           question,
@@ -766,7 +769,7 @@ export default class extends Controller {
           kb_document_ids: [ ...(this.caseFocusIds || []) ]
         }
       : { question, field_case_id: id, client_submission_id: submissionId }
-    if (voiceRaw) submission.voice_raw = voiceRaw
+    if (voiceRaw) submission.voice_raw = dictationIds.length ? { raw: voiceRaw, dictation_ids: dictationIds } : voiceRaw
     if (file) submission.image = { data: file.data, media_type: file.media_type, filename: file.filename }
     let error
     let openedId = null
@@ -798,6 +801,7 @@ export default class extends Controller {
         this.inputTarget.value = question
         if (this.fieldDictation) {
           this.fieldDictation.raw = voiceRaw
+          this.fieldDictation.dictationIds = dictationIds
           this.fieldDictation.updateDraft()
         }
         this.caseNoticeTarget.textContent = error
@@ -1357,7 +1361,7 @@ export default class extends Controller {
     // The tap reports a browser that cannot speak. Hiding the control until
     // speechSynthesis exists made it disappear on the phones in the field.
     if (bubble && typeof data.spoken === "string" && data.spoken.trim()) {
-      this.addListenButton(bubble, data.spoken, lang, autoSpeak)
+      this.addListenButton(bubble, data.spoken, lang, autoSpeak, data.playbackPath)
     }
     const cardsOwnSelection = this.evidenceCardsValue && hasSelectableEvidenceCards(data.resolution)
     if (!cardsOwnSelection && Array.isArray(data.quick_replies) && data.quick_replies.length) {
@@ -1366,7 +1370,7 @@ export default class extends Controller {
     this.scrollToMessageTop(answerRow)
   }
 
-  addListenButton(bubble, text, lang, autoSpeak) {
+  addListenButton(bubble, text, lang, autoSpeak, playbackPath) {
     const english = String(lang || "").startsWith("en")
     const unavailable = english ? "Audio is unavailable on this device." : "Audio no disponible en este dispositivo."
     const button = document.createElement("button")
@@ -1388,13 +1392,25 @@ export default class extends Controller {
     status.className = "block text-sm"
     status.setAttribute("role", "status")
 
-    const speak = (playbackStatus) => {
+    const speak = (trigger, playbackStatus) => {
+      const playbackId = playbackPath && window.crypto?.randomUUID?.()
+      let finished = false
+      const report = (state) => {
+        if (finished || !playbackId) return
+        if (state !== "started") finished = true
+        fetch(playbackPath, {
+          method: "POST", credentials: "same-origin", keepalive: true,
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector("meta[name=csrf-token]")?.content },
+          body: JSON.stringify({ playback_id: playbackId, trigger, status: state })
+        }).catch(() => {})
+      }
       const showUnavailable = () => {
         if (playbackStatus) playbackStatus.textContent = unavailable
       }
       const synthesis = window.speechSynthesis
       const Utterance = window.SpeechSynthesisUtterance
       if (!synthesis || typeof synthesis.speak !== "function" || typeof Utterance !== "function") {
+        report("unavailable")
         showUnavailable()
         return
       }
@@ -1405,24 +1421,28 @@ export default class extends Controller {
         const voice = voices.find((candidate) => candidate.localService) || voices[0]
         if (voice) utterance.voice = voice
         utterance.lang = voice?.lang || language
+        utterance.onstart = () => report("started")
+        utterance.onend = () => report("ended")
         utterance.onerror = ({ error }) => {
-          if (error === "canceled" || error === "interrupted") return
+          if (error === "canceled" || error === "interrupted") return report("interrupted")
+          report("error")
           showUnavailable()
         }
         if (playbackStatus) playbackStatus.textContent = ""
         synthesis.cancel()
         synthesis.speak(utterance)
       } catch {
+        report("error")
         showUnavailable()
       }
     }
 
     button.addEventListener("click", () => {
       // Android requires speak() within this user gesture, even when voices are still loading.
-      speak(status)
+      speak("manual", status)
     })
     bubble.prepend(button, status)
-    if (autoSpeak) speak()
+    if (autoSpeak) speak("automatic")
   }
 
   // The card does not choose a tie and does not pin by itself.

@@ -170,6 +170,10 @@ class S3DocumentsService
     nil
   end
 
+  def delete_binary(key)
+    @s3.delete_object(bucket: @bucket_name, key: key)
+  end
+
   # Removes all objects under a prefix before a deterministic chunk rewrite.
   # Used by manual Batch ingestion so retries cannot leave stale chunks behind.
   # A successful call under bulk_chunks/ also drops the neighbor-expander

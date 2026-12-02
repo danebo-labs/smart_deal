@@ -44,6 +44,7 @@ Rails.application.routes.draw do
     post :transcribe, on: :collection
     member do
       get "turns/:turn_id", action: :turn, as: :turn
+      post "turns/:turn_id/playback", action: :voice_playback, as: :voice_playback
       post "turns/:turn_id/retry_photo", action: :retry_photo
     end
   end

@@ -193,6 +193,9 @@
               Leer borrador
             </button>
             <span data-rag-chat-target="voiceStatus" role="status" class="min-w-0 text-xs text-slate-700"></span>
+            <% if FieldCases::DictationAudio.enabled?(current_account) %>
+              <p class="w-full text-xs text-slate-600">Esta cuenta conserva el audio del dictado durante 7 días para auditoría.</p>
+            <% end %>
             <div data-rag-chat-target="voiceHighlights" aria-hidden="true" hidden class="w-full flex-wrap gap-1 text-xs"></div>
           </div>
         <% end %>

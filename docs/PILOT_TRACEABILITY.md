@@ -50,6 +50,8 @@ not mean `false`.
 | `turn_interpreter` | Already emitted outside the lock | Adds `goal_text` (120 chars) and `goal_source_correlation_id` from the durable episode goal |
 | `check_outcome` | `ConversationSession#record_check_outcome!`, unless `FIELD_CHECK_OUTCOME=false` (on by default since stage 2) and with an open `Rag::ValidationCapture`. Not a log line | `Rag::CheckOutcome#to_trace`: `move`, `perception_move`, `move_divergence`, `settled_this_turn`, `active` (ids, `state_before`, `state`, `reply_id`), `closed`, `unverified`, `open_parts`, `missing_references` (`reply_id`, `correlation_id`, `reference`: `question_text` or `technician_text`), `stored`, `refused`, `missing` (what the technician's reply left unanswered, only when the interpreter sent it; it never enters the generator block). With the flag on, `episode_delta` also lists `checks` and `replies` |
 | `companion_question_contract` | `Rag::QuestionContract` removed a question line from a published answer (flag on, direct turn). Not a log line; needs an open `Rag::ValidationCapture` | `closes_clean`, `dropped` (the removed question texts). Absent when nothing was removed |
+| `voice_playback` | An authorized browser reports a speech synthesis event for a completed field turn | Case and turn IDs, `playback_id`, manual or automatic trigger, `started`, `ended`, `interrupted`, `unavailable` or `error`, and the SHA-256 of the stored `spoken` text |
+| `voice_transcription` | The field chat received a transcription response from the provider | Account and user, dictation ID, case when available, provider, model, duration, billable seconds, estimated USD, pricing version, and tokens when reported. Audio status and private object metadata appear when applicable |
 
 `identity_promotion` reasons:
 
@@ -223,6 +225,12 @@ this job's procedure.
 The export reads that table when the live history is empty. A row written by the turn is `observed`. A file imported from an isolation copy is `recovered` and names its source. A hash without the text is `uncaptured` for that field. The export does not invent the missing text. `browser_render` stays `uncaptured` unless a later client event exists. A photo card and a failed technical answer are different rows. A job retry does not insert a second final answer with the same text. `pilot_events` stays the capped telemetry table. It does not receive the prompt or the full history.
 
 After deploy, confirm the two account-list variables are unset. Ask one question on an account other than the old allowlist. `FieldCompanionTrace` for that account has the literal message. Run `bin/pilot_metrics --from TODAY --to TODAY --account SLUG --with-questions`. `report.json` `durable_traces` and `report.txt` `question=` / `answer=` contain the text. Clear or isolate the live history and export again. The same text remains. An export for another account does not contain it.
+
+## Voice in pilot exports
+
+`report.json` exports the literal `spoken` string next to `published_text` in `field_case_threads`, plus a hash, matching playback events and explicitly linked dictations. `report.txt` renders the voice audit section. `technical_and_cost.voice_usage` summarizes voice estimates separately from Bedrock costs and tokens. `/dashboard` reads the same voice metrics for the current account and breaks down the month by user.
+
+Playback callbacks describe what the browser reported. The browser synthesizes the response, and the export marks its original recording `uncaptured`. For microphone input, set `FIELD_DICTATION_AUDIO_CAPTURE_ACCOUNT_IDS` to the approved account IDs. The chat displays the seven-day retention notice. Original clips are stored under `field_dictation_audits/` in the private bucket, with a scheduled deletion. The export contains the object reference, hash and expiration. It keeps raw audio bytes out of telemetry. Dictations before a case is opened appear in `voice_transcriptions`; the submitted turn links to them by dictation ID.
 
 ## Maintenance case (not implemented)
 

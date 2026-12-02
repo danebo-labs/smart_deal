@@ -14,12 +14,15 @@ class DashboardController < ApplicationController
     @chart_data = chart_data
     @kb_documents = KbDocument.where(account_id: current_account.id).order(created_at: :desc)
     @performance_metrics = performance_metrics
+    @voice_usage = voice_usage
+    @voice_user_labels = current_account.users.where(id: @voice_usage.dig(:monthly, :per_user).pluck(:user_id)).pluck(:id, :email).to_h
   end
 
   def metrics
     render json: {
       current: current_metrics,
       monthly: monthly_totals,
+      voice: voice_usage,
       chart: chart_data,
       updated_at: Time.current.iso8601
     }
@@ -36,6 +39,12 @@ class DashboardController < ApplicationController
 
   def chart_data
     DashboardCostChartService.new.call
+  end
+
+  def voice_usage
+    today = Time.zone.today
+    { today: VoiceUsageReport.call(range: today.all_day, account_id: current_account.id)[:total],
+      monthly: VoiceUsageReport.call(range: today.in_time_zone.all_month, account_id: current_account.id) }
   end
 
   def performance_metrics

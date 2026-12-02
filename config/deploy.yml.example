@@ -115,6 +115,8 @@ env:
     # (unset or any value other than "false"). Not a privacy gate — that is
     # the PilotUsageLog whitelist plus the rag_quality raw-text exclusions.
     PILOT_EVENTS_PERSIST: "true"
+    # Optional: comma-separated account IDs allowed to retain field dictation audio for seven days.
+    # FIELD_DICTATION_AUDIO_CAPTURE_ACCOUNT_IDS: "3"
     # Transcription provider for the certifier module. Set explicitly even
     # though it matches the code default, for the same reason BEDROCK_MODEL_ID
     # is: this is the line an operator changes to move provider without

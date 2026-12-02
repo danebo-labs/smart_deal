@@ -40,6 +40,9 @@ class PilotUsageLog
     identity_before identity_after scope_needles identity_conflict
     goal_text goal_source_correlation_id
     interpreter_error_reason
+    field_case_id field_turn_id playback_id playback_trigger playback_status spoken_sha256
+    provider duration_seconds billed_seconds total_tokens pricing_version
+    audio_status audio_bucket audio_object_key audio_sha256 audio_content_type audio_expires_at
   ].freeze
 
   class << self

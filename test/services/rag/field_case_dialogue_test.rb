@@ -115,6 +115,37 @@ class Rag::FieldCaseDialogueTest < ActiveSupport::TestCase
     assert_includes report.dig(:data_quality, :limits), "Device capture only records the web channel, so desktop and mobile cannot be distinguished."
   end
 
+  test "exports literal voice, observed playback and attributed input audio" do
+    user = users(:one)
+    kase = open_case(account: user.account, user: user)
+    id = "dictation:#{SecureRandom.uuid}"
+    admitted = admit(kase, message: "Dictado corregido", voice_raw: { "raw" => "dictado", "dictation_ids" => [ id ] })
+    spoken = "Resultado hablado.\nQuedó verificado."
+    turn = close_turn(kase, admitted.turn, response: { "published_text" => "Texto en pantalla.", "spoken" => spoken, "citations" => [] }).turn
+    durable_answer(turn, "borrador")
+    PilotUsageLog.log("voice_transcription", account_id: user.account_id, user_id: user.id, correlation_id: id,
+      duration_seconds: 12, billed_seconds: 12, cost: 0.000133, audio_status: "captured", audio_object_key: "private/input.webm")
+    playback_id = SecureRandom.uuid
+    assert FieldCases::VoicePlayback.record(turn, id: playback_id, trigger: "automatic", status: "started")
+    assert FieldCases::VoicePlayback.record(turn, id: playback_id, trigger: "automatic", status: "ended")
+    PilotUsageLog.log("voice_transcription", account_id: accounts(:climb).id, user_id: users(:two).id,
+      correlation_id: id, audio_object_key: "unrelated-private-file")
+
+    report = PilotMetricsReport.new(date: Time.zone.today, account_id: user.account_id, user_ids: [ user.id ]).as_json
+    exported = turn_row(report[:field_case_threads], turn.correlation_id)
+    voice = exported.fetch(:voice)
+    assert_equal spoken, exported[:spoken]
+    assert_equal Digest::SHA256.hexdigest(spoken), voice[:spoken_sha256]
+    assert_equal "observed", voice[:playback_status]
+    assert_equal %w[started ended], voice[:playback_events].pluck(:status)
+    assert_equal "uncaptured", voice[:output_recording_status]
+    assert_equal "private/input.webm", voice[:dictations].sole[:audio_object_key]
+    assert_equal spoken, report[:durable_traces].find { |row| row[:correlation_id] == turn.correlation_id }.dig(:technical_response, :spoken)
+    assert_equal 1, report.dig(:technical_and_cost, :voice_usage, :total, :transcriptions)
+    assert_not_includes JSON.generate(report), "unrelated-private-file"
+    assert_includes PilotMetricsHumanFormatter.new(report).to_s, "spoken=#{spoken}"
+  end
+
   private
 
   ABSTENTION = "No hay evidencia citada para confirmar ese ajuste."

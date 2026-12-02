@@ -9,7 +9,7 @@ class FieldCases::TranscribeTest < ActiveSupport::TestCase
   RAW = "  Medí 12 V en XJ-2.  "
   AUDIO = "grabación de prueba".b.freeze
 
-  test "uses Groq with bounded case vocabulary and returns the transcript verbatim without a write" do
+  test "returns the Groq transcript verbatim and records attributed usage without changing the case" do
     kase = open_case
     manual = kb_documents(:manual_uno)
     manual.update!(aliases: [ "Maniobra de prueba" ])
@@ -34,7 +34,14 @@ class FieldCases::TranscribeTest < ActiveSupport::TestCase
         stt = SpeechToText::Client.for("groq", client: http)
         result = transcribe(kase, stt:, duration_ms: "800")
         assert result.ok?
-        assert_equal({ "text" => RAW }, result.payload)
+        assert_equal RAW, result.payload["text"]
+        event = PilotEvent.find_by!(event: "voice_transcription", correlation_id: result.payload.fetch("dictation_id"))
+        assert_equal [ kase.account_id, kase.user_id, kase.id ], [ event.account_id, event.user_id, event.payload["field_case_id"] ]
+        assert_equal 0.8, event.payload["duration_seconds"]
+        assert_equal 10, event.payload["billed_seconds"]
+        assert_equal 0.000111, event.payload["cost"]
+        assert_equal "uncaptured", event.payload["audio_status"]
+        assert_not event.payload.key?("total_tokens")
       end
     end
     request = requests.sole
@@ -72,11 +79,28 @@ class FieldCases::TranscribeTest < ActiveSupport::TestCase
     kase = open_case
     unusable_client = Object.new
 
-    [ nil, "799", "30001", "1.5" ].each do |duration_ms|
+    [ nil, "799", "45001", "1.5" ].each do |duration_ms|
       assert_equal :duration, transcribe(kase, stt: unusable_client, duration_ms:).error
     end
     assert_equal :audio, transcribe(kase, stt: unusable_client, audio: upload("text/plain")).error
     assert_equal :audio, transcribe(kase, stt: unusable_client, audio: nil).error
+  end
+
+  test "accepts 45 seconds, stores only measured provider usage and links the edited submission" do
+    kase = open_case
+    stt = Object.new
+    stt.define_singleton_method(:transcribe_audio) do |**request|
+      SpeechToText::Result.new(text: RAW, duration_seconds: request.fetch(:duration_hint_seconds), provider: "groq",
+        model: "whisper-large-v3-turbo", raw: { "usage" => { "input_tokens" => 18, "output_tokens" => 7 } })
+    end
+    result = transcribe(kase, stt:, duration_ms: "45000")
+    assert result.ok?
+    id = result.payload.fetch("dictation_id")
+    event = PilotEvent.find_by!(correlation_id: id)
+    assert_equal [ 45, 0.0005, 18, 7 ], event.payload.values_at("duration_seconds", "cost", "input_tokens", "output_tokens")
+    edited = "Medí 12,4 V."
+    turn = admit(kase, message: edited, voice_raw: { "raw" => RAW, "dictation_ids" => [ id ] }).turn
+    assert_equal({ "raw" => RAW, "sent" => edited, "dictation_ids" => [ id ] }, turn.attachment.fetch("voice"))
   end
 
   test "admits the edited text and voice metadata together and makes retries idempotent" do

@@ -50,6 +50,31 @@ class DashboardControllerTest < ActionDispatch::IntegrationTest
     assert_equal Date.current.end_of_month.day, json['chart']['labels'].length
   end
 
+  test 'shows estimated voice costs and reported tokens only for the current account' do
+    own = users(:one)
+    other = users(:two)
+    common = { event: "voice_transcription", occurred_at: Time.current }
+    PilotEvent.create!(**common, account_id: own.account_id, user_id: own.id,
+      payload: { duration_seconds: 8, billed_seconds: 10, cost: 0.000111 })
+    PilotEvent.create!(**common, account_id: own.account_id, user_id: own.id,
+      payload: { duration_seconds: 45, billed_seconds: 45, cost: 0.0005, input_tokens: 9, output_tokens: 4 })
+    PilotEvent.create!(**common, account_id: other.account_id, user_id: other.id,
+      payload: { duration_seconds: 9999, cost: 100, total_tokens: 100000 })
+
+    get dashboard_metrics_url, as: :json
+    assert_response :success
+    voice = response.parsed_body.fetch("voice")
+    assert_equal [ 2, 53.0, 0.000611, 13, 1 ], voice.fetch("today").values_at("transcriptions", "duration_seconds", "estimated_cost_usd", "total_tokens", "token_reports")
+    assert_equal [ own.id ], voice.dig("monthly", "per_user").pluck("user_id")
+    assert_equal [ own.account_id ], voice.dig("monthly", "per_account").pluck("account_id")
+
+    get dashboard_url
+    assert_response :success
+    assert_select "section[aria-labelledby='voice-usage-heading']", text: /Tokens informados/
+    assert_includes response.body, own.email
+    assert_not_includes response.body, other.email
+  end
+
   test 'performance metrics use chat queries only' do
     BedrockQuery.create!(
       model_id: 'us.anthropic.claude-haiku-4-5-20251001-v1:0',

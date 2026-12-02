@@ -1,0 +1,40 @@
+<section class="bg-white p-6 rounded-xl shadow mb-8" aria-labelledby="voice-usage-heading">
+  <h3 id="voice-usage-heading" class="text-lg font-semibold text-gray-800">Consumo de voz</h3>
+  <p class="text-sm text-gray-500 mb-4">Dictado del chat de esta cuenta. Costo estimado en USD y tokens informados por el proveedor.</p>
+  <% month = usage.dig(:monthly, :total) %>
+  <dl class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4 text-sm">
+    <div><dt>Costo hoy</dt><dd class="font-semibold"><%= number_to_currency(usage.dig(:today, :estimated_cost_usd), precision: 6) %> USD</dd></div>
+    <div><dt>Costo del mes</dt><dd class="font-semibold"><%= number_to_currency(month[:estimated_cost_usd], precision: 6) %> USD</dd></div>
+    <div><dt>Tokens del mes</dt><dd class="font-semibold"><%= month[:total_tokens].nil? ? "No informados" : number_with_delimiter(month[:total_tokens]) %></dd></div>
+  </dl>
+  <% if usage.dig(:monthly, :per_user).any? %>
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-sm text-left">
+        <caption class="sr-only">Dictado por usuario este mes</caption>
+        <thead class="bg-gray-50"><tr>
+          <th scope="col" class="p-2">Usuario</th><th scope="col" class="p-2">Dictados</th>
+          <th scope="col" class="p-2">Segundos de audio</th><th scope="col" class="p-2">USD estimados</th>
+          <th scope="col" class="p-2">Tokens informados</th>
+        </tr></thead>
+        <tbody class="divide-y divide-gray-200">
+          <% usage.dig(:monthly, :per_user).each do |row| %>
+            <tr>
+              <td class="p-2"><%= user_labels.fetch(row[:user_id], "Usuario #{row[:user_id]}") %></td>
+              <td class="p-2"><%= row[:transcriptions] %></td>
+              <td class="p-2"><%= number_with_precision(row[:duration_seconds], precision: 1) %></td>
+              <td class="p-2 whitespace-nowrap"><%= number_to_currency(row[:estimated_cost_usd], precision: 6) %></td>
+              <td class="p-2 whitespace-nowrap">
+                <%= row[:total_tokens].nil? ? "—" : number_with_delimiter(row[:total_tokens]) %>
+                <% if row[:token_reports].positive? && row[:token_reports] < row[:transcriptions] %>
+                  <span class="text-gray-500">(<%= row[:token_reports] %>/<%= row[:transcriptions] %> dictados)</span>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% else %>
+    <p class="text-sm text-gray-500">Sin dictados registrados este mes.</p>
+  <% end %>
+</section>

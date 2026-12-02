@@ -77,6 +77,8 @@
       <%= render partial: "shared/usage_channel_cards", locals: { current_metrics: @current_metrics } %>
     </div>
 
+    <%= render "voice_usage", usage: @voice_usage, user_labels: @voice_user_labels %>
+
     <!-- KB DOCUMENTS -->
     <%= render "shared/kb_documents_table", kb_documents: @kb_documents %>
 

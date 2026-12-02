@@ -32,7 +32,14 @@ class PilotMetricsCommandTest < ActiveSupport::TestCase
       "PILOT_METRICS_RUBY" => RbConfig.ruby,
       "FAKE_SSH_LOG" => @ssh_log,
       "FAKE_SOURCE_CAPTURE" => @source_capture,
-      "FAKE_VALIDATION_TAR" => ""
+      "FAKE_VALIDATION_TAR" => "",
+      # The fake ssh and rails are plain Ruby. bin/rails sets BUNDLER_SETUP,
+      # and this script then points BUNDLE_PATH at vendor/bundle. Native gems
+      # built for another Ruby abort the package step before the fake rails runs.
+      "BUNDLER_SETUP" => nil,
+      "RUBYOPT" => nil,
+      "BUNDLE_GEMFILE" => nil,
+      "BUNDLE_PATH" => nil
     }
   end
 

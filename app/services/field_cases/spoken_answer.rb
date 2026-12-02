@@ -32,19 +32,21 @@ module FieldCases
     UNNAMED_REJECTION = /\b(?:no\s+(?:lo|la|los|las)\s+recomiend\w*|
       (?:do\s+not|don['’]t|would\s+not|wouldn['’]t)\s+recommend\s+(?:it|that|this))\s*(?:aqu[ií]|here)?[.!…]?\z/ix
     QUESTION = /[¿?？]/
+    EXECUTION_CONDITION = /\b(?:procedimiento autorizado|authori[sz]ed procedure|l[eé]el[oa] en el equipo|read the current value)\b/i
     MAX_RESULT_SENTENCES = 4
     INTERROGATIVE = /\A(?:(?:a|con|de|desde|en|hasta|para|por|sobre)\s+)?(?:qué|quién(?:es)?|cómo|cuál(?:es)?|cuándo|cuánt[oa]s?|(?:a)?dónde)\b/i
 
-    def self.call(answer, session:, correlation_id:, locale:)
+    def self.call(answer, session:, correlation_id:, locale:, repeated_question: nil)
       return unless answer.is_a?(String) && answer.present?
 
-      new(answer, session:, correlation_id:, locale:).call
+      new(answer, session:, correlation_id:, locale:, repeated_question:).call
     end
 
-    def initialize(answer, session:, correlation_id:, locale:)
+    def initialize(answer, session:, correlation_id:, locale:, repeated_question: nil)
       @answer = answer
       @correlation_id = correlation_id
       @locale = locale
+      @repeated_question = repeated_question
       @english = locale.to_s.start_with?("en")
       @episode = Rag::ActiveEpisode.parse(session.active_episode)
       @outcome = Rag::CheckOutcome.current(episode: @episode, session:, correlation_id:)
@@ -53,7 +55,7 @@ module FieldCases
     def call
       question = published_question
       check = statements.find { |label, _| CHECK_LABELS.include?(label) }&.last if question
-      (finding + unverified + deferred + published_unverified + [ check, question ]).compact.uniq.join(" ").presence
+      (finding + execution_conditions + unverified + deferred + published_unverified + [ check, question ]).compact.uniq.join(" ").presence
     end
 
     private
@@ -66,14 +68,23 @@ module FieldCases
       results = observations.select { |label, _| RESULT_LABELS.include?(label) }
       return [ finding&.last, *results.first(MAX_RESULT_SENTENCES).map(&:last) ].compact if results.any?
 
-      candidates = observations.reject { |_, text| text.match?(NEGATED_RECOMMENDATION) }
-      recommendations = candidates.filter_map { |label, text| text if RECOMMENDATION_LABELS.include?(label) }
-      if recommendations.empty?
-        recommendations = candidates.filter_map { |_, text| text if text.match?(RECOMMENDATION) }
-      end
       return recommendations.first(2) if recommendations.any?
 
       observations.reject { |_, text| text.match?(UNNAMED_REJECTION) }.first(2).map(&:last)
+    end
+
+    def recommendations
+      @recommendations ||= begin
+        candidates = statements.reject { |label, text| UNVERIFIED_LABELS.include?(label) || text.match?(NEGATED_RECOMMENDATION) }
+        labeled = candidates.filter_map { |label, text| text if RECOMMENDATION_LABELS.include?(label) }
+        labeled.presence || candidates.filter_map { |_, text| text if text.match?(RECOMMENDATION) }
+      end
+    end
+
+    def execution_conditions
+      return [] if recommendations.empty?
+
+      statements.filter_map { |_, text| text if text.match?(EXECUTION_CONDITION) }
     end
 
     def published_unverified
@@ -146,6 +157,8 @@ module FieldCases
     end
 
     def deferred
+      return [] if recommendations.any? || @outcome.settled_this_turn?
+
       @outcome.deferred.select { |row| row["cid"] == @outcome.correlation_id }.map do |row|
         topic = deferred_topic(row["text"])
         if row["src"] == "status"
@@ -181,11 +194,12 @@ module FieldCases
     def published_question
       pending = @episode.pending_question
       return unless pending
-      return if pending["asked_cid"].present? && pending["asked_cid"] != @correlation_id
+      saved = plain(pending["question"])
+      repeated = saved.present? && plain(@repeated_question) == saved
+      return if !repeated && pending["asked_cid"].present? && pending["asked_cid"] != @correlation_id
 
       publication = @answer.lines.map { |line| plain(line) }.join("\n")
       question = plain(Rag::PendingQuestion.question_in(publication, locale: @locale))
-      saved = plain(pending["question"])
       return unless question.present? && question == saved
 
       question.split(/(?<=[?？])\s*/).last

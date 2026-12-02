@@ -65,6 +65,14 @@ module Rag
       if outcome&.perception_move == "review_answer" && active
         return { actions: [ "repetir" ], required: required, active: active, review_answer: true }
       end
+      if outcome&.pending_reply_unbound && active
+        return { actions: [ "repetir" ], required: required, active: active, pending_reply_unbound: true }
+      end
+      unobserved_detail = diagnosis&.cleared_in_test? && episode.pending_question&.dig("purpose") == "diagnostic" &&
+        outcome&.unverified&.any? { |row| row.kind == "not_done" && row.correlation_id == outcome.correlation_id }
+      if unobserved_detail && required.empty? && outcome.active.any? { |part| part.state == "complete" && part.settled_this_turn }
+        return { actions: [ "cerrar" ], required: required, verification_complete: true }
+      end
       actions = []
       actions << "repetir" if active || previous
       actions << "nueva" if required.empty?
@@ -80,7 +88,8 @@ module Rag
           defer = candidate
         end
       end
-      actions << "cerrar" if closable?(diagnosis, required)
+      partial_verification = unobserved_detail && outcome.active.any? { |part| part.state == "partial" }
+      actions << "cerrar" if !partial_verification && closable?(diagnosis, required)
 
       { actions: actions, defer: defer, required: required, active: active, previous: previous,
         candidate: candidate, deferral_rejection: rejection, evidence: Array(evidence) }
@@ -102,6 +111,16 @@ module Rag
       if @offer[:review_answer]
         decision = repeat
         record_decision(field, decision, nil)
+        return decision
+      end
+      if @offer[:pending_reply_unbound]
+        decision = repeat("pending_reply_unbound")
+        record_decision(field, decision, decision.reason)
+        return decision
+      end
+      if @offer[:verification_complete]
+        decision = close
+        record_decision(field, decision, ("verification_complete" if field && field.action != "cerrar"))
         return decision
       end
 

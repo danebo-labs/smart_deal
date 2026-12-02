@@ -14,13 +14,14 @@ module FieldCases
       TurnContext.build(@case, focus:) if focus
     end
 
-    def complete(json, context, prompt_reply:)
+    def complete(json, context, prompt_reply:, next_step: nil)
       json = json.stringify_keys
       answer = json.fetch("answer")
       # The interpreter's cached outcome predates NextStep's publication.
       context.check_outcome = nil
       locale = json["response_locale"].presence || @turn.locale.presence || I18n.locale
-      spoken = SpokenAnswer.call(answer, session: context, correlation_id: @turn.correlation_id, locale: locale)
+      repeated_question = next_step.line if next_step&.repeat?
+      spoken = SpokenAnswer.call(answer, session: context, correlation_id: @turn.correlation_id, locale: locale, repeated_question:)
       close(
         outcome: "completed",
         response: {

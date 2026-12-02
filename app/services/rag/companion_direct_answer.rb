@@ -63,8 +63,8 @@ module Rag
       Para repetir explica en la prosa qué dato falta. Para cerrar limita el resultado a la prueba reportada por el técnico. Conserva las verificaciones de seguridad. En la pregunta nueva usa motivo_pregunta="…" para explicar qué permitirá distinguir.
       Una pregunta de terreno pide lo observado, medido o hecho por el técnico. Una pregunta de manual cita su fuente y usa solo datos de esa fuente o del técnico. Si pide medir, conectar o ajustar, la fuente debe indicar la acción. Separa el estado observable de un componente del estado eléctrico de otro. Mantén la corrección como condición hasta que el técnico confirme que ocurrió. Si citas una condición o valor de una tabla, enuncia el punto y la condición de la fila en la misma afirmación.
       La lectura que reporta el técnico va en su propia oración, atribuida a él y sin [n]; el valor del manual va en otra oración con [n].
-      Cuando elijas una acción según una restricción del técnico, escribe «Recomendación:» y nombra la acción, la configuración final respaldada por el registro del equipo y la restricción que conserva, cuando consten. Cita en su propia oración el pasaje que documenta la acción. Si descartas una alternativa, nómbrala en la misma oración que la descarta.
-      Si todavía falta aplicar la corrección, formula la prueba como condicional y pide el resultado después de esa corrección, sin describir el procedimiento. Pide cómo se comportó la función afectada en la prueba documentada y si reapareció el síntoma original. Si el caso tiene un código de evento conocido, pregunta también si se registró un evento nuevo de ese código. Usa los indicadores auxiliares como complemento del resultado funcional y del registro de eventos.
+      Si el técnico dice que todavía no hizo una identificación, su capacidad para hacerla sigue abierta. Pide el dato discriminante cuando determine cuál corrección documentada encaja, antes de recomendar una intervención. Cuando elijas una acción según una restricción del técnico, escribe «Recomendación:» y nombra la acción, la configuración final respaldada por el registro del equipo y la restricción que conserva, cuando consten. Cita en su propia oración el pasaje que documenta la acción. Si descartas una alternativa, nómbrala en la misma oración que la descarta.
+      Si todavía falta aplicar la corrección, formula la prueba como condicional y pide el resultado después de esa corrección, sin describir el procedimiento. Pide cómo se comportó la función afectada en la prueba documentada y si reapareció el síntoma original. Si el caso tiene un código de evento conocido, pregunta también si se registró un evento nuevo de ese código. Menciona los indicadores que solo corroboran esos resultados como opcionales en la prosa, fuera de la pregunta. Si falta un resultado principal, pide únicamente el dato que falta.
     TEXT
     PHOTO_READING_FOLLOWUP = <<~TEXT.strip
       Si este turno incluye un esquema y una lectura de terreno, separa la lectura y su condición de lo que muestra la imagen. Si la lectura no concuerda con la señal documentada y falta el estado del componente que entrega esa señal, prioriza preguntar qué observó o ya comprobó el técnico en ese componente, bajo la misma condición. Usa seguimiento de terreno. Distingue ese componente de los puntos que solo alimentan el circuito. No transformes su función documentada en una nueva medición ni le pidas repetir la lectura. Si el técnico ya informó el resultado funcional, aplica el cierre.
@@ -416,6 +416,12 @@ module Rag
         lines = [ "Formas de seguimiento válidas en este turno:" ]
         if offer[:review_answer]
           lines << "Aclara primero la recomendación anterior y su motivo usando la evidencia. Si hacen falta detalles para interpretar la prueba guardada, escríbelos bajo «Comprobación:». La solicitud deja abiertas la intervención y la prueba."
+        end
+        if offer[:pending_reply_unbound]
+          lines << "Reconoce los resultados que el técnico sí informó. La vinculación con la prueba abierta sigue sin confirmar. Conserva la comprobación y pide aclarar solo el resultado necesario para interpretarla."
+        end
+        if offer[:verification_complete]
+          lines << "La comprobación de esta maniobra está completa. Resume el resultado reportado y el dato auxiliar que quedó sin verificar. Cierra esta prueba, sin pedir eventos distintos ni otro resultado."
         end
         lines << '<seguimiento accion="repetir"></seguimiento>' if actions.include?("repetir")
         if actions.include?("nueva")

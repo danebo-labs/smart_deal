@@ -128,7 +128,8 @@ module FieldCases
         { answer:, citations: Array(citations), provenance_segments: Array(provenance),
           response_locale: turn.locale, visual_summary: }.compact,
         context,
-        prompt_reply: answer
+        prompt_reply: answer,
+        next_step:
       )
     end
 

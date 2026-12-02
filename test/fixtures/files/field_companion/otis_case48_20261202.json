@@ -1,0 +1,309 @@
+{
+  "case": 48,
+  "image": "a7a0f3d3",
+  "turns": {
+    "266": {
+      "message": "Estoy revisando un equipo Otis Gen2 comfort . La placa dice SPBC III. La cabina viaja, pero el indicador SDI parpadea tanto al subir como al bajar. ¿Qué reviso primero?",
+      "published_text": "Revisa primero el cableado del encoder de rescate. La fuente indica para el SDI intermitente en ambas direcciones: «Comprobar el cableado del encoder de rescate» [7].\n\nTu observación de que la cabina viaja y el SDI parpadea en ambas direcciones es un dato tuyo; por ahora no confirma la causa.\n\n¿Qué encontraste en el cableado del encoder de rescate y el SDI sigue parpadeando en ambas direcciones?",
+      "correlation_id": "query:153cd8da-0022-40b4-9d14-3d8a340ac524"
+    },
+    "267": {
+      "message": "Los conectores están asentados y ambos conductores tienen continuidad. Todavía no identifica a qué bornes llega a cada canal. Después de un viaje en que Parpadeo SDI apareció un S03 nuevo en el registro y quedó encendido el LED 3 de Down.",
+      "published_text": "Lo nuevo apunta a la dirección del encoder: S03 en el registro y LED 3 de Down encendido son tus observaciones. La fuente documenta para S03 que \"Los canales A y B del encoder de rescate están cambiados\" [8]. El LED 3 de Down indica que \"La dirección leída no corresponde con la dirección dictada\" [12].\n\nPara este caso, la fuente documenta dos correcciones: \"Cambiar el parámetro SDI-Dir (0 por 1 ó 1 por 0)\" o intercambiar los cables en P7.4 y P7.5 [8].\n\nRecomendación: cambiar el parámetro SDI-DIR. No requiere que identifiques los bornes de cada canal, que dijiste que aún no puedes identificar. El valor de partida no consta en la documentación cargada; léelo en el equipo. La ejecución del cambio debe seguir el procedimiento autorizado de tu empresa, porque la fuente solo nombra el ajuste.\n\nDespués de cambiar SDI-DIR según el procedimiento autorizado, ¿el SDI dejó de parpadear en ambas direcciones y S03 no reapareció en un viaje controlado? [8]",
+      "correlation_id": "query:740606f4-b153-4787-8db5-0e000b2c04ef",
+      "checkpoint": {
+        "v": 1,
+        "episode_id": "ep_f439ccc46f8846e8",
+        "status": "active",
+        "qc": 1,
+        "updated_at": "2026-12-02T17:57:59-03:00",
+        "opened_at": "2026-12-02T17:55:59-03:00",
+        "opened_by": "query:153cd8da-0022-40b4-9d14-3d8a340ac524",
+        "replies": [
+          {
+            "a": 0,
+            "b": 69,
+            "p": "p1",
+            "q": "q1",
+            "id": "r1",
+            "sp": [
+              [
+                "technician",
+                0,
+                69
+              ],
+              [
+                "technician",
+                33,
+                125
+              ]
+            ],
+            "cid": "query:740606f4-b153-4787-8db5-0e000b2c04ef",
+            "state": "partial",
+            "purpose": "diagnostic",
+            "asked_cid": "query:153cd8da-0022-40b4-9d14-3d8a340ac524"
+          },
+          {
+            "p": "p1",
+            "q": "q1",
+            "id": "r2",
+            "of": [
+              "r1"
+            ],
+            "cid": "query:740606f4-b153-4787-8db5-0e000b2c04ef",
+            "doc": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "src": "manual",
+            "why": "El técnico reportó S03 y LED 3 de Down; la corrección de SDI-DIR sigue pendiente.",
+            "page": "2",
+            "state": "deferred",
+            "purpose": "diagnostic",
+            "asked_cid": "query:153cd8da-0022-40b4-9d14-3d8a340ac524"
+          }
+        ],
+        "id_seq": {
+          "p": 2,
+          "q": 2,
+          "r": 2
+        },
+        "pending_question": {
+          "id": "q2",
+          "why": "Permite distinguir si el cambio de SDI-DIR eliminó el parpadeo y S03.",
+          "type": "documented_context",
+          "parts": [
+            {
+              "id": "p2",
+              "role": "main",
+              "text": "Después de cambiar SDI-DIR según el procedimiento autorizado, ¿el SDI dejó de parpadear en ambas direcciones y S03 no reapareció en un viaje controlado?"
+            }
+          ],
+          "purpose": "diagnostic",
+          "targets": [
+            {
+              "item": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+              "page": "2",
+              "filename": "chunk_p2_1.txt",
+              "document_key": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+            }
+          ],
+          "question": "Después de cambiar SDI-DIR según el procedimiento autorizado, ¿el SDI dejó de parpadear en ambas direcciones y S03 no reapareció en un viaje controlado?",
+          "asked_cid": "query:740606f4-b153-4787-8db5-0e000b2c04ef"
+        }
+      }
+    },
+    "268": {
+      "message": "Todavía no he cambiado el SDI-DIR ni he hecho una prueba posterior. Antes no había seguido los conductores. Ahora identifiqué los canales en el cobre de rescate y seguí cada uno hasta las SPBC III. En esta unidad A llega a P7.5 y B llega a P7.4. el Registro de la última operación correcta de esta misma unidad y dice que A estaba en P7.4, B en P7.5, SDI-DIR en 0. Acabo de leer SDI-DIR y sigue en 0. que recuperar el cableado registrado y conservar ese valor ¿Qué corrección me recomiendas? Hay que comprobar después.?",
+      "published_text": "Tu registro dice que la configuración correcta era A en P7.4 y B en P7.5 con SDI-DIR en 0. Hoy A está en P7.5, B en P7.4 y SDI-DIR sigue en 0.\n\nPara S03, la fuente indica \"Los canales A y B del encoder de rescate están cambiados\" [8].\n\nLas dos correcciones documentadas son: \"Cambiar el parámetro SDI-Dir (0 por 1 ó 1 por 0) o intercambiar entre sí los cables, en el conector P7.4 por el P7.5 de la SPBC_III\" [8].\n\nRecomendación: restablecer el cableado registrado (A en P7.4, B en P7.5) y mantener SDI-DIR en 0. Cambiar SDI-DIR modificaría el valor que quieres conservar, así que no encaja con tu restricción. Mi recomendación anterior de cambiar SDI-DIR queda descartada.\n\nEl intercambio de cables solo está nombrado en la fuente, así que su ejecución debe seguir el procedimiento autorizado de tu empresa. Esta corrección sigue pendiente hasta que confirmes que la hiciste.\n\nDespués de restablecer el cableado registrado (A en P7.4, B en P7.5) con SDI-DIR en 0, ¿el SDI dejó de parpadear en ambas direcciones, el LED 3 de Down se apagó y S03 no reapareció en un viaje controlado? [8]",
+      "correlation_id": "query:37bea41c-6e58-4fce-b3ab-97a25d65ead0",
+      "checkpoint": {
+        "v": 1,
+        "episode_id": "ep_f439ccc46f8846e8",
+        "status": "active",
+        "qc": 1,
+        "updated_at": "2026-12-02T18:02:52-03:00",
+        "opened_at": "2026-12-02T17:55:59-03:00",
+        "opened_by": "query:153cd8da-0022-40b4-9d14-3d8a340ac524",
+        "replies": [
+          {
+            "a": 0,
+            "b": 69,
+            "p": "p1",
+            "q": "q1",
+            "id": "r1",
+            "sp": [
+              [
+                "technician",
+                0,
+                69
+              ],
+              [
+                "technician",
+                33,
+                125
+              ]
+            ],
+            "cid": "query:740606f4-b153-4787-8db5-0e000b2c04ef",
+            "state": "partial",
+            "purpose": "diagnostic",
+            "asked_cid": "query:153cd8da-0022-40b4-9d14-3d8a340ac524"
+          },
+          {
+            "p": "p1",
+            "q": "q1",
+            "id": "r2",
+            "of": [
+              "r1"
+            ],
+            "cid": "query:740606f4-b153-4787-8db5-0e000b2c04ef",
+            "doc": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "src": "manual",
+            "why": "El técnico reportó S03 y LED 3 de Down; la corrección de SDI-DIR sigue pendiente.",
+            "page": "2",
+            "state": "deferred",
+            "purpose": "diagnostic",
+            "asked_cid": "query:153cd8da-0022-40b4-9d14-3d8a340ac524"
+          },
+          {
+            "p": "p2",
+            "q": "q2",
+            "id": "r3",
+            "cid": "query:37bea41c-6e58-4fce-b3ab-97a25d65ead0",
+            "doc": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "src": "manual",
+            "why": "El cambio de SDI-DIR ya no aplica; la corrección ahora es restablecer el cableado registrado.",
+            "page": "2",
+            "state": "deferred",
+            "purpose": "diagnostic",
+            "asked_cid": "query:740606f4-b153-4787-8db5-0e000b2c04ef"
+          }
+        ],
+        "id_seq": {
+          "p": 3,
+          "q": 3,
+          "r": 3
+        },
+        "pending_question": {
+          "id": "q3",
+          "why": "Permite distinguir si restablecer el cableado registrado con SDI-DIR en 0 elimina el parpadeo, el LED 3 y S03",
+          "type": "documented_context",
+          "parts": [
+            {
+              "id": "p3",
+              "role": "main"
+            }
+          ],
+          "purpose": "diagnostic",
+          "targets": [
+            {
+              "item": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+              "page": "2",
+              "filename": "chunk_p2_1.txt",
+              "document_key": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+            }
+          ],
+          "question": "Después de restablecer el cableado registrado (A en P7.4, B en P7.5) con SDI-DIR en 0, ¿el SDI dejó de parpadear en ambas direcciones, el LED 3 de Down se apagó y S03 no reapareció en un viaje controlado?",
+          "asked_cid": "query:37bea41c-6e58-4fce-b3ab-97a25d65ead0"
+        }
+      }
+    },
+    "269": {
+      "message": "Todavía no hice el cambio, quiero confirmar que entendí bien, ¿qué recomiendo hacer con A, B y SDI-DIR? ¿Y por qué cambio su recomendación anterior? ¿Qué resultado tengo que informarle después de la prueba?",
+      "published_text": "Recomendación: restablecer el cableado registrado (A en P7.4, B en P7.5) y dejar SDI-DIR en 0. Tu lectura actual es A en P7.5 y B en P7.4, justo al revés del registro, con SDI-DIR en 0.\n\nPor qué cambio la anterior: te recomendé cambiar SDI-DIR, pero eso modificaría el valor que quieres conservar. Para S03 la fuente documenta dos correcciones: \"Cambiar el parámetro SDI-Dir (0 por 1 ó 1 por 0)\" o \"intercambiar entre sí los cables, en el conector P7.4 por el P7.5 de la SPBC_III\" [8]. Solo la segunda deja SDI-DIR en 0. Además, antes dije que no hacía falta identificar los bornes; ya lo hiciste, y ese dato es el que permite elegir esta corrección.\n\nTodavía no está hecho, así que la prueba queda pendiente.\n\nQué informar después de la prueba:\n- Si el SDI dejó de parpadear en ambas direcciones o sigue parpadeando.\n- Si el LED 3 de Down se apagó. Ese LED indica que \"La dirección leída no corresponde con la dirección dictada\" [12].\n\nSi el síntoma persiste, informa el resultado tal cual.\n\nDespués de restablecer el cableado registrado (A en P7.4, B en P7.5) con SDI-DIR en 0, ¿el SDI dejó de parpadear en ambas direcciones, el LED 3 de Down se apagó y S03 no reapareció en un viaje controlado?",
+      "correlation_id": "query:21689547-3562-4951-9e8c-c4c75b701c09",
+      "checkpoint": {
+        "v": 1,
+        "episode_id": "ep_f439ccc46f8846e8",
+        "status": "active",
+        "qc": 1,
+        "updated_at": "2026-12-02T18:05:36-03:00",
+        "opened_at": "2026-12-02T17:55:59-03:00",
+        "opened_by": "query:153cd8da-0022-40b4-9d14-3d8a340ac524",
+        "replies": [
+          {
+            "a": 0,
+            "b": 69,
+            "p": "p1",
+            "q": "q1",
+            "id": "r1",
+            "sp": [
+              [
+                "technician",
+                0,
+                69
+              ],
+              [
+                "technician",
+                33,
+                125
+              ]
+            ],
+            "cid": "query:740606f4-b153-4787-8db5-0e000b2c04ef",
+            "state": "partial",
+            "purpose": "diagnostic",
+            "asked_cid": "query:153cd8da-0022-40b4-9d14-3d8a340ac524"
+          },
+          {
+            "p": "p1",
+            "q": "q1",
+            "id": "r2",
+            "of": [
+              "r1"
+            ],
+            "cid": "query:740606f4-b153-4787-8db5-0e000b2c04ef",
+            "doc": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "src": "manual",
+            "why": "El técnico reportó S03 y LED 3 de Down; la corrección de SDI-DIR sigue pendiente.",
+            "page": "2",
+            "state": "deferred",
+            "purpose": "diagnostic",
+            "asked_cid": "query:153cd8da-0022-40b4-9d14-3d8a340ac524"
+          },
+          {
+            "p": "p2",
+            "q": "q2",
+            "id": "r3",
+            "cid": "query:37bea41c-6e58-4fce-b3ab-97a25d65ead0",
+            "doc": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "src": "manual",
+            "why": "El cambio de SDI-DIR ya no aplica; la corrección ahora es restablecer el cableado registrado.",
+            "page": "2",
+            "state": "deferred",
+            "purpose": "diagnostic",
+            "asked_cid": "query:740606f4-b153-4787-8db5-0e000b2c04ef"
+          }
+        ],
+        "id_seq": {
+          "p": 3,
+          "q": 3,
+          "r": 3
+        },
+        "pending_question": {
+          "id": "q3",
+          "why": "Permite distinguir si restablecer el cableado registrado con SDI-DIR en 0 elimina el parpadeo, el LED 3 y S03",
+          "type": "documented_context",
+          "parts": [
+            {
+              "id": "p3",
+              "role": "main"
+            }
+          ],
+          "purpose": "diagnostic",
+          "targets": [
+            {
+              "item": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+              "page": "2",
+              "filename": "chunk_p2_1.txt",
+              "document_key": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+            }
+          ],
+          "question": "Después de restablecer el cableado registrado (A en P7.4, B en P7.5) con SDI-DIR en 0, ¿el SDI dejó de parpadear en ambas direcciones, el LED 3 de Down se apagó y S03 no reapareció en un viaje controlado?",
+          "asked_cid": "query:37bea41c-6e58-4fce-b3ab-97a25d65ead0"
+        }
+      }
+    },
+    "270": {
+      "message": "Restituí A, P7.4 y B a P7.5 y mantuve SDI-DIR en 0, hice un viaje controlado en su vida y otro en bajada. El SDI se mantuvo estable en ambos viajes. Revisé el registro anterior y no apareció ningún S03 nuevo. No observé el LED 3D down.",
+      "correlation_id": "query:a5480cb7-a5fe-441e-9ea2-f00e9e6885cc",
+      "interpreter_raw": {
+        "move": "answer_pending",
+        "observations": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "clarification_target": null,
+        "new_work_evidence": -1,
+        "checks": [],
+        "identities": [],
+        "replies": [],
+        "symptom": {
+          "status": "undetermined",
+          "symptom_span": -1,
+          "test_span": -1
+        },
+        "search": []
+      },
+      "draft": "Tus dos viajes controlados dieron SDI estable y no apareció S03 nuevo. Eso apoya la corrección: el síntoma documentado es \"SDI intermitente en ambas direcciones durante el funcionamiento\" [7], y S03 aparece en un viaje controlado con las señales del encoder cambiadas [8].\n\nSobre el LED 3 de Down: como no lo observaste, no lo tomo como apagado ni encendido, y no te lo vuelvo a pedir. La prueba queda parcial.\n\nPregunta, con un dato distinto que sí puedes revisar:\n\n<marco>\nfijar 8 10 evidencia 1\nstage identificacion\n</marco>\n\n<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Permite ver si el registro muestra otro evento tras la corrección, aparte de S03\" aplaza=\"q3.p3\" motivo=\"El LED 3 no fue observado; se pide otro dato del registro revisado\" origen=\"terreno\" evidencia=\"3\">¿Tras los dos viajes controlados, el registro muestra algún evento nuevo distinto de S03?</seguimiento>"
+    }
+  }
+}

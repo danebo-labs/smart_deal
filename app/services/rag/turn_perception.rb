@@ -67,7 +67,7 @@ module Rag
       :valid, :move, :observations, :pending_resolution, :clarification_target,
       :identities, :ambiguities, :field_rejections, :catalog_disagreements, :invalid_reason,
       :correction, :checks, :adjustments, :part_replies, :part_replies_given,
-      :part_replies_field, :diagnosis, :indexed, :superseded_observations, :settled_checks,
+      :part_replies_field, :diagnosis, :indexed, :superseded_observations, :settled_checks, :pending_reply_unbound,
       keyword_init: true
     ) do
       def facts

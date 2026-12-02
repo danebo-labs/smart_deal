@@ -79,6 +79,7 @@ module Rag
 
       Unknown is the technician saying they do not have, cannot obtain or cannot verify what the part asks: "No tengo la lectura de AX1", "No lo tengo", "No puedo medirlo ahora". Cite the fragment that says so, even when the same message attaches a photo or adds other facts; the photo does not answer the part. Unanswered is only for a message that says nothing about the part, and has no spans.
       Before choosing partial, read every fragment of this message. An outcome that any of them states is not missing, and when nothing else is requested the reply is complete, even if you cite that fragment as evidence. Order inside a message gives the sequence: a reading stated after or together with an intervention in that message is the reading after it, even when a stored reading has the same value. Select it as an observation of this turn.
+      For a diagnostic check after a correction, distinguish the required test outcomes from corroborating readings. The affected function, recurrence of the original symptom, and a requested fresh occurrence of the original fault code are required. If all requested primary outcomes are reported, mark the reply complete even if an auxiliary indicator that only corroborates those same outcomes was also asked about and the technician did not observe it. Record an explicitly unobserved auxiliary reading in checks as not_done using its own literal span. An indicator that establishes an otherwise unverified function or a safety condition is required. Keep partial if any requested primary outcome is missing.
 
       Interpret meaning. "Solo la primera vez" settles an implication about what happened on later attempts. "No verifiqué AX1 ni BX2" has a negation whose scope covers both designators. In "Con la compuerta trabada, AX1 quedó abierto y BX2 seguía cerrado", the condition applies to both reports. "No cerró AX1" settles "¿AX1 quedó abierto o cerrado?". Moving ZX3 is a different maneuver from checking AX1 and does not answer the AX1 check. "Moví AX1 y quedó cerrado" answers the reported state of AX1. A premise, a safety condition or an alternative excluded by the result is not a missing outcome.
 
@@ -391,6 +392,12 @@ module Rag
       else
         indexed, perception = build_indexed_perception(raw)
         errors = indexed.errors
+        if raw.is_a?(Hash) && raw["replies"] == [] && @episode.pending_question&.dig("purpose") == "diagnostic" &&
+            AnswerContract.open_parts(@episode).any? && perception.observations.any? &&
+            (issue = indexed.field_drops.find { |drop| drop["reason"] == "answer_pending_without_reply" })
+          perception = perception.with(pending_reply_unbound: true)
+          errors = errors + [ issue ]
+        end
       end
 
       if errors.any?
@@ -407,6 +414,9 @@ module Rag
       payload = JSON.parse(message[:text])
       payload["repair"] = { "instruction" => "Return the complete tool result again, correcting the listed errors and preserving valid fields.",
                             "previous" => raw, "errors" => errors }
+      if perception&.pending_reply_unbound
+        payload["repair"]["instruction"] += " Compare the technician's numbered observations with open_checks. Bind the supported outcomes to the open part. Reassess symptom and test using literal spans, and record an explicitly unobserved auxiliary reading separately. When the evidence does not answer the part, preserve the observations without inventing a reply."
+      end
       message[:text] = JSON.generate(payload)
       ValidationCapture.attempt = 2
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -426,6 +436,9 @@ module Rag
       repaired, result = build_indexed_perception(raw, previous: first)
       if repaired.errors.any?
         ValidationCapture.record("interpreter_invalid", "stage" => "repair", "reasons" => repaired.errors)
+      end
+      if perception&.pending_reply_unbound && result.part_replies.none? { |reply| reply["state"].in?(%w[complete partial unknown contradictory]) }
+        return [ perception, usage ]
       end
       [ result, usage ]
     rescue StandardError => error

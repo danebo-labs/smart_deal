@@ -167,7 +167,80 @@ class Rag::Case46RecommendationReplayTest < ActiveSupport::TestCase
     assert_empty Rag::AnswerContract.open_parts(episode)
   end
 
+  test "completed SDI and event checks close the replay with the auxiliary LED unverified" do
+    episode, turn, session = followup_result(event_checked: true)
+    assert_equal "complete", Rag::AnswerContract.part_state(episode, "p3")
+    assert_empty Rag::AnswerContract.required_checks(episode)
+    assert_equal [ "No observé el LED 3 de DOWN." ], session.check_outcome.unverified.map(&:text)
+
+    draft = <<~TEXT
+      Resultado: El SDI se mantuvo estable en ambos viajes. No apareció ningún S03 nuevo.
+
+      Manual: La fila S03 indica «Los canales A y B del encoder de rescate están cambiados» [6].
+
+      Sin verificar: El LED 3 de DOWN quedó sin verificar.
+
+      <seguimiento accion="nueva" finalidad="diagnostico" motivo_pregunta="Revisar el registro" origen="terreno">¿Apareció un evento distinto de S03?</seguimiento>
+    TEXT
+    result = publish(draft, episode, turn, session)
+    assert result.dig(:companion_publication, "accepted"), result.fetch(:companion_publication).inspect
+    assert_equal :close, result.fetch(:next_step).action
+    assert_includes result.fetch(:answer), "No apareció ningún S03 nuevo"
+    assert_not_includes result.fetch(:answer), "evento distinto"
+    assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(episode, result.fetch(:next_step), turn.fetch("correlation_id"))
+    assert_nil episode.pending_question
+    assert_equal "complete", Rag::AnswerContract.part_state(episode, "p3")
+
+    session.active_episode = episode.to_h
+    spoken = FieldCases::SpokenAnswer.call(result.fetch(:answer), session: session,
+      correlation_id: turn.fetch("correlation_id"), locale: :es)
+    assert_includes spoken, "El SDI se mantuvo estable"
+    assert_includes spoken, "No apareció ningún S03 nuevo"
+    assert_includes spoken, "El LED 3 de DOWN quedó sin verificar"
+    assert_not_includes spoken, "evento distinto"
+  end
+
+  test "a stable SDI and an unobserved LED cannot close the test without a fresh event result" do
+    episode, turn, session = followup_result(event_checked: false)
+    assert_equal "partial", Rag::AnswerContract.part_state(episode, "p3")
+    assert_equal [ "p3" ], Rag::AnswerContract.required_checks(episode).pluck("part_id")
+    offer = Rag::NextStep.offer(episode: episode, outcome: session.check_outcome,
+      diagnosis: session.diagnostic_turn_for(turn.fetch("correlation_id")))
+    assert_not_includes offer.fetch(:actions), "cerrar"
+
+    result = publish("El SDI se mantuvo estable en ambos viajes.\n\n<seguimiento accion=\"cerrar\"></seguimiento>",
+      episode, turn, session)
+    assert_equal :repeat, result.fetch(:next_step).action
+    assert_equal "q3", result.fetch(:pending_question).fetch("id")
+  end
+
   private
+
+  def followup_result(event_checked:)
+    episode = episode_before(CAPTURE.fetch("264"))
+    question = "¿El SDI dejó de parpadear en ambas direcciones, el LED 3 de DOWN se apagó y apareció un S03 nuevo?"
+    episode.pending_question["question"] = question
+    episode.pending_question["parts"].first["text"] = question
+    result = event_checked ? "Revisé el registro al terminar y no apareció ningún S03 nuevo." : "Todavía no revisé el registro."
+    turn = {
+      "message" => "Restituí el cableado registrado. Hice un viaje controlado en subida y otro en bajada. " \
+        "El SDI se mantuvo estable en ambos viajes. #{result} No observé el LED 3 de DOWN.",
+      "correlation_id" => "query:followup-result",
+      "interpreter_raw" => CAPTURE.fetch("264").fetch("interpreter_raw").merge(
+        "move" => "answer_pending", "clarification_target" => nil,
+        "symptom" => { "status" => "cleared_in_test", "test_span" => 1, "symptom_span" => 2 },
+        "checks" => [ { "span" => 4, "status" => "not_done", "result_span" => -1 } ],
+        "replies" => [ { "part_id" => "p3", "state" => (event_checked ? "complete" : "partial"),
+                        "spans" => (event_checked ? [ 2, 3 ] : [ 2 ]), "missing" => (event_checked ? [] : [ "S03 nuevo" ]) } ]
+      )
+    }
+    perception, decision = interpret(turn, episode)
+    assert_equal "answer_pending", perception.move
+    reduce(episode, turn, perception, decision)
+    session = context(episode, turn, perception)
+    session.send(:remember_diagnostic_turn, turn.fetch("correlation_id"), perception.diagnosis)
+    [ episode, turn, session ]
+  end
 
   def reduce(episode, turn, perception, decision)
     Rag::WorkContextReducer.apply!(episode: episode, perception: perception, decision: decision,

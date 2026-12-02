@@ -254,7 +254,7 @@ class RagController < ApplicationController
       json[:consulted_documents] = fallback_names if fallback_names.present?
     end
     if field_turn
-      closed = field_turn.complete(json, conv_session, prompt_reply: result.history_answer)
+      closed = field_turn.complete(json, conv_session, prompt_reply: result.history_answer, next_step: result.next_step)
       if closed.invalid?
         Rails.logger.error("Field case result rejected correlation_id=#{correlation_id} reason=#{closed.error}")
         closed = field_turn.fail("invalid_result", I18n.t("rag.case_write_conflict"))

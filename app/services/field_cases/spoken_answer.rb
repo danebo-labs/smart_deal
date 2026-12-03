@@ -33,7 +33,14 @@ module FieldCases
     UNNAMED_REJECTION = /\b(?:no\s+(?:lo|la|los|las)\s+recomiend\w*|
       (?:do\s+not|don['’]t|would\s+not|wouldn['’]t)\s+recommend\s+(?:it|that|this))\s*(?:aqu[ií]|here)?[.!…]?\z/ix
     QUESTION = /[¿?？]/
-    EXECUTION_CONDITION = /\b(?:procedimiento (?:autorizado|de seguridad)|(?:authori[sz]ed|safety) procedure|l[eé]el[oa] en el equipo|read the current value)\b/i
+    EXECUTION_CONDITION = /\b(?:
+      procedimiento\s+(?:autorizado|de\s+seguridad) |
+      verificaciones?\s+de\s+seguridad |
+      (?:authori[sz]ed|safety)\s+procedure |
+      safety\s+(?:checks?|verifications?) |
+      l[eé]el[oa]\s+en\s+el\s+equipo |
+      read\s+the\s+current\s+value
+    )\b/ix
     MAX_RESULT_SENTENCES = 4
     INTERROGATIVE = /\A(?:(?:a|con|de|desde|en|hasta|para|por|sobre)\s+)?(?:qué|quién(?:es)?|cómo|cuál(?:es)?|cuándo|cuánt[oa]s?|(?:a)?dónde)\b/i
 
@@ -89,8 +96,11 @@ module FieldCases
       end
     end
 
+    # The safety boundary is the sentence the turn already published as one.
+    # It is spoken with a recommendation or with the current question, and it
+    # does not replace the finding.
     def execution_conditions
-      return [] if recommendations.empty?
+      return [] unless recommendations.any? || published_question
 
       statements.filter_map { |_, text| text if text.match?(EXECUTION_CONDITION) }
     end
@@ -167,24 +177,17 @@ module FieldCases
       [ intro, *details ]
     end
 
+    # Only a status deferral (a check left unverified because the test already
+    # passed) is spoken. An older check deferred while another action guides the
+    # turn is not retold: the current question or result already orients the next
+    # step, and narrating the abandoned check duplicates it.
     def deferred
       return [] if recommendations.any? || @outcome.settled_this_turn?
 
-      @outcome.deferred.select { |row| row["cid"] == @outcome.correlation_id }.map do |row|
+      @outcome.deferred.select { |row| row["cid"] == @outcome.correlation_id && row["src"] == "status" }.map do |row|
         topic = deferred_topic(row["text"])
-        if row["src"] == "status"
-          intro = @english ? "Danebo left a check unverified when the test passed." : "Danebo dejó una comprobación sin verificar al superarse la prueba."
-          next [ intro, topic ].compact.join(" ")
-        end
-
-        basis = {
-          "technician" => [ "a partir de lo informado por el técnico", "based on the technician's report" ],
-          "photo" => [ "a partir de lo observado en la foto", "based on the observation in the photo" ],
-          "manual" => [ "con respaldo del manual", "based on the manual" ]
-        }[row["src"]]
-        intro = @english ? "Danebo deferred a check" : "Danebo aplazó una comprobación"
-        intro = [ intro, basis&.fetch(@english ? 1 : 0) ].compact.join(" ")
-        [ sentence(intro), topic ].compact.join(" ")
+        intro = @english ? "Danebo left a check unverified when the test passed." : "Danebo dejó una comprobación sin verificar al superarse la prueba."
+        [ intro, topic ].compact.join(" ")
       end.uniq
     end
 

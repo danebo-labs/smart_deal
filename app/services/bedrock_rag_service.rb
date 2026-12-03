@@ -2546,7 +2546,11 @@ class BedrockRagService
       )
       prose_followup = false
       if next_step && field.nil?
-        field = Rag::FollowupQuestion.prose_field(extracted)
+        # A prose question replaces an open check only when it also instructs the
+        # action. Once this turn has settled that check, the single remaining
+        # question is the next one: it does not need a measurement verb.
+        advancing = !next_step.open_check? && outcome&.settled_this_turn?
+        field = Rag::FollowupQuestion.prose_field(extracted, operation_required: !advancing)
         prose_followup = field.present?
       end
       diagnosis = conv_session.diagnostic_turn_for(correlation_id) if next_step
@@ -2649,7 +2653,8 @@ class BedrockRagService
     safety = Rag::AnswerSafetyProcessor.new(locale: locale).call(
       extracted,
       evidence: citations,
-      require_cited_evidence: true
+      require_cited_evidence: true,
+      admitted: [ question, *Array(technician_texts) ]
     )
     attribution = Rag::CitationAttributionGuard.new(question: question, citations: citations).call(safety)
     @last_citation_attribution = attribution

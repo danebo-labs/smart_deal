@@ -147,6 +147,12 @@ module Rag
       decision
     end
 
+    # A check the technician has not settled. Without one, the next question
+    # does not replace anything.
+    def open_check?
+      @offer[:required].present?
+    end
+
     def record_decision(field, decision, reason)
       return unless ValidationCapture.active?
 

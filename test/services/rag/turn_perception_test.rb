@@ -101,6 +101,15 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
     assert_not Rag::TurnPerception.literal_fragment?("LED de fotocélula", "fotocelula")
     assert_not Rag::TurnPerception.literal_fragment?("señal 21", "señal 121")
     assert_not Rag::TurnPerception.literal_fragment?("señal 21 está activada", "señal 21 no esta activada")
+    assert Rag::TurnPerception.literal_fragment?("señal 21", "SEÑAL 21")
+    assert_not Rag::TurnPerception.literal_fragment?("señal 21", "senal 21")
+    assert Rag::TurnPerception.literal_fragment?("No observé el LED", "No observe el LED")
+    located = Rag::TurnPerception.locate("No observé el LED", "No observe el LED 3")
+    assert_equal "located", located["status"]
+    assert_equal "No observe el LED", located["fragment"]
+    enie = Rag::TurnPerception.locate("SEÑAL 21", "La señal 21 quedó")
+    assert_equal "located", enie["status"]
+    assert_equal "señal 21", enie["fragment"]
   end
 
   test "a dot typed for a space still has whole-span evidence, only with the check outcome flag" do

@@ -76,10 +76,13 @@ module Rag
 
     module_function
 
-    # The one question the prose asked, when that prose also instructs the
-    # action. Nil when there is a field, no question, or more than one.
-    # The operation lexicon is the one the field guard already uses.
-    def prose_field(text)
+    # The one question the prose asked. Nil when there is a field, no question,
+    # or more than one. While a check is still open, the question only replaces
+    # it when the prose also instructs the action (the operation lexicon is the
+    # one the field guard already uses). With nothing open there is nothing to
+    # replace: the single question is the next one, and the same provenance
+    # checks as for a tagged field decide whether it is published.
+    def prose_field(text, operation_required: true)
       raw = text.to_s
       return nil if raw.match?(TAG)
 
@@ -88,7 +91,7 @@ module Rag
 
       question = dropped.first.to_s.gsub(CITATION, "").gsub(/\s+([?？])/, '\1').squish
       return nil if question.blank? || question.match?(/[<>]/)
-      return nil unless operation?(body, []) || operation?(question, [])
+      return nil if operation_required && !(operation?(body, []) || operation?(question, []))
 
       field = extract(%(<seguimiento accion="nueva" origen="terreno">#{question}</seguimiento>))
       field&.with(body: body, dropped_body_questions: dropped)

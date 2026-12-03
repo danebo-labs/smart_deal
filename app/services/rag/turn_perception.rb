@@ -333,8 +333,31 @@ module Rag
       value.to_s.unicode_normalize(:nfc).downcase.gsub(/[[:space:]]+/, " ").strip
     end
 
+    # Vowel accents are not part of the comparison. Ñ is a letter: it stays ñ,
+    # and only its case is folded. "SEÑAL" and "señal" match. "senal" does not.
+    VOWEL_MARKS = /[\u0300\u0301\u0302\u0308]/
+
+    def self.fold_char(char)
+      piece = char.downcase.unicode_normalize(:nfd).gsub(VOWEL_MARKS, "").unicode_normalize(:nfc)
+      piece = "-" if piece.match?(/\A\p{Pd}\z/u)
+      piece
+    end
+
     def self.orthographic_fold(value)
-      value.unicode_normalize(:nfd).delete("\u0301").unicode_normalize(:nfc).gsub(/\p{Pd}/u, "-")
+      value.to_s.each_char.map { |char| fold_char(char) }.join
+    end
+
+    def self.folded_index(text)
+      folded = +""
+      map = []
+      text.to_s.each_char.with_index do |char, index|
+        piece = fold_char(char)
+        next if piece.empty?
+
+        piece.each_char { map << index }
+        folded << piece
+      end
+      [ folded, map ]
     end
 
     # A JSON null is not a list of checks. It is safe as an empty list only
@@ -855,14 +878,17 @@ module Rag
       elsif starts.many?
         { "status" => "quote_ambiguous", "count" => starts.size, "quote" => quote }
       else
-        joined = locate_joined_clauses(text, quote)
-        return joined if joined
+      joined = locate_joined_clauses(text, quote)
+      return joined if joined
 
-        {
-          "status" => "quote_not_literal",
-          "difference" => quote_difference(quote, text),
-          "quote" => quote
-        }
+      folded = locate_folded(text, quote)
+      return folded if folded
+
+      {
+        "status" => "quote_not_literal",
+        "difference" => quote_difference(quote, text),
+        "quote" => quote
+      }
       end
     end
 
@@ -961,9 +987,42 @@ module Rag
       found
     end
 
+    # Exact match failed. A unique match once case and diacritics are removed
+    # still points at the technician's characters.
+    def self.locate_folded(text, quote)
+      folded_quote, = folded_index(quote)
+      return nil if folded_quote.blank?
+
+      folded_text, map = folded_index(text)
+      starts = []
+      from = 0
+      while (index = folded_text.index(folded_quote, from))
+        right = index + folded_quote.length
+        bounded = (index.zero? || !folded_text[index - 1].match?(/[[:alnum:]]/)) &&
+          (right >= folded_text.length || !folded_text[right].match?(/[[:alnum:]]/))
+        starts << index if bounded
+        from = index + 1
+      end
+      return { "status" => "quote_ambiguous", "count" => starts.size, "quote" => quote } if starts.many?
+      return nil unless starts.one?
+
+      origin = map[starts.first]
+      last = map[starts.first + folded_quote.length - 1]
+      return nil if origin.nil? || last.nil?
+
+      {
+        "status" => "located",
+        "start" => origin,
+        "end" => last + 1,
+        "fragment" => text[origin...(last + 1)],
+        "quote" => quote
+      }
+    end
+
     def self.quote_difference(quote, text)
       return "unicode_normalization" if text.unicode_normalize(:nfc).include?(quote.unicode_normalize(:nfc))
       return "case" if text.downcase.include?(quote.downcase)
+      return "accent" if orthographic_fold(text).include?(orthographic_fold(quote))
       return "whitespace" if quote_collapsed(text).include?(quote_collapsed(quote))
 
       "absent"
@@ -1719,10 +1778,12 @@ module Rag
     end
 
     def identity_clause(span)
-      needle = normalize_span(span)
+      needle = self.class.orthographic_fold(normalize_span(span))
       return "" if needle.blank?
 
-      @turn.to_s.split(/[.;]\s+|\n+/).find { |clause| normalize_span(clause).include?(needle) }.to_s
+      @turn.to_s.split(/[.;]\s+|\n+/).find { |clause|
+        self.class.orthographic_fold(normalize_span(clause)).include?(needle)
+      }.to_s
     end
 
     def catalog_normalizes?(span, value)

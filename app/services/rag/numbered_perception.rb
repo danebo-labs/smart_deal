@@ -42,6 +42,7 @@ module Rag
       observations = selected_observations.values
       @superseded_observations = read_supersedes(selected_observations)
       @settled_checks = read_settled_checks
+      @replies += reconcile_declared_gaps
       evidence_index = read_field("new_work_evidence")
       evidence = technician_span(evidence_index, "new_work_evidence")&.text if evidence_index && evidence_index != -1
       move = read_move(target: target, identities: identities, observations: observations, checks: checks, evidence: evidence)
@@ -313,8 +314,45 @@ module Rag
         prior = @episode.checks[row["prior"]] if row["prior"] >= 0
         next drop("#{field}.prior", "prior_check_out_of_range") unless prior.is_a?(Hash) && prior["status"] == "not_done"
 
+        (@settled_spans ||= {})[row["prior"]] = span
         { "prior" => row["prior"], "result" => span.text }
       end.uniq { |row| row["prior"] }
+    end
+
+    # An answer can leave a part partial because the technician declared one
+    # datum not done in the same message. When this message reports every datum
+    # declared with that answer, nothing is missing from the part any more, even
+    # if the interpreter only settled the checks and sent no reply. The link is
+    # structural: the reply and the declared checks share the correlation id of
+    # the message that made the part partial. Only diagnostic parts are
+    # completed here, a safety check keeps waiting for its own answer, and a
+    # reply the interpreter did send for the part is never overridden.
+    def reconcile_declared_gaps
+      question = @episode.pending_question
+      return [] unless @settled_spans.present? && question.is_a?(Hash)
+      return [] unless PendingQuestion.purpose_for_followup(question["purpose"]) == "diagnostic"
+
+      answered = @replies.pluck("part_id")
+      AnswerContract.open_parts(@episode).filter_map do |part|
+        next if answered.include?(part["id"])
+
+        current = AnswerContract.current_replies(@episode, part["id"])
+        next unless current.size == 1 && current.first["state"] == "partial"
+
+        declared = declared_check_indexes(current.first["cid"])
+        next if declared.empty? || (declared - @settled_spans.keys).any?
+
+        evidence = @settled_spans.values_at(*declared).uniq
+        { "question_id" => question.fetch("id"), "part_id" => part["id"], "state" => "complete",
+          "quote" => evidence.first.text, "indexed_spans" => evidence }
+      end
+    end
+
+    def declared_check_indexes(correlation_id)
+      @episode.checks.each_index.select do |index|
+        row = @episode.checks[index]
+        row.is_a?(Hash) && row["status"] == "not_done" && row["correlation_id"] == correlation_id
+      end
     end
 
     def read_checks

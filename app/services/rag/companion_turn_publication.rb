@@ -60,8 +60,10 @@ module Rag
           quotes: quotes.pluck("text"), technician_texts: technician_texts, sources: delivered.select { |source| citable_source?(source) }
         }))
         reasons << reason("R4", "max_tokens") if stop_reason.to_s == "max_tokens"
-        reasons.concat(guard_reasons(published, quotes, locale))
         signals.concat(guard_signals(guards))
+        quotes, quote_reasons = reconcile_guarded_quotes(published, quotes, guards)
+        reasons.concat(quote_reasons)
+        reasons.concat(guard_reasons(published, quotes, locale))
         signals.concat(content_signals(body, delivered))
 
         Result.new(accepted: reasons.empty?, reasons: reasons, signals: signals, quotes: quotes)
@@ -319,6 +321,33 @@ module Rag
         return false if manufacturer.blank?
 
         fragment.match?(/según\s+#{Regexp.escape(manufacturer)}/i)
+      end
+
+      # A later guard may drop the sentence that carried an accepted quote. That
+      # quote no longer claims anything, so it leaves the accepted set. A quote
+      # whose host sentence remains but whose literal text is gone still fails.
+      def reconcile_guarded_quotes(text, quotes, guards)
+        kept = []
+        reasons = []
+        removed = guard_removed_sentences(guards)
+        Array(quotes).each do |quote|
+          quoted = quote_text(quote)
+          if text.to_s.include?(quoted)
+            kept << quote
+          elsif removed.none? { |sentence| sentence.include?(quoted) }
+            reasons << reason("R5", "quote_removed")
+          end
+        end
+        [ kept, reasons.uniq ]
+      end
+
+      def guard_removed_sentences(guards)
+        Array(guards).flat_map do |guard|
+          data = guard.respond_to?(:to_h) ? guard.to_h.stringify_keys : {}
+          before = AnswerSafetyProcessor.fragments(data["before"])
+          after = AnswerSafetyProcessor.fragments(data["after"])
+          before - after
+        end
       end
 
       def guard_reasons(text, quotes, locale)

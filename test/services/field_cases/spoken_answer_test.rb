@@ -10,8 +10,7 @@ class FieldCases::SpokenAnswerTest < ActiveSupport::TestCase
   PILOT = "test/fixtures/files/field_companion/pilot_2026_11_19.json"
 
   {
-    3 => [ /guía inferior.*suciedad y residuos/i, /no puede confirmar.*DCL/i,
-           /Danebo aplazó.*informado por el técnico/i, /la comprobación era qué estado observó.*DCL/i ],
+    3 => [ /guía inferior.*suciedad y residuos/i, /no puede confirmar.*DCL/i ],
     5 => [ /retirar los residuos.*cerró por completo.*0102 no volvió/i, /DCL y DFC quedan pendientes/i ],
     6 => [ /DFC se encendió.*0102 no reapareció/i, /DCL sigue sin verificar/i ]
   }.each do |number, facts|

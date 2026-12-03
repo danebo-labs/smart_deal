@@ -139,7 +139,8 @@ module Rag
       requires_evidence?(answer)
     end
 
-    def call(answer, evidence:, require_cited_evidence: false, companion_guidance: false)
+    def call(answer, evidence:, require_cited_evidence: false, companion_guidance: false, admitted: nil)
+      @admitted = Array(admitted).join("\n")
       return "" if answer.blank?
 
       source = evidence_text(evidence)
@@ -454,8 +455,27 @@ module Rag
     def transform_claim_lines(answer)
       answer.lines.map do |line|
         replacement = yield(line)
-        replacement ? "#{replacement}#{citation_suffix(line)}\n" : line
+        next line unless replacement
+
+        kept = admitted_sentences(line)
+        "#{[ *kept, "#{replacement}#{citation_suffix(line)}" ].join(' ')}\n"
       end.join
+    end
+
+    # A rejected line can still open with the technician's own reading. Keep
+    # that sentence when its distinctive readings are already in the admitted
+    # message and it does not add a quotation. The rest of the line stays
+    # replaced. Without an admitted message the line is replaced whole, which
+    # is the contract the attribution replay checks.
+    def admitted_sentences(line)
+      return [] if @admitted.blank?
+
+      line.to_s.split(/(?<=[.!?…])\s+/).select do |sentence|
+        next false if sentence.match?(/[«»"]/)
+
+        readings = sentence.scan(/\d+[.,]\d+|\d{2,}/)
+        readings.any? && readings.all? { |reading| @admitted.include?(reading) }
+      end
     end
 
     # Removes a heading/label line left without a body after a claim underneath it

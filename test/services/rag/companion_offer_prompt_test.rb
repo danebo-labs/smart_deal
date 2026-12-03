@@ -132,6 +132,8 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     assert_includes contextual, result
     assert_includes contextual, indexed
     assert_includes contextual, "pregunta también si se registró un evento nuevo de ese código"
+    assert_includes contextual, "Conduce el diagnóstico aunque el técnico solo informe un hallazgo"
+    assert_includes contextual, "Cuando ya consten las condiciones de una acción aplicable, recomienda la acción por iniciativa propia"
     assert_includes contextual, "la restricción que conserva"
     assert_not_includes contextual, "Si hay ramas abiertas, la pregunta es una de ellas"
     assert_not_includes contextual, "No repitas una pregunta por inercia."
@@ -150,7 +152,7 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     guidance = "Si la oferta permite aplazarla y la evidencia respalda una pregunta más útil"
     assert_includes prompt.system, guidance
     assert_includes prompt.system, "usa «nueva» con el motivo y el respaldo que exige la oferta"
-    assert_includes prompt.system, "un dato aún faltante sobre cómo se manifiesta el síntoma"
+    assert_includes prompt.system, "el dato que distingue las causas plausibles o cambia la acción"
     assert_includes prompt.system, "Trata el vínculo de la foto con el síntoma como hipótesis"
 
     assert_not_includes Rag::CompanionDirectAnswer.system_prompt, guidance

@@ -2835,9 +2835,12 @@ class BedrockRagService
     # An undetermined diagnosis has no symptom and no test: nothing was
     # reported to restore. A blank span is never quoted back.
     symptom = Rag::DiagnosticClosureText.symptom_fragment(diagnosis.symptom)
-    test = diagnosis.test
-    test = nil if test.present? && Rag::TurnPerception.locate(test, symptom)["status"] == "located"
-    missing = [ test, symptom, *results ].compact_blank.uniq.reject { |span| Rag::ObservationText.covered_by?(text, span) }
+    candidates = [ diagnosis.test, symptom, *results ].compact_blank.uniq
+    missing = candidates.reject do |span|
+      Rag::ObservationText.covered_by?(text, span) || candidates.any? do |other|
+        other.length > span.length && Rag::TurnPerception.locate(span, other)["status"] == "located"
+      end
+    end
     return if missing.empty?
 
     # «A.». «B.» read as two broken sentences; the closing mark stays outside.

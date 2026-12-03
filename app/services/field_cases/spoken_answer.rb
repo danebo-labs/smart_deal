@@ -10,7 +10,7 @@ module FieldCases
     HEADING = /\A\s*(?:\#{1,6}\s+.*|\*\*[^.!?¿*]+\*\*:?|[^.!?¿:]+:)\s*\z/
     MARKDOWN_HEADING = /\A\#{1,6}[ \t]+/
     FINDING_LABELS = %w[hallazgo finding].freeze
-    RESULT_LABELS = %w[resultado result].freeze
+    RESULT_LABELS = [ "resultado", "resultado posterior", "result" ].freeze
     INTERVENTION_LABELS = %w[intervención intervention].freeze
     RECOMMENDATION_LABELS = [ "recomendación", "recommendation", "acción recomendada", "recommended action" ].freeze
     CHECK_LABELS = %w[comprobación check].freeze
@@ -155,7 +155,7 @@ module FieldCases
           # Keep standalone manual quotations in writing, except where they
           # are part of an explicitly published recommendation or result.
           if fragment.match?(MARKER) && fragment.match?(/[«“"]/)
-            next unless PRIORITY_LABELS.include?(label) || fragment.match?(RECOMMENDATION)
+            next unless PRIORITY_LABELS.include?(label) || CHECK_LABELS.include?(label) || fragment.match?(RECOMMENDATION)
           end
 
           text = plain(fragment)

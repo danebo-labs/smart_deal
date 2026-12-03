@@ -147,6 +147,8 @@ module Rag
     end
 
     def self.apply_next_step!(episode, decision, correlation_id, compact_history: true)
+      return if decision.action == :hold && !decision.deferral
+
       unless decision.pending
         if decision.closes? && decision.prior_test
           return close_confirmed_test!(episode, decision.prior_test, correlation_id)

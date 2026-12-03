@@ -44,6 +44,30 @@ class Rag::NextStepOfferTest < ActiveSupport::TestCase
     end
   end
 
+  test "independent trial evidence prevents an unbound repeat while safety remains required" do
+    [ [ "diagnostic", :hold ], [ "safety", :repeat ] ].each do |purpose, action|
+      episode = episode_for(purpose)
+      # The symptom and completed cycle are anchored in a separately stored check.
+      episode.upsert_check!({ subject: "Terminó la maniobra.", status: "done", result: "Cesó el ruido." },
+        correlation_id: "query:result")
+      session = FieldCases::TurnContext.new(active_episode: episode.to_h, conversation_history: [])
+      outcome = Rag::CheckOutcome.new(episode: episode, session: session, correlation_id: "query:result", pending_reply_unbound: true)
+      step = Rag::NextStep.new(episode: episode, outcome: outcome, diagnosis: cleared, sources: [],
+        technician_texts: [ TURN ], photo_context: nil, correlation_id: "query:result", locale: :es)
+      decision = step.call(nil)
+
+      assert_equal action, decision.action
+      assert_not decision.closes?
+      assert_nil Rag::ActiveEpisodeTurn.apply_next_step!(episode, decision, "query:result")
+      if purpose == "safety"
+        assert_equal purpose, episode.pending_question.fetch("purpose")
+      else
+        assert_nil episode.pending_question
+        assert_equal "deferred", episode.replies.sole.fetch("state")
+      end
+    end
+  end
+
   private
 
   def episode_for(purpose)

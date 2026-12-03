@@ -94,7 +94,7 @@ class Rag::QuoteReplyExperimentTest < ActiveSupport::TestCase
     assert_equal message.index("la maniobra"), found["start"]
   end
 
-  test "a missing quote stays quote_not_literal and records the difference" do
+  test "a missing quote stays quote_not_literal and a folded quote keeps the original span" do
     turn = LED.dup
     missing = Rag::QuoteReplyExperiment.locate("El LED STATUS está encendido.", turn)
     cased = Rag::QuoteReplyExperiment.locate("el led status está apagado.", turn)
@@ -109,9 +109,14 @@ class Rag::QuoteReplyExperimentTest < ActiveSupport::TestCase
     assert_equal "absent", missing["difference"]
     assert_equal "El LED STATUS está encendido.", missing["quote"]
     assert_nil missing["start"]
-    assert_equal "case", cased["difference"]
+    assert_equal "located", cased["status"]
+    assert_equal 0, cased["start"]
+    assert_equal LED.length, cased["end"]
+    assert_equal LED, cased["fragment"]
+    assert_equal "el led status está apagado.", cased["quote"]
     assert_equal "whitespace", spaced["difference"]
-    assert_equal "unicode_normalization", unicode["difference"]
+    assert_equal "located", unicode["status"]
+    assert_equal composed, unicode["fragment"]
     assert_equal decomposed, unicode["quote"]
     assert_equal composed, turn_unchanged(composed, decomposed)
     assert_equal "blank", blank["difference"]

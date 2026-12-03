@@ -419,11 +419,20 @@ module Rag
         if offer[:review_answer]
           lines << "Aclara primero la recomendación anterior y su motivo usando la evidencia. Si hacen falta detalles para interpretar la prueba guardada, escríbelos bajo «Comprobación:». La solicitud deja abiertas la intervención y la prueba."
         end
+        if offer[:review_reported_trial]
+          lines << "Resume solo los resultados del ensayo que consten en este turno. La prueba queda pendiente de aclaración."
+        end
+        if offer[:settled_diagnostic]
+          lines << "Si ya consta lo que se preguntó, elige un solo dato vinculado con el hallazgo actual. Si el intérprete ofrece ese dato, úsalo. Las causas enumeradas por el manual no son una lista de comprobaciones pendientes. Para una nueva pregunta, explica en motivo_pregunta qué decisión permite tomar."
+        end
         if offer[:pending_reply_unbound]
           lines << "Reconoce los resultados que el técnico sí informó. La vinculación con la prueba abierta sigue sin confirmar. Conserva la comprobación y pide aclarar solo el resultado necesario para interpretarla."
         end
         if offer[:retired_after_test] || offer[:answered_test]
           lines << "Cierra para las condiciones de la prueba reportada. Conserva los resultados ya informados y los datos sin verificar. Abre otra comprobación solo si una instrucción documental vigente la exige y puedes citarla en esa pregunta."
+        end
+        if offer[:trial_complete]
+          lines << "La última aclaración completa la prueba anterior. Cierra para las condiciones ya reportadas."
         end
         if offer[:verification_complete]
           lines << "La comprobación de esta maniobra está completa. Resume el resultado reportado y el dato auxiliar que quedó sin verificar. Cierra esta prueba, sin pedir eventos distintos ni otro resultado."

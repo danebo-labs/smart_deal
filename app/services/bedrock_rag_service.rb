@@ -2760,9 +2760,16 @@ class BedrockRagService
       usable_field = (field if evidence_guard_passed && !result[:applicability_violation] && stop_reason == "end_turn")
       selected = next_step.call(usable_field, prose: prose_followup && usable_field.present?)
       result[:next_step] = selected
-      if selected.closes? && !result[:applicability_violation]
-        if selected.reason.in?(%w[retired_after_test answered_test])
-          restore_verified_test!(result, diagnosis, question, locale, diagnostic_episode, correlation_id, selected.reason)
+      if selected.reason.in?(%w[unbound_reported_trial reported_trial_gap reported_trial_complete retired_after_test]) &&
+          !result[:applicability_violation]
+        publish_reported_trial!(result, diagnosis, locale, diagnostic_episode, correlation_id)
+
+        note = I18n.t("rag.reported_trial_pending", locale: locale) if selected.action == :hold
+        note = I18n.t("rag.reported_trial_closed", locale: locale) if selected.closes?
+        result[:answer] = [ result[:answer], note ].compact_blank.join("\n\n") if note
+      elsif selected.closes? && !result[:applicability_violation]
+        if selected.reason == "answered_test"
+          restore_verified_test!(result, diagnosis, question, locale, diagnostic_episode, correlation_id)
         else
           restore_diagnostic_result!(result, diagnosis, question, locale)
         end
@@ -2806,12 +2813,29 @@ class BedrockRagService
       .any? { |segment| segment["band"] == Rag::ProvenanceSegmenter::VISUAL_OBSERVATION }
   end
 
-  def restore_verified_test!(result, diagnosis, question, locale, episode, correlation_id, reason)
+  # The wording is taken only from the technician's validated spans and
+  # recorded checks. A discarded draft can otherwise reinterpret a dictation.
+  def publish_reported_trial!(result, diagnosis, locale, episode, correlation_id)
+    correlations = [ correlation_id, episode.pending_question&.dig("trial_cid") ].compact
+    checks = episode.checks.select { |row| correlations.include?(row["correlation_id"]) }
+    done = checks.select { |row| row["status"] == "done" }.pluck("result")
+    spans = [ diagnosis&.test, diagnosis&.symptom, *done ].compact_blank.uniq
+    kept = spans.reject do |span|
+      spans.any? { |other| other.length > span.length && Rag::TurnPerception.locate(span, other)["status"] == "located" }
+    end
+    quotes = kept.map { |span| "«#{span.delete_suffix('.').rstrip}»" }
+    text = I18n.t("rag.diagnostic_reported_result", locale: locale, result: quotes.to_sentence(locale: locale)) if quotes.any?
+    details = checks.select { |row| row["status"] == "not_done" }.pluck("subject").uniq.join(" ")
+    note = I18n.t("rag.diagnostic_unverified", locale: locale, details: details) if details.present?
+    result[:answer] = [ text, note ].compact_blank.join("\n\n")
+    result[:citations] = []
+  end
+
+  def restore_verified_test!(result, diagnosis, question, locale, episode, correlation_id)
     # A draft asking for another test can carry that instruction in its prose.
     # Publish the reported result independently of that draft.
-    correlations = [ correlation_id ]
-    correlations << episode.pending_question&.dig("asked_cid") if reason == "answered_test"
-    checks = episode.checks.select { |check| correlations.compact.include?(check["correlation_id"]) }
+    correlations = [ correlation_id, episode.pending_question&.dig("asked_cid") ].compact
+    checks = episode.checks.select { |check| correlations.include?(check["correlation_id"]) }
     verified = { answer: "" }
     results = checks.select { |row| row["status"] == "done" }.pluck("result").compact_blank
     restore_diagnostic_result!(verified, diagnosis, question, locale, results: results)
@@ -2879,7 +2903,8 @@ class BedrockRagService
     result[:answer] = decision.publish(result[:answer], locale: locale)
     result[:citations] = [] if decision.prior_test || decision.intervention_blocked
     result[:pending_question] = decision.pending
-    if decision.line.present? || decision.closes? || decision.intervention_blocked
+    if decision.line.present? || decision.closes? || decision.intervention_blocked ||
+        (decision.action == :hold && result[:answer].present? && !result[:applicability_violation])
       result[:route_outcome] = :answered
       result[:companion_reason] = nil
       result[:companion_contract_invalid] = false

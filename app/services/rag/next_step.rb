@@ -80,14 +80,29 @@ module Rag
         return { actions: [ "repetir" ], required: required, active: active, review_answer: true }
       end
       if outcome&.pending_reply_unbound && active
+        # An independent trial result survives a failed binding. The old
+        # question still needs a disposition, so do not close it on status alone.
+        if required.one? && active["purpose"] == "diagnostic" && diagnosis&.cleared_in_test?
+          trial = episode.checks.find do |row|
+            row.values_at("correlation_id", "status") == [ outcome.correlation_id, "done" ] &&
+              [ diagnosis.symptom, diagnosis.test ].include?(row["result"])
+          end
+          return { actions: [], required: required, active: active, review_reported_trial: trial["result"] } if trial
+        end
         return { actions: [ "repetir" ], required: required, active: active, pending_reply_unbound: true }
+      end
+      trial_cid = episode.pending_question&.dig("trial_cid")
+      if required.empty? && trial_cid && diagnosis&.status != "persists" &&
+          outcome&.active&.any? { |part| part.state == "complete" && part.settled_this_turn && part.source != "photo" } &&
+          episode.checks.any? { |row| row.values_at("correlation_id", "status") == [ trial_cid, "done" ] }
+        return { actions: [ "cerrar" ], required: required, trial_complete: true }
       end
       unobserved_detail = diagnosis&.cleared_in_test? && episode.pending_question&.dig("purpose") == "diagnostic" &&
         outcome&.unverified&.any? { |row| row.kind == "not_done" && row.correlation_id == outcome.correlation_id }
       auxiliary_unverified = unobserved_detail && outcome.active.any? { |part| part.state == "complete" && part.settled_this_turn }
       retired_after_test = diagnosis&.cleared_in_test? && outcome&.retired_this_turn?
       if required.empty? && retired_after_test && outcome.next_question&.first&.state == "obsolete"
-        return { actions: [ "nueva" ], required: required }
+        return { actions: [ "nueva" ], required: required, trial_gap: true }
       end
       if required.empty? && (auxiliary_unverified || retired_after_test)
         return { actions: [ "cerrar" ], required: required, verification_complete: true, retired_after_test: retired_after_test }
@@ -110,10 +125,11 @@ module Rag
       partial_verification = unobserved_detail && outcome.active.any? { |part| part.state == "partial" }
       actions << "cerrar" if !partial_verification && closable?(diagnosis, required)
 
-      answered_test = required.empty? && diagnosis&.cleared_in_test? &&
-        episode.pending_question&.dig("purpose") == "diagnostic" &&
+      settled_diagnostic = required.empty? && episode.pending_question&.dig("purpose") == "diagnostic" &&
         outcome&.active&.any? { |part| part.state == "complete" && part.settled_this_turn }
+      answered_test = settled_diagnostic && diagnosis&.cleared_in_test?
       { actions: actions, defer: defer, required: required, active: active, previous: previous, answered_test: answered_test,
+        settled_diagnostic: settled_diagnostic,
         candidate: candidate, deferral_rejection: rejection, evidence: Array(evidence) }
     end
 
@@ -135,6 +151,17 @@ module Rag
         record_decision(field, decision, nil)
         return decision
       end
+      if (trial = @offer[:review_reported_trial])
+        check = @offer.fetch(:active)
+        evidence = located(trial)
+        if evidence&.dig("src") == "technician" && check["asked_cid"].present? && !AnswerContract.deferred?(@episode, check["part_id"])
+          deferral = check.slice("question_id", "part_id", "asked_cid")
+            .merge(evidence, "why" => I18n.t("rag.reported_trial_pending", locale: @locale))
+        end
+        decision = Decision.new(:hold, nil, nil, deferral, "unbound_reported_trial")
+        record_decision(field, decision, decision.reason)
+        return decision
+      end
       if @offer[:pending_reply_unbound]
         decision = repeat("pending_reply_unbound")
         record_decision(field, decision, decision.reason)
@@ -144,16 +171,32 @@ module Rag
         record_decision(field, decision, nil)
         return decision
       end
+      if @offer[:trial_complete]
+        decision = close("reported_trial_complete")
+        record_decision(field, decision, nil)
+        return decision
+      end
       if @offer[:verification_complete]
-        reason = "retired_after_test" if @offer[:retired_after_test] && field&.action != "cerrar"
+        reason = "retired_after_test" if @offer[:retired_after_test]
         decision = close(reason)
-        record_decision(field, decision, reason || ("verification_complete" if field && field.action != "cerrar"))
+        record_decision(field, decision, (reason || "verification_complete" if field && field.action != "cerrar"))
         return decision
       end
 
       if @outcome&.intervention_blocked? && !@offer[:answered_test]
         decision = blocked_intervention
         record_decision(field, decision, decision.reason)
+        return decision
+      end
+
+      if @offer[:trial_gap]
+        decision = interpreted_clarification
+        if decision
+          decision = decision.with(pending: decision.pending.merge("trial_cid" => @cid), reason: "reported_trial_gap")
+          decision = nil if ActiveEpisodeTurn.apply_next_step!(@episode.fork, decision, @cid)
+        end
+        decision ||= Decision.new(:hold, nil, nil, nil, "reported_trial_gap")
+        record_decision(field, decision, ("invalid_trial_clarification" if decision.action == :hold))
         return decision
       end
 
@@ -165,7 +208,8 @@ module Rag
         return decision
       end
 
-      clarification = interpreted_clarification unless documented_step
+      preserve_documented_step = documented_step && (!@offer[:settled_diagnostic] || decision.pending["purpose"] == "safety")
+      clarification = interpreted_clarification unless preserve_documented_step
       selected = clarification || decision
       if selected && (selected.line.present? || selected.deferral)
         record_decision(field, selected, (reason unless clarification))

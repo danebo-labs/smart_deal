@@ -294,9 +294,10 @@ module Rag
           report["stored"] << episode.replies.last["id"]
           reply = episode.replies.last
           note_missing(report, reply["id"], raw)
-          if reply["purpose"] == "diagnostic" && raw["next_question"].present?
-            (report["next_questions"] ||= {})[reply["id"]] = raw["next_question"]
-          end
+          next unless reply["purpose"] == "diagnostic"
+
+          (report["next_questions"] ||= {})[reply["id"]] = raw["next_question"] if raw["next_question"].present?
+          (report["intervention_blocked_by"] ||= []) << reply["id"] if raw["blocks_intervention"] == true
         end
       end
       report

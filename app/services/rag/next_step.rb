@@ -3,9 +3,9 @@
 module Rag
   # Decides the follow-up against the episode that produced the answer.
   class NextStep
-    Decision = Data.define(:action, :pending, :line, :deferral, :reason, :prior_test) do
-      def initialize(prior_test: nil, **attributes)
-        super(prior_test: prior_test, **attributes)
+    Decision = Data.define(:action, :pending, :line, :deferral, :reason, :prior_test, :intervention_blocked) do
+      def initialize(prior_test: nil, intervention_blocked: false, **attributes)
+        super(prior_test: prior_test, intervention_blocked: intervention_blocked, **attributes)
       end
 
       def repeat?
@@ -17,7 +17,9 @@ module Rag
       end
 
       def publish(text, locale:)
-        if prior_test
+        if intervention_blocked
+          text = I18n.t("rag.intervention_blocked", locale: locale)
+        elsif prior_test
           result = prior_test.results.join(" ")
           key = closes? ? "confirmed" : "reported"
           text = I18n.t("rag.prior_test_#{key}", locale: locale, result: result)
@@ -146,6 +148,12 @@ module Rag
         return decision
       end
 
+      if @outcome&.intervention_blocked? && !@offer[:answered_test]
+        decision = blocked_intervention
+        record_decision(field, decision, decision.reason)
+        return decision
+      end
+
       decision, reason = proposed(field)
       documented_step = decision&.action == :new && field&.numbers.present?
       if @offer[:answered_test] && !documented_step && field&.action != "cerrar"
@@ -214,15 +222,24 @@ module Rag
 
     private
 
+    # A grounded field-evidence gap takes precedence over the generated
+    # draft, including any unverified claims in its prose.
+    def blocked_intervention
+      decision = interpreted_clarification(blocking_only: true)
+      decision ||= @offer[:required].any? ? repeat : Decision.new(:none, nil, nil, nil, nil)
+      decision.with(intervention_blocked: true, reason: "intervention_blocked")
+    end
+
     # Narrow only the accepted part. Its answers and id survive the change
     # in wording. An obsolete or complete part leaves room for a new question.
-    def interpreted_clarification
-      part, question = @outcome&.next_question
+    def interpreted_clarification(blocking_only: false)
+      part, question = @outcome&.next_question(blocking_only: blocking_only)
       return unless part && question.exclude?("<") && question.exclude?(">")
       return if @offer[:required].any? { |row| row.values_at("question_id", "part_id", "purpose") != [ part.question_id, part.part_id, "diagnostic" ] }
 
       field = FollowupQuestion.extract(%(<seguimiento accion="nueva" finalidad="diagnostico" origen="terreno">#{question}</seguimiento>))
       return unless field&.well_formed && field.question.present?
+      return if blocking_only && field.numbers.any?
       return if FollowupQuestion.operation?(field.question, @texts)
       return new_check(field).first unless part.state == "partial"
 

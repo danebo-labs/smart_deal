@@ -223,7 +223,8 @@ module Rag
             spans: { type: "array", maxItems: AnswerContract::MAX_REPLY_SPANS, items: { type: "integer" } },
             missing: { type: "array", maxItems: 4, items: { type: "string", maxLength: MAX_MISSING_CHARS } },
             reason: { type: "string", maxLength: MAX_MISSING_CHARS },
-            next_question: { type: "string", maxLength: PendingQuestion::MAX_QUESTION_CHARS }
+            next_question: { type: "string", maxLength: PendingQuestion::MAX_QUESTION_CHARS },
+            blocks_intervention: { type: "boolean" }
           }
         }
       }

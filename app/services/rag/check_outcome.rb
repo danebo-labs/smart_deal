@@ -89,12 +89,22 @@ module Rag
       active.any? { |part| part.state == "obsolete" }
     end
 
-    def next_question
+    def intervention_blocked?
+      active.any? { |part| blocks_intervention?(part) }
+    end
+
+    def next_question(blocking_only: false)
       candidates = active.filter_map do |part|
+        next if blocking_only && !blocks_intervention?(part)
+
         text = @report.dig("next_questions", part.reply_id)
         [ part, text ] if text.present?
       end
       candidates.first if candidates.one?
+    end
+
+    def blocks_intervention?(part)
+      part.state.in?(%w[complete partial obsolete]) && Array(@report["intervention_blocked_by"]).include?(part.reply_id)
     end
 
     def answered_this_turn?
@@ -210,6 +220,7 @@ module Rag
       trace["retirements"] = retirements.map { |reply| reply.slice("q", "p", "id", "why", "of") } if retirements.any?
       trace["missing"] = @report["missing"] if @report["missing"].present?
       trace["next_questions"] = @report["next_questions"] if @report["next_questions"].present?
+      trace["intervention_blocked_by"] = @report["intervention_blocked_by"] if intervention_blocked?
       trace["pending_reply_unbound"] = true if pending_reply_unbound
       trace
     end
@@ -220,6 +231,11 @@ module Rag
 
       out = [ HEADING ]
       out << "Turno #{turn_number} del caso." if contextual? && turn_number
+      if intervention_blocked?
+        out << "La lectura informada se conserva. Falta evidencia de este equipo para elegir la intervención."
+        clarification = next_question(blocking_only: true)
+        out << "Dato a aclarar «#{clarification.last}»." if clarification
+      end
       if required.any?
         out << "Comprobaciones requeridas. Si repites una, explica qué dato falta:"
         required.each do |row|

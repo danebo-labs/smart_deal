@@ -417,6 +417,7 @@ module Rag
           "quote" => first.text, "indexed_spans" => evidence.uniq,
           "source" => ("photo" if first.source == "photo"),
           "next_question" => (row["next_question"] if row["state"].in?(%w[complete partial])),
+          "blocks_intervention" => (true if row["blocks_intervention"] && row["state"].in?(%w[complete partial])),
           "missing" => row["missing"].join(", ").first(TurnPerception::MAX_MISSING_CHARS).presence
         }.compact
       end
@@ -456,7 +457,8 @@ module Rag
         "part_id" => row["part_id"], "state" => "obsolete",
         "quote" => first.text, "indexed_spans" => technician.uniq,
         "reason" => reason,
-        "next_question" => row["next_question"]
+        "next_question" => row["next_question"],
+        "blocks_intervention" => row["blocks_intervention"]
       }
     end
 
@@ -489,6 +491,7 @@ module Rag
       Array(schema[:type]).any? do |type|
         case type
         when "null" then value.nil?
+        when "boolean" then value == true || value == false
         when "integer" then value.is_a?(Integer)
         when "string" then value.is_a?(String) && (!schema[:maxLength] || value.length <= schema[:maxLength])
         when "array"

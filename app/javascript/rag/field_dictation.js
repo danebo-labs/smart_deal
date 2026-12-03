@@ -6,8 +6,8 @@ const REQUEST_TIMEOUT_MS = 25_000
 const TECHNICAL_TEXT = /(?<![\p{L}\p{N}])(?:[+-]?\d+(?:[.,]\d+)?\s*(?:Vcc|Vca|mV|V|mA|A|kΩ|Ω|Hz|mm|cm|m\/s|°C|%)|(?=[A-Z0-9/-]*\d)[A-Z][A-Z0-9]*(?:[-/][A-Z0-9]+)*\+?|0\d+)(?![\p{L}\p{N}])/gu
 
 export class FieldDictation {
-  constructor({ input, button, readButton, status, highlights, url }) {
-    Object.assign(this, { input, button, readButton, status, highlights, url })
+  constructor({ input, button, readButton, status, highlights, url, onDraft }) {
+    Object.assign(this, { input, button, readButton, status, highlights, url, onDraft })
     this.recording = new AudioRecording()
     this.setState("idle")
   }
@@ -15,14 +15,20 @@ export class FieldDictation {
   setState(state, message = "") {
     this.state = state
     this.button.dataset.state = state
-    this.button.textContent = {
+    const label = {
       starting: "Abriendo micrófono…",
       recording: "Detener dictado",
       retry: "Reintentar dictado",
       transcribing: "Transcribiendo…"
     }[state] || "Dictar"
+    this.button.setAttribute("aria-label", label)
+    const name = this.button.querySelector("[data-voice-name]")
+    if (name) name.textContent = label
+    else this.button.textContent = label
     this.setDisabled(this.disabled)
     this.status.textContent = message
+    if (state === "recording") this.startClock()
+    else this.stopClock()
     this.updateDraft()
   }
 
@@ -105,17 +111,11 @@ export class FieldDictation {
         return
       }
 
-      const previous = this.input.value
-      const replace = this.raw && previous === this.originalDraft
-      if (!replace) {
-        this.draftPrefix = previous.trim()
-      } else if (this.draftPrefix && !previous.startsWith(`${this.draftPrefix}\n`)) {
-        this.draftPrefix = ""
-      }
-      this.raw = this.raw && !replace ? [this.raw, text].join("\n") : text
-      this.dictationIds = [...(replace ? [] : this.dictationIds || []), ...(dictationId ? [dictationId] : [])].slice(-20)
-      this.input.value = [this.draftPrefix, text.trim()].filter(Boolean).join("\n")
-      this.setState("idle", "Revisa el dictado antes de enviarlo.")
+      this.draftPrefix = ""
+      this.raw = text
+      this.dictationIds = dictationId ? [ dictationId ] : []
+      this.input.value = text.trim()
+      this.setState("idle", "")
     } catch {
       if (this.request !== request) return
       if (retry) {
@@ -144,9 +144,36 @@ export class FieldDictation {
     }
   }
 
+  startClock() {
+    this.stopClock()
+    this.startedAt = Date.now()
+    this.elapsed = "0:00"
+    this.clock = setInterval(() => {
+      const total = Math.min(MAX_MS / 1000, Math.floor((Date.now() - this.startedAt) / 1000))
+      this.elapsed = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`
+      this.notify()
+    }, 250)
+  }
+
+  stopClock() {
+    clearInterval(this.clock)
+    this.clock = null
+  }
+
+  notify() {
+    const capturing = [ "starting", "recording", "transcribing", "retry" ].includes(this.state)
+    this.onDraft?.({
+      editing: capturing || Boolean(this.raw && this.input.value.trim()),
+      capturing,
+      recording: this.state === "recording",
+      elapsed: this.elapsed || "0:00"
+    })
+  }
+
   updateDraft() {
     const text = this.raw ? this.input.value : ""
-    this.readButton.hidden = !text.trim()
+    this.readButton.hidden = true
+    this.notify()
     const terms = [...new Set(text.match(TECHNICAL_TEXT) || [])].slice(0, 8)
     const marks = terms.map((term) => {
       const mark = document.createElement("mark")

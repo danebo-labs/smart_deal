@@ -131,15 +131,11 @@ class OpeningChatTest < ApplicationSystemTestCase
     assert_equal [ "borrador que queda" ], FieldTurn.order(:sequence).pluck(:message)
   end
 
-  test "mobile shows the first wait indicator and closes history on an outside tap" do
+  test "mobile shows the first wait indicator and returns to the case list" do
     page.current_window.resize_to(390, 844)
     sign_in_through_the_form
-    assert_selector "[role='tab']", text: "Manuales"
-    history = find("summary", text: "Historial")
-    history.click
-    assert_selector "details[open] [data-rag-chat-target='caseList']"
-    find("[role='tab']", text: "Chat").click
-    assert_no_selector "details[open] [data-rag-chat-target='caseList']"
+    click_button "＋ Nuevo caso"
+    assert_selector "[role='tab']", text: "Fuentes"
 
     page.execute_script(<<~JS)
       const actualFetch = window.fetch
@@ -160,7 +156,26 @@ class OpeningChatTest < ApplicationSystemTestCase
     page.execute_script("window.releaseFirstSend()")
     assert_selector ".chat-message-assistant", text: "primer aviso móvil"
     assert_no_selector ".chat-typing-dot"
+    assert_no_button "Escuchar"
+    boxes = page.evaluate_script(<<~JS)
+      (() => {
+        const box = (selector) => {
+          const node = document.querySelector(selector)
+          const rect = node.getBoundingClientRect()
+          return { left: rect.left, right: rect.right, width: rect.width }
+        }
+        return { user: box(".chat-message-user"), assistant: box(".chat-message-assistant") }
+      })()
+    JS
+    assert_operator boxes["user"]["left"], :>, boxes["assistant"]["left"]
+    assert_operator boxes["user"]["width"], :<, boxes["assistant"]["width"]
+    assert_in_delta boxes["assistant"]["right"], boxes["user"]["right"], 2
     assert_equal 1, FieldCase.count
+
+    click_button "Volver a los casos"
+    assert_selector "[data-rag-chat-target='mobileCases']", text: "Casos"
+    assert_selector "[data-rag-chat-target='mobileCaseList'] button"
+    assert_no_selector "[data-rag-chat-target='input']"
   ensure
     page.current_window.resize_to(1400, 1400)
   end
@@ -185,7 +200,7 @@ class OpeningChatTest < ApplicationSystemTestCase
     fill_in "user_email", with: users(:one).email
     fill_in "user_password", with: "password123"
     find("input[type=submit]").click
-    assert_selector "[data-rag-chat-target='input']"
+    assert_selector "[data-rag-chat-target='input'], [data-rag-chat-target='mobileCases']"
   end
 
   def assert_field_ready

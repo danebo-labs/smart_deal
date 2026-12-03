@@ -40,23 +40,15 @@ class FieldCaseDictationTest < ApplicationSystemTestCase
           end
           assert_selector "[data-rag-chat-target='voiceHighlights'] mark", text: "12 V"
           assert_selector "[data-rag-chat-target='voiceHighlights'] mark", text: "XJ-2"
-          assert_button "Leer borrador"
+          assert_selector "[aria-label='Descartar transcripción']"
+          assert_no_button "Leer borrador"
+          assert_no_text "Revisa el dictado"
           assert_empty kase.field_turns
+          find(INPUT).set("Texto que debe desaparecer")
           record_clip
-          assert_selector STATUS, text: "Revisa el dictado"
           assert_equal RAW, find(INPUT).value
 
-          execute_script(<<~JS)
-            window.readDraft = []
-            window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text } }
-            Object.defineProperty(window, "speechSynthesis", { value: {
-              cancel: () => {},
-              speak: ({ text, lang }) => window.readDraft.push([text, lang])
-            } })
-          JS
           find(INPUT).set(EDITED)
-          click_button "Leer borrador"
-          assert_equal [ [ EDITED, "es-CL" ] ], evaluate_script("window.readDraft")
 
           send_text(EDITED)
           turn = kase.field_turns.sole
@@ -133,6 +125,7 @@ class FieldCaseDictationTest < ApplicationSystemTestCase
   def visit_chat(kase = nil)
     login_as users(:one), scope: :user
     visit kase ? root_path(caso: kase.id) : root_path
+    click_button "＋ Nuevo caso" unless kase
     page.driver.browser.execute_cdp(
       "Browser.grantPermissions",
       origin: evaluate_script("window.location.origin"),
@@ -145,14 +138,16 @@ class FieldCaseDictationTest < ApplicationSystemTestCase
   def record_clip
     click_button "Dictar"
     assert_selector "#{VOICE}[data-state='recording']"
+    assert_selector "[data-rag-chat-target='voiceTimer']", text: /\d+:\d{2}/
     assert_selector STATUS, text: "Grabando. Máximo 45 segundos."
     sleep 1.1
     click_button "Detener dictado"
+    assert_selector "#{VOICE}[data-state='idle'], #{VOICE}[data-state='retry']", wait: 10
   end
 
   def send_text(text)
     find(INPUT).set(text)
-    find(".chat-composer-form button[type=submit]:enabled").click
+    find("[data-rag-chat-target='sendButton']:enabled").click
     assert_text text
     assert_selector "#{VOICE}:enabled"
     assert_text ANSWER

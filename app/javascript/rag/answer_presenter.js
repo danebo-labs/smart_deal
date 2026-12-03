@@ -172,10 +172,10 @@ function renderMarkdownAnswer(answerText, citations) {
     const citation = citationMap[num]
     if (!citation) return match
 
-    const title   = citation.title || citation.filename || "Document"
-    const excerpt = citation.tooltip_excerpt || ""
-    const tooltip = escapeHtml(excerpt ? `${title} – ${excerpt}` : title)
+    const title = escapeHtml(citation.title || citation.filename || "Document")
+    const excerpt = escapeHtml(citation.tooltip_excerpt || "")
+    const tooltip = excerpt ? `${title} – ${excerpt}` : title
 
-    return `<span class="citation" title="${tooltip}" data-citation-number="${num}">[${num}]</span>`
+    return `<button type="button" class="citation" title="${tooltip}" data-citation-number="${num}" data-citation-title="${title}" data-excerpt="${excerpt}">${num}</button>`
   })
 }

@@ -8,7 +8,7 @@ import { formatAnswerForWeb, renderVerificationNotice } from "rag/answer_present
 import { hasSelectableEvidenceCards, renderEvidenceResolution } from "rag/evidence_cards_renderer"
 
 export default class extends Controller {
-  static targets = ["input", "sendButton", "messages", "chatContainer", "fileInput", "filePreview", "imageThumb", "docIcon", "fileName", "inputStack", "archivosTabBtn", "chatTabBtn", "archivosPanel", "chatPanel", "sourcesBadge", "caseHistoryMenu", "caseList", "caseMore", "caseTitle", "caseNotice", "voiceButton", "voiceRead", "voiceStatus", "voiceHighlights"]
+  static targets = ["input", "sendButton", "messages", "chatContainer", "fileInput", "filePreview", "imageThumb", "docIcon", "fileName", "inputStack", "archivosTabBtn", "chatTabBtn", "archivosPanel", "chatPanel", "sourcesBadge", "caseHistoryMenu", "caseList", "caseMore", "caseTitle", "caseNotice", "voiceButton", "voiceRead", "voiceStatus", "voiceHighlights", "voiceTimer", "mobileCases", "caseWorkspace", "mobileCaseList", "voiceDraftSlot", "voiceDraftHome", "composerRow", "accountSheet", "citationSheet", "citationPassage", "citationFrom"]
   // locale: chat chrome's own language state (notices/invites/nudges/errors).
   // Deliberately NOT derived from document.documentElement.lang — that reflects
   // the Devise auth-time locale switcher (session[:locale]), which must never
@@ -87,7 +87,8 @@ export default class extends Controller {
           readButton: this.voiceReadTarget,
           status: this.voiceStatusTarget,
           highlights: this.voiceHighlightsTarget,
-          url: this.voiceButtonTarget.dataset.transcribeUrl
+          url: this.voiceButtonTarget.dataset.transcribeUrl,
+          onDraft: (active) => this.showVoiceDraft(active)
         })
       }
       this.caseSends = new Set()
@@ -102,8 +103,16 @@ export default class extends Controller {
       this.caseFocusObserver.observe(this.element, { childList: true, subtree: true })
       const savedCase = new URL(location.href).searchParams.get("caso")
       if (savedCase && /^\d+$/.test(savedCase)) this.openCase(savedCase)
-      else this.applyServerFocus([])
+      else {
+        this.applyServerFocus([])
+        if (this.hasMobileCasesTarget) this.showMobileCases()
+        else this.showMobileWorkspace()
+      }
+    } else {
+      this.showMobileWorkspace()
     }
+    this._onCitationClick = (event) => this.openCitation(event)
+    this.element.addEventListener("click", this._onCitationClick)
     // Auto-focus only on desktop. On mobile, programmatic focus after a
     // navigation (e.g. Devise login redirect) opens the on-screen keyboard
     // immediately, shifting the layout up and hiding the nav + tab bar.
@@ -113,6 +122,7 @@ export default class extends Controller {
   }
 
   disconnect() {
+    if (this._onCitationClick) this.element.removeEventListener("click", this._onCitationClick)
     this.fieldDictation?.reset()
     clearTimeout(this.casePoll)
     this.caseFocusObserver?.disconnect()
@@ -562,7 +572,8 @@ export default class extends Controller {
     this.caseCreationKey = null
     this.unsentCaseTurn = null
     this.caseNoticeTarget.textContent = ""
-    this.caseTitleTarget.textContent = ""
+    this.setCaseTitle("")
+    this.showMobileWorkspace()
     this.inputTarget.value = ""
     this.pendingFieldPhotoId = null
     this.removeFile()
@@ -640,7 +651,8 @@ export default class extends Controller {
       this.caseId = id
       this.caseMode = kase.mode
       this.caseNoticeTarget.textContent = ""
-      this.caseTitleTarget.textContent = kase.title || `Caso ${id}`
+      this.setCaseTitle(kase.title || `Caso ${id}`)
+      this.showMobileWorkspace()
       const url = new URL(location.href)
       url.searchParams.set("caso", id)
       history.replaceState(history.state, "", url)
@@ -875,16 +887,8 @@ export default class extends Controller {
   }
 
   // Segmented mobile tab button states (design/v0-mobile/mobile-home-shell.tsx)
-  static MOBILE_TAB_ACTIVE_CLASSES = [
-    "bg-[hsl(217,91%,50%)]", "text-white", "shadow-md",
-    "shadow-[hsl(217,91%,50%,0.35)]"
-  ]
-  static MOBILE_TAB_INACTIVE_CLASSES = [
-    "bg-white", "text-[hsl(215,20%,42%)]", "shadow-sm",
-    "border", "border-[hsl(215,20%,88%)]"
-  ]
-  static MOBILE_TAB_BADGE_ACTIVE_CLASSES = ["bg-white/25", "text-white"]
-  static MOBILE_TAB_BADGE_INACTIVE_CLASSES = ["bg-[hsl(217,91%,50%)]", "text-white"]
+  static MOBILE_TAB_ACTIVE_CLASSES = [ "is-active", "text-[hsl(217,91%,42%)]" ]
+  static MOBILE_TAB_INACTIVE_CLASSES = [ "text-[hsl(215,20%,42%)]" ]
 
   setupMobileTabs() {
     this.updateMobileTabUI()
@@ -939,16 +943,6 @@ export default class extends Controller {
       btn.classList.toggle(cls, !active)
     })
     btn.setAttribute("aria-selected", active ? "true" : "false")
-
-    const badge = btn.querySelector("[data-rag-chat-target='sourcesBadge']")
-    if (!badge) return
-
-    this.constructor.MOBILE_TAB_BADGE_ACTIVE_CLASSES.forEach((cls) => {
-      badge.classList.toggle(cls, active)
-    })
-    this.constructor.MOBILE_TAB_BADGE_INACTIVE_CLASSES.forEach((cls) => {
-      badge.classList.toggle(cls, !active)
-    })
   }
 
   updateSourcesBadge() {
@@ -1015,31 +1009,154 @@ export default class extends Controller {
     this._onVvChange = null
   }
 
-  // ── Message row builder (avatar + bubble wrapper) ─────────────────────────
+  setCaseTitle(text) {
+    this.caseTitleTargets.forEach((node) => { node.textContent = text })
+  }
+
+  showMobileCases() {
+    if (window.innerWidth >= 768 || !this.hasMobileCasesTarget || !this.hasCaseWorkspaceTarget) return
+    this.mobileCasesTarget.hidden = false
+    this.caseWorkspaceTarget.classList.add("is-behind-cases")
+    this.loadMobileCases()
+  }
+
+  showMobileWorkspace() {
+    if (!this.hasCaseWorkspaceTarget) return
+    this.caseWorkspaceTarget.classList.remove("is-behind-cases")
+    if (this.hasMobileCasesTarget && window.innerWidth < 768) this.mobileCasesTarget.hidden = true
+  }
+
+  async loadMobileCases() {
+    if (!this.hasMobileCaseListTarget) return
+    this.mobileCaseListTarget.replaceChildren()
+    try {
+      const data = await this.caseRequest("/field_cases")
+      if (!data.cases.length) {
+        this.mobileCaseListTarget.textContent = "Aún no hay casos."
+        return
+      }
+      for (const entry of data.cases) {
+        const button = document.createElement("button")
+        button.type = "button"
+        button.className = "block min-h-[4.75rem] w-full border-b border-[hsl(215,20%,90%)] px-4 py-3 text-left"
+        const title = document.createElement("span")
+        title.className = "block text-base font-semibold"
+        title.textContent = entry.title || `Caso ${entry.id}`
+        button.appendChild(title)
+        button.addEventListener("click", () => this.openCase(entry.id))
+        this.mobileCaseListTarget.appendChild(button)
+      }
+    } catch {
+      this.mobileCaseListTarget.textContent = "No se pudo cargar el historial."
+    }
+  }
+
+  showVoiceDraft(session) {
+    const mobile = window.innerWidth < 768
+    const editing = session === true || Boolean(session?.editing)
+    const show = editing && mobile && this.hasVoiceDraftSlotTarget && this.hasVoiceDraftHomeTarget
+    if (!this.hasVoiceDraftSlotTarget) return
+    if (this.hasVoiceTimerTarget) {
+      const timing = Boolean(session?.recording)
+      this.voiceTimerTarget.hidden = !timing
+      if (session?.elapsed) this.voiceTimerTarget.textContent = session.elapsed
+    }
+    if (show) {
+      this.voiceDraftSlotTarget.hidden = false
+      const mount = this.voiceDraftSlotTarget.querySelector("[data-voice-draft-mount]")
+      if (mount && this.inputTarget.parentElement !== mount) mount.appendChild(this.inputTarget)
+      this.inputTarget.classList.add("voice-draft-field")
+      this.voiceDraftHomeTarget.hidden = true
+      this.parkVoiceControls(true)
+      if (this.hasComposerRowTarget) {
+        this.composerRowTarget.classList.add("is-draft")
+        this.composerRowTarget.hidden = true
+      }
+    } else if (this.hasVoiceDraftHomeTarget && this.inputTarget.parentElement !== this.voiceDraftHomeTarget) {
+      this.voiceDraftHomeTarget.hidden = false
+      this.voiceDraftHomeTarget.appendChild(this.inputTarget)
+      this.inputTarget.classList.remove("voice-draft-field")
+      this.parkVoiceControls(false)
+      this.voiceDraftSlotTarget.hidden = true
+      if (this.hasComposerRowTarget) {
+        this.composerRowTarget.classList.remove("is-draft")
+        this.composerRowTarget.hidden = false
+      }
+    } else {
+      this.parkVoiceControls(false)
+      this.voiceDraftSlotTarget.hidden = true
+      if (this.hasComposerRowTarget) {
+        this.composerRowTarget.classList.remove("is-draft")
+        this.composerRowTarget.hidden = false
+      }
+    }
+  }
+
+  parkVoiceControls(intoCard) {
+    const controls = this.voiceDraftSlotTarget.querySelector("[data-voice-draft-controls]")
+    const home = intoCard ? controls : this.composerRowTarget
+    if (!home) return
+    if (this.hasVoiceButtonTarget && this.voiceButtonTarget.parentElement !== home) home.appendChild(this.voiceButtonTarget)
+    if (this.hasSendButtonTarget && this.sendButtonTarget.parentElement !== home) home.appendChild(this.sendButtonTarget)
+  }
+
+  discardVoiceDraft() {
+    this.inputTarget.value = ""
+    this.fieldDictation?.reset()
+  }
+
+  openAccount() {
+    if (this.hasAccountSheetTarget) this.accountSheetTarget.hidden = false
+  }
+
+  closeAccount() {
+    if (this.hasAccountSheetTarget) this.accountSheetTarget.hidden = true
+  }
+
+  openCitation(event) {
+    const cite = event.target.closest?.(".citation")
+    if (!cite || !this.element.contains(cite) || !this.hasCitationSheetTarget) return
+    event.preventDefault()
+    const excerpt = cite.dataset.excerpt || ""
+    const source = cite.dataset.citationTitle || ""
+    this.citationPassageTarget.textContent = excerpt || source || cite.getAttribute("title") || ""
+    if (this.hasCitationFromTarget) this.citationFromTarget.textContent = excerpt ? source : ""
+    this.citationSheetTarget.hidden = false
+  }
+
+  closeCitation() {
+    if (this.hasCitationSheetTarget) this.citationSheetTarget.hidden = true
+  }
+
+  // ── Message row builder ───────────────────────────────────────────────────
   // Each message is wrapped in a flex row:
   //   user      → flex-row-reverse (avatar right, bubble left, both pushed right)
   //   assistant → flex-row (avatar left, bubble right)
   //   system    → centered, no avatar
 
-  _buildMessageRow(type, id = null, temporary = false) {
+  _buildMessageRow(type, id = null, temporary = false, waiting = false) {
     const isUser   = type === "user"
     const isSystem = type === "system"
 
     const row = document.createElement("div")
     row.className = `chat-row chat-row-${isUser ? "user" : isSystem ? "system" : "assistant"}`
+    if (waiting) row.classList.add("chat-row-waiting")
     if (id) row.id = id
     if (temporary) row.dataset.temporary = true
 
-    if (!isSystem) {
-      const avatar = document.createElement("div")
-      avatar.className = `chat-avatar ${isUser ? "chat-avatar-user" : "chat-avatar-bot"}`
-      avatar.innerHTML = isUser ? this.constructor.USER_SVG : this.constructor.BOT_SVG
-      row.appendChild(avatar)
-    }
-
     const bubble = document.createElement("div")
     bubble.className = `chat-message chat-message-${type}`
-    row.appendChild(bubble)
+
+    if (isSystem) {
+      row.appendChild(bubble)
+      return row
+    }
+
+    const avatar = document.createElement("div")
+    avatar.className = `chat-avatar ${isUser ? "chat-avatar-user" : "chat-avatar-bot"}`
+    avatar.innerHTML = isUser ? this.constructor.USER_SVG : this.constructor.BOT_SVG
+    if (waiting) row.append(avatar, bubble)
+    else row.append(bubble, avatar)
 
     return row
   }
@@ -1051,7 +1168,7 @@ export default class extends Controller {
 
   addLoadingMessage() {
     const id  = this.nextMessageId()
-    const row = this._buildMessageRow("assistant", id, true)
+    const row = this._buildMessageRow("assistant", id, true, true)
     row.querySelector(".chat-message").innerHTML =
       `<div style="display:flex;flex-direction:column;gap:6px;" role="status" aria-live="polite">` +
       this.constructor.INDEXING_TYPING_DOTS_HTML +
@@ -1200,15 +1317,13 @@ export default class extends Controller {
       this.chatContainerTarget.scrollHeight
   }
 
-  // A long answer used to land scrolled to its last line, above the listen
-  // button. Opening a case shows that button. A pending or failed tail stays
-  // at the bottom, where the spinner or the error is.
+  // Opening a case shows the start of the latest answer. A pending or failed
+  // tail stays at the bottom, where the spinner or the error is.
   revealLatestAnswer() {
     const last = this.messagesTarget.lastElementChild
     if (!last) return
-    const button = last.querySelector("[data-listen]") || last.previousElementSibling?.querySelector("[data-listen]")
-    if (button && !last.dataset.temporary) this.scrollToMessageTop(button)
-    else this.scroll()
+    if (last.dataset.temporary) this.scroll()
+    else this.scrollToMessageTop(last)
   }
 
   scrollToMessageTop(element) {
@@ -1357,12 +1472,7 @@ export default class extends Controller {
     const noticeHtml = renderVerificationNotice(lang)
 
     const answerRow = this.addMessageHtml(answerHtml + suggestionHtml + focusHtml + resolutionHtml + sourcesHtml + noticeHtml, "assistant")
-    const bubble = answerRow.querySelector(".chat-message")
-    // The tap reports a browser that cannot speak. Hiding the control until
-    // speechSynthesis exists made it disappear on the phones in the field.
-    if (bubble && typeof data.spoken === "string" && data.spoken.trim()) {
-      this.addListenButton(bubble, data.spoken, lang, autoSpeak, data.playbackPath)
-    }
+    if (autoSpeak) this.speakAnswer(data.spoken, lang, data.playbackPath)
     const cardsOwnSelection = this.evidenceCardsValue && hasSelectableEvidenceCards(data.resolution)
     if (!cardsOwnSelection && Array.isArray(data.quick_replies) && data.quick_replies.length) {
       this.addMessageHtml(this.renderQuickReplies(data.quick_replies), "assistant")
@@ -1370,79 +1480,43 @@ export default class extends Controller {
     this.scrollToMessageTop(answerRow)
   }
 
-  addListenButton(bubble, text, lang, autoSpeak, playbackPath) {
+  speakAnswer(text, lang, playbackPath) {
+    if (typeof text !== "string" || !text.trim()) return
+    const synthesis = window.speechSynthesis
+    const Utterance = window.SpeechSynthesisUtterance
+    if (!synthesis || typeof synthesis.speak !== "function" || typeof Utterance !== "function") return
+
     const english = String(lang || "").startsWith("en")
-    const unavailable = english ? "Audio is unavailable on this device." : "Audio no disponible en este dispositivo."
-    const button = document.createElement("button")
-    button.type = "button"
-    button.dataset.listen = "true"
-    button.className = "mb-3 rounded-lg bg-slate-800 px-5 font-semibold text-white hover:bg-slate-700"
-    button.style.minHeight = "48px"
-    button.style.minWidth = "144px"
-    button.style.display = "inline-flex"
-    button.style.alignItems = "center"
-    button.style.justifyContent = "center"
-    button.style.backgroundColor = "#1e293b"
-    button.style.color = "#ffffff"
-    button.style.fontSize = "16px"
-    button.style.fontWeight = "600"
-    button.textContent = english ? "Listen" : "Escuchar"
-
-    const status = document.createElement("span")
-    status.className = "block text-sm"
-    status.setAttribute("role", "status")
-
-    const speak = (trigger, playbackStatus) => {
-      const playbackId = playbackPath && window.crypto?.randomUUID?.()
-      let finished = false
-      const report = (state) => {
-        if (finished || !playbackId) return
-        if (state !== "started") finished = true
-        fetch(playbackPath, {
-          method: "POST", credentials: "same-origin", keepalive: true,
-          headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector("meta[name=csrf-token]")?.content },
-          body: JSON.stringify({ playback_id: playbackId, trigger, status: state })
-        }).catch(() => {})
-      }
-      const showUnavailable = () => {
-        if (playbackStatus) playbackStatus.textContent = unavailable
-      }
-      const synthesis = window.speechSynthesis
-      const Utterance = window.SpeechSynthesisUtterance
-      if (!synthesis || typeof synthesis.speak !== "function" || typeof Utterance !== "function") {
-        report("unavailable")
-        showUnavailable()
-        return
-      }
-      try {
-        const utterance = new Utterance(text)
-        const language = english ? "en" : "es"
-        const voices = synthesis.getVoices().filter((voice) => voice.lang.split(/[-_]/)[0].toLowerCase() === language)
-        const voice = voices.find((candidate) => candidate.localService) || voices[0]
-        if (voice) utterance.voice = voice
-        utterance.lang = voice?.lang || language
-        utterance.onstart = () => report("started")
-        utterance.onend = () => report("ended")
-        utterance.onerror = ({ error }) => {
-          if (error === "canceled" || error === "interrupted") return report("interrupted")
-          report("error")
-          showUnavailable()
-        }
-        if (playbackStatus) playbackStatus.textContent = ""
-        synthesis.cancel()
-        synthesis.speak(utterance)
-      } catch {
-        report("error")
-        showUnavailable()
-      }
+    const playbackId = playbackPath && window.crypto?.randomUUID?.()
+    let finished = false
+    const report = (state) => {
+      if (finished || !playbackId) return
+      if (state !== "started") finished = true
+      fetch(playbackPath, {
+        method: "POST", credentials: "same-origin", keepalive: true,
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector("meta[name=csrf-token]")?.content },
+        body: JSON.stringify({ playback_id: playbackId, trigger: "automatic", status: state })
+      }).catch(() => {})
     }
 
-    button.addEventListener("click", () => {
-      // Android requires speak() within this user gesture, even when voices are still loading.
-      speak("manual", status)
-    })
-    bubble.prepend(button, status)
-    if (autoSpeak) speak("automatic")
+    try {
+      const utterance = new Utterance(text)
+      const language = english ? "en" : "es"
+      const voices = synthesis.getVoices().filter((voice) => voice.lang.split(/[-_]/)[0].toLowerCase() === language)
+      const voice = voices.find((candidate) => candidate.localService) || voices[0]
+      if (voice) utterance.voice = voice
+      utterance.lang = voice?.lang || language
+      utterance.onstart = () => report("started")
+      utterance.onend = () => report("ended")
+      utterance.onerror = ({ error }) => {
+        if (error === "canceled" || error === "interrupted") return report("interrupted")
+        report("error")
+      }
+      synthesis.cancel()
+      synthesis.speak(utterance)
+    } catch {
+      report("error")
+    }
   }
 
   // The card does not choose a tie and does not pin by itself.

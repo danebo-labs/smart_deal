@@ -4,6 +4,8 @@ module FieldCases
   # Replaces the manuals of one case. A new case is not given another case's
   # pins. A pending turn keeps the set it was admitted with.
   class Pins
+    FOCUS_MEDIA = %w[document image_upload].freeze
+
     def self.resolve(entries, account:)
       return [] if entries.empty?
 
@@ -12,7 +14,7 @@ module FieldCases
         document = documents[entry["kb_document_id"]]
         return nil unless document&.document_uid == entry["document_uid"] &&
           Rag::KnowledgeScopePolicy.authorized?(document, viewer_account: account) &&
-          ConversationSession.media_type_for(document) == "document"
+          FOCUS_MEDIA.include?(ConversationSession.media_type_for(document))
 
         entry.merge("source_uri" => document.canonical_uri, "display_name" => document.display_name)
       end

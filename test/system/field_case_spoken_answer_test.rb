@@ -12,13 +12,12 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
 
   teardown { Warden.test_reset! }
 
-  test "the listen button stays on screen when this browser cannot speak" do
+  test "the chat shows a field answer without a listen button" do
     with_shared_session(false) do
       kase = open_case
       admission = admit(kase, message: "La hoja se detiene")
-      published = "La hoja se detuvo antes de completar el cierre. " * 80
       assert close_turn(kase, admission.turn, response: {
-        "published_text" => published,
+        "published_text" => SPOKEN,
         "spoken" => SPOKEN
       }).ok?
       login_as kase.user, scope: :user
@@ -27,22 +26,15 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
 
       visit root_path(caso: kase.id)
 
-      button = find_button("Escuchar")
-      assert page.evaluate_script(<<~JS, button)
-        (function (button) {
-          var box = button.getBoundingClientRect()
-          var chat = document.querySelector("[data-rag-chat-target='chatContainer']").getBoundingClientRect()
-          return box.height >= 48 && box.bottom > chat.top + 8 && box.top < chat.bottom - 8
-        })(arguments[0])
-      JS
-      assert_nil page.evaluate_script("window.speechSynthesis")
-      button.click
-      assert_text "Audio no disponible en este dispositivo."
+      assert_text SPOKEN
+      assert_no_button "Escuchar"
+      assert_no_button "Listen"
+      assert_no_text "Audio no disponible en este dispositivo."
       assert_empty page.evaluate_script("window.spokenCalls")
     end
   end
 
-  test "only the new field answer is read automatically and tap still works after reloading" do
+  test "only the new field answer is spoken and a reload stays quiet" do
     with_shared_session(false) do
       isolate_env("SHOW_RAG_SOURCES", "true") do
         isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "off") do
@@ -63,17 +55,17 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
             assert_empty page.evaluate_script("window.spokenCalls")
             find("[data-rag-chat-target='input']").set("La hoja se detiene antes de cerrar")
             find(".chat-composer-form button[type='submit']").click
-            assert_listen(kase, photo, automatic: true)
+            assert_answer(kase, photo, spoken: true)
 
             page.refresh
-            assert_listen(kase, photo)
+            assert_answer(kase, photo)
           end
         end
       end
     end
   end
 
-  test "a completed photo turn attempts speech without showing a blocked autoplay error" do
+  test "a completed photo turn shows the answer without a listen control" do
     with_shared_session(false) do
       with_offline_answer do
         kase = open_case
@@ -91,19 +83,19 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
           "spoken" => SPOKEN
         }).ok?
 
-        button = find_button("Escuchar", wait: 5)
+        assert_text "La hoja se detuvo", wait: 5
+        assert_no_button "Escuchar"
+        assert_no_text "Audio no disponible en este dispositivo."
         automatic = { "text" => SPOKEN, "lang" => "es-CL", "activated" => false }
         assert_equal [ automatic ], page.evaluate_script("window.spokenCalls")
-        assert_no_text "Audio no disponible en este dispositivo."
-
-        button.click
-        assert_equal [ automatic, automatic.merge("activated" => true) ], page.evaluate_script("window.spokenCalls")
-        assert_equal [ 204, 204, 204 ], page.evaluate_async_script(<<~JS)
-          Promise.all(window.playbackRequests).then(arguments[0]);
+        assert_equal [ 204 ], page.evaluate_async_script(<<~JS)
+          const wait = () => window.playbackRequests.length
+            ? Promise.all(window.playbackRequests)
+            : new Promise((resolve) => setTimeout(() => resolve(wait()), 50))
+          wait().then(arguments[0])
         JS
         events = PilotEvent.where(event: "voice_playback", correlation_id: admission.turn.correlation_id).pluck(:payload)
-        assert_equal [ %w[automatic error], %w[manual ended], %w[manual started] ],
-          events.map { |event| event.values_at("playback_trigger", "playback_status") }.sort
+        assert_equal [ %w[automatic error] ], events.map { |event| event.values_at("playback_trigger", "playback_status") }
       end
     end
   end
@@ -116,28 +108,20 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
 
   private
 
-  def assert_listen(kase, photo, automatic: false)
+  def assert_answer(kase, photo, spoken: false)
     assert_current_path(/caso=#{kase.id}/)
     assert_text SPOKEN.delete_suffix(".")
+    assert_no_button "Escuchar"
     assert_selector("img[src='/field_photos/#{photo.id}']") do |image|
       page.evaluate_script("arguments[0].naturalWidth > 0", image)
     end
     answer = find(".chat-message", text: SPOKEN.delete_suffix("."))
-    button = answer.find_button("Escuchar")
     within(answer) do
       find(".chat-sources-toggle").click
       assert_text "Manual de la guía, p. 12"
     end
-    assert_operator page.evaluate_script("arguments[0].getBoundingClientRect().height", button), :>=, 48
-    assert_operator page.evaluate_script("arguments[0].getBoundingClientRect().width", button), :>=, 144
-    previous_calls = page.evaluate_script("window.spokenCalls")
-    if automatic
-      assert_equal [ [ SPOKEN, "es-CL" ] ], previous_calls.map { |call| call.values_at("text", "lang") }
-    else
-      assert_empty previous_calls
-    end
-    button.click
-    assert_equal previous_calls + [ { "text" => SPOKEN, "lang" => "es-CL", "activated" => true } ], page.evaluate_script("window.spokenCalls")
+    calls = page.evaluate_script("window.spokenCalls").map { |call| call.values_at("text", "lang") }
+    assert_equal(spoken ? [ [ SPOKEN, "es-CL" ] ] : [], calls)
   end
 
   def watch_speech(available: true, block_automatic: false)

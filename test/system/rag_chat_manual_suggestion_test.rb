@@ -65,6 +65,7 @@ class RagChatManualSuggestionTest < ApplicationSystemTestCase
 
   test "a card tap shows focus and a denied tap does not select the manual" do
     page.current_window.resize_to(390, 844)
+    click_button "＋ Nuevo caso"
     install_pin_fetch(ok: true, message: "Manual enfocado")
     render_assistant_answer(two_card_payload)
 

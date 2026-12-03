@@ -40,6 +40,18 @@ class FieldCases::PersistenceTest < ActiveSupport::TestCase
     assert_nil fresh.field_case.title
   end
 
+  test "a schematic image can be focused together with a manual" do
+    kase = open_case
+    manual = KbDocument.create!(account: kase.account, display_name: "Manual tijera", s3_key: "uploads/tijera-#{SecureRandom.hex(4)}.pdf", aliases: [])
+    sheet = KbDocument.create!(account: kase.account, display_name: "Esquema", s3_key: "uploads/esquema-#{SecureRandom.hex(4)}.png", aliases: [])
+
+    assert FieldCases::Pins.change(account: kase.account, user: kase.user, field_case_id: kase.id, document_id: manual.id).ok?
+    added = FieldCases::Pins.change(account: kase.account, user: kase.user, field_case_id: kase.id, document_id: sheet.id)
+
+    assert added.ok?, added.inspect
+    assert_equal [ manual.id, sheet.id ], kase.reload.document_focus.pluck("kb_document_id")
+  end
+
   test "pins stay on their own case" do
     account = accounts(:legacy)
     user = users(:one)

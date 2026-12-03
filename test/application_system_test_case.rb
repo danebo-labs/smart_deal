@@ -10,8 +10,13 @@ Capybara.server_host = "127.0.0.1"
 class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   driven_by :selenium, using: :headless_chrome, screen_size: [1400, 1400]
 
+  setup do
+    restore_default_window
+  end
+
   teardown do
     restore_chrome_network
+    restore_default_window
   end
 
   private
@@ -19,6 +24,15 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   # CDP network emulation survives Capybara.reset_sessions! (the browser is
   # reused, not quit). A test that goes offline must not leave later classes
   # with visit → ERR_INTERNET_DISCONNECTED.
+  def restore_default_window
+    return unless Capybara.current_driver == :selenium
+    return unless page.current_window.size != [ 1400, 1400 ]
+
+    page.current_window.resize_to(1400, 1400)
+  rescue StandardError
+    nil
+  end
+
   def restore_chrome_network
     driver = Capybara.current_session.driver
     return unless driver.is_a?(Capybara::Selenium::Driver)

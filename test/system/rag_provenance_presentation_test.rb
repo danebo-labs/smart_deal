@@ -245,6 +245,7 @@ class RagProvenancePresentationTest < ApplicationSystemTestCase
     assert_not_includes banded, "<table"
 
     within(all(".chat-row-assistant", visible: :all).last) do
+      assert_equal "0px", page.evaluate_script("getComputedStyle(document.querySelector('.answer-provenance')).borderLeftWidth")
       assert_selector ".answer-provenance-label", text: "Manual", visible: :all
       assert_selector ".answer-provenance-label", text: "Foto", visible: :all
       assert_selector ".answer-provenance-label", text: "Guía Danebo", visible: :all
@@ -266,6 +267,7 @@ class RagProvenancePresentationTest < ApplicationSystemTestCase
 
   test "photo answers use provenance and analysis events do not" do
     page.current_window.resize_to(390, 844)
+    click_button "＋ Nuevo caso"
     segments = [
       { "band" => "MANUAL_FACT", "text" => "Según el manual: el ajuste se realiza en ambos lados." },
       { "band" => "VISUAL_OBSERVATION", "text" => "En la foto: se observan resortes en el conjunto." },

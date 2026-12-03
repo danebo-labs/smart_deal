@@ -15,11 +15,12 @@ class Rag::TurnSpansTest < ActiveSupport::TestCase
     assert_nil spans["0"]
   end
 
-  test "the numbered schema keeps supersedes optional and leaves the old schema intact" do
+  test "the numbered schema keeps supplemental evidence optional and leaves the old schema intact" do
     numbered = Rag::TurnPerception.tool_schema(contextual: true)
-    assert_equal numbered.fetch(:properties).except(:supersedes, :settled_checks).keys.map(&:to_s), numbered.fetch(:required)
+    assert_equal numbered.fetch(:properties).except(:supersedes, :settled_checks, :prior_test).keys.map(&:to_s), numbered.fetch(:required)
     assert_equal %w[span prior], numbered.dig(:properties, :supersedes, :items, :required)
-    assert_not_includes Rag::TurnPerception.tool_schema.fetch(:properties), :supersedes
+    assert_equal %w[reply_id relation checks unverified], numbered.dig(:properties, :prior_test, :required)
+    assert_empty %i[supersedes prior_test] & Rag::TurnPerception.tool_schema.fetch(:properties).keys
     assert_equal %w[part_id state spans missing], numbered.dig(:properties, :replies, :items, :required)
     assert_equal %w[status symptom_span test_span], numbered.dig(:properties, :symptom, :required)
     assert_empty %i[diagnosis part_replies pending_resolution] & numbered.fetch(:properties).keys

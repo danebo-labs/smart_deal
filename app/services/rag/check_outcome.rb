@@ -419,6 +419,10 @@ module Rag
                                turn: turn_of(item["correlation_id"]))
       end
       replies.each do |reply|
+        Array(reply["unverified"]).each do |text|
+          cid = reply["verified_cid"]
+          rows << Unverified.new(kind: "unverified", text: text.first(TEXT_CAP), correlation_id: cid, turn: turn_of(cid))
+        end
         if reply["state"] == "deferred" && reply["src"] == "status" && reply["why"] == AnswerContract::CLEARED_STATUS
           text = reply["text"].presence || "comprobación no verificada"
           rows << Unverified.new(kind: "unverified", text: text.to_s.first(TEXT_CAP), correlation_id: reply["cid"].to_s,

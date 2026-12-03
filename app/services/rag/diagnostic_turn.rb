@@ -46,9 +46,10 @@ module Rag
     end
     private_class_method :literal, :bounded
 
-    attr_reader :status, :symptom, :test, :objective, :search
+    attr_reader :status, :symptom, :test, :objective, :search, :prior_test
 
-    def initialize(status, symptom, test, objective, search, indexed: false)
+    def initialize(status, symptom, test, objective, search, indexed: false, prior_test: nil)
+      @prior_test = prior_test
       @status = status
       @symptom = symptom
       @test = test
@@ -61,7 +62,8 @@ module Rag
     end
 
     def to_trace
-      { "status" => status, "symptom" => symptom, "test" => test, "objective" => objective, "search" => search }.compact
+      { "status" => status, "symptom" => symptom, "test" => test, "objective" => objective, "search" => search,
+        "prior_test" => prior_test&.to_trace }.compact
     end
 
     def focus_query(text)

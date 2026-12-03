@@ -101,6 +101,8 @@ module Rag
       end
       asked = raw["asked_cid"]
       question["asked_cid"] = asked if question["purpose"] && asked.is_a?(String) && asked.length.between?(1, 100)
+      ref = raw["test_reply"]
+      question["test_reply"] = ref if question["purpose"] == "diagnostic" && ref.is_a?(String) && ref.length.between?(2, 5)
       id = raw["id"].to_s
       question["id"] = id if id.match?(/\Aq\d+\z/)
       parts = contract_parts(raw["parts"], main_text: text)

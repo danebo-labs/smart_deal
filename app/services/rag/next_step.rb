@@ -3,7 +3,11 @@
 module Rag
   # Decides the follow-up against the episode that produced the answer.
   class NextStep
-    Decision = Data.define(:action, :pending, :line, :deferral, :reason) do
+    Decision = Data.define(:action, :pending, :line, :deferral, :reason, :prior_test) do
+      def initialize(prior_test: nil, **attributes)
+        super(prior_test: prior_test, **attributes)
+      end
+
       def repeat?
         action == :repeat
       end
@@ -13,6 +17,14 @@ module Rag
       end
 
       def publish(text, locale:)
+        if prior_test
+          result = prior_test.results.join(" ")
+          key = closes? ? "confirmed" : "reported"
+          text = I18n.t("rag.prior_test_#{key}", locale: locale, result: result)
+          if closes? && prior_test.unverified.any?
+            text = [ text, I18n.t("rag.prior_test_unverified", locale: locale, details: prior_test.unverified.join(" / ")) ].join("\n\n")
+          end
+        end
         [ text, line ].compact_blank.join("\n\n")
       end
 
@@ -118,6 +130,10 @@ module Rag
         record_decision(field, decision, decision.reason)
         return decision
       end
+      if (decision = reconcile_prior_test)
+        record_decision(field, decision, nil)
+        return decision
+      end
       if @offer[:verification_complete]
         decision = close
         record_decision(field, decision, ("verification_complete" if field && field.action != "cerrar"))
@@ -181,6 +197,25 @@ module Rag
     end
 
     private
+
+    def reconcile_prior_test
+      test = @diagnosis&.prior_test
+      return unless test && test.relation != "before"
+      return if @offer[:required].any? { |check| check.values_at("purpose", "part_id") != [ "diagnostic", test.part_id ] }
+
+      state = test.relation == "after" ? "complete" : "partial"
+      return unless @outcome&.active&.any? { |part| part.part_id == test.part_id && part.state == state }
+
+      decision = if test.relation == "after"
+        close.with(prior_test: test)
+      else
+        line = I18n.t("rag.prior_test_timing", locale: @locale)
+        pending = @episode.pending_question.merge("question" => line, "test_reply" => test.reply_id, "targets" => [])
+        pending["parts"] = pending.fetch("parts").map { |part| part["id"] == test.part_id ? part.merge("text" => line) : part }
+        Decision.new(:new, pending.except("why", "shown"), line, nil, nil, test)
+      end
+      decision if ActiveEpisodeTurn.apply_next_step!(@episode.fork, decision, @cid).nil?
+    end
 
     def proposed(field)
       return [ nil, "malformed_followup" ] if field && !field.well_formed
@@ -324,8 +359,20 @@ module Rag
     end
 
     def located(fragment)
-      start = @texts.first.to_s.index(fragment)
-      return { "src" => "technician", "a" => start, "b" => start + fragment.length } if start
+      message = @texts.first.to_s
+      span = TurnPerception.locate(fragment, message)
+      if span["status"] == "quote_not_literal"
+        # The episode stores squished observations. Recover the actual span
+        # so the ledger still points into the admitted message.
+        folded = TurnPerception.orthographic_fold(fragment).squish
+        matches = TurnSpans.new(message).to_prompt.select do |row|
+          TurnPerception.orthographic_fold(row.fetch("text")).squish == folded
+        end
+        span = TurnPerception.locate(matches.first.fetch("text"), message) if matches.one?
+      end
+      if span["status"] == "located"
+        return { "src" => "technician", "a" => span.fetch("start"), "b" => span.fetch("end") }
+      end
 
       photo = @photo_context&.reply_span(fragment)
       return unless photo

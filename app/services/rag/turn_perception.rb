@@ -236,6 +236,7 @@ module Rag
         type: "array", maxItems: ActiveEpisode::MAX_STORED_OBSERVATIONS,
         items: indexed_object(span: { type: "integer" }, prior: { type: "integer" })
       }
+      schema[:properties][:prior_test] = PriorDiagnosticTest.schema
       schema[:properties][:settled_checks] = {
         type: "array", maxItems: ActiveEpisode::MAX_CHECKS,
         items: indexed_object(span: { type: "integer" }, prior: { type: "integer" })

@@ -660,6 +660,12 @@ module Rag
         reply["purpose"] = item["purpose"] if PendingQuestion::PURPOSES.include?(item["purpose"])
         asked = item["asked_cid"]
         reply["asked_cid"] = asked if reply["purpose"] && asked.is_a?(String) && asked.length.between?(1, 100)
+        verified = item["verified_cid"]
+        if state == "complete" && reply["purpose"] == "diagnostic" && verified.is_a?(String) && verified.length.between?(1, 100)
+          reply["verified_cid"] = verified
+          details = Array(item["unverified"]).grep(String).map { |text| text.squish.first(MAX_OBSERVATION_CHARS) }.compact_blank
+          reply["unverified"] = details.first(PriorDiagnosticTest::MAX_UNVERIFIED) if details.any?
+        end
         if state == "obsolete"
           reason = item["why"]&.to_s&.squish
           next unless reply["purpose"] == "diagnostic" && reason.present? && reason.length <= TurnPerception::MAX_MISSING_CHARS && reply.key?("a")

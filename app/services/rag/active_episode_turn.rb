@@ -148,6 +148,9 @@ module Rag
 
     def self.apply_next_step!(episode, decision, correlation_id, compact_history: true)
       unless decision.pending
+        if decision.closes? && decision.prior_test
+          return close_confirmed_test!(episode, decision.prior_test, correlation_id)
+        end
         if decision.deferral
           error = AnswerContract.defer!(episode, decision.deferral, correlation_id)
           return error if error
@@ -181,6 +184,26 @@ module Rag
       episode.pending_fact = working.pending_fact
       episode.id_seq = working.id_seq
       episode.replies = working.replies
+      nil
+    end
+
+    def self.close_confirmed_test!(episode, test, correlation_id)
+      candidate = PriorDiagnosticTest.candidate(episode)
+      return "unbound_prior_test" unless candidate&.values_at("reply_id", "part_id") == [ test.reply_id, test.part_id ]
+      return "pending_check_unresolved" if AnswerContract.required_checks(episode).any?
+      current = AnswerContract.current_replies(episode, test.part_id)
+      return "unbound_prior_test" unless current.one? && current.first.values_at("state", "cid") == [ "complete", correlation_id ]
+
+      working = episode.fork
+      reply = working.replies.find { |row| row["id"] == test.reply_id }
+      reply.except!("src", "why")
+      reply.merge!("state" => "complete", "verified_cid" => correlation_id)
+      reply["unverified"] = test.unverified if test.unverified.any?
+      working.clear_pending!
+      return "budget" if ActiveEpisode.budget_refused?(working.serial_hash.compact.except("excerpts"))
+
+      episode.replies = working.replies
+      episode.clear_pending!
       nil
     end
 

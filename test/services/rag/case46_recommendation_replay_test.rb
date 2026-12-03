@@ -44,8 +44,10 @@ class Rag::Case46RecommendationReplayTest < ActiveSupport::TestCase
     episode = episode_before(CAPTURE.fetch("264"))
     session = context(episode, turn)
     assert_equal [ "r2" ], session.check_outcome.deferred.pluck("id")
-    spoken = FieldCases::SpokenAnswer.call(turn.fetch("published_text"), session: session,
-      correlation_id: turn.fetch("correlation_id"), locale: :es)
+    spoken = travel_to(Time.iso8601(episode.updated_at)) do
+      FieldCases::SpokenAnswer.call(turn.fetch("published_text"), session: session,
+        correlation_id: turn.fetch("correlation_id"), locale: :es)
+    end
 
     assert_includes spoken, "La corrección que encaja con su objetivo es intercambiar los cables"
     assert_includes spoken, "¿el SDI sigue parpadeando"
@@ -60,8 +62,10 @@ class Rag::Case46RecommendationReplayTest < ActiveSupport::TestCase
     session = context(episode, turn)
     assert_equal [ "r2" ], session.check_outcome.deferred.pluck("id")
 
-    spoken = FieldCases::SpokenAnswer.call(turn.fetch("published_text"), session: session,
-      correlation_id: turn.fetch("correlation_id"), locale: :es)
+    spoken = travel_to(Time.iso8601(episode.updated_at)) do
+      FieldCases::SpokenAnswer.call(turn.fetch("published_text"), session: session,
+        correlation_id: turn.fetch("correlation_id"), locale: :es)
+    end
 
     assert_equal turn.fetch("published_text"), spoken
   end

@@ -69,7 +69,7 @@ module Rag
       prior = previous.diagnosis
       @diagnosis = DiagnosticTurn.new(
         prior.status, prior.symptom, prior.test, prior.objective,
-        diagnosis&.search || prior.search, indexed: true
+        diagnosis&.search || prior.search, indexed: true, prior_test: diagnosis&.prior_test
       )
     end
 
@@ -185,10 +185,11 @@ module Rag
 
     def read_diagnosis
       search = read_list("search").map(&:squish).reject(&:empty?).join(" ").first(DiagnosticTurn::MAX_OBJECTIVE).presence
+      prior_test = read_prior_test if @raw.key?("prior_test")
       raw = @raw["symptom"]
       unless shape?(raw, @properties.fetch("symptom"))
         reject("symptom", "invalid_shape")
-        return DiagnosticTurn.new("undetermined", nil, nil, nil, search, indexed: true) if search
+        return DiagnosticTurn.new("undetermined", nil, nil, nil, search, indexed: true, prior_test: prior_test) if search || prior_test
         return
       end
 
@@ -211,7 +212,16 @@ module Rag
       end
 
       DiagnosticTurn.new(status, (symptom&.text unless status == "undetermined"),
-        (test&.text unless status == "undetermined"), nil, search, indexed: true)
+        (test&.text unless status == "undetermined"), nil, search, indexed: true, prior_test: prior_test)
+    end
+
+    def read_prior_test
+      raw = read_field("prior_test")
+      return unless raw
+
+      result = PriorDiagnosticTest.bind(@episode, raw, replies)
+      drop("prior_test", "unbound_prior_test") unless result
+      result
     end
 
     def technician_span(index, field, max_chars: nil)

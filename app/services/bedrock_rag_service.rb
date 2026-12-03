@@ -2846,6 +2846,7 @@ class BedrockRagService
     decision = decision.backed_by(result[:answer], sources: sources, locale: locale, episode: episode, correlation_id: correlation_id)
     result[:next_step] = decision
     result[:answer] = decision.publish(result[:answer], locale: locale)
+    result[:citations] = [] if decision.prior_test
     result[:pending_question] = decision.pending
     if decision.line.present? || decision.closes?
       result[:route_outcome] = :answered

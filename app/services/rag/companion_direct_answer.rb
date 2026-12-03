@@ -14,7 +14,7 @@ module Rag
     # 3_500. Output is billed by use: the cap costs nothing on a turn that
     # finishes sooner, and the generator timeout (60 s) still bounds it.
     THINKING_MAX_TOKENS = 6_000
-    OPEN_CHECK_NOTE = "Con una comprobación abierta, omitir la etiqueta repite esa pregunta tal cual. Si el técnico aportó un dato sobre ella, aplázala con una pregunta nueva que pida lo que falta."
+    OPEN_CHECK_NOTE = "Repite la pregunta guardada solo si sigue siendo exactamente lo que falta. Pide solo el dato pendiente. Para saber si el técnico tiene un plano o registro, pregunta por su evidencia, sin atribuir una respuesta a un documento que no has visto."
     ANTHROPIC_MODEL_ID = "claude-haiku-5-5"
     GENERATOR_TIMEOUT = 60
     HISTORY_MAX_CHARS = 8_000
@@ -419,6 +419,9 @@ module Rag
         end
         if offer[:pending_reply_unbound]
           lines << "Reconoce los resultados que el técnico sí informó. La vinculación con la prueba abierta sigue sin confirmar. Conserva la comprobación y pide aclarar solo el resultado necesario para interpretarla."
+        end
+        if offer[:retired_after_test] || offer[:answered_test]
+          lines << "Cierra para las condiciones de la prueba reportada. Conserva los resultados ya informados y los datos sin verificar. Abre otra comprobación solo si una instrucción documental vigente la exige y puedes citarla en esa pregunta."
         end
         if offer[:verification_complete]
           lines << "La comprobación de esta maniobra está completa. Resume el resultado reportado y el dato auxiliar que quedó sin verificar. Cierra esta prueba, sin pedir eventos distintos ni otro resultado."

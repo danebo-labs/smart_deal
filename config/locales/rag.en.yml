@@ -46,6 +46,7 @@ en:
     companion_contract_invalid: "I could not prepare a reliable orientation for this turn; the case is kept."
     next_step_missing: "The open check still needs an answer."
     diagnostic_reported_result: "In this test, you reported %{result}."
+    diagnostic_unverified: "Unverified: %{details}"
     prior_test_confirmed: "Result: After the correction, you reported the following. %{result}"
     prior_test_reported: "Result: You already reported the following. %{result}"
     prior_test_timing: "Was the test you reported before or after applying the correction?"

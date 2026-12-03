@@ -2549,7 +2549,7 @@ class BedrockRagService
         # A prose question replaces an open check only when it also instructs the
         # action. Once this turn has settled that check, the single remaining
         # question is the next one: it does not need a measurement verb.
-        advancing = !next_step.open_check? && outcome&.settled_this_turn?
+        advancing = !next_step.open_check? && (outcome&.settled_this_turn? || outcome&.retired_this_turn?)
         field = Rag::FollowupQuestion.prose_field(extracted, operation_required: !advancing)
         prose_followup = field.present?
       end
@@ -2761,7 +2761,11 @@ class BedrockRagService
       selected = next_step.call(usable_field, prose: prose_followup && usable_field.present?)
       result[:next_step] = selected
       if selected.closes? && !result[:applicability_violation]
-        restore_diagnostic_result!(result, diagnosis, question, locale)
+        if selected.reason.in?(%w[retired_after_test answered_test])
+          restore_verified_test!(result, diagnosis, question, locale, diagnostic_episode, correlation_id, selected.reason)
+        else
+          restore_diagnostic_result!(result, diagnosis, question, locale)
+        end
       end
       publish_next_step!(result, selected, citations: citations, question: question, passages: passages, locale: locale, sources: sources,
                          episode: diagnostic_episode, correlation_id: correlation_id)
@@ -2802,14 +2806,38 @@ class BedrockRagService
       .any? { |segment| segment["band"] == Rag::ProvenanceSegmenter::VISUAL_OBSERVATION }
   end
 
-  def restore_diagnostic_result!(result, diagnosis, question, locale)
+  def restore_verified_test!(result, diagnosis, question, locale, episode, correlation_id, reason)
+    # A draft asking for another test can carry that instruction in its prose.
+    # Publish the reported result independently of that draft.
+    correlations = [ correlation_id ]
+    correlations << episode.pending_question&.dig("asked_cid") if reason == "answered_test"
+    checks = episode.checks.select { |check| correlations.compact.include?(check["correlation_id"]) }
+    verified = { answer: "" }
+    results = checks.select { |row| row["status"] == "done" }.pluck("result").compact_blank
+    restore_diagnostic_result!(verified, diagnosis, question, locale, results: results)
+    restore_diagnostic_result!(verified, diagnosis, question, locale) if verified[:answer].blank? && results.present?
+    return if verified[:answer].blank?
+
+    details = checks.select { |row| row["status"] == "not_done" }.pluck("subject").uniq.join(" ")
+    if details.present?
+      note = I18n.t("rag.diagnostic_unverified", locale: locale, details: details)
+      note = Rag::AnswerSafetyProcessor.new(locale: locale).call(note, evidence: [ { content: details } ], companion_guidance: true)
+      verified[:answer] = [ verified[:answer], note ].compact_blank.join("\n\n")
+    end
+    result[:answer] = verified[:answer]
+    result[:citations] = []
+  end
+
+  def restore_diagnostic_result!(result, diagnosis, question, locale, results: [])
     return if diagnosis.nil?
 
     text = result[:answer].to_s
     # An undetermined diagnosis has no symptom and no test: nothing was
     # reported to restore. A blank span is never quoted back.
     symptom = Rag::DiagnosticClosureText.symptom_fragment(diagnosis.symptom)
-    missing = [ diagnosis.test, symptom ].compact_blank.reject { |span| Rag::ObservationText.covered_by?(text, span) }
+    test = diagnosis.test
+    test = nil if test.present? && Rag::TurnPerception.locate(test, symptom)["status"] == "located"
+    missing = [ test, symptom, *results ].compact_blank.uniq.reject { |span| Rag::ObservationText.covered_by?(text, span) }
     return if missing.empty?
 
     # «A.». «B.» read as two broken sentences; the closing mark stays outside.
@@ -2817,7 +2845,7 @@ class BedrockRagService
     quotes = spans.map { |span| "«#{span}»" }.join(locale.to_s.start_with?("en") ? " and " : " y ")
     report = I18n.t("rag.diagnostic_reported_result", locale: locale, result: quotes)
     guarded = Rag::AnswerSafetyProcessor.new(locale: locale).call(report, evidence: [], require_cited_evidence: true)
-    publication = Rag::CompanionTurnPublication.call(text: report, guarded_text: guarded, sources: [], technician_texts: [ question ], locale: locale)
+    publication = Rag::CompanionTurnPublication.call(text: report, guarded_text: guarded, sources: [], technician_texts: [ question, *results ], locale: locale)
     return unless publication.accepted? && spans.all? { |span| guarded.include?(span) }
 
     result[:answer] = [ guarded, text ].compact_blank.join("\n\n")

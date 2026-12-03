@@ -46,6 +46,7 @@ es:
     companion_contract_invalid: "No pude preparar una orientación fiable para este turno; el caso se conserva."
     next_step_missing: "Sigue faltando el dato de la comprobación abierta."
     diagnostic_reported_result: "En esta prueba, el técnico indicó %{result}."
+    diagnostic_unverified: "Sin verificar: %{details}"
     prior_test_confirmed: "Resultado: La prueba se hizo después de aplicar la corrección. %{result}"
     prior_test_reported: "Resultado: %{result}"
     prior_test_timing: "¿La prueba que reportaste fue antes o después de aplicar la corrección?"

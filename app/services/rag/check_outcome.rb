@@ -85,6 +85,18 @@ module Rag
       active.any?(&:settled_this_turn)
     end
 
+    def retired_this_turn?
+      active.any? { |part| part.state == "obsolete" }
+    end
+
+    def next_question
+      candidates = active.filter_map do |part|
+        text = @report.dig("next_questions", part.reply_id)
+        [ part, text ] if text.present?
+      end
+      candidates.first if candidates.one?
+    end
+
     def answered_this_turn?
       active.any? { |part| part.state != "obsolete" }
     end
@@ -197,6 +209,7 @@ module Rag
       retirements = Array(@episode&.replies).select { |reply| reply["state"] == "obsolete" && reply["cid"] == correlation_id }
       trace["retirements"] = retirements.map { |reply| reply.slice("q", "p", "id", "why", "of") } if retirements.any?
       trace["missing"] = @report["missing"] if @report["missing"].present?
+      trace["next_questions"] = @report["next_questions"] if @report["next_questions"].present?
       trace["pending_reply_unbound"] = true if pending_reply_unbound
       trace
     end

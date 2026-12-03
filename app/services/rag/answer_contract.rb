@@ -292,7 +292,11 @@ module Rag
           report["refused"] << refusal(raw, reason)
         else
           report["stored"] << episode.replies.last["id"]
-          note_missing(report, episode.replies.last["id"], raw)
+          reply = episode.replies.last
+          note_missing(report, reply["id"], raw)
+          if reply["purpose"] == "diagnostic" && raw["next_question"].present?
+            (report["next_questions"] ||= {})[reply["id"]] = raw["next_question"]
+          end
         end
       end
       report

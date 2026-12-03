@@ -82,8 +82,10 @@ module Rag
       end
       unobserved_detail = diagnosis&.cleared_in_test? && episode.pending_question&.dig("purpose") == "diagnostic" &&
         outcome&.unverified&.any? { |row| row.kind == "not_done" && row.correlation_id == outcome.correlation_id }
-      if unobserved_detail && required.empty? && outcome.active.any? { |part| part.state == "complete" && part.settled_this_turn }
-        return { actions: [ "cerrar" ], required: required, verification_complete: true }
+      auxiliary_unverified = unobserved_detail && outcome.active.any? { |part| part.state == "complete" && part.settled_this_turn }
+      retired_after_test = diagnosis&.cleared_in_test? && outcome&.retired_this_turn?
+      if required.empty? && (auxiliary_unverified || retired_after_test)
+        return { actions: [ "cerrar" ], required: required, verification_complete: true, retired_after_test: retired_after_test }
       end
       actions = []
       actions << "repetir" if active || previous
@@ -103,7 +105,10 @@ module Rag
       partial_verification = unobserved_detail && outcome.active.any? { |part| part.state == "partial" }
       actions << "cerrar" if !partial_verification && closable?(diagnosis, required)
 
-      { actions: actions, defer: defer, required: required, active: active, previous: previous,
+      answered_test = required.empty? && diagnosis&.cleared_in_test? &&
+        episode.pending_question&.dig("purpose") == "diagnostic" &&
+        outcome&.active&.any? { |part| part.state == "complete" && part.settled_this_turn }
+      { actions: actions, defer: defer, required: required, active: active, previous: previous, answered_test: answered_test,
         candidate: candidate, deferral_rejection: rejection, evidence: Array(evidence) }
     end
 
@@ -135,15 +140,25 @@ module Rag
         return decision
       end
       if @offer[:verification_complete]
-        decision = close
-        record_decision(field, decision, ("verification_complete" if field && field.action != "cerrar"))
+        reason = "retired_after_test" if @offer[:retired_after_test] && field&.action != "cerrar"
+        decision = close(reason)
+        record_decision(field, decision, reason || ("verification_complete" if field && field.action != "cerrar"))
         return decision
       end
 
       decision, reason = proposed(field)
-      if decision && (decision.line.present? || decision.deferral)
-        record_decision(field, decision, reason)
+      documented_step = decision&.action == :new && field&.numbers.present?
+      if @offer[:answered_test] && !documented_step && field&.action != "cerrar"
+        decision = close("answered_test")
+        record_decision(field, decision, decision.reason)
         return decision
+      end
+
+      clarification = interpreted_clarification unless documented_step
+      selected = clarification || decision
+      if selected && (selected.line.present? || selected.deferral)
+        record_decision(field, selected, (reason unless clarification))
+        return selected
       end
 
       replaced = replace_open_instruction(field, reason, prose)
@@ -174,7 +189,8 @@ module Rag
 
       ValidationCapture.record(
         "companion_followup", "correlation_id" => @cid, "question" => field&.question, "accepted" => reason.nil?, "reason" => reason,
-        "action" => decision.action.to_s, "dropped_body_questions" => field&.dropped_body_questions,
+        "action" => decision.action.to_s, "selected_question" => decision.line,
+        "dropped_body_questions" => field&.dropped_body_questions,
         "deferral_sources" => (recorded_sources(field) if decision.deferral&.dig("src") == "manual")
       )
     end
@@ -197,6 +213,30 @@ module Rag
     end
 
     private
+
+    # Narrow only the accepted part. Its answers and id survive the change
+    # in wording. An obsolete or complete part leaves room for a new question.
+    def interpreted_clarification
+      part, question = @outcome&.next_question
+      return unless part && question.exclude?("<") && question.exclude?(">")
+      return if @offer[:required].any? { |row| row.values_at("question_id", "part_id", "purpose") != [ part.question_id, part.part_id, "diagnostic" ] }
+
+      field = FollowupQuestion.extract(%(<seguimiento accion="nueva" finalidad="diagnostico" origen="terreno">#{question}</seguimiento>))
+      return unless field&.well_formed && field.question.present?
+      return if FollowupQuestion.operation?(field.question, @texts)
+      return new_check(field).first unless part.state == "partial"
+
+      current = @episode.pending_question
+      return unless current&.dig("id") == part.question_id && field.question != current["question"]
+      return if FollowupQuestion.rejection(field, @sources, @texts, @episode, @outcome, @unconfirmed_reference, check_continuity: false)
+
+      pending = current.except("shown").merge("question" => field.question, "targets" => [])
+      pending["parts"] = current.fetch("parts").map do |row|
+        row["id"] == part.part_id ? row.merge("text" => field.question) : row
+      end
+      decision = Decision.new(:new, pending, field.question, nil, nil)
+      decision if ActiveEpisodeTurn.apply_next_step!(@episode.fork, decision, @cid).nil?
+    end
 
     def reconcile_prior_test
       test = @diagnosis&.prior_test

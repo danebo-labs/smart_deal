@@ -416,6 +416,7 @@ module Rag
           "part_id" => row["part_id"], "state" => row["state"],
           "quote" => first.text, "indexed_spans" => evidence.uniq,
           "source" => ("photo" if first.source == "photo"),
+          "next_question" => (row["next_question"] if row["state"].in?(%w[complete partial])),
           "missing" => row["missing"].join(", ").first(TurnPerception::MAX_MISSING_CHARS).presence
         }.compact
       end
@@ -454,7 +455,8 @@ module Rag
         "question_id" => @episode.pending_question.fetch("id"),
         "part_id" => row["part_id"], "state" => "obsolete",
         "quote" => first.text, "indexed_spans" => technician.uniq,
-        "reason" => reason
+        "reason" => reason,
+        "next_question" => row["next_question"]
       }
     end
 

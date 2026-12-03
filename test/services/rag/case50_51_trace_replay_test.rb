@@ -203,8 +203,10 @@ class Rag::Case5051TraceReplayTest < ActiveSupport::TestCase
   test "283 speech reads the initial action and its safety condition" do
     turn = CASE51.fetch("283")
     context = FieldCases::TurnContext.new(active_episode: turn.fetch("checkpoint"), conversation_history: [])
-    speech = FieldCases::SpokenAnswer.call(turn.fetch("published"), session: context,
-      correlation_id: turn.fetch("correlation_id"), locale: :es)
+    speech = travel_to(Time.iso8601(turn.dig("checkpoint", "updated_at"))) do
+      FieldCases::SpokenAnswer.call(turn.fetch("published"), session: context,
+        correlation_id: turn.fetch("correlation_id"), locale: :es)
+    end
 
     assert_match(/revisa ese cableado|verificaciones de seguridad/i, speech)
     assert_includes speech, "¿Qué encontraste al revisar el cableado del encoder de rescate"

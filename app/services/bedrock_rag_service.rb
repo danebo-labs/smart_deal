@@ -2760,7 +2760,8 @@ class BedrockRagService
       usable_field = (field if evidence_guard_passed && !result[:applicability_violation] && stop_reason == "end_turn")
       selected = next_step.call(usable_field, prose: prose_followup && usable_field.present?)
       result[:next_step] = selected
-      field_trial = selected.reason.in?(%w[unbound_reported_trial reported_trial_gap reported_trial_complete retired_after_test])
+      field_trial = selected.reason.in?(%w[unbound_reported_trial reported_trial_gap reported_trial_complete retired_after_test]) ||
+        (selected.closes? && !selected.prior_test && diagnosis&.trial_outcomes.present?)
       field_replacement = selected.intervention_blocked || selected.prior_test
       if field_trial && !result[:applicability_violation]
         publish_reported_trial!(result, diagnosis, locale, diagnostic_episode, correlation_id)
@@ -2833,6 +2834,7 @@ class BedrockRagService
     # On confirmation of a short follow-up the original trial scope lives
     # in the stored check subjects, rather than in the current diagnosis.
     trials = finished.select { |row| row["correlation_id"] == trial_cid }.pluck("subject") if trial_cid
+    results = diagnosis.trial_outcomes if diagnosis&.trial_outcomes.present? && trial_cid.nil?
     spans = [ diagnosis&.test, diagnosis&.symptom, *trials, *results ].compact_blank.uniq
     kept = spans.reject do |span|
       spans.any? { |other| other.length > span.length && Rag::TurnPerception.locate(span, other)["status"] == "located" }

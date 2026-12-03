@@ -58,6 +58,7 @@ module FieldCases
       @english = locale.to_s.start_with?("en")
       @episode = Rag::ActiveEpisode.parse(session.active_episode)
       @outcome = Rag::CheckOutcome.current(episode: @episode, session:, correlation_id:)
+      @reported_trial = session.diagnostic_turn_for(correlation_id) if session.respond_to?(:diagnostic_turn_for)
     end
 
     def call
@@ -183,6 +184,7 @@ module FieldCases
     # step, and narrating the abandoned check duplicates it.
     def deferred
       return [] if recommendations.any? || @outcome.settled_this_turn?
+      return [] if @reported_trial&.trial_outcomes.present? && @episode.pending_question.nil?
 
       @outcome.deferred.select { |row| row["cid"] == @outcome.correlation_id && row["src"] == "status" }.map do |row|
         topic = deferred_topic(row["text"])

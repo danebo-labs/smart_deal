@@ -46,9 +46,11 @@ module Rag
     end
     private_class_method :literal, :bounded
 
-    attr_reader :status, :symptom, :test, :objective, :search, :prior_test, :verification_question, :verification_span
+    attr_reader :status, :symptom, :test, :objective, :search, :prior_test, :verification_question, :verification_span, :trial_outcomes
 
-    def initialize(status, symptom, test, objective, search, indexed: false, prior_test: nil, verification_question: nil, verification_span: nil)
+    def initialize(status, symptom, test, objective, search, indexed: false, prior_test: nil, verification_question: nil, verification_span: nil, trial_outcomes: [], trial_complete: false)
+      @trial_complete = trial_complete
+      @trial_outcomes = trial_outcomes
       @verification_question = verification_question
       @verification_span = verification_span
       @prior_test = prior_test
@@ -61,6 +63,10 @@ module Rag
 
     def cleared_in_test?
       status == "cleared_in_test" && symptom.present? && test.present? && symptom != test
+    end
+
+    def trial_complete?
+      @trial_complete && cleared_in_test? && trial_outcomes.any? && verification_question.blank?
     end
 
     def to_trace

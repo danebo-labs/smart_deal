@@ -1,0 +1,874 @@
+{
+  "run": "case59-live-demo-6",
+  "turns": [
+    {
+      "message": "Estoy revisando un Otis Gen 2 Comfort con placa SPBC III. La cabina viaja pero el indicador SDI parpadea tanto en subida como en bajada.",
+      "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3",
+      "published": "La razón posible es que la dirección leída no corresponde a la dictada [5]. Tomo tu observación como hipótesis hasta confirmarla.\n\nComprobación: «Comprobar el cableado del encoder de rescate» [5].\n\nRevisa ese cableado y dime qué encontraste.\n\n¿Qué encontraste al revisar el cableado del encoder de rescate?",
+      "spoken": "La razón posible es que la dirección leída no corresponde a la dictada. Tomo tu observación como hipótesis hasta confirmarla. Comprobar el cableado del encoder de rescate. ¿Qué encontraste al revisar el cableado del encoder de rescate?"
+    },
+    {
+      "message": "Revisé el cableado del encoder de rescate. Está conectado, no vi daños y ambos conductores tienen continuidad. En el viaje de revisión el SDI siguió parpadeando, apareció un S03 nuevo y quedó encendido el LED 3 de DOWN. No hubo retroceso al arrancar ni al detenerse.",
+      "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b",
+      "published": "Lo que reportas: S03 nuevo, LED 3 de DOWN encendido y SDI parpadeando en el viaje. Sin retroceso al arrancar ni al detenerse (tu observación, solo para esos dos momentos).\n\nLo que indican las fuentes:\n- El LED 3 de DOWN corresponde a \"La dirección leída no corresponde con la dirección dictada\" [11].\n- S03 (Encoder Dir.) puede deberse a \"Los canales A y B del encoder de rescate están cambiados\" o a \"Fases no válidas entre los canales A y B\" [7].\n- Si los canales están intercambiados, la fuente indica \"Si se han intercambiado los canales A y B del encoder de rescate\", cambiar SDI-DIR [6]. No hagas ese cambio todavía.\n\nMi lectura: la continuidad confirma que los conductores están conectados, pero no el orden de los canales A y B (inferencia mía). Necesito saber si la dirección mostrada es contraria al movimiento real.\n\nDurante el viaje de revisión, ¿qué dirección mostró el SDI y en qué sentido se movió realmente la cabina?",
+      "spoken": "Lo que reportas: S03 nuevo, LED 3 de DOWN encendido y SDI parpadeando en el viaje. Sin retroceso al arrancar ni al detenerse (tu observación, solo para esos dos momentos). Durante el viaje de revisión, ¿qué dirección mostró el SDI y en qué sentido se movió realmente la cabina?"
+    },
+    {
+      "message": "El encoder está conectado a la placa y comprobé que llega señal en ambos canales a la entrada de la placa. Hoy A llega a P7.5 y B a P7.4. El registro de la última operación correcta dice A en P7.4, B en P7.5 y SDI-DIR en cero. Hoy SDI-DIR sigue en cero y quiero mantenerlo así.",
+      "correlation_id": "query:dec500ca-1c63-4af5-a52d-1914183eb032",
+      "published": "Reportas que hoy A llega a P7.5 y B a P7.4. El registro de la última operación correcta tiene A en P7.4 y B en P7.5, con SDI-DIR en cero.\n\nSegún la fuente, S03 puede deberse a que «Los canales A y B del encoder de rescate están cambiados» [7]. Para esa causa, la fuente da dos correcciones: cambiar el parámetro SDI-Dir o «intercambiar entre sí los cables, en el conector P7.4 por el P7.5 de la SPBC_III» [7].\n\nComo quieres mantener SDI-DIR en cero, la corrección compatible es intercambiar los cables.\n\nRecomendación: restablecer en P7.4 y P7.5 la asignación del registro (A en P7.4, B en P7.5), sin tocar SDI-DIR. La fuente no detalla cómo ejecutarlo, así que sigue el procedimiento autorizado de la empresa. Tómalo como pendiente hasta que confirmes que lo hiciste.\n\nEl LED 3 de DOWN es un indicador que solo acompaña esa lectura.\n\nDespués de restablecer la asignación del registro, ¿el SDI dejó de parpadear en el viaje de revisión y se registró un S03 nuevo?",
+      "spoken": "Restablecer en P7.4 y P7.5 la asignación del registro (A en P7.4, B en P7.5), sin tocar SDI-DIR. La fuente no detalla cómo ejecutarlo, así que sigue el procedimiento autorizado de la empresa. Después de restablecer la asignación del registro, ¿el SDI dejó de parpadear en el viaje de revisión y se registró un S03 nuevo?",
+      "draft": "Reportas que hoy A llega a P7.5 y B a P7.4. El registro de la última operación correcta tiene A en P7.4 y B en P7.5, con SDI-DIR en cero.\n\nSegún la fuente, S03 puede deberse a que «Los canales A y B del encoder de rescate están cambiados» [7]. Para esa causa, la fuente da dos correcciones: cambiar el parámetro SDI-Dir o «intercambiar entre sí los cables, en el conector P7.4 por el P7.5 de la SPBC_III» [7].\n\nComo quieres mantener SDI-DIR en cero, la corrección compatible es intercambiar los cables. Cambiar el parámetro, en cambio, lo modificaría de 0 a 1 [6].\n\nRecomendación: restablecer en P7.4 y P7.5 la asignación del registro (A en P7.4, B en P7.5), sin tocar SDI-DIR. La fuente no detalla cómo ejecutarlo, así que sigue el procedimiento autorizado de la empresa. Tómalo como pendiente hasta que confirmes que lo hiciste.\n\nDespués de corregirlo, la prueba es un viaje controlado, donde se registra S03 [7]. El LED 3 de DOWN es un indicador que solo acompaña esa lectura.\n\n<marco>\ncand 7 10\nstage identificacion\n</marco>\n\n<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Permitirá distinguir si el cruce de A y B era la causa del parpadeo y de S03.\" aplaza=\"q2.p2\" motivo=\"El cruce A/B ya está observado; el resultado tras corregirlo decide la causa.\" origen=\"terreno\" evidencia=\"2\">Después de restablecer la asignación del registro, ¿el SDI dejó de parpadear en el viaje de revisión y se registró un S03 nuevo?</seguimiento>",
+      "sources": [
+        {
+          "number": 6,
+          "row": "0 [DOCUMENT: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123).pdf]\n1 [SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123).pdf]\n2 [SEARCH_ALIASES: OTIS GeN2 Comfort, Qué hacer, CAN-BUS, CAN_OK, interruptor RPS, batería, SDI-DIR, encoder de rescate]\n3 S10 — TROUBLESHOOTING (Qué hacer por estado de LED)\n4 Acciones correctivas asociadas a cada estado del LED de diagnóstico.\n5 Estado 7:\n6 - Comprobar el cableado CAN-BUS entre la TCBC/GECB y la SPBC_III\n7 - Comprobar la conexión a masa entre la SPBC_III y la TCBC/GECB\n8 - Comprobar el led CAN_OK en la TCBC/GECB\n9 - Comprobar la alimentación de la TCBC/GECB\n10 Estado 5:\n11 - Comprobar el cableado de la batería y la posición del interruptor RPS\n12 - Cambiar la batería\n13 Estado 4:\n14 - Cambiar la SPBC_III ya que después de la pérdida de alimentación, la dirección y la escala del SDI no es fiable (la EEPROM está soldada)\n15 Estado 3:\n16 - Si se han intercambiado los canales A y B del encoder de rescate, cambiar el parámetro SDI-DIR (0->1 ó 1 ->0)\n17 - Ajustar el drive en caso de rollbacks\n18 - Si el canal B del encoder de rescate está defectuoso cambiar el encoder de rescate\n19 Estado 2:\n20 - Comprobar el cableado del encoder de rescate\n21 - Cambiar el encoder de rescate\n22 Estado 1:\n23 - Comprobar el cableado del encoder de rescate\n24 - Cambiar el encoder de rescate\n25 Estado 0:\n26 - Cambiar la SPBC_III",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9bad44ecb37f14434614a8d72e3cbd01a142/chunk_p119_2.txt",
+          "metadata": {
+            "page_number": 119.0,
+            "canonical_name": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123)",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123).pdf",
+            "original_filename": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p1-123).pdf"
+          }
+        },
+        {
+          "number": 7,
+          "row": "0 [DOCUMENT: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n1 [SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n2 [SEARCH_ALIASES: OTIS — GeN2 Comfort, S00 Task Timing, S01 Encoder A, S02 Encoder B, S03 Encoder Dir., S04 EEPROM err, S05 Battery err, SPBC_III]\n3 M – M – 5 – 2. MENSAJES DE SUCESOS / ERRORES.\n4 Tabla de mensajes de sucesos / errores. Columnas: Nº | Nombre | Generado por | Se restablece con | Causa | Qué hacer.\n5 | Nº | Nombre | Generado por | Se restablece con | Causa | Qué hacer |\n6 |-|-|-|-|-|-|\n7 | S00 | Task Timing | Error del programa | Activando el POR = Relé de encendido / apagado (Puesta a Cero) | Defecto de la SPBC_III o de la memoria FLASH del programa; Otros nodos de la CAN muestran demasiados mensajes | Cambiar SPBC_III o la memoria FLASH del programa; Comprobar con polímetro los cableados de la CAN |\n8 | S01 | Encoder A | 4 errores del encoder | 2 pulsos correctos o activando el POR | No hay señal del canal A del encoder de rescate | Comprobar cableado del encoder de rescate; Cambiar encoder de rescate |\n9 | S02 | Encoder B | 4 errores del encoder | 2 pulsos correctos o activando el POR | No hay señal del canal B del encoder de rescate | Comprobar cableado del encoder de rescate; Cambiar encoder rescate |\n10 | S03 | Encoder Dir. | Error del encoder o de los parámetros en un viaje controlado desde la TCBC (fallo de dirección) | Un viaje controlado desde la TCBC / GECB con las señales del encoder cambiadas o activando el POR | Los canales A y B del encoder de rescate están cambiados; Fases no válidas entre los canales A y B; Rollbacks excesivo | Cambiar el parámetro SDI-Dir (0 por 1 ó 1 por 0) o intercambiar entre sí los cables, en el conector P7.4 por el P7.5 de la SPBC_III; Cambiar el encoder de rescate; Ajustar el drive para eliminar rollbacks |\n11 | S04 | EEPROM err | 1 error de almacenamiento | Activando el POR | EEPROM de la SPBC_III defectuosa | Cambiar SPBC_III, por estar soldada en la placa |\n12 | S05 | Battery err | Señal Bat-Fault activa | Señal Bat-Fault inactiva | La batería puede no estar cargada | Comprobar sucesos. Ver S16 y S17 para más detalles |\n13 | S06 | No utilizado | - | - | | |\n14 (Página 11/56 del documento origen. F.Edición: Marzo 2010.)",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p2_1.txt",
+          "metadata": {
+            "page_number": 2.0,
+            "canonical_name": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "original_filename": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+          }
+        }
+      ],
+      "episode_before": {
+        "v": 1,
+        "episode_id": "ep_c9aeac670ab2ad15",
+        "status": "active",
+        "opened_at": "2026-12-03T20:24:42-03:00",
+        "updated_at": "2026-12-03T20:25:21-03:00",
+        "opened_by": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3",
+        "goal": {
+          "text": "Estoy revisando un Otis Gen 2 Comfort con placa SPBC III",
+          "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3",
+          "truncated": false
+        },
+        "facts": {
+          "model": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3",
+            "at": "2026-12-03T20:24:42-03:00",
+            "value": "GeN2 Comfort"
+          },
+          "manufacturer": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3",
+            "at": "2026-12-03T20:24:42-03:00",
+            "value": "Otis"
+          }
+        },
+        "identifiers": [
+          {
+            "value": "SPBC III",
+            "source": "user",
+            "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3"
+          },
+          {
+            "value": "SDI",
+            "source": "user",
+            "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3"
+          },
+          {
+            "value": "S03",
+            "source": "user",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          }
+        ],
+        "pending_question": {
+          "type": "documented_context",
+          "question": "Durante el viaje de revisión, ¿qué dirección mostró el SDI y en qué sentido se movió realmente la cabina?",
+          "targets": [],
+          "purpose": "diagnostic",
+          "why": "Distinguir canales A/B cambiados de fases inválidas, según si la dirección mostrada es contraria al movimiento.",
+          "asked_cid": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b",
+          "id": "q2",
+          "parts": [
+            {
+              "id": "p2",
+              "role": "main",
+              "text": "Durante el viaje de revisión, ¿qué dirección mostró el SDI y en qué sentido se movió realmente la cabina?"
+            }
+          ]
+        },
+        "conflicts": [],
+        "observations": [
+          {
+            "text": "La cabina viaja pero el indicador SDI parpadea tanto en subida como en bajada.",
+            "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3"
+          },
+          {
+            "text": "Estoy revisando un Otis Gen 2 Comfort con placa SPBC III",
+            "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3"
+          },
+          {
+            "text": "el indicador SDI parpadea tanto en subida como en bajada",
+            "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3"
+          },
+          {
+            "text": "LED 3 de DOWN",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          },
+          {
+            "text": "Revisé el cableado del encoder de rescate.",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          },
+          {
+            "text": "Está conectado, no vi daños y ambos conductores tienen continuidad.",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          },
+          {
+            "text": "En el viaje de revisión el SDI siguió parpadeando, apareció un S03 nuevo y quedó encendido el LED 3 de DOWN.",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          },
+          {
+            "text": "no vi daños",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          },
+          {
+            "text": "ambos conductores tienen continuidad.",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          },
+          {
+            "text": "Está conectado,",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          }
+        ],
+        "checks": [
+          {
+            "subject": "Revisé el cableado del encoder de rescate",
+            "status": "done",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b",
+            "result": "ambos conductores tienen continuidad",
+            "operation": [
+              "check"
+            ]
+          }
+        ],
+        "excerpts": [
+          {
+            "text": "No hubo retroceso al arrancar ni al detenerse",
+            "cid": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b",
+            "a": 220,
+            "b": 265,
+            "source": "turn_excerpt"
+          }
+        ],
+        "qc": 1,
+        "id_seq": {
+          "q": 2,
+          "p": 2,
+          "r": 2
+        },
+        "replies": [
+          {
+            "id": "r1",
+            "q": "q1",
+            "p": "p1",
+            "state": "partial",
+            "cid": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b",
+            "a": 59,
+            "b": 70,
+            "sp": [
+              [
+                "technician",
+                59,
+                70
+              ],
+              [
+                "technician",
+                73,
+                110
+              ],
+              [
+                "technician",
+                43,
+                58
+              ]
+            ],
+            "purpose": "diagnostic",
+            "asked_cid": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3"
+          },
+          {
+            "id": "r2",
+            "q": "q1",
+            "p": "p1",
+            "state": "deferred",
+            "cid": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b",
+            "a": 111,
+            "b": 219,
+            "of": [
+              "r1"
+            ],
+            "purpose": "diagnostic",
+            "asked_cid": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3",
+            "src": "technician",
+            "why": "El dato de sentido decide entre las dos causas de S03 antes de cualquier ajuste."
+          }
+        ],
+        "frame": {
+          "equip": "known",
+          "stage": "identificacion",
+          "entry": {
+            "uri": "s3://multimodal-source-destination/bulk_chunks/3/9bad44ecb37f14434614a8d72e3cbd01a142/chunk_p119_3.txt",
+            "page": 119,
+            "row": 5
+          }
+        }
+      },
+      "interpreter_raw": {
+        "move": "report",
+        "observations": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "clarification_target": null,
+        "new_work_evidence": -1,
+        "checks": [],
+        "identities": [],
+        "replies": [],
+        "symptom": {
+          "status": "undetermined",
+          "symptom_span": -1,
+          "test_span": -1
+        },
+        "search": []
+      }
+    },
+    {
+      "message": "Restituí A a P7.4 y B a P7.5, dejé el SDI DIR en cero. Después hice dos viajes controlados, uno en subida y otro en bajada. En ambos, la dirección leída coincidió con la ordenada y el SDI dejó de parpadear. Al terminar, el LED 3 de DOWN estaba apagado y no apareció ningún S03 nuevo.",
+      "correlation_id": "query:7f12e390-cba5-451b-9d88-e25a248d5b79",
+      "published": "En esta prueba, el técnico indicó «Después hice dos viajes controlados, uno en subida y otro en bajada», «En ambos, la dirección leída coincidió con la ordenada y el SDI dejó de parpadear» y «Al terminar, el LED 3 de DOWN estaba apagado y no apareció ningún S03 nuevo».\n\nEl diagnóstico queda cerrado para las condiciones de la prueba reportada.",
+      "spoken": "En esta prueba, el técnico indicó Después hice dos viajes controlados, uno en subida y otro en bajada, En ambos, la dirección leída coincidió con la ordenada y el SDI dejó de parpadear y Al terminar, el LED 3 de DOWN estaba apagado y no apareció ningún S03 nuevo. El diagnóstico queda cerrado para las condiciones de la prueba reportada.",
+      "draft": "**Cierre: S03 y SDI intermitente**\n\nAntes de la intervención, usted midió que el canal A llegaba a P7.5 y el B a P7.4. El registro de la última operación correcta indica A en P7.4 y B en P7.5, con SDI-DIR en cero. Esa diferencia corresponde a la causa «Los canales A y B del encoder de rescate están cambiados» [7].\n\nEntre las correcciones de esa causa, usted mantuvo SDI-DIR en cero. Así, la corrección aplicada es «intercambiar entre sí los cables, en el conector P7.4 por el P7.5 de la SPBC_III» [7]. Usted restituyó A a P7.4 y B a P7.5. La fuente no detalla la ejecución, que queda en el procedimiento autorizado de la empresa [7].\n\n**Resultado:**\nTras la intervención, en dos viajes controlados (uno en subida y otro en bajada), la dirección leída coincidió con la ordenada. El SDI dejó de parpadear, el LED 3 de DOWN quedó apagado y no apareció ningún S03 nuevo. El síntoma quedó resuelto en esta prueba.\n\nLa intervención es la explicación más probable del resultado, pero no está confirmada como causa. La prueba cubre solo las maniobras que usted informó.\n\n**Sin verificar:**\n- Si el S03 anterior quedó borrado del registro y cómo se restableció.\n- La ejecución exacta del cambio de conectores, según el procedimiento de la empresa.\n- Ausencia de S01, S02 y de rollbacks: no fueron reportados.\n- Lectura de los canales A y B después de la intervención, fuera de los viajes.\n- Este resultado no certifica la puesta en servicio.\n\n<marco>\nfijar 7 10 evidencia 7\nstage identificacion\n</marco>\n\n<seguimiento accion=\"cerrar\"></seguimiento>",
+      "sources": [
+        {
+          "number": 7,
+          "row": "0 [DOCUMENT: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n1 [SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n2 [SEARCH_ALIASES: OTIS — GeN2 Comfort, S00 Task Timing, S01 Encoder A, S02 Encoder B, S03 Encoder Dir., S04 EEPROM err, S05 Battery err, SPBC_III]\n3 M – M – 5 – 2. MENSAJES DE SUCESOS / ERRORES.\n4 Tabla de mensajes de sucesos / errores. Columnas: Nº | Nombre | Generado por | Se restablece con | Causa | Qué hacer.\n5 | Nº | Nombre | Generado por | Se restablece con | Causa | Qué hacer |\n6 |-|-|-|-|-|-|\n7 | S00 | Task Timing | Error del programa | Activando el POR = Relé de encendido / apagado (Puesta a Cero) | Defecto de la SPBC_III o de la memoria FLASH del programa; Otros nodos de la CAN muestran demasiados mensajes | Cambiar SPBC_III o la memoria FLASH del programa; Comprobar con polímetro los cableados de la CAN |\n8 | S01 | Encoder A | 4 errores del encoder | 2 pulsos correctos o activando el POR | No hay señal del canal A del encoder de rescate | Comprobar cableado del encoder de rescate; Cambiar encoder de rescate |\n9 | S02 | Encoder B | 4 errores del encoder | 2 pulsos correctos o activando el POR | No hay señal del canal B del encoder de rescate | Comprobar cableado del encoder de rescate; Cambiar encoder rescate |\n10 | S03 | Encoder Dir. | Error del encoder o de los parámetros en un viaje controlado desde la TCBC (fallo de dirección) | Un viaje controlado desde la TCBC / GECB con las señales del encoder cambiadas o activando el POR | Los canales A y B del encoder de rescate están cambiados; Fases no válidas entre los canales A y B; Rollbacks excesivo | Cambiar el parámetro SDI-Dir (0 por 1 ó 1 por 0) o intercambiar entre sí los cables, en el conector P7.4 por el P7.5 de la SPBC_III; Cambiar el encoder de rescate; Ajustar el drive para eliminar rollbacks |\n11 | S04 | EEPROM err | 1 error de almacenamiento | Activando el POR | EEPROM de la SPBC_III defectuosa | Cambiar SPBC_III, por estar soldada en la placa |\n12 | S05 | Battery err | Señal Bat-Fault activa | Señal Bat-Fault inactiva | La batería puede no estar cargada | Comprobar sucesos. Ver S16 y S17 para más detalles |\n13 | S06 | No utilizado | - | - | | |\n14 (Página 11/56 del documento origen. F.Edición: Marzo 2010.)",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p2_1.txt",
+          "metadata": {
+            "page_number": 2.0,
+            "canonical_name": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "original_filename": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+          }
+        }
+      ],
+      "episode_before": {
+        "v": 1,
+        "episode_id": "ep_c9aeac670ab2ad15",
+        "status": "active",
+        "opened_at": "2026-12-03T20:24:42-03:00",
+        "updated_at": "2026-12-03T20:25:49-03:00",
+        "opened_by": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3",
+        "goal": {
+          "text": "Estoy revisando un Otis Gen 2 Comfort con placa SPBC III",
+          "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3",
+          "truncated": false
+        },
+        "facts": {
+          "model": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3",
+            "at": "2026-12-03T20:24:42-03:00",
+            "value": "GeN2 Comfort"
+          },
+          "manufacturer": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3",
+            "at": "2026-12-03T20:24:42-03:00",
+            "value": "Otis"
+          }
+        },
+        "identifiers": [
+          {
+            "value": "SPBC III",
+            "source": "user",
+            "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3"
+          },
+          {
+            "value": "SDI",
+            "source": "user",
+            "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3"
+          },
+          {
+            "value": "S03",
+            "source": "user",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          }
+        ],
+        "pending_question": {
+          "type": "documented_context",
+          "question": "Después de restablecer la asignación del registro, ¿el SDI dejó de parpadear en el viaje de revisión y se registró un S03 nuevo?",
+          "targets": [],
+          "purpose": "diagnostic",
+          "why": "Permitirá distinguir si el cruce de A y B era la causa del parpadeo y de S03.",
+          "asked_cid": "query:dec500ca-1c63-4af5-a52d-1914183eb032",
+          "id": "q3",
+          "parts": [
+            {
+              "id": "p3",
+              "role": "main",
+              "text": "Después de restablecer la asignación del registro, ¿el SDI dejó de parpadear en el viaje de revisión y se registró un S03 nuevo?"
+            }
+          ]
+        },
+        "conflicts": [],
+        "observations": [
+          {
+            "text": "La cabina viaja pero el indicador SDI parpadea tanto en subida como en bajada.",
+            "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3"
+          },
+          {
+            "text": "Estoy revisando un Otis Gen 2 Comfort con placa SPBC III",
+            "correlation_id": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3"
+          },
+          {
+            "text": "Revisé el cableado del encoder de rescate.",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          },
+          {
+            "text": "Está conectado, no vi daños y ambos conductores tienen continuidad.",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          },
+          {
+            "text": "En el viaje de revisión el SDI siguió parpadeando, apareció un S03 nuevo y quedó encendido el LED 3 de DOWN.",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          },
+          {
+            "text": "no vi daños",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          },
+          {
+            "text": "ambos conductores tienen continuidad.",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          },
+          {
+            "text": "Está conectado,",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b"
+          },
+          {
+            "text": "El encoder está conectado a la placa y comprobé que llega señal en ambos canales a la entrada de la placa.",
+            "correlation_id": "query:dec500ca-1c63-4af5-a52d-1914183eb032"
+          },
+          {
+            "text": "Hoy A llega a P7.5 y B a P7.4.",
+            "correlation_id": "query:dec500ca-1c63-4af5-a52d-1914183eb032"
+          },
+          {
+            "text": "El registro de la última operación correcta dice A en P7.4, B en P7.5 y SDI-DIR en cero.",
+            "correlation_id": "query:dec500ca-1c63-4af5-a52d-1914183eb032"
+          },
+          {
+            "text": "Hoy SDI-DIR sigue en cero y quiero mantenerlo así.",
+            "correlation_id": "query:dec500ca-1c63-4af5-a52d-1914183eb032"
+          }
+        ],
+        "checks": [
+          {
+            "subject": "Revisé el cableado del encoder de rescate",
+            "status": "done",
+            "correlation_id": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b",
+            "result": "ambos conductores tienen continuidad",
+            "operation": [
+              "check"
+            ]
+          }
+        ],
+        "qc": 1,
+        "id_seq": {
+          "q": 3,
+          "p": 3,
+          "r": 3
+        },
+        "replies": [
+          {
+            "id": "r1",
+            "q": "q1",
+            "p": "p1",
+            "state": "partial",
+            "cid": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b",
+            "a": 59,
+            "b": 70,
+            "sp": [
+              [
+                "technician",
+                59,
+                70
+              ],
+              [
+                "technician",
+                73,
+                110
+              ],
+              [
+                "technician",
+                43,
+                58
+              ]
+            ],
+            "purpose": "diagnostic",
+            "asked_cid": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3"
+          },
+          {
+            "id": "r2",
+            "q": "q1",
+            "p": "p1",
+            "state": "deferred",
+            "cid": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b",
+            "a": 111,
+            "b": 219,
+            "of": [
+              "r1"
+            ],
+            "purpose": "diagnostic",
+            "asked_cid": "query:a4c98f49-ac77-41d9-9312-d4ec409f0ae3",
+            "src": "technician",
+            "why": "El dato de sentido decide entre las dos causas de S03 antes de cualquier ajuste."
+          },
+          {
+            "id": "r3",
+            "q": "q2",
+            "p": "p2",
+            "state": "deferred",
+            "cid": "query:dec500ca-1c63-4af5-a52d-1914183eb032",
+            "a": 107,
+            "b": 137,
+            "purpose": "diagnostic",
+            "asked_cid": "query:c29ad1e6-11b4-4d5e-a8bc-2589084ee40b",
+            "src": "technician",
+            "why": "El cruce A/B ya está observado; el resultado tras corregirlo decide la causa."
+          }
+        ],
+        "frame": {
+          "equip": "known",
+          "stage": "identificacion",
+          "entry": {
+            "uri": "s3://multimodal-source-destination/bulk_chunks/3/9bad44ecb37f14434614a8d72e3cbd01a142/chunk_p119_3.txt",
+            "page": 119,
+            "row": 5
+          }
+        }
+      },
+      "interpreter_raw": {
+        "move": "follow_up",
+        "observations": [
+          0,
+          2,
+          3
+        ],
+        "clarification_target": null,
+        "new_work_evidence": -1,
+        "checks": [
+          {
+            "span": 16,
+            "status": "done",
+            "result_span": 2
+          },
+          {
+            "span": 1,
+            "status": "done",
+            "result_span": 11
+          },
+          {
+            "span": 1,
+            "status": "done",
+            "result_span": 12
+          },
+          {
+            "span": 1,
+            "status": "done",
+            "result_span": 14
+          },
+          {
+            "span": 1,
+            "status": "done",
+            "result_span": 15
+          }
+        ],
+        "identities": [
+          {
+            "span": "Restituí A a P7.4 y B a P7.5",
+            "act": "assert",
+            "slot_hint": "channel_assignment"
+          },
+          {
+            "span": "dejé el SDI DIR en cero",
+            "act": "assert",
+            "slot_hint": "SDI-DIR"
+          }
+        ],
+        "replies": [
+          {
+            "part_id": "p3",
+            "state": "complete",
+            "spans": [
+              2,
+              3,
+              0,
+              1
+            ],
+            "missing": [],
+            "reason": "Tras restablecer A en P7.4 y B en P7.5, ambos viajes cumplen la prueba y no hubo S03 nuevo."
+          }
+        ],
+        "symptom": {
+          "status": "cleared_in_test",
+          "symptom_span": 2,
+          "test_span": 1,
+          "outcomes": [
+            2,
+            3
+          ],
+          "trial_complete": true
+        },
+        "search": [
+          "SDI parpadeo",
+          "S03 encoder dirección",
+          "LED 3 DOWN",
+          "canales A B cruzados"
+        ],
+        "prior_test": {
+          "reply_id": "p3",
+          "relation": "after",
+          "checks": [
+            0,
+            1
+          ],
+          "unverified": []
+        }
+      },
+      "misclassified_interpreter_raw": {
+        "move": "follow_up",
+        "observations": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "clarification_target": null,
+        "new_work_evidence": -1,
+        "checks": [
+          {
+            "span": 0,
+            "status": "done",
+            "result_span": 2
+          },
+          {
+            "span": 1,
+            "status": "done",
+            "result_span": 3
+          },
+          {
+            "span": 2,
+            "status": "done",
+            "result_span": 3
+          }
+        ],
+        "identities": [],
+        "replies": [],
+        "symptom": {
+          "status": "undetermined",
+          "symptom_span": -1,
+          "test_span": -1
+        },
+        "search": [
+          "SDI parpadeo",
+          "S03",
+          "encoder de rescate",
+          "SDI-DIR"
+        ]
+      }
+    }
+  ],
+  "closure_without_reply": {
+    "message": "Restituí A a P7.4 y B a P7.5, dejé el SDI DIR en cero. Después hice dos viajes controlados, uno en subida y otro en bajada. En ambos, la dirección leída coincidió con la ordenada y el SDI dejó de parpadear. Al terminar, el LED 3 de DOWN estaba apagado y no apareció ningún S03 nuevo.",
+    "correlation_id": "query:a83f011e-b74e-4c6b-adc8-c897984fa054",
+    "published": "En esta prueba, el técnico indicó «Después hice dos viajes controlados, uno en subida y otro en bajada», «En ambos, la dirección leída coincidió con la ordenada y el SDI dejó de parpadear» y «Al terminar, el LED 3 de DOWN estaba apagado y no apareció ningún S03 nuevo».\n\nEl diagnóstico queda cerrado para las condiciones de la prueba reportada.",
+    "spoken": "En esta prueba, el técnico indicó Después hice dos viajes controlados, uno en subida y otro en bajada, En ambos, la dirección leída coincidió con la ordenada y el SDI dejó de parpadear y Al terminar, el LED 3 de DOWN estaba apagado y no apareció ningún S03 nuevo. El diagnóstico queda cerrado para las condiciones de la prueba reportada. Danebo dejó una comprobación sin verificar al superarse la prueba. La comprobación era si después de intercambiar los cables en P7.4 y P7.5, el SDI siguió parpadeando en subida y bajada, y se registró un S03 nuevo.",
+    "draft": "**Cierre de comprobación: cableado del encoder de rescate**\n\n**Hallazgo antes de la intervención:** usted vio SDI parpadeando, un S03 nuevo y el LED 3 de DOWN encendido. Hoy A llegaba a P7.5 y B a P7.4, y el registro previo indicaba A en P7.4 y B en P7.5. La fila S03 documenta como causa «Los canales A y B del encoder de rescate están cambiados» [10]. Su hallazgo concuerda con esa causa, pero sigue siendo una hipótesis.\n\n**Intervención:** usted restituyó A a P7.4 y B a P7.5, y dejó SDI-DIR en cero. La fuente indica «intercambiar entre sí los cables, en el conector P7.4 por el P7.5» [10], pero no detalla la ejecución, que corresponde al procedimiento autorizado de la empresa [10].\n\n**Resultado:**\n- En dos viajes controlados, uno en subida y otro en bajada, la dirección leída coincidió con la ordenada y el SDI dejó de parpadear.\n- Al terminar, el LED 3 de DOWN estaba apagado y no apareció ningún S03 nuevo.\n\nEse resultado es coherente con la explicación más probable: el intercambio de canales. La opción de cambiar SDI-DIR la descartó usted, y la fila S03 también documenta la opción de cables [10]. Esto no certifica la puesta en servicio.\n\n**Sin verificar:**\n- Si el S03 anterior quedó restablecido en el registro. La fuente indica que se restablece con «Un viaje controlado desde la TCBC / GECB con las señales del encoder cambiadas» [10]. Usted no informó ese estado.\n- Si hubo retrocesos durante los viajes de prueba. Usted solo informó que no los hubo antes, al arrancar y al detenerse.\n\nCierro esta comprobación con el resultado informado.\n\n<marco>\ncand 10 10\nfijar 10 10 evidencia 3\nstage identificacion\n</marco>\n\n<seguimiento accion=\"cerrar\"></seguimiento>",
+    "sources": [
+      {
+        "number": 10,
+        "row": "0 [DOCUMENT: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n1 [SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n2 [SEARCH_ALIASES: OTIS — GeN2 Comfort, S00 Task Timing, S01 Encoder A, S02 Encoder B, S03 Encoder Dir., S04 EEPROM err, S05 Battery err, SPBC_III]\n3 M – M – 5 – 2. MENSAJES DE SUCESOS / ERRORES.\n4 Tabla de mensajes de sucesos / errores. Columnas: Nº | Nombre | Generado por | Se restablece con | Causa | Qué hacer.\n5 | Nº | Nombre | Generado por | Se restablece con | Causa | Qué hacer |\n6 |-|-|-|-|-|-|\n7 | S00 | Task Timing | Error del programa | Activando el POR = Relé de encendido / apagado (Puesta a Cero) | Defecto de la SPBC_III o de la memoria FLASH del programa; Otros nodos de la CAN muestran demasiados mensajes | Cambiar SPBC_III o la memoria FLASH del programa; Comprobar con polímetro los cableados de la CAN |\n8 | S01 | Encoder A | 4 errores del encoder | 2 pulsos correctos o activando el POR | No hay señal del canal A del encoder de rescate | Comprobar cableado del encoder de rescate; Cambiar encoder de rescate |\n9 | S02 | Encoder B | 4 errores del encoder | 2 pulsos correctos o activando el POR | No hay señal del canal B del encoder de rescate | Comprobar cableado del encoder de rescate; Cambiar encoder rescate |\n10 | S03 | Encoder Dir. | Error del encoder o de los parámetros en un viaje controlado desde la TCBC (fallo de dirección) | Un viaje controlado desde la TCBC / GECB con las señales del encoder cambiadas o activando el POR | Los canales A y B del encoder de rescate están cambiados; Fases no válidas entre los canales A y B; Rollbacks excesivo | Cambiar el parámetro SDI-Dir (0 por 1 ó 1 por 0) o intercambiar entre sí los cables, en el conector P7.4 por el P7.5 de la SPBC_III; Cambiar el encoder de rescate; Ajustar el drive para eliminar rollbacks |\n11 | S04 | EEPROM err | 1 error de almacenamiento | Activando el POR | EEPROM de la SPBC_III defectuosa | Cambiar SPBC_III, por estar soldada en la placa |\n12 | S05 | Battery err | Señal Bat-Fault activa | Señal Bat-Fault inactiva | La batería puede no estar cargada | Comprobar sucesos. Ver S16 y S17 para más detalles |\n13 | S06 | No utilizado | - | - | | |\n14 (Página 11/56 del documento origen. F.Edición: Marzo 2010.)",
+        "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p2_1.txt",
+        "metadata": {
+          "page_number": 2.0,
+          "canonical_name": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245)",
+          "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+          "original_filename": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+        }
+      }
+    ],
+    "episode_before": {
+      "v": 1,
+      "episode_id": "ep_4cdfbb56c10570ff",
+      "status": "active",
+      "opened_at": "2026-12-03T20:28:49-03:00",
+      "updated_at": "2026-12-03T20:29:47-03:00",
+      "opened_by": "query:10ff974f-90e1-4aef-82ba-a6dcfaf29f84",
+      "goal": {
+        "text": "Estoy revisando un Otis Gen 2 Comfort con placa SPBC III",
+        "correlation_id": "query:10ff974f-90e1-4aef-82ba-a6dcfaf29f84",
+        "truncated": false
+      },
+      "facts": {
+        "model": {
+          "status": "known",
+          "source": "user",
+          "correlation_id": "query:10ff974f-90e1-4aef-82ba-a6dcfaf29f84",
+          "at": "2026-12-03T20:28:49-03:00",
+          "value": "GeN2 Comfort"
+        },
+        "fault_code": {
+          "status": "known",
+          "source": "user",
+          "correlation_id": "query:aac4c56c-f7a2-4b81-a8e7-7bff18cdc62a",
+          "at": "2026-12-03T20:29:04-03:00",
+          "value": "S03"
+        },
+        "manufacturer": {
+          "status": "known",
+          "source": "user",
+          "correlation_id": "query:10ff974f-90e1-4aef-82ba-a6dcfaf29f84",
+          "at": "2026-12-03T20:28:49-03:00",
+          "value": "Otis"
+        }
+      },
+      "identifiers": [
+        {
+          "value": "SPBC III",
+          "source": "user",
+          "correlation_id": "query:10ff974f-90e1-4aef-82ba-a6dcfaf29f84"
+        },
+        {
+          "value": "SDI",
+          "source": "user",
+          "correlation_id": "query:10ff974f-90e1-4aef-82ba-a6dcfaf29f84"
+        }
+      ],
+      "pending_question": {
+        "type": "documented_context",
+        "question": "Después de intercambiar los cables en P7.4 y P7.5, ¿el SDI siguió parpadeando en subida y bajada, y se registró un S03 nuevo?",
+        "targets": [],
+        "purpose": "diagnostic",
+        "why": "Tras el intercambio de cables, si el SDI sigue parpadeando y aparece un S03 nuevo, la causa de cableado queda descartada y hay que revisar el encoder o los pará",
+        "asked_cid": "query:cc066b34-fae8-40a1-a48c-7ab22708ca6a",
+        "id": "q3",
+        "parts": [
+          {
+            "id": "p3",
+            "role": "main"
+          }
+        ]
+      },
+      "conflicts": [],
+      "observations": [
+        {
+          "text": "La cabina viaja pero el indicador SDI parpadea tanto en subida como en bajada.",
+          "correlation_id": "query:10ff974f-90e1-4aef-82ba-a6dcfaf29f84"
+        },
+        {
+          "text": "Estoy revisando un Otis Gen 2 Comfort con placa SPBC III"
+        },
+        {
+          "text": "Está conectado, no vi daños y ambos conductores tienen continuidad.",
+          "correlation_id": "query:aac4c56c-f7a2-4b81-a8e7-7bff18cdc62a"
+        },
+        {
+          "text": "En el viaje de revisión el SDI siguió parpadeando, apareció un S03 nuevo y quedó encendido el LED 3 de DOWN."
+        },
+        {
+          "text": "No hubo retroceso al arrancar ni al detenerse."
+        },
+        {
+          "text": "Revisé el cableado del encoder de rescate."
+        },
+        {
+          "text": "El encoder está conectado a la placa y comprobé que llega señal en ambos canales a la entrada de la placa.",
+          "correlation_id": "query:cc066b34-fae8-40a1-a48c-7ab22708ca6a"
+        },
+        {
+          "text": "Hoy A llega a P7.5 y B a P7.4."
+        },
+        {
+          "text": "El registro de la última operación correcta dice A en P7.4, B en P7.5 y SDI-DIR en cero."
+        },
+        {
+          "text": "Hoy SDI-DIR sigue en cero y quiero mantenerlo así."
+        },
+        {
+          "text": "Hoy A llega a P7.5"
+        },
+        {
+          "text": "B a P7.4."
+        }
+      ],
+      "checks": [
+        {
+          "subject": "Revisé el cableado del encoder de rescate",
+          "status": "done",
+          "correlation_id": "query:aac4c56c-f7a2-4b81-a8e7-7bff18cdc62a",
+          "result": "Está conectado",
+          "operation": [
+            "check"
+          ]
+        },
+        {
+          "subject": "ambos conductores tienen continuidad",
+          "status": "done",
+          "correlation_id": "query:aac4c56c-f7a2-4b81-a8e7-7bff18cdc62a",
+          "result": "ambos conductores tienen continuidad",
+          "operation": [
+            "connect"
+          ]
+        },
+        {
+          "subject": "El encoder está conectado a la placa y comprobé que llega señal en ambos canales a la entrada de la placa.",
+          "status": "done",
+          "correlation_id": "query:cc066b34-fae8-40a1-a48c-7ab22708ca6a",
+          "result": "El encoder está conectado a la placa y comprobé que llega señal en ambos canales a la entrada de la placa.",
+          "operation": [
+            "check"
+          ]
+        },
+        {
+          "subject": "comprobé que llega señal en ambos canales a la entrada de la placa.",
+          "status": "done",
+          "correlation_id": "query:cc066b34-fae8-40a1-a48c-7ab22708ca6a",
+          "result": "comprobé que llega señal en ambos canales a la entrada de la placa.",
+          "operation": [
+            "connect"
+          ]
+        },
+        {
+          "subject": "Hoy A llega a P7.5",
+          "status": "done",
+          "correlation_id": "query:cc066b34-fae8-40a1-a48c-7ab22708ca6a",
+          "result": "Hoy A llega a P7.5",
+          "operation": [
+            "check"
+          ]
+        },
+        {
+          "subject": "B a P7.4.",
+          "status": "done",
+          "correlation_id": "query:cc066b34-fae8-40a1-a48c-7ab22708ca6a",
+          "result": "B a P7.4.",
+          "operation": [
+            "check"
+          ]
+        }
+      ],
+      "qc": 1,
+      "id_seq": {
+        "q": 3,
+        "p": 3,
+        "r": 2
+      },
+      "replies": [
+        {
+          "id": "r2",
+          "q": "q2",
+          "p": "p2",
+          "state": "complete",
+          "cid": "query:cc066b34-fae8-40a1-a48c-7ab22708ca6a",
+          "a": 138,
+          "b": 226,
+          "sp": [
+            [
+              "technician",
+              138,
+              226
+            ],
+            [
+              "technician",
+              227,
+              277
+            ]
+          ],
+          "purpose": "diagnostic",
+          "asked_cid": "query:aac4c56c-f7a2-4b81-a8e7-7bff18cdc62a"
+        }
+      ],
+      "frame": {
+        "equip": "known",
+        "stage": "identificacion",
+        "entry": {
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p2_1.txt",
+          "page": 2,
+          "row": 10
+        }
+      },
+      "packed_observations": true
+    },
+    "interpreter_raw": {
+      "move": "follow_up",
+      "observations": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "clarification_target": null,
+      "new_work_evidence": -1,
+      "checks": [
+        {
+          "span": 0,
+          "status": "done",
+          "result_span": 2
+        },
+        {
+          "span": 1,
+          "status": "done",
+          "result_span": 3
+        },
+        {
+          "span": 2,
+          "status": "done",
+          "result_span": 3
+        }
+      ],
+      "identities": [
+        {
+          "span": "Restituí A a P7.4 y B a P7.5",
+          "act": "assert",
+          "slot_hint": null
+        }
+      ],
+      "replies": [],
+      "symptom": {
+        "status": "cleared_in_test",
+        "symptom_span": 2,
+        "test_span": 1,
+        "outcomes": [
+          2,
+          3
+        ]
+      },
+      "search": [
+        "SDI parpadeando",
+        "S03 encoder de rescate",
+        "SDI-DIR"
+      ]
+    }
+  }
+}

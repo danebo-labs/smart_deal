@@ -26,9 +26,9 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   # with visit → ERR_INTERNET_DISCONNECTED.
   def restore_default_window
     return unless Capybara.current_driver == :selenium
-    return unless page.current_window.size != [ 1400, 1400 ]
 
-    page.current_window.resize_to(1400, 1400)
+    page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
+    page.current_window.resize_to(1400, 1400) unless page.current_window.size == [ 1400, 1400 ]
   rescue StandardError
     nil
   end

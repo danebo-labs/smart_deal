@@ -232,6 +232,10 @@ module Rag
         status: { type: "string", enum: DiagnosticTurn::STATES },
         symptom_span: { type: "integer" }, test_span: { type: "integer" }
       )
+      properties[:symptom][:properties][:outcomes] = {
+        type: "array", maxItems: ActiveEpisode::MAX_CHECKS, items: { type: "integer" }
+      }
+      properties[:symptom][:properties][:trial_complete] = { type: "boolean" }
       properties[:symptom][:properties][:verification] = indexed_object(
         span: { type: "integer" },
         question: { type: "string", maxLength: PendingQuestion::MAX_QUESTION_CHARS }

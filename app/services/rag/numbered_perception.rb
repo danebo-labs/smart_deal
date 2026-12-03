@@ -38,6 +38,10 @@ module Rag
       identities = read_identities
       selected_observations = read_observations
       checks = read_checks
+      if @diagnosis&.trial_outcomes.present?
+        checks = checks.select { |row| row["status"] != "done" }
+        checks.concat(@diagnosis.trial_outcomes.map { |text| { "subject" => text, "result" => text, "status" => "done" } })
+      end
       remember_readings!(selected_observations, checks)
       observations = selected_observations.values
       @superseded_observations = read_supersedes(selected_observations)
@@ -70,7 +74,8 @@ module Rag
       @diagnosis = DiagnosticTurn.new(
         prior.status, prior.symptom, prior.test, prior.objective,
         diagnosis&.search || prior.search, indexed: true, prior_test: diagnosis&.prior_test,
-        verification_question: prior.verification_question, verification_span: prior.verification_span
+        verification_question: prior.verification_question, verification_span: prior.verification_span,
+        trial_outcomes: prior.trial_outcomes, trial_complete: prior.trial_complete?
       )
     end
 
@@ -78,6 +83,8 @@ module Rag
       # Repair can add evidence, but it must keep the validated status for unchanged evidence.
       prior_by_evidence = previous.payload.fetch("checks").group_by { |check| check.values_at("subject", "result") }
       payload.fetch("checks").each do |check|
+        next if diagnosis&.trial_outcomes&.include?(check["result"])
+
         prior = prior_by_evidence[check.values_at("subject", "result")]
         next unless prior
 
@@ -217,9 +224,15 @@ module Rag
         ambiguous = technician_span(verification["span"], "symptom.verification.span", max_chars: ActiveEpisode::MAX_CHECK_CHARS)
         question = verification["question"].squish.presence if ambiguous
       end
+      trial_outcomes = []
+      if status == "cleared_in_test"
+        trial_outcomes = Array(raw["outcomes"]).filter_map do |index|
+          technician_span(index, "symptom.outcomes", max_chars: ActiveEpisode::MAX_CHECK_CHARS)&.text
+        end.uniq
+      end
       DiagnosticTurn.new(status, (symptom&.text unless status == "undetermined"),
         (test&.text unless status == "undetermined"), nil, search, indexed: true, prior_test: prior_test,
-        verification_question: question, verification_span: ambiguous&.text)
+        verification_question: question, verification_span: ambiguous&.text, trial_outcomes: trial_outcomes, trial_complete: raw["trial_complete"] == true)
     end
 
     def read_prior_test

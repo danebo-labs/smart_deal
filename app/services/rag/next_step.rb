@@ -79,6 +79,9 @@ module Rag
       if outcome&.perception_move == "review_answer" && active
         return { actions: [ "repetir" ], required: required, active: active, review_answer: true }
       end
+      if diagnosis&.trial_complete? && required.none? { |check| check["purpose"] == "safety" }
+        return { actions: [ "cerrar" ], required: required, trial_complete: true }
+      end
       verification = diagnosis&.verification_question
       unbound = outcome&.pending_reply_unbound && active
       if verification || unbound

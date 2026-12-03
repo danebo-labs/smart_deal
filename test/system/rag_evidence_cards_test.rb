@@ -8,6 +8,8 @@ class RagEvidenceCardsTest < ApplicationSystemTestCase
   setup do
     login_as users(:one), scope: :user
     visit root_path
+    click_button "＋ Nuevo caso"
+    assert_selector "[data-rag-chat-target='input']"
   end
 
   teardown do

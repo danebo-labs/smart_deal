@@ -80,6 +80,14 @@ module Rag
       # R5 again, after a later guard or the sanitizer. Quotes already
       # accepted must remain literally. This does not re-open R1–R4.
       def after_guards(text, publication, locale: :es)
+        if publication.is_a?(Hash) && publication.key?("field_text")
+          # Ruby rendered this answer from accepted field data or a fixed
+          # notice. The draft's manual quotes do not belong to this body.
+          return nil if text.present? && text.squish == publication.fetch("field_text").squish
+
+          return [ reason("R5", "field_text_changed") ]
+        end
+
         quotes = Array(publication.is_a?(Hash) ? publication["quotes"] : publication&.quotes)
         reasons = guard_reasons(text.to_s, quotes, locale)
         reasons.empty? ? nil : reasons

@@ -2760,16 +2760,18 @@ class BedrockRagService
       usable_field = (field if evidence_guard_passed && !result[:applicability_violation] && stop_reason == "end_turn")
       selected = next_step.call(usable_field, prose: prose_followup && usable_field.present?)
       result[:next_step] = selected
-      if selected.reason.in?(%w[unbound_reported_trial reported_trial_gap reported_trial_complete retired_after_test]) &&
-          !result[:applicability_violation]
+      field_trial = selected.reason.in?(%w[unbound_reported_trial reported_trial_gap reported_trial_complete retired_after_test])
+      field_replacement = selected.intervention_blocked || selected.prior_test
+      if field_trial && !result[:applicability_violation]
         publish_reported_trial!(result, diagnosis, locale, diagnostic_episode, correlation_id)
+        field_replacement = true
 
         note = I18n.t("rag.reported_trial_pending", locale: locale) if selected.action == :hold
         note = I18n.t("rag.reported_trial_closed", locale: locale) if selected.closes?
         result[:answer] = [ result[:answer], note ].compact_blank.join("\n\n") if note
       elsif selected.closes? && !result[:applicability_violation]
         if selected.reason == "answered_test"
-          restore_verified_test!(result, diagnosis, question, locale, diagnostic_episode, correlation_id)
+          field_replacement = restore_verified_test!(result, diagnosis, question, locale, diagnostic_episode, correlation_id)
         else
           restore_diagnostic_result!(result, diagnosis, question, locale)
         end
@@ -2777,8 +2779,9 @@ class BedrockRagService
       publish_next_step!(result, selected, citations: citations, question: question, passages: passages, locale: locale, sources: sources,
                          episode: diagnostic_episode, correlation_id: correlation_id)
       notice = Rag::DiagnosticFrame.reference_notice(diagnostic_episode, chunks) if diagnostic_episode
-      if notice
-        result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n")
+      result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n") if notice
+      if field_replacement && !result[:applicability_violation]
+        result[:companion_publication] = { "field_text" => result.fetch(:answer).dup.freeze }
       end
     end
     capture_cited_sources(result[:citations])
@@ -2816,15 +2819,29 @@ class BedrockRagService
   # The wording is taken only from the technician's validated spans and
   # recorded checks. A discarded draft can otherwise reinterpret a dictation.
   def publish_reported_trial!(result, diagnosis, locale, episode, correlation_id)
-    correlations = [ correlation_id, episode.pending_question&.dig("trial_cid") ].compact
+    trial_cid, ambiguity = episode.pending_question.to_h.values_at("trial_cid", "trial_ambiguity")
+    correlations = [ correlation_id, trial_cid ].compact
     checks = episode.checks.select { |row| correlations.include?(row["correlation_id"]) }
-    done = checks.select { |row| row["status"] == "done" }.pluck("result")
-    spans = [ diagnosis&.test, diagnosis&.symptom, *done ].compact_blank.uniq
+    finished = checks.select { |row| row["status"] == "done" }
+    results = finished.filter_map do |row|
+      reading = row["result"]
+      next if ambiguity && row["correlation_id"] == trial_cid &&
+        Rag::TurnPerception.orthographic_fold(reading).squish == Rag::TurnPerception.orthographic_fold(ambiguity).squish
+
+      reading
+    end
+    # On confirmation of a short follow-up the original trial scope lives
+    # in the stored check subjects, rather than in the current diagnosis.
+    trials = finished.select { |row| row["correlation_id"] == trial_cid }.pluck("subject") if trial_cid
+    spans = [ diagnosis&.test, diagnosis&.symptom, *trials, *results ].compact_blank.uniq
     kept = spans.reject do |span|
       spans.any? { |other| other.length > span.length && Rag::TurnPerception.locate(span, other)["status"] == "located" }
     end
     quotes = kept.map { |span| "«#{span.delete_suffix('.').rstrip}»" }
-    text = I18n.t("rag.diagnostic_reported_result", locale: locale, result: quotes.to_sentence(locale: locale)) if quotes.any?
+    if quotes.any?
+      join = locale.to_s.start_with?("es") ? { two_words_connector: " y ", last_word_connector: " y " } : {}
+      text = I18n.t("rag.diagnostic_reported_result", locale: locale, result: quotes.to_sentence(locale: locale, **join))
+    end
     details = checks.select { |row| row["status"] == "not_done" }.pluck("subject").uniq.join(" ")
     note = I18n.t("rag.diagnostic_unverified", locale: locale, details: details) if details.present?
     result[:answer] = [ text, note ].compact_blank.join("\n\n")
@@ -2850,6 +2867,7 @@ class BedrockRagService
     end
     result[:answer] = verified[:answer]
     result[:citations] = []
+    true
   end
 
   def restore_diagnostic_result!(result, diagnosis, question, locale, results: [])

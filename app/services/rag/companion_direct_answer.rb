@@ -461,6 +461,7 @@ module Rag
         if actions.include?("repetir") && offer[:defer]
           lines << OPEN_CHECK_NOTE
         end
+        lines << "Si pides al técnico que compruebe algo o informe un resultado, escribe una pregunta al final en seguimiento. Si ya dijo que un registro no está disponible, pide otra observación que permita decidir."
         lines << "si no corresponde ninguna, no escribas la etiqueta"
         lines << "Escribe el marco antes del seguimiento. Con fuentes numeradas, incluye una línea cand o fijar copiada de esas líneas."
         lines << "<marco>"

@@ -47,6 +47,7 @@ es:
     next_step_missing: "Sigue faltando el dato de la comprobación abierta."
     diagnostic_reported_result: "En esta prueba, el técnico indicó %{result}."
     reported_trial_pending: "Queda por aclarar el resultado completo de esta prueba antes de cerrar el diagnóstico."
+    reported_trial_deferral: "El técnico informó una prueba posterior."
     reported_trial_closed: "El diagnóstico queda cerrado para las condiciones de la prueba reportada."
     intervention_blocked: "La comprobación quedó registrada. Falta confirmar un dato del equipo para elegir la corrección."
     diagnostic_unverified: "Sin verificar: %{details}"

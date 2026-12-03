@@ -69,7 +69,8 @@ module Rag
       prior = previous.diagnosis
       @diagnosis = DiagnosticTurn.new(
         prior.status, prior.symptom, prior.test, prior.objective,
-        diagnosis&.search || prior.search, indexed: true, prior_test: diagnosis&.prior_test
+        diagnosis&.search || prior.search, indexed: true, prior_test: diagnosis&.prior_test,
+        verification_question: prior.verification_question, verification_span: prior.verification_span
       )
     end
 
@@ -211,8 +212,14 @@ module Rag
         reject("symptom", "undetermined_with_evidence") if symptom || test
       end
 
+      verification = raw["verification"]
+      if status == "cleared_in_test" && verification
+        ambiguous = technician_span(verification["span"], "symptom.verification.span", max_chars: ActiveEpisode::MAX_CHECK_CHARS)
+        question = verification["question"].squish.presence if ambiguous
+      end
       DiagnosticTurn.new(status, (symptom&.text unless status == "undetermined"),
-        (test&.text unless status == "undetermined"), nil, search, indexed: true, prior_test: prior_test)
+        (test&.text unless status == "undetermined"), nil, search, indexed: true, prior_test: prior_test,
+        verification_question: question, verification_span: ambiguous&.text)
     end
 
     def read_prior_test

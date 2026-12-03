@@ -232,6 +232,10 @@ module Rag
         status: { type: "string", enum: DiagnosticTurn::STATES },
         symptom_span: { type: "integer" }, test_span: { type: "integer" }
       )
+      properties[:symptom][:properties][:verification] = indexed_object(
+        span: { type: "integer" },
+        question: { type: "string", maxLength: PendingQuestion::MAX_QUESTION_CHARS }
+      )
       properties[:search] = { type: "array", maxItems: 8, items: { type: "string", maxLength: DiagnosticTurn::MAX_OBJECTIVE } }
       schema = indexed_object(**properties)
       schema[:properties][:supersedes] = {

@@ -79,17 +79,20 @@ module Rag
       if outcome&.perception_move == "review_answer" && active
         return { actions: [ "repetir" ], required: required, active: active, review_answer: true }
       end
-      if outcome&.pending_reply_unbound && active
-        # An independent trial result survives a failed binding. The old
-        # question still needs a disposition, so do not close it on status alone.
-        if required.one? && active["purpose"] == "diagnostic" && diagnosis&.cleared_in_test?
+      verification = diagnosis&.verification_question
+      unbound = outcome&.pending_reply_unbound && active
+      if verification || unbound
+        diagnostic_only = required.empty? || (required.one? && active&.dig("purpose") == "diagnostic")
+        if diagnostic_only && diagnosis&.cleared_in_test? && outcome
           trial = episode.checks.find do |row|
             row.values_at("correlation_id", "status") == [ outcome.correlation_id, "done" ] &&
               [ diagnosis.symptom, diagnosis.test ].include?(row["result"])
           end
-          return { actions: [], required: required, active: active, review_reported_trial: trial["result"] } if trial
+          if trial || verification
+            return { actions: [], required: required, active: active, review_reported_trial: true, trial_result: trial&.dig("result") }
+          end
         end
-        return { actions: [ "repetir" ], required: required, active: active, pending_reply_unbound: true }
+        return { actions: [ "repetir" ], required: required, active: active, pending_reply_unbound: true } if unbound
       end
       trial_cid = episode.pending_question&.dig("trial_cid")
       if required.empty? && trial_cid && diagnosis&.status != "persists" &&
@@ -151,14 +154,26 @@ module Rag
         record_decision(field, decision, nil)
         return decision
       end
-      if (trial = @offer[:review_reported_trial])
-        check = @offer.fetch(:active)
-        evidence = located(trial)
+      if @offer[:review_reported_trial]
+        trial = @offer[:trial_result]
+        check = @offer[:active]
+        evidence = located(trial) if trial && check
         if evidence&.dig("src") == "technician" && check["asked_cid"].present? && !AnswerContract.deferred?(@episode, check["part_id"])
           deferral = check.slice("question_id", "part_id", "asked_cid")
-            .merge(evidence, "why" => I18n.t("rag.reported_trial_pending", locale: @locale))
+            .merge(evidence, "why" => I18n.t("rag.reported_trial_deferral", locale: @locale))
         end
-        decision = Decision.new(:hold, nil, nil, deferral, "unbound_reported_trial")
+        question = field_clarification(@diagnosis.verification_question)
+        if trial && (deferral || @offer[:required].empty?) && question &&
+            !FollowupQuestion.rejection(question, @sources, @texts, @episode, @outcome,
+            @unconfirmed_reference, check_continuity: false)
+          pending = PendingQuestion.from_publication(question.question, sources: @sources, locale: @locale)
+          if pending
+            pending.merge!("purpose" => "diagnostic", "trial_cid" => @cid, "trial_ambiguity" => @diagnosis.verification_span)
+            candidate = Decision.new(:new, pending, question.question, deferral, "reported_trial_gap")
+            decision = candidate if ActiveEpisodeTurn.apply_next_step!(@episode.fork, candidate, @cid).nil?
+          end
+        end
+        decision ||= Decision.new(:hold, nil, nil, deferral, "unbound_reported_trial")
         record_decision(field, decision, decision.reason)
         return decision
       end
@@ -184,7 +199,7 @@ module Rag
       end
 
       if @outcome&.intervention_blocked? && !@offer[:answered_test]
-        decision = blocked_intervention
+        decision = blocked_intervention(field)
         record_decision(field, decision, decision.reason)
         return decision
       end
@@ -271,8 +286,12 @@ module Rag
 
     # A grounded field-evidence gap takes precedence over the generated
     # draft, including any unverified claims in its prose.
-    def blocked_intervention
-      decision = interpreted_clarification(blocking_only: true)
+    def blocked_intervention(field)
+      if field&.evidence && field.why.present? && field.numbers.empty? && !FollowupQuestion.operation?(field.question.to_s, @texts)
+        alternative, = proposed(field)
+        decision = alternative if alternative&.action == :new && alternative.deferral && alternative.pending["purpose"] == "diagnostic"
+      end
+      decision ||= interpreted_clarification(blocking_only: true)
       decision ||= @offer[:required].any? ? repeat : Decision.new(:none, nil, nil, nil, nil)
       decision.with(intervention_blocked: true, reason: "intervention_blocked")
     end
@@ -281,13 +300,11 @@ module Rag
     # in wording. An obsolete or complete part leaves room for a new question.
     def interpreted_clarification(blocking_only: false)
       part, question = @outcome&.next_question(blocking_only: blocking_only)
-      return unless part && question.exclude?("<") && question.exclude?(">")
+      return unless part
       return if @offer[:required].any? { |row| row.values_at("question_id", "part_id", "purpose") != [ part.question_id, part.part_id, "diagnostic" ] }
 
-      field = FollowupQuestion.extract(%(<seguimiento accion="nueva" finalidad="diagnostico" origen="terreno">#{question}</seguimiento>))
-      return unless field&.well_formed && field.question.present?
-      return if blocking_only && field.numbers.any?
-      return if FollowupQuestion.operation?(field.question, @texts)
+      field = field_clarification(question, field_only: blocking_only)
+      return unless field
       return new_check(field).first unless part.state == "partial"
 
       current = @episode.pending_question
@@ -300,6 +317,17 @@ module Rag
       end
       decision = Decision.new(:new, pending, field.question, nil, nil)
       decision if ActiveEpisodeTurn.apply_next_step!(@episode.fork, decision, @cid).nil?
+    end
+
+    def field_clarification(question, field_only: true)
+      return unless question.present? && question.exclude?("<") && question.exclude?(">")
+
+      field = FollowupQuestion.extract(%(<seguimiento accion="nueva" finalidad="diagnostico" origen="terreno">#{question}</seguimiento>))
+      return unless field&.well_formed && field.question.present?
+      return if field_only && field.numbers.any?
+      return if FollowupQuestion.operation?(field.question, @texts)
+
+      field
     end
 
     def reconcile_prior_test

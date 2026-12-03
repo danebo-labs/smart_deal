@@ -46,9 +46,11 @@ module Rag
     end
     private_class_method :literal, :bounded
 
-    attr_reader :status, :symptom, :test, :objective, :search, :prior_test
+    attr_reader :status, :symptom, :test, :objective, :search, :prior_test, :verification_question, :verification_span
 
-    def initialize(status, symptom, test, objective, search, indexed: false, prior_test: nil)
+    def initialize(status, symptom, test, objective, search, indexed: false, prior_test: nil, verification_question: nil, verification_span: nil)
+      @verification_question = verification_question
+      @verification_span = verification_span
       @prior_test = prior_test
       @status = status
       @symptom = symptom

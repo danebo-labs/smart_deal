@@ -103,6 +103,10 @@ module Rag
       question["asked_cid"] = asked if question["purpose"] && asked.is_a?(String) && asked.length.between?(1, 100)
       trial = raw["trial_cid"]
       question["trial_cid"] = trial if question["purpose"] == "diagnostic" && trial.is_a?(String) && trial.length.between?(1, 100)
+      ambiguity = raw["trial_ambiguity"]
+      if question["trial_cid"] && ambiguity.is_a?(String) && ambiguity.length.between?(1, ActiveEpisode::MAX_CHECK_CHARS)
+        question["trial_ambiguity"] = ambiguity
+      end
       ref = raw["test_reply"]
       question["test_reply"] = ref if question["purpose"] == "diagnostic" && ref.is_a?(String) && ref.length.between?(2, 5)
       id = raw["id"].to_s

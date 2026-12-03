@@ -235,6 +235,8 @@ module Rag
         out << "La lectura informada se conserva. Falta evidencia de este equipo para elegir la intervención."
         clarification = next_question(blocking_only: true)
         out << "Dato a aclarar «#{clarification.last}»." if clarification
+      elsif (clarification = next_question)
+        out << "Dato a aclarar para la decisión actual «#{clarification.last}». Conserva los resultados ya informados en el resumen y centra el seguimiento en ese dato."
       end
       if required.any?
         out << "Comprobaciones requeridas. Si repites una, explica qué dato falta:"

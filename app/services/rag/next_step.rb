@@ -86,6 +86,9 @@ module Rag
         outcome&.unverified&.any? { |row| row.kind == "not_done" && row.correlation_id == outcome.correlation_id }
       auxiliary_unverified = unobserved_detail && outcome.active.any? { |part| part.state == "complete" && part.settled_this_turn }
       retired_after_test = diagnosis&.cleared_in_test? && outcome&.retired_this_turn?
+      if required.empty? && retired_after_test && outcome.next_question&.first&.state == "obsolete"
+        return { actions: [ "nueva" ], required: required }
+      end
       if required.empty? && (auxiliary_unverified || retired_after_test)
         return { actions: [ "cerrar" ], required: required, verification_complete: true, retired_after_test: retired_after_test }
       end

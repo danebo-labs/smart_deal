@@ -1,0 +1,859 @@
+{
+  "origin": "case62-live-15; shared_report_interpreter_raw from case62-live-14; opening_repeated_labels from production case 62 T2",
+  "turns": [
+    {
+      "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+      "message": "Estoy con un Otis GeN2 Comfort con GECB. La puerta del piso 3 intenta cerrar y vuelve a abrir. Te adjunto lo que veo en la consola.",
+      "interpreter_raw": {
+        "move": "report",
+        "observations": [
+          1
+        ],
+        "clarification_target": null,
+        "new_work_evidence": -1,
+        "checks": [],
+        "identities": [
+          {
+            "span": "Otis",
+            "act": "assert",
+            "slot_hint": "manufacturer"
+          },
+          {
+            "span": "GeN2 Comfort",
+            "act": "assert",
+            "slot_hint": "model"
+          },
+          {
+            "span": "GECB",
+            "act": "assert",
+            "slot_hint": "controller"
+          }
+        ],
+        "replies": [],
+        "symptom": {
+          "status": "undetermined",
+          "symptom_span": -1,
+          "test_span": -1
+        },
+        "search": [
+          "Otis GeN2 Comfort GECB puerta piso 3 cierra y vuelve a abrir",
+          "GECB terminal de servicio pantalla modos de funcionamiento"
+        ]
+      },
+      "draft": "La pantalla muestra los rótulos COR y CR en la primera línea [F].\n\nComo modo de funcionamiento, COR indica «Viaje de Corrección» [1].\n\nComo estado de movimiento, CR indica «Viaje de Corrección» [2].\n\nAmbos rótulos tienen el mismo significado en campos distintos. Por ahora solo sugieren un viaje de corrección; no explican la puerta del piso 3. Uso el GECB que reportas, porque la foto no muestra qué controlador está conectado.\n\n<marco>\ncand 1 13\ncand 2 7\nstage identificacion\n</marco>\n\n<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Un evento o mensaje registrado durante la maniobra fallida permitiría distinguir si la puerta intentó cerrar y reabrió por una condición que el equipo detectó.\" origen=\"terreno\">¿Qué evento o mensaje registró el equipo durante la maniobra en que la puerta del piso 3 intentó cerrar y volvió a abrir?</seguimiento>",
+      "published": "La pantalla muestra los rótulos COR y CR en la primera línea.\n\nComo modo de funcionamiento, COR indica «Viaje de Corrección» [1].\n\nComo estado de movimiento, CR indica «Viaje de Corrección» [2].\n\nAmbos rótulos tienen el mismo significado en campos distintos. Por ahora solo sugieren un viaje de corrección; no explican la puerta del piso 3. Uso el GECB que reportas, porque la foto no muestra qué controlador está conectado.\n\n¿Qué evento o mensaje registró el equipo durante la maniobra en que la puerta del piso 3 intentó cerrar y volvió a abrir?",
+      "sources": [
+        {
+          "number": 1,
+          "row": "[DOCUMENT: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SEARCH_ALIASES: OTIS — GeN2 Comfort, Modos de Funcionamiento, GeN2 Comfort, códigos de modo, EFO, INS, NOR, EPR]\nM – M – 1 – 1 – 1 – 1. MODOS DE FUNCIONAMIENTO\nTabla de códigos de modo de funcionamiento del OTIS GeN2 Comfort, con su descripción tal como aparecen impresos en la página.\n| Modo | Descripción |\n|-|-|\n| ACP | Protección Anticrimen |\n| ANS | Antiabuso de Llamadas |\n| ARD | Dispositivo de Retorno Automático |\n| ATT | Servicio Ascensorista |\n| CBP | Protección Botón de Cabina |\n| CHC | Anulación de Llamadas Exteriores |\n| COR | Viaje de Corrección |\n| CTL | Cabina a Piso |\n| DBF | Fallo en el Sistema de mando/freno |\n| DCP | Protección de Cabina Demorada |\n| DCS | Secuencia de Chequeo de Puertas |\n| DHB | Retención de Puertas por Pulsador |\n| DLM | Monitorización de Cerradura Puertas |\n| DTC | Tiempo Protección Cierre Puerta |\n| DTO | Tiempo Protec. Apertura Puerta |\n| EFO | Operación Emergencia Bomberos |\n| EFS | Servicio Emergencia Bomberos |\n| EHS | Servicio Emergencia Hospital |\n| EMT | Emergencia Transporte Médico |\n| EPC | Alimentación Emergencia esperando viaje de corrección |\n| EPR | Alimentación de Emergencia en Viaje de Rescate |\n| EPW | Alimentación Emergencia esperando Normal |\n| EQO | Operación durante terremoto |\n| ESB | Parada de Emergencia |\n| GCB | Control General Pulsadores |\n| HAD | Detección de Acceso a Hueco |\n| HBP | Protección de Botón de Piso |\n| IDL | Preparado para Viajar |\n| INI | Inicialización |\n| INS | Inspección |\n| ISC | Servicio Independiente |\n| LNS | Servicio pesacargas LNS |\n| MIT | Trafico Moderado de Entrada |\n| NAV | No Disponible |\n| NOR | Normal |\n| OLD | Dispositivo de Sobrecarga |\n| PKS | Interruptor de Aparcamiento |\n| PRK | Aparcando |\n| ROT | Cabina en Operación Riot |\n| SHO | Operación Shabat |\n| WCO | Maniobra Salvaje |\nFuente: OTIS – MANUAL DE AYUDA - GeN2 Comfort, Página 21/56, F.Edición: Marzo 2010.",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p12_1.txt",
+          "metadata": {
+            "page_number": "12",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "canonical_name": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+          }
+        },
+        {
+          "number": 2,
+          "row": "[DOCUMENT: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SEARCH_ALIASES: OTIS — GeN2 Comfort, ESTADOS DE MOVIMIENTO, CR, EF, ES, EW, FR, IN]\nM – M – 1 – 1 – 1 – 1. ESTADOS DE MOVIMIENTO\nTabla de estados de movimiento y su descripción:\n| Estado | Descripción |\n|-|-|\n| CR | Viaje de Corrección |\n| EF | Viaje Emergencia en Rápida |\n| ES | Parada de Emergencia |\n| EW | Emergencia durante Espera |\n| FR | Viaje en Rápida |\n| ID | En Espera |\n| IN | Viaje de Inspección |\n| NR | No Preparado |\n| RL | Renivelación |\n| RS | Viaje de Rescate |\n| SR | Viaje en Lenta |\n| ST | Parado |\nEncabezado de página: OTIS — MANUAL DE AYUDA - GeN2 Comfort. Página 22/56. F.Edición: Marzo 2010.",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p13_1.txt",
+          "metadata": {
+            "page_number": "13",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "canonical_name": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+          }
+        }
+      ],
+      "photo_observation": {
+        "schema_version": 1,
+        "prompt_fingerprint": "4f62491874c8fea82d78632657e9adc93da80c69e40157eee98b5cfe972715d1",
+        "model_id": "claude-sonnet-5-5",
+        "canonical_component": "Terminal de servicio con teclado y pantalla",
+        "manufacturer": "UNKNOWN",
+        "model": "UNKNOWN",
+        "subsystem": "CONTROLLER_LOGIC",
+        "condition": "UNKNOWN",
+        "visible_text": [
+          "Ad** COR CR ][][",
+          "C> U00D00 D 1C",
+          "MODULE",
+          "FUNCTION",
+          "SET",
+          "7 DISP STATE D",
+          "8 ENT CALL E",
+          "9 TEST F",
+          "4 DISP IN A",
+          "5 SEL OUT B",
+          "6 C",
+          "1 ON",
+          "2 UP",
+          "3 DOWN",
+          "0 OFF",
+          "GO ON GO BACK",
+          "CLEAR ENTER"
+        ],
+        "target_visible": false,
+        "relevance_to_goal": "uncertain",
+        "observed_summary": "En la foto se ve una herramienta de servicio azul con pantalla verde de dos líneas y un teclado de membrana. La pantalla muestra texto parcialmente legible, aproximadamente \"Ad** COR CR ][][\" en la primera línea y \"C> U00D00 D 1C\" en la segunda."
+      }
+    },
+    {
+      "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc",
+      "message": "El historial muestra 0102 OpMode DTC en ese intento. En la pantalla de entradas, antes de que la puerta volviera a abrir, LRD ya estaba activa y DOS seguía inactiva.",
+      "interpreter_raw": {
+        "move": "report",
+        "observations": [
+          0,
+          1
+        ],
+        "clarification_target": null,
+        "new_work_evidence": -1,
+        "checks": [
+          {
+            "span": 0,
+            "status": "done",
+            "result_span": 0
+          }
+        ],
+        "identities": [
+          {
+            "span": "0102 OpMode DTC",
+            "act": "assert",
+            "fault_evidence_span": 0
+          },
+          {
+            "span": "LRD",
+            "act": "assert",
+            "slot_hint": "designator"
+          },
+          {
+            "span": "DOS",
+            "act": "assert",
+            "slot_hint": "designator"
+          }
+        ],
+        "replies": [
+          {
+            "part_id": "p1",
+            "state": "complete",
+            "spans": [
+              0
+            ],
+            "missing": []
+          }
+        ],
+        "symptom": {
+          "status": "undetermined",
+          "symptom_span": -1,
+          "test_span": -1
+        },
+        "search": [
+          "0102 OpMode DTC",
+          "LRD",
+          "DOS",
+          "puerta piso 3 cierra y vuelve a abrir",
+          "GeN2 Comfort GECB"
+        ]
+      },
+      "draft": "El registro **0102 OpMode DTC** indica que la puerta no cerró en el tiempo programado al desaparecer alguna de las señales DCL, DFC o DW [4]. DTC corresponde a «Tiempo Protección Cierre Puerta» [1].\n\nUsted reportó que LRD ya estaba activa antes de que la puerta reabriera, y que DOS seguía inactiva. LRD corresponde a la fotocélula [2].\n\nMi lectura, no confirmada por la fuente: una fotocélula activa durante el cierre puede explicar la reapertura y el tiempo vencido. Falta saber qué activó la fotocélula.\n\n<marco>\ncand 4 7\n</marco>\n\n<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Permite distinguir si la fotocélula detectó algo en el vano o si su estado físico explica la lectura activa.\" origen=\"terreno\">¿Qué observó en la fotocélula de la puerta del piso 3 cuando la puerta intentó cerrar: algo bloqueaba el haz o la veía sucia o desalineada?</seguimiento>",
+      "published": "DTC corresponde a «Tiempo Protección Cierre Puerta» [1].\n\nUsted reportó que LRD ya estaba activa antes de que la puerta reabriera, y que DOS seguía inactiva. LRD corresponde a la fotocélula [2].\n\nMi lectura, no confirmada por la fuente: una fotocélula activa durante el cierre puede explicar la reapertura y el tiempo vencido. Falta saber qué activó la fotocélula.\n\n¿Qué observó en la fotocélula de la puerta del piso 3 cuando la puerta intentó cerrar: algo bloqueaba el haz o la veía sucia o desalineada?",
+      "sources": [
+        {
+          "number": 1,
+          "row": "[DOCUMENT: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SEARCH_ALIASES: OTIS — GeN2 Comfort, Modos de Funcionamiento, GeN2 Comfort, códigos de modo, EFO, INS, NOR, EPR]\nM – M – 1 – 1 – 1 – 1. MODOS DE FUNCIONAMIENTO\nTabla de códigos de modo de funcionamiento del OTIS GeN2 Comfort, con su descripción tal como aparecen impresos en la página.\n| Modo | Descripción |\n|-|-|\n| ACP | Protección Anticrimen |\n| ANS | Antiabuso de Llamadas |\n| ARD | Dispositivo de Retorno Automático |\n| ATT | Servicio Ascensorista |\n| CBP | Protección Botón de Cabina |\n| CHC | Anulación de Llamadas Exteriores |\n| COR | Viaje de Corrección |\n| CTL | Cabina a Piso |\n| DBF | Fallo en el Sistema de mando/freno |\n| DCP | Protección de Cabina Demorada |\n| DCS | Secuencia de Chequeo de Puertas |\n| DHB | Retención de Puertas por Pulsador |\n| DLM | Monitorización de Cerradura Puertas |\n| DTC | Tiempo Protección Cierre Puerta |\n| DTO | Tiempo Protec. Apertura Puerta |\n| EFO | Operación Emergencia Bomberos |\n| EFS | Servicio Emergencia Bomberos |\n| EHS | Servicio Emergencia Hospital |\n| EMT | Emergencia Transporte Médico |\n| EPC | Alimentación Emergencia esperando viaje de corrección |\n| EPR | Alimentación de Emergencia en Viaje de Rescate |\n| EPW | Alimentación Emergencia esperando Normal |\n| EQO | Operación durante terremoto |\n| ESB | Parada de Emergencia |\n| GCB | Control General Pulsadores |\n| HAD | Detección de Acceso a Hueco |\n| HBP | Protección de Botón de Piso |\n| IDL | Preparado para Viajar |\n| INI | Inicialización |\n| INS | Inspección |\n| ISC | Servicio Independiente |\n| LNS | Servicio pesacargas LNS |\n| MIT | Trafico Moderado de Entrada |\n| NAV | No Disponible |\n| NOR | Normal |\n| OLD | Dispositivo de Sobrecarga |\n| PKS | Interruptor de Aparcamiento |\n| PRK | Aparcando |\n| ROT | Cabina en Operación Riot |\n| SHO | Operación Shabat |\n| WCO | Maniobra Salvaje |\nFuente: OTIS – MANUAL DE AYUDA - GeN2 Comfort, Página 21/56, F.Edición: Marzo 2010.",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p12_1.txt",
+          "metadata": {
+            "page_number": "12",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "canonical_name": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+          }
+        },
+        {
+          "number": 2,
+          "row": "[DOCUMENT: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SEARCH_ALIASES: OTIS — GeN2 Comfort, DZ, 1LV, 2LV, 1LS, 2LS, BY, BRK]\nM – M – 1 – 1 – 1 – 2. ENTRADAS DEL SISTEMA (continuación)\n**Zona de Puertas**\n| Entrada | Descripción |\n|-|-|\n| DZ | Zona de Puertas (LV1 y/o LV2) |\n| 1LV | Zona de Puertas 1LV |\n| 2LV | Zona de Puertas 2LV |\n**Interruptores / Límite**\n| Entrada | Descripción |\n|-|-|\n| 1LS | Interruptor límite inferior |\n| 2LS | Interruptor límite superior |\n**Drive**\n| Entrada | Descripción |\n|-|-|\n| BY | Relé BY |\n| BRK | Relé BR |\n**Pesacargas**\n| Entrada | Descripción |\n|-|-|\n| LWO | Señal Sobrecarga LWO |\n| LWX | Pesacargas LWX |\n| LNS | Cabina Completa |\n| L30 | 30% de Carga en Cabina |\n| L50 | 50% de Carga en Cabina |\n**Puerta Delantera**\n| Entrada | Descripción |\n|-|-|\n| DOL | Límite Apertura de Puerta |\n| DCL | Límite Cierre de Puertas |\n| DOB | Botón Abrir Puertas |\n| DCB | Botón Cerrar Puertas |\n| EDP | Protección Electrónica de Puertas |\n| LRD | Fotocélula |\n| DOS | Señal Puerta Abierta |\n| GSM | Control Interruptor Puerta |\n| MDD | Movimiento frente al detector de Puertas |\n| DHB | Botón Mantener Puerta |",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p16_2.txt",
+          "metadata": {
+            "page_number": "16",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "canonical_name": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+          }
+        },
+        {
+          "number": 4,
+          "row": "[DOCUMENT: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SEARCH_ALIASES: OTIS — GeN2 Comfort, 0101 EPO shutd., 0102 OpMode DTC, 0103 OpMode DTO, 0109 Stuck DCB, 0110 Stuck RDCB, PDS active, DS bypass]\nTabla de mensajes de diagnóstico — GeN2 Comfort (Página 31/56, F.Edición Marzo 2010). Lista de códigos de mensaje con su Clase (W/F/I) y parámetros relacionados. Bloque de mensajes 01xx (maniobra / puertas) y comienzo del bloque 02xx (Control de Movimiento).\n| Mensaje | Clase | Descripción | Parámetros relacionados |\n|-|-|-|-|\n| 0101 EPO shutd. | W | La cabina no está disponible mientras esté en maniobra EPO. Otras cabinas del grupo pueden rescatar. | NU (017), NUSD (018), NUSG (019) |\n| 0102 OpMode DTC | W | La puerta no cierra en el tiempo programado al desaparecer alguna de las señales DCL, DFC o DW | DCL (694), RDCL (695), DOOR, REAR DTC-T |\n| 0103 OpMode DTO | F | La puerta no abre en el tiempo programado al desaparecer DOL | DOL (000), RDOL (544), DOOR, REAR DTO-T |\n| 0104 OpMode DCP | W | La cabina no ha atendido una llamada en el tiempo programado (ejemplo: la puerta se abrió manualmente) | DCP-T |\n| 0106 PDS active | I | El interruptor PDS está abierto | PDD (784) |\n| 0107 DS bypass | I | Para el servicio de Bomberos: Funcionamiento incorrecto de los relés DDSR | DDSRC (970) |\n| 0108 EEC bypass | F | Para el servicio de Bomberos: Funcionamiento incorrecto de del relé DEMERC | DEMERC (971) |\n| 0109 Stuck DCB | F | El botón de cerrar puertas en cabina (DCB) está permanentemente actuado | DCB (003) |\n| 0110 Stuck RDCB | F | El botón de cerrar puertas trasero en cabina (RDCB) está permanentemente actuado | RDCB (547) |",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p22_1.txt",
+          "metadata": {
+            "page_number": "22",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "canonical_name": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+          }
+        }
+      ],
+      "episode_before": {
+        "v": 1,
+        "episode_id": "ep_34b7b936ece884e6",
+        "status": "active",
+        "opened_at": "2026-12-04T17:30:46-03:00",
+        "updated_at": "2026-12-04T17:30:53-03:00",
+        "opened_by": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+        "goal": {
+          "text": "La puerta del piso 3 intenta cerrar y vuelve a abrir.",
+          "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+          "truncated": false
+        },
+        "facts": {
+          "model": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "at": "2026-12-04T17:30:46-03:00",
+            "value": "GeN2 Comfort"
+          },
+          "controller": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "at": "2026-12-04T17:30:46-03:00",
+            "value": "GECB"
+          },
+          "manufacturer": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "at": "2026-12-04T17:30:46-03:00",
+            "value": "Otis"
+          }
+        },
+        "identifiers": [],
+        "pending_question": {
+          "type": "documented_context",
+          "question": "¿Qué evento o mensaje registró el equipo durante la maniobra en que la puerta del piso 3 intentó cerrar y volvió a abrir?",
+          "targets": [],
+          "purpose": "diagnostic",
+          "why": "Un evento o mensaje registrado durante la maniobra fallida permitiría distinguir si la puerta intentó cerrar y reabrió por una condición que el equipo detectó.",
+          "asked_cid": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+          "id": "q1",
+          "parts": [
+            {
+              "id": "p1",
+              "role": "main",
+              "text": "¿Qué evento o mensaje registró el equipo durante la maniobra en que la puerta del piso 3 intentó cerrar y volvió a abrir?"
+            }
+          ]
+        },
+        "active_photo": {
+          "field_photo_id": 241,
+          "sha256": "2277e269768391bd7e76036a78bb333f5cd5c488caa56fe1c7546459f2d43d8f",
+          "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca"
+        },
+        "conflicts": [],
+        "observations": [
+          {
+            "text": "La puerta del piso 3 intenta cerrar y vuelve a abrir.",
+            "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca"
+          }
+        ],
+        "excerpts": [
+          {
+            "text": "Estoy con un Otis GeN2 Comfort con GECB",
+            "cid": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "a": 0,
+            "b": 39,
+            "source": "turn_excerpt"
+          },
+          {
+            "text": "Te adjunto lo que veo en la consola",
+            "cid": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "a": 95,
+            "b": 130,
+            "source": "turn_excerpt"
+          }
+        ],
+        "qc": 1,
+        "id_seq": {
+          "q": 1,
+          "p": 1,
+          "r": 0
+        }
+      }
+    },
+    {
+      "correlation_id": "query:066b9a11-51b9-43db-a5fd-eb79f929a55e",
+      "message": "Encontré un trozo de cinta suelta justo delante del receptor de la fotocélula, tapando el haz.",
+      "interpreter_raw": {
+        "move": "answer_pending",
+        "observations": [
+          0
+        ],
+        "clarification_target": null,
+        "new_work_evidence": -1,
+        "checks": [],
+        "identities": [
+          {
+            "span": "LRD",
+            "act": "mention",
+            "slot_hint": "designator"
+          },
+          {
+            "span": "DOS",
+            "act": "mention",
+            "slot_hint": "designator"
+          }
+        ],
+        "replies": [
+          {
+            "part_id": "p2",
+            "state": "complete",
+            "spans": [
+              0,
+              5
+            ],
+            "missing": [],
+            "reason": "Técnico reporta que un trozo de cinta bloquea el haz en el receptor, respondiendo la pregunta del haz bloqueado.",
+            "blocks_intervention": false
+          }
+        ],
+        "symptom": {
+          "status": "undetermined",
+          "symptom_span": -1,
+          "test_span": -1
+        },
+        "search": [
+          "GeN2 Comfort GECB fotocélula LRD cierre puerta 0102 OpMode DTC"
+        ]
+      },
+      "draft": "Usted encontró cinta suelta tapando el haz frente al receptor de la fotocélula. Es una observación suya, no confirmada como causa.\n\nLRD corresponde a la fotocélula [2]. El 0102 indica que la puerta no cierra en el tiempo programado [11]. Mi lectura, no confirmada por la fuente: con el haz tapado, la fotocélula pudo quedar activa y alargar el cierre hasta vencer el tiempo.\n\nRecomendación: retirar la cinta y dejar libre el haz del receptor, según el procedimiento autorizado de su empresa.\n\nComprobación: con el haz libre, ejecutar un ciclo de cierre de prueba de funcionamiento normal según el procedimiento autorizado. Luego, en una prueba de protección distinta, verificar que la fotocélula sigue actuando cuando el haz se interrumpe durante el cierre, también según ese procedimiento.\n\n¿Durante la prueba de funcionamiento normal, la puerta del piso 3 cerró sin reabrirse y el 0102 no volvió a aparecer en el historial?\n\n<marco>\ncand 11 7\ncand 2 36\nstage identificacion\n</marco>\n\n<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Confirmar si retirar la cinta corrige el cierre en funcionamiento normal y si el 0102 reaparece.\" origen=\"terreno\">¿Durante la prueba de funcionamiento normal, la puerta del piso 3 cerró sin reabrirse y el 0102 no volvió a aparecer en el historial?</seguimiento>",
+      "published": "Usted encontró cinta suelta tapando el haz frente al receptor de la fotocélula. Es una observación suya, no confirmada como causa.\n\nLRD corresponde a la fotocélula [2]. El 0102 indica que la puerta no cierra en el tiempo programado [11]. Mi lectura, no confirmada por la fuente: con el haz tapado, la fotocélula pudo quedar activa y alargar el cierre hasta vencer el tiempo.\n\nRecomendación: retirar la cinta y dejar libre el haz del receptor, según el procedimiento autorizado de su empresa.\n\nComprobación: con el haz libre, ejecutar un ciclo de cierre de prueba de funcionamiento normal según el procedimiento autorizado. Luego, en una prueba de protección distinta, verificar que la fotocélula sigue actuando cuando el haz se interrumpe durante el cierre, también según ese procedimiento.\n\n¿Durante la prueba de funcionamiento normal, la puerta del piso 3 cerró sin reabrirse y el 0102 no volvió a aparecer en el historial?",
+      "sources": [
+        {
+          "number": 2,
+          "row": "[DOCUMENT: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SEARCH_ALIASES: OTIS — GeN2 Comfort, DZ, 1LV, 2LV, 1LS, 2LS, BY, BRK]\nM – M – 1 – 1 – 1 – 2. ENTRADAS DEL SISTEMA (continuación)\n**Zona de Puertas**\n| Entrada | Descripción |\n|-|-|\n| DZ | Zona de Puertas (LV1 y/o LV2) |\n| 1LV | Zona de Puertas 1LV |\n| 2LV | Zona de Puertas 2LV |\n**Interruptores / Límite**\n| Entrada | Descripción |\n|-|-|\n| 1LS | Interruptor límite inferior |\n| 2LS | Interruptor límite superior |\n**Drive**\n| Entrada | Descripción |\n|-|-|\n| BY | Relé BY |\n| BRK | Relé BR |\n**Pesacargas**\n| Entrada | Descripción |\n|-|-|\n| LWO | Señal Sobrecarga LWO |\n| LWX | Pesacargas LWX |\n| LNS | Cabina Completa |\n| L30 | 30% de Carga en Cabina |\n| L50 | 50% de Carga en Cabina |\n**Puerta Delantera**\n| Entrada | Descripción |\n|-|-|\n| DOL | Límite Apertura de Puerta |\n| DCL | Límite Cierre de Puertas |\n| DOB | Botón Abrir Puertas |\n| DCB | Botón Cerrar Puertas |\n| EDP | Protección Electrónica de Puertas |\n| LRD | Fotocélula |\n| DOS | Señal Puerta Abierta |\n| GSM | Control Interruptor Puerta |\n| MDD | Movimiento frente al detector de Puertas |\n| DHB | Botón Mantener Puerta |",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p16_2.txt",
+          "metadata": {
+            "page_number": "16",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "canonical_name": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+          }
+        },
+        {
+          "number": 11,
+          "row": "[DOCUMENT: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SEARCH_ALIASES: OTIS — GeN2 Comfort, 0101 EPO shutd., 0102 OpMode DTC, 0103 OpMode DTO, 0109 Stuck DCB, 0110 Stuck RDCB, PDS active, DS bypass]\nTabla de mensajes de diagnóstico — GeN2 Comfort (Página 31/56, F.Edición Marzo 2010). Lista de códigos de mensaje con su Clase (W/F/I) y parámetros relacionados. Bloque de mensajes 01xx (maniobra / puertas) y comienzo del bloque 02xx (Control de Movimiento).\n| Mensaje | Clase | Descripción | Parámetros relacionados |\n|-|-|-|-|\n| 0101 EPO shutd. | W | La cabina no está disponible mientras esté en maniobra EPO. Otras cabinas del grupo pueden rescatar. | NU (017), NUSD (018), NUSG (019) |\n| 0102 OpMode DTC | W | La puerta no cierra en el tiempo programado al desaparecer alguna de las señales DCL, DFC o DW | DCL (694), RDCL (695), DOOR, REAR DTC-T |\n| 0103 OpMode DTO | F | La puerta no abre en el tiempo programado al desaparecer DOL | DOL (000), RDOL (544), DOOR, REAR DTO-T |\n| 0104 OpMode DCP | W | La cabina no ha atendido una llamada en el tiempo programado (ejemplo: la puerta se abrió manualmente) | DCP-T |\n| 0106 PDS active | I | El interruptor PDS está abierto | PDD (784) |\n| 0107 DS bypass | I | Para el servicio de Bomberos: Funcionamiento incorrecto de los relés DDSR | DDSRC (970) |\n| 0108 EEC bypass | F | Para el servicio de Bomberos: Funcionamiento incorrecto de del relé DEMERC | DEMERC (971) |\n| 0109 Stuck DCB | F | El botón de cerrar puertas en cabina (DCB) está permanentemente actuado | DCB (003) |\n| 0110 Stuck RDCB | F | El botón de cerrar puertas trasero en cabina (RDCB) está permanentemente actuado | RDCB (547) |",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p22_1.txt",
+          "metadata": {
+            "page_number": "22",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "canonical_name": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+          }
+        }
+      ],
+      "episode_before": {
+        "v": 1,
+        "episode_id": "ep_34b7b936ece884e6",
+        "status": "active",
+        "opened_at": "2026-12-04T17:30:46-03:00",
+        "updated_at": "2026-12-04T17:31:29-03:00",
+        "opened_by": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+        "goal": {
+          "text": "La puerta del piso 3 intenta cerrar y vuelve a abrir.",
+          "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+          "truncated": false
+        },
+        "facts": {
+          "model": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "at": "2026-12-04T17:30:46-03:00",
+            "value": "GeN2 Comfort"
+          },
+          "controller": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "at": "2026-12-04T17:30:46-03:00",
+            "value": "GECB"
+          },
+          "fault_code": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc",
+            "at": "2026-12-04T17:31:09-03:00",
+            "value": "0102 OpMode DTC"
+          },
+          "manufacturer": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "at": "2026-12-04T17:30:46-03:00",
+            "value": "Otis"
+          }
+        },
+        "identifiers": [
+          {
+            "value": "LRD",
+            "source": "user",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc"
+          },
+          {
+            "value": "DOS",
+            "source": "user",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc"
+          }
+        ],
+        "pending_question": {
+          "type": "documented_context",
+          "question": "¿Qué observó en la fotocélula de la puerta del piso 3 cuando la puerta intentó cerrar: algo bloqueaba el haz o la veía sucia o desalineada?",
+          "targets": [],
+          "purpose": "diagnostic",
+          "why": "Permite distinguir si la fotocélula detectó algo en el vano o si su estado físico explica la lectura activa.",
+          "asked_cid": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc",
+          "id": "q2",
+          "parts": [
+            {
+              "id": "p2",
+              "role": "main",
+              "text": "¿Qué observó en la fotocélula de la puerta del piso 3 cuando la puerta intentó cerrar: algo bloqueaba el haz o la veía sucia o desalineada?"
+            }
+          ]
+        },
+        "active_photo": {
+          "field_photo_id": 241,
+          "sha256": "2277e269768391bd7e76036a78bb333f5cd5c488caa56fe1c7546459f2d43d8f",
+          "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca"
+        },
+        "conflicts": [],
+        "observations": [
+          {
+            "text": "La puerta del piso 3 intenta cerrar y vuelve a abrir.",
+            "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca"
+          },
+          {
+            "text": "El historial muestra 0102 OpMode DTC en ese intento.",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc"
+          },
+          {
+            "text": "En la pantalla de entradas, antes de que la puerta volviera a abrir, LRD ya estaba activa y DOS seguía inactiva.",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc"
+          },
+          {
+            "text": "LRD ya estaba activa",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc"
+          },
+          {
+            "text": "DOS seguía inactiva",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc"
+          }
+        ],
+        "checks": [
+          {
+            "subject": "El historial muestra 0102 OpMode DTC en ese intento.",
+            "status": "done",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc",
+            "result": "El historial muestra 0102 OpMode DTC en ese intento.",
+            "operation": [
+              "check"
+            ]
+          }
+        ],
+        "excerpts": [
+          {
+            "text": "Estoy con un Otis GeN2 Comfort con GECB",
+            "cid": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "a": 0,
+            "b": 39,
+            "source": "turn_excerpt"
+          },
+          {
+            "text": "Te adjunto lo que veo en la consola",
+            "cid": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "a": 95,
+            "b": 130,
+            "source": "turn_excerpt"
+          }
+        ],
+        "qc": 1,
+        "id_seq": {
+          "q": 2,
+          "p": 2,
+          "r": 1
+        },
+        "replies": [
+          {
+            "id": "r1",
+            "q": "q1",
+            "p": "p1",
+            "state": "complete",
+            "cid": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc",
+            "a": 0,
+            "b": 52,
+            "purpose": "diagnostic",
+            "asked_cid": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca"
+          }
+        ],
+        "frame": {
+          "equip": "known",
+          "stage": "identificacion",
+          "entry": {
+            "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p22_1.txt",
+            "page": 22,
+            "row": 7
+          }
+        }
+      }
+    },
+    {
+      "correlation_id": "query:cbb97381-c6e1-4477-a771-c066b4e9bb1a",
+      "message": "Quité la cinta. Con el haz libre LRD quedó inactiva. En la comprobación la fotocélula provocó la reapertura como corresponde. En el intento de cierre normal la puerta cerró por completo, DFC se mantuvo activo y no apareció otro 0102.",
+      "interpreter_raw": {
+        "move": "report",
+        "observations": [
+          0,
+          1,
+          3
+        ],
+        "clarification_target": null,
+        "new_work_evidence": -1,
+        "checks": [
+          {
+            "span": 12,
+            "status": "done",
+            "result_span": 13
+          },
+          {
+            "span": 14,
+            "status": "done",
+            "result_span": 14
+          },
+          {
+            "span": 15,
+            "status": "done",
+            "result_span": 15
+          }
+        ],
+        "identities": [
+          {
+            "span": "0102",
+            "act": "mention",
+            "slot_hint": "fault_code"
+          }
+        ],
+        "replies": [
+          {
+            "part_id": "p3",
+            "state": "complete",
+            "spans": [
+              3,
+              15,
+              16,
+              20
+            ],
+            "missing": [],
+            "reason": "Trial after cinta removed: door closed fully, no 0102 recurrence, DFC reported active."
+          }
+        ],
+        "symptom": {
+          "status": "cleared_in_test",
+          "symptom_span": 2,
+          "test_span": 3,
+          "outcomes": [
+            2,
+            15,
+            16,
+            20
+          ],
+          "trial_complete": true
+        },
+        "search": [
+          "0102 OpMode DTC",
+          "Tiempo Protección Cierre Puerta",
+          "LRD fotocélula",
+          "DFC"
+        ]
+      },
+      "draft": "**Cierro la comprobación.**\n\n**Hallazgo (antes de la intervención):** usted encontró cinta suelta tapando el haz frente al receptor de la fotocélula, y LRD estaba activa antes de que la puerta reabriera. LRD corresponde a la fotocélula [2]. El 0102 indica que la puerta no cierra en el tiempo programado [11].\n\n**Intervención:** retiró la cinta. No indicó si limpió o alineó el receptor.\n\n**Resultado:**\n- Con el haz libre, LRD quedó inactiva (usted).\n- Prueba de protección: con el haz interrumpido, la fotocélula provocó la reapertura como corresponde (usted).\n- Prueba de funcionamiento normal: la puerta cerró por completo, DFC se mantuvo activo y no apareció un 0102 nuevo (usted). DFC corresponde al contacto de puerta totalmente cerrada [15].\n\nEste resultado se limita a las maniobras que usted informó.\n\n**Lectura:** retirar la cinta es la explicación más probable de la reapertura y del 0102 de ese intento. Es una hipótesis, no una causa confirmada.\n\n**Sin verificar:**\n- Si el 0102 anterior sigue en el historial o fue borrado. No informó cómo se restableció el registro.\n- Si el receptor quedó limpio o alineado.\n\n<marco>\nfijar 11 7 evidencia 1\n</marco>\n<seguimiento accion=\"cerrar\"></seguimiento>",
+      "published": "En esta prueba, el técnico indicó «Con el haz libre LRD quedó inactiva», «En la comprobación la fotocélula provocó la reapertura como corresponde» y «En el intento de cierre normal la puerta cerró por completo, DFC se mantuvo activo y no apareció otro 0102».\n\nEl diagnóstico queda cerrado para las condiciones de la prueba reportada.",
+      "sources": [
+        {
+          "number": 2,
+          "row": "[DOCUMENT: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SEARCH_ALIASES: OTIS — GeN2 Comfort, DZ, 1LV, 2LV, 1LS, 2LS, BY, BRK]\nM – M – 1 – 1 – 1 – 2. ENTRADAS DEL SISTEMA (continuación)\n**Zona de Puertas**\n| Entrada | Descripción |\n|-|-|\n| DZ | Zona de Puertas (LV1 y/o LV2) |\n| 1LV | Zona de Puertas 1LV |\n| 2LV | Zona de Puertas 2LV |\n**Interruptores / Límite**\n| Entrada | Descripción |\n|-|-|\n| 1LS | Interruptor límite inferior |\n| 2LS | Interruptor límite superior |\n**Drive**\n| Entrada | Descripción |\n|-|-|\n| BY | Relé BY |\n| BRK | Relé BR |\n**Pesacargas**\n| Entrada | Descripción |\n|-|-|\n| LWO | Señal Sobrecarga LWO |\n| LWX | Pesacargas LWX |\n| LNS | Cabina Completa |\n| L30 | 30% de Carga en Cabina |\n| L50 | 50% de Carga en Cabina |\n**Puerta Delantera**\n| Entrada | Descripción |\n|-|-|\n| DOL | Límite Apertura de Puerta |\n| DCL | Límite Cierre de Puertas |\n| DOB | Botón Abrir Puertas |\n| DCB | Botón Cerrar Puertas |\n| EDP | Protección Electrónica de Puertas |\n| LRD | Fotocélula |\n| DOS | Señal Puerta Abierta |\n| GSM | Control Interruptor Puerta |\n| MDD | Movimiento frente al detector de Puertas |\n| DHB | Botón Mantener Puerta |",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p16_2.txt",
+          "metadata": {
+            "page_number": "16",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "canonical_name": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+          }
+        },
+        {
+          "number": 11,
+          "row": "[DOCUMENT: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SEARCH_ALIASES: OTIS — GeN2 Comfort, 0101 EPO shutd., 0102 OpMode DTC, 0103 OpMode DTO, 0109 Stuck DCB, 0110 Stuck RDCB, PDS active, DS bypass]\nTabla de mensajes de diagnóstico — GeN2 Comfort (Página 31/56, F.Edición Marzo 2010). Lista de códigos de mensaje con su Clase (W/F/I) y parámetros relacionados. Bloque de mensajes 01xx (maniobra / puertas) y comienzo del bloque 02xx (Control de Movimiento).\n| Mensaje | Clase | Descripción | Parámetros relacionados |\n|-|-|-|-|\n| 0101 EPO shutd. | W | La cabina no está disponible mientras esté en maniobra EPO. Otras cabinas del grupo pueden rescatar. | NU (017), NUSD (018), NUSG (019) |\n| 0102 OpMode DTC | W | La puerta no cierra en el tiempo programado al desaparecer alguna de las señales DCL, DFC o DW | DCL (694), RDCL (695), DOOR, REAR DTC-T |\n| 0103 OpMode DTO | F | La puerta no abre en el tiempo programado al desaparecer DOL | DOL (000), RDOL (544), DOOR, REAR DTO-T |\n| 0104 OpMode DCP | W | La cabina no ha atendido una llamada en el tiempo programado (ejemplo: la puerta se abrió manualmente) | DCP-T |\n| 0106 PDS active | I | El interruptor PDS está abierto | PDD (784) |\n| 0107 DS bypass | I | Para el servicio de Bomberos: Funcionamiento incorrecto de los relés DDSR | DDSRC (970) |\n| 0108 EEC bypass | F | Para el servicio de Bomberos: Funcionamiento incorrecto de del relé DEMERC | DEMERC (971) |\n| 0109 Stuck DCB | F | El botón de cerrar puertas en cabina (DCB) está permanentemente actuado | DCB (003) |\n| 0110 Stuck RDCB | F | El botón de cerrar puertas trasero en cabina (RDCB) está permanentemente actuado | RDCB (547) |",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p22_1.txt",
+          "metadata": {
+            "page_number": "22",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "canonical_name": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+          }
+        },
+        {
+          "number": 15,
+          "row": "[DOCUMENT: MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf]\n[SEARCH_ALIASES: OTIS — GeN2 Comfort, ES, DW, DFC, GDS, SE, 1TH, 2TH]\nM – M – 1 – 1 – 1 – 2. ENTRADAS DEL SISTEMA\nTabla de entradas del sistema del OTIS GeN2 Comfort, agrupadas por función. Se transcriben los códigos de entrada, su grupo y descripción tal como aparecen impresos.\n**Cadena de Seguridad**\n| Entrada | Descripción |\n|-|-|\n| ES | Interruptor de Stop de Emergencia |\n| DW | Contacto Puerta Abierta |\n| DFC | Contacto Puerta Totalmente Cerrada |\n| GDS | Interruptor Puerta Entrada |\n**Inicialización**\n| Entrada | Descripción |\n|-|-|\n| SE | Permiso de Arranque |\n| 1TH | Contacto Térmico 1 |\n| 2TH | Contacto Térmico 2 |\n**Inspección**\n| Entrada | Descripción |\n|-|-|\n| TCI | Interruptor de Inspección en Techo de Cabina |\n| UIB | Botón Subida en Inspección |\n| DIB | Botón Bajada en Inspección |\n| ERO | Interruptor Inspección en Cuadro |\n| TDO | Botón Abrir Puerta en Techo de Cabina |\n| TDC | Botón Cerrar Puerta en Techo de Cabina |\n| ^TDO | Botón Abrir Puerta Trasera en Techo de Cabina |\n| ^TDC | Botón Cerrar Puerta Trasera en Techo de Cabina |\n| TCB | Botón de Inspección en techo de cabina (TCIB) |",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p16_1.txt",
+          "metadata": {
+            "page_number": "16",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf",
+            "canonical_name": "MANUAL DE AYUDA TÃ‰CNICA ( Act. Marzo 2010 ) (p124-245).pdf"
+          }
+        }
+      ],
+      "episode_before": {
+        "v": 1,
+        "episode_id": "ep_34b7b936ece884e6",
+        "status": "active",
+        "opened_at": "2026-12-04T17:30:46-03:00",
+        "updated_at": "2026-12-04T17:31:47-03:00",
+        "opened_by": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+        "goal": {
+          "text": "La puerta del piso 3 intenta cerrar y vuelve a abrir.",
+          "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+          "truncated": false
+        },
+        "facts": {
+          "model": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "at": "2026-12-04T17:30:46-03:00",
+            "value": "GeN2 Comfort"
+          },
+          "controller": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "at": "2026-12-04T17:30:46-03:00",
+            "value": "GECB"
+          },
+          "fault_code": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc",
+            "at": "2026-12-04T17:31:09-03:00",
+            "value": "0102 OpMode DTC"
+          },
+          "manufacturer": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "at": "2026-12-04T17:30:46-03:00",
+            "value": "Otis"
+          }
+        },
+        "identifiers": [
+          {
+            "value": "LRD",
+            "source": "user",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc"
+          },
+          {
+            "value": "DOS",
+            "source": "user",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc"
+          }
+        ],
+        "pending_question": {
+          "type": "documented_context",
+          "question": "¿Durante la prueba de funcionamiento normal, la puerta del piso 3 cerró sin reabrirse y el 0102 no volvió a aparecer en el historial?",
+          "targets": [],
+          "purpose": "diagnostic",
+          "why": "Confirmar si retirar la cinta corrige el cierre en funcionamiento normal y si el 0102 reaparece.",
+          "asked_cid": "query:066b9a11-51b9-43db-a5fd-eb79f929a55e",
+          "id": "q3",
+          "parts": [
+            {
+              "id": "p3",
+              "role": "main",
+              "text": "¿Durante la prueba de funcionamiento normal, la puerta del piso 3 cerró sin reabrirse y el 0102 no volvió a aparecer en el historial?"
+            }
+          ]
+        },
+        "active_photo": {
+          "field_photo_id": 241,
+          "sha256": "2277e269768391bd7e76036a78bb333f5cd5c488caa56fe1c7546459f2d43d8f",
+          "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca"
+        },
+        "conflicts": [],
+        "observations": [
+          {
+            "text": "La puerta del piso 3 intenta cerrar y vuelve a abrir.",
+            "correlation_id": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca"
+          },
+          {
+            "text": "El historial muestra 0102 OpMode DTC en ese intento.",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc"
+          },
+          {
+            "text": "En la pantalla de entradas, antes de que la puerta volviera a abrir, LRD ya estaba activa y DOS seguía inactiva.",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc"
+          },
+          {
+            "text": "LRD ya estaba activa",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc"
+          },
+          {
+            "text": "DOS seguía inactiva",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc"
+          },
+          {
+            "text": "Encontré un trozo de cinta suelta justo delante del receptor de la fotocélula, tapando el haz.",
+            "correlation_id": "query:066b9a11-51b9-43db-a5fd-eb79f929a55e"
+          }
+        ],
+        "checks": [
+          {
+            "subject": "El historial muestra 0102 OpMode DTC en ese intento.",
+            "status": "done",
+            "correlation_id": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc",
+            "result": "El historial muestra 0102 OpMode DTC en ese intento.",
+            "operation": [
+              "check"
+            ]
+          }
+        ],
+        "excerpts": [
+          {
+            "text": "Estoy con un Otis GeN2 Comfort con GECB",
+            "cid": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "a": 0,
+            "b": 39,
+            "source": "turn_excerpt"
+          },
+          {
+            "text": "Te adjunto lo que veo en la consola",
+            "cid": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca",
+            "a": 95,
+            "b": 130,
+            "source": "turn_excerpt"
+          }
+        ],
+        "qc": 1,
+        "id_seq": {
+          "q": 3,
+          "p": 3,
+          "r": 2
+        },
+        "replies": [
+          {
+            "id": "r1",
+            "q": "q1",
+            "p": "p1",
+            "state": "complete",
+            "cid": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc",
+            "a": 0,
+            "b": 52,
+            "purpose": "diagnostic",
+            "asked_cid": "photo:26f762e7-85f3-4dd5-a34f-bfc8a53168ca"
+          },
+          {
+            "id": "r2",
+            "q": "q2",
+            "p": "p2",
+            "state": "complete",
+            "cid": "query:066b9a11-51b9-43db-a5fd-eb79f929a55e",
+            "a": 0,
+            "b": 94,
+            "sp": [
+              [
+                "technician",
+                0,
+                94
+              ],
+              [
+                "technician",
+                0,
+                93
+              ]
+            ],
+            "purpose": "diagnostic",
+            "asked_cid": "query:348af297-b8b9-40bc-869e-d1f46fb0fcfc"
+          }
+        ],
+        "frame": {
+          "equip": "known",
+          "stage": "identificacion",
+          "entry": {
+            "uri": "s3://multimodal-source-destination/bulk_chunks/3/9abe0fe2f94ff98e6af27a4f0065549eed8c/chunk_p22_1.txt",
+            "page": 22,
+            "row": 7
+          }
+        }
+      }
+    }
+  ],
+  "opening_repeated_labels": "La placa es GECB y los códigos que veo en la consola son COR y CR.",
+  "shared_report_interpreter_raw": {
+    "move": "follow_up",
+    "observations": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "clarification_target": null,
+    "new_work_evidence": -1,
+    "checks": [
+      {
+        "span": 1,
+        "status": "done",
+        "result_span": 2
+      },
+      {
+        "span": 2,
+        "status": "done",
+        "result_span": 3
+      },
+      {
+        "span": 3,
+        "status": "done",
+        "result_span": 3
+      }
+    ],
+    "identities": [
+      {
+        "span": "no apareció otro 0102",
+        "act": "negate",
+        "slot_hint": "fault_code"
+      }
+    ],
+    "replies": [
+      {
+        "part_id": "p3",
+        "state": "complete",
+        "spans": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "missing": []
+      }
+    ],
+    "symptom": {
+      "status": "cleared_in_test",
+      "symptom_span": 3,
+      "test_span": 3,
+      "outcomes": [
+        1,
+        2
+      ],
+      "trial_complete": true,
+      "verification": {
+        "span": 3,
+        "question": "¿Confirma que el 0102 no volvió durante el intento de cierre normal con la cinta retirada?"
+      }
+    },
+    "search": [
+      "Otis GeN2 Comfort GECB",
+      "0102 OpMode DTC",
+      "puerta no cierra reabre fotocélula LRD DFC"
+    ]
+  },
+  "bundled_followup": "<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Permite distinguir si la fotocélula LRD reabrió la puerta por un objeto o un haz obstruido en el vano, o si la activación fue otra.\" origen=\"terreno\">¿Qué observaste en la fotocélula del piso 3 durante el cierre? ¿Había algo en el vano o el haz estaba obstruido?</seguimiento>"
+}

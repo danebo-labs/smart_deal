@@ -63,10 +63,12 @@ module FieldCases
 
     def call
       question = published_question
-      check = statements.find { |label, _| CHECK_LABELS.include?(label) }&.last if question
+      checks = if question
+        statements.filter_map { |label, text| text if CHECK_LABELS.include?(label) }.first(recommendations.any? ? 3 : 1)
+      end
       before_action, other_conditions = execution_conditions.partition { |text| text.match?(/\A(?:antes de|before)\b/i) }
       verification_notes = published_unverified.presence || unverified
-      (before_action + finding + other_conditions + deferred + verification_notes + [ check, question ]).compact.uniq.join(" ").presence
+      (before_action + finding + other_conditions + deferred + verification_notes + Array(checks) + [ question ]).compact.uniq.join(" ").presence
     end
 
     private
@@ -86,7 +88,8 @@ module FieldCases
 
       return recommendations.first(2) if recommendations.any?
 
-      observations.reject { |_, text| text.match?(UNNAMED_REJECTION) }.first(2).map(&:last)
+      limit = @correlation_id.to_s.start_with?("photo:") ? 4 : 2
+      observations.reject { |_, text| text.match?(UNNAMED_REJECTION) }.first(limit).map(&:last)
     end
 
     def recommendations
@@ -156,7 +159,7 @@ module FieldCases
           # Keep standalone manual quotations in writing, except where they
           # are part of an explicitly published recommendation or result.
           if fragment.match?(MARKER) && fragment.match?(/[«“"]/)
-            next unless PRIORITY_LABELS.include?(label) || CHECK_LABELS.include?(label) || fragment.match?(RECOMMENDATION)
+            next unless PRIORITY_LABELS.include?(label) || CHECK_LABELS.include?(label) || fragment.match?(RECOMMENDATION) || @correlation_id.to_s.start_with?("photo:")
           end
 
           text = plain(fragment)

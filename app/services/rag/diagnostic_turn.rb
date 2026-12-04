@@ -62,7 +62,8 @@ module Rag
     end
 
     def cleared_in_test?
-      status == "cleared_in_test" && symptom.present? && test.present? && symptom != test
+      status == "cleared_in_test" && symptom.present? && test.present? &&
+        (symptom != test || (@trial_complete && trial_outcomes.include?(symptom)))
     end
 
     def trial_complete?

@@ -32,6 +32,9 @@ module Rag
       end
       return nil if facts.empty?
 
+      controller = parsed.fact("controller")
+      facts << fact_row("controller", controller) if known_needle_fact?(controller)
+
       new(
         manufacturer: facts.find { |fact| fact["slot"] == "manufacturer" }&.dig("value"),
         needles: facts.pluck("value").uniq,

@@ -443,7 +443,7 @@ module Rag
       labels = []
       applicability = []
       proven = {}
-      other_sections = competing_model_sections(Array(chunks), identity, needles, uris)
+      other_sections = competing_model_sections(Array(chunks), identity, resolution, uris)
       scoped_chunks = Array(chunks).map.with_index do |chunk, index|
         kind = :reference_only if other_sections.include?(index)
         kind ||= chunk_applicability(
@@ -1294,34 +1294,30 @@ module Rag
     end
     private_class_method :blank_labels
 
-    # A mixed manual can put the same manufacturer in every section. Use
-    # the printed section identities when the same PDF actually returned a
-    # section matching the technician's model. Generic headings and older
-    # chunks without section identity do not establish a conflicting model.
-    def self.competing_model_sections(chunks, identity, needles, uris)
-      models = slot_facts(identity&.facts, "model").pluck("value") & needles
-      return Set.new unless models.one?
+    # A brand match cannot authorize another controller or product family
+    # when a specific published section identifies the technician's equipment.
+    def self.competing_model_sections(chunks, identity, resolution, uris)
+      models = slot_facts(identity&.facts, "model").pluck("value") & resolution.values
+      controllers = slot_facts(identity&.facts, "controller").pluck("value") & resolution.values
+      specific = models + controllers
+      return Set.new if specific.empty?
 
-      model = DocumentIdentityCatalog.designator_label(models.first)
-      return Set.new if model.blank?
-
-      pattern = /(?<![\p{L}\d+])#{Regexp.escape(model)}(?![\p{L}\d+])/
       headings = chunks.each_with_index.filter_map do |chunk, index|
         next if focus_membership(chunk, uris) == :out
 
         section = metadata_of(chunk)["section_identity"].to_s
         next if section.blank?
 
-        heading = DocumentIdentityCatalog.designator_label(section)
-        matches = heading.match?(pattern)
-        next unless matches || section.upcase.match?(REVISION_DESIGNATOR)
-
-        source = document_source(chunk)
-        [ source, index, matches ] if source
+        matches = specific.any? { |value| contains_word?(section, value) }
+        same_brand = resolution.manufacturer_labels.any? { |brand| contains_word?(section, brand) }
+        named_family = section.upcase.match?(REVISION_DESIGNATOR) ||
+          (same_brand && section.each_char.any? { |char| ("0".."9").cover?(char) })
+        [ document_source(chunk), index, matches, same_brand ] if matches || named_family
       end
-      supporting_sources = headings.select(&:last).map(&:first).to_set
-      headings.filter_map do |source, index, matches|
-        index if !matches && supporting_sources.include?(source)
+      matching = headings.select { |_source, _index, matches| matches }
+      supporting_sources = matching.map(&:first).compact.to_set
+      headings.filter_map do |source, index, matches, same_brand|
+        index if !matches && (supporting_sources.include?(source) || (same_brand && matching.any?))
       end.to_set
     end
     private_class_method :competing_model_sections
@@ -1560,6 +1556,7 @@ module Rag
       facts = identity.facts
       models = slot_facts(facts, "model")
       manufacturers = slot_facts(facts, "manufacturer")
+      controllers = slot_facts(facts, "controller")
       identifiers = slot_facts(facts, "identifier")
       current_model = models.last
       if current_model
@@ -1575,6 +1572,7 @@ module Rag
       distinct = current_manufacturers.map { |fact| normalize_label(fact["value"]) }.uniq
       conflict = distinct.size > 1
       values = current_models.pluck("value")
+      values.concat(controllers.pluck("value")) if identity.known? && !conflict
       excluded = conflict ? current_manufacturers.pluck("value") : []
       current_manufacturers.each { |fact| values << fact["value"] } unless conflict
       current_identifiers.each do |fact|

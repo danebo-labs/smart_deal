@@ -24,6 +24,15 @@ class Rag::DiagnosticFrameTest < ActiveSupport::TestCase
     assert_empty Rag::DiagnosticFrame.rejections
   end
 
+  test "unwrapped control commands are absent from published prose and do not mutate the frame" do
+    episode = open_episode
+    response = "Hallazgo de terreno.\n\nMarco:\ncand 1 0\nfijar 1 0 evidencia 1\nstage identificacion\n/marco\n\nSiguiente comprobación."
+    published = Rag::DiagnosticFrame.consume!(episode: episode, text: response, chunks: [ source(URI, BODY) ], correlation_id: "seed")
+
+    assert_equal "Hallazgo de terreno.\n\nSiguiente comprobación.", published
+    assert_nil episode.frame
+  end
+
   test "a candidate line may repeat the row after the index" do
     episode = open_episode
     frame = consume(episode, source(URI, BODY), "cand 1 0 | AX1 abierto")

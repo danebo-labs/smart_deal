@@ -298,12 +298,12 @@ module Rag
 
     def self.extract_marco(text)
       start = text.index(OPEN_TAG)
-      return [ text, nil ] unless start
+      return [ strip_unwrapped_commands(text), nil ] unless start
 
       finish = text.index(CLOSE_TAG, start + OPEN_TAG.length)
       unless finish
         note("row_index")
-        return [ delete_token(text, OPEN_TAG), nil ]
+        return [ strip_unwrapped_commands(delete_token(text, OPEN_TAG)), nil ]
       end
 
       inner = text[(start + OPEN_TAG.length)...finish]
@@ -313,6 +313,24 @@ module Rag
         return [ delete_token(delete_token(rest, OPEN_TAG), CLOSE_TAG), nil ]
       end
       [ rest, inner ]
+    end
+
+    def self.strip_unwrapped_commands(text)
+      text.split("\n\n").reject do |paragraph|
+        rows = paragraph.lines.map(&:strip).compact_blank - %w[marco Marco: /marco]
+        rows.any? && rows.all? do |row|
+          case (words = row.split).first
+          when "cand"
+            words.size == 3 && words.drop(1).all? { |word| Integer(word, exception: false) }
+          when "fijar"
+            words.size == 5 && words[1..2].all? { |word| integer(word) } && %w[evidencia obs identidad].include?(words[3])
+          when "stage"
+            words.size == 2 && STAGES.include?(words.last)
+          else
+            false
+          end
+        end
+      end.join("\n\n")
     end
 
     def self.parse_lines(inner)
@@ -645,7 +663,7 @@ module Rag
       char == " " || char == "\n" || char == "\t" || char == "\r" || char == "\f" || char == "\u00A0"
     end
     private_class_method :pin_and_body, :pin_cited_entry!, :cite_entry, :install_entry, :cited_numbers,
-      :extract_marco, :parse_lines, :build, :backed?, :resolve_observation, :resolve_triple,
+      :extract_marco, :strip_unwrapped_commands, :parse_lines, :build, :backed?, :resolve_observation, :resolve_triple,
       :locate_span, :chunk_numbered, :find_uri, :reference_only?, :chunk_uri, :chunk_body, :page_of, :metadata,
       :canonical_name, :integer_page, :integer, :s3_key, :triple, :branch_row, :pack, :delete_token, :space_char?,
       :note

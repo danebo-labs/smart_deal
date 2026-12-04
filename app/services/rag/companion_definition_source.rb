@@ -12,6 +12,8 @@ module Rag
     MAX_DOCUMENT_CHUNKS = 200
     CACHE_VERSION = "v1"
     CACHE_TTL = 7.days
+    MAX_TABLE_PAGES = 4
+    MAX_TABLE_PROBES = 10
     CHUNK_FILE = /chunk_p(?<page>\d+)_\d+\.txt\z/
     S3_URI = %r{\As3://(?<bucket>[^/]+)/(?<key>.+)\z}
 
@@ -41,7 +43,69 @@ module Rag
       pages.empty? ? nil : CompanionDefinitionCatalog.from_pages(pages)
     end
 
+    def mark_retrieved_tables(chunks, labels:)
+      return chunks if labels.blank?
+
+      selected = labels.map { |label| CompanionDefinitionCatalog.normalize_cell(label) }
+      chunks.map do |chunk|
+        next chunk if DocumentIdentityScope.reference_only_chunk?(chunk) || !section_key(chunk[:metadata].to_h.stringify_keys)
+
+        matches = CompanionDefinitionCatalog.table_labels(chunk[:content]) & selected
+        matches.empty? ? chunk : chunk.merge(companion_table: matches)
+      end
+    end
+
+    # Retrieve can favor an adjacent table with a similar identifier. Its
+    # already scoped section bounds this lookup. Check each candidate's own
+    # sidecar before it reaches the generator, even in a mixed manual.
+    def table_chunks(catalog, chunks:, labels:)
+      return [] unless catalog && labels.any?
+
+      seeds = chunks.reject { |chunk| DocumentIdentityScope.reference_only_chunk?(chunk) }
+      sections = seeds.filter_map { |chunk| section_key(chunk[:metadata].to_h.stringify_keys) }.to_set
+      return [] if sections.empty?
+
+      covered = seeds.flat_map { |chunk| CompanionDefinitionCatalog.table_labels(chunk[:content]) }.to_set
+      labels = labels.map { |label| CompanionDefinitionCatalog.normalize_cell(label) }.uniq - covered.to_a
+      return [] if labels.empty?
+
+      documents = sections.map(&:first).to_set
+      found = []
+      probes = 0
+      catalog.table_pages(labels).each do |page|
+        next unless documents.include?(page["document_key"]) && page["storage_key"].present?
+        next if page.fetch("matched_labels").all? { |label| covered.include?(label) }
+        break if probes >= MAX_TABLE_PROBES || found.size >= MAX_TABLE_PAGES
+
+        probes += 1
+        metadata = page_metadata(page)
+        next unless metadata && sections.include?(section_key(metadata)) && metadata["page_number"].to_i == page["page"].to_i
+
+        found << { content: page["text"], metadata: metadata,
+          location_uri: "s3://#{page['bucket']}/#{page['storage_key']}", identity_applicability: "compatible",
+          companion_table: page.fetch("matched_labels") }
+        covered.merge(page.fetch("matched_labels"))
+      end
+      found
+    end
+
     private
+
+    def section_key(metadata)
+      key, account, section = metadata.values_at("original_source_uri", "account_id", "section_identity")
+      [ key, account.to_s, section ] if key.present? && account.present? && section.present?
+    end
+
+    def page_metadata(page)
+      bucket = page.fetch("bucket")
+      store = @stores[bucket] ||= @store_for.call(bucket)
+      raw = store.download("#{page.fetch('storage_key')}.metadata.json")
+      envelope = JSON.parse(raw) if raw.present?
+      attributes = envelope["metadataAttributes"] if envelope.is_a?(Hash)
+      attributes if attributes.is_a?(Hash)
+    rescue JSON::ParserError
+      nil
+    end
 
     def documents(chunks)
       found = {}
@@ -68,6 +132,8 @@ module Rag
       rows.map do |row|
         row.merge(
           "document_key" => document[:key],
+          "bucket" => document[:bucket],
+          "storage_key" => "#{document[:prefix]}/#{row['filename']}",
           "name" => document[:metadata]["canonical_name"].presence || document[:metadata]["original_filename"].to_s
         )
       end

@@ -66,6 +66,27 @@ class Rag::CompanionDefinitionSourceTest < ActiveSupport::TestCase
     end
   end
 
+  test "selects complete labels and checks each neighbor table is in the retrieved section" do
+    metadata = { "original_source_uri" => URI, "account_id" => "7", "section_identity" => "Bomba P2", "page_number" => "3" }
+    seed = retrieved.merge(content: "| BZ | Detector activo |", metadata: metadata)
+    [ [ 4, "^AX", "Bomba P2" ], [ 5, "AX", "Bomba P3" ], [ 6, "AX", "Bomba P2" ] ].each do |page, label, section|
+      key = "#{PREFIX}/chunk_p#{page}_1.txt"
+      @store.upload_text(key, "| #{label} | Señal lista |")
+      attributes = metadata.merge("section_identity" => section, "page_number" => page.to_s)
+      @store.upload_text("#{key}.metadata.json", JSON.generate("metadataAttributes" => attributes))
+    end
+    source = Rag::CompanionDefinitionSource.new(store_for: counting_store)
+    selected = source.mark_retrieved_tables([ seed ], labels: %w[ax bz])
+    catalog = source.catalog_for(selected)
+    extra = source.table_chunks(catalog, chunks: selected, labels: %w[ax bz])
+
+    assert_equal [ "bz" ], selected.sole.fetch(:companion_table)
+    assert_equal [ "ax" ], extra.sole.fetch(:companion_table)
+    assert_equal "6", extra.sole.fetch(:metadata).fetch("page_number")
+    assert_includes @downloads, "#{PREFIX}/chunk_p5_1.txt.metadata.json"
+    assert_not_includes @downloads, "#{PREFIX}/chunk_p4_1.txt.metadata.json"
+  end
+
   private
 
   def retrieved

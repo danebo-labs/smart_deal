@@ -45,6 +45,32 @@ module Rag
       }
     end
 
+    def self.table_rows(text)
+      text.to_s.each_line.filter_map do |line|
+        row = line.strip
+        next unless row.start_with?("|") && row.end_with?("|")
+
+        cells = row.delete_prefix("|").delete_suffix("|").split("|", -1).map(&:strip)
+        cells if cells.size >= 2 && cells.first.present?
+      end
+    end
+
+    # Preserve prefixes and compare the whole cell. ^AX is distinct from AX.
+    def self.table_labels(text)
+      table_rows(text).map { |cells| normalize_cell(cells.first) }
+    end
+
+    def self.normalize_cell(text)
+      TurnPerception.orthographic_fold(text.unicode_normalize(:nfc)).squish
+    end
+
+    def table_pages(labels)
+      @pages.filter_map do |page|
+        matches = self.class.table_labels(page["text"]) & labels
+        page.merge("matched_labels" => matches) if matches.any?
+      end
+    end
+
     private
 
     def parse_page(page)

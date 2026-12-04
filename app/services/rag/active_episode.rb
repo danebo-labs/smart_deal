@@ -804,7 +804,7 @@ module Rag
       limit = self.class.max_bytes
       return if json_bytes(payload) <= limit
 
-      current_check_cid = payload["observations"]&.last&.dig("correlation_id").presence
+      current_check_cid = payload["observations"]&.last&.dig("correlation_id").presence || payload["checks"]&.last&.dig("correlation_id")
       drop_list(payload, "excerpts", limit)
       return if json_bytes(payload) <= limit
 
@@ -817,7 +817,7 @@ module Rag
       drop_matching_observations(payload, limit) { |rows| redundant_observation_index(rows) }
       return if json_bytes(payload) <= limit
 
-      drop_checks(payload, limit, status: "done")
+      drop_checks(payload, limit, status: "done", preserving: current_check_cid)
       return if json_bytes(payload) <= limit
 
       drop_checks(payload, limit, status: "not_done", preserving: current_check_cid)
@@ -831,14 +831,17 @@ module Rag
       drop_movable_identifiers(payload, limit)
       return if json_bytes(payload) <= limit
 
+      drop_checks(payload, limit, status: "done")
+      return if json_bytes(payload) <= limit
+
       drop_checks(payload, limit, status: "not_done")
     end
 
     # A check with a result also lives in the observations and the
     # replies. A check declared not done is the only record that something
     # was never verified, and nothing else rebuilds it. Over budget, the
-    # oldest done check goes first. A not-done check from the latest report
-    # stays until the redundant observations have been compacted.
+    # oldest done check goes first. Keep the latest report’s checks while
+    # there are still earlier checks or observations that can be compacted.
     def drop_checks(payload, limit, status:, preserving: nil)
       stored = payload["checks"]
       return unless stored.is_a?(Array)

@@ -202,6 +202,7 @@ module Rag
       properties = tool_schema.fetch(:properties).except(:assertions, :pending_resolution, :part_replies)
       properties[:move] = { type: "string", enum: MOVES + [ "review_answer" ] }
       properties[:identities] = tool_schema.dig(:properties, :assertions)
+      properties[:identities][:items][:properties][:fault_evidence_span] = { type: "integer" }
       properties[:new_work_evidence] = { type: "integer" }
       properties[:observations] = { type: "array", maxItems: MAX_TURN_OBSERVATIONS, items: { type: "integer" } }
       properties[:checks] = {

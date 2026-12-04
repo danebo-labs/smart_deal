@@ -137,6 +137,22 @@ module Rag
         source_content(source)
       end
 
+      # Short definitions are still literal when the entire second cell
+      # matches after orthographic folding and the claim names its first cell.
+      def table_definition(quoted, source, lead)
+        data = source_hash(source)
+        words = lead.split.map { |word| CompanionDefinitionCatalog.normalize_cell(word.delete(",.;:¿?¡!()")) }
+        selected = Array(data["companion_table"] || data[:companion_table]) & words
+        return if selected.empty?
+
+        definition = CompanionDefinitionCatalog.normalize_cell(quoted)
+        body = source_content(data)
+        CompanionDefinitionCatalog.table_rows(body).find do |cells|
+          cells.size == 2 && selected.include?(CompanionDefinitionCatalog.normalize_cell(cells.first)) &&
+            definition == CompanionDefinitionCatalog.normalize_cell(cells.last)
+        end&.last
+      end
+
       private
 
       def source_reasons(text, sources)
@@ -178,7 +194,7 @@ module Rag
           fragment.to_enum(:scan, QUOTE_PATTERN).map { Regexp.last_match }.each do |quote_match|
             quoted = quote_match.captures.compact.first.to_s
             next if quoted.strip.empty?
-            if photo_provenance && numbers.empty? && quote_match[1] && PhotoProvenance.marked?(fragment)
+            if photo_provenance && numbers.empty? && PhotoProvenance.marked?(fragment)
               reasons << reason("R2", quoted) unless photo_provenance.backs_quote?(quoted)
               next
             end
@@ -226,6 +242,9 @@ module Rag
         Array(sources).each_with_index do |source, offset|
           content = manual_text(source_content(source))
           matches = manual_matches(content, quoted)
+          if matches.empty? && (cell = table_definition(quoted, source, lead))
+            matches = manual_matches(content, cell)
+          end
           next if matches.empty?
 
           passed = matches.find { |found| local_condition?(content, found, lead, context) }

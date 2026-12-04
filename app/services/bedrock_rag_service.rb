@@ -531,9 +531,14 @@ class BedrockRagService
       raw_question: raw_question
     )
     case_text = companion_text_turn?(conv_session, correlation_id)
-    retrieve_question = if case_text
-      diagnosis = conv_session.diagnostic_turn_for(correlation_id)
-      companion_text_retrieve_question(question, diagnosis: diagnosis, episode: episode)
+    case_photo = conv_session.is_a?(FieldCases::TurnContext) &&
+      conv_session.admitted_photo_context&.correlation_id == correlation_id
+    focused_case = case_text || (case_photo && !companion_focus)
+    diagnosis = conv_session.diagnostic_turn_for(correlation_id) if focused_case
+    photo_labels = current_photo_table_labels(conv_session.admitted_photo_context, diagnosis) if case_photo
+    retrieve_question = if focused_case
+      terms = companion_text_retrieve_question(question, diagnosis: diagnosis, episode: episode)
+      [ photo_labels&.join(" ").presence, terms ].compact.join(" ").first(Rag::FollowupQueryRewriter::MAX_COMPOSED_CHARS)
     else
       direct_case_retrieve_question(
         question,
@@ -545,12 +550,14 @@ class BedrockRagService
     end
     # Keep safety and evidence budgets based on the composed case when the
     # search only carries the symptom terms and the active check.
-    profile_count = self.class.companion_profile_count(case_text ? question : retrieve_question, entity_sources)
+    profile_count = self.class.companion_profile_count(focused_case ? question : retrieve_question, entity_sources)
+    if focused_case && entity_s3_uris.empty? && diagnosis&.search.present?
+      profile_count = [ profile_count, RagRetrievalProfile::COMPANION_PINNED_CANDIDATES ].max
+    end
     number_of_results = self.class.companion_retrieve_count(
       profile_count, companion_focus: companion_focus
     )
-    retrieval = retrieve_chunks(
-      retrieve_question,
+    retrieval_args = {
       entity_s3_uris: entity_s3_uris,
       entity_sources: entity_sources,
       force_entity_filter: force_entity_filter,
@@ -559,7 +566,12 @@ class BedrockRagService
       user_id: user_id,
       conversation_session_id: conversation_session_id,
       correlation_id: correlation_id
-    )
+    }
+    table_labels = companion_table_labels(episode, diagnosis, photo_labels, raw_question) if focused_case
+    vector = companion_section_search(retrieve_question, episode, number_of_results) if
+      table_labels.present? && entity_s3_uris.empty?
+    retrieval = retrieve_in_companion_section(retrieve_question, vector, retrieval_args) if vector
+    retrieval ||= retrieve_chunks(retrieve_question, **retrieval_args)
     if retrieval[:retrieval].to_s == DENY_RETRIEVAL
       return deny_retrieval_result(question: question, response_locale: response_locale, correlation_id: correlation_id)
     end
@@ -630,7 +642,7 @@ class BedrockRagService
       profile_count: profile_count,
       question: rerank_question
     )
-    companion_chunks = companion_turn ? companion_assembled_chunks(evidence_chunks, episode: episode) : nil
+    companion_chunks = companion_turn ? companion_assembled_chunks(evidence_chunks, episode: episode, table_labels:) : nil
     direct_turn = companion_turn && companion_generation_direct?
     @companion_direct_turn = direct_turn
     companion_plan = if companion_turn && !direct_turn
@@ -2088,16 +2100,84 @@ class BedrockRagService
     @companion_definition_source ||= Rag::CompanionDefinitionSource.new
   end
 
-  def companion_assembled_chunks(chunks, episode: nil)
+  def current_photo_table_labels(photo, diagnosis)
+    read = photo.to_prompt
+    return [] if read.nil? || read["relevance_to_goal"] == "unrelated"
+
+    visible = Array(read["visible_text"]).first(Rag::ActivePhotoContext::MAX_RETRIEVAL_LABELS).flat_map(&:split).uniq
+    labels = visible.select do |label|
+      label.length >= 2 && label.each_char.any? { |char| char.downcase != char.upcase || ("0".."9").cover?(char) }
+    end
+    searched = Rag::TurnPerception.orthographic_fold(diagnosis&.search.to_s.unicode_normalize(:nfc)).split.to_set
+    selected, other = labels.partition do |label|
+      searched.include?(Rag::TurnPerception.orthographic_fold(label.unicode_normalize(:nfc)))
+    end
+    (selected + other).first(6)
+  end
+
+  def companion_table_labels(episode, diagnosis, photo_labels, message)
+    return [] if diagnosis&.search.blank?
+
+    parsed = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
+    labels = Array(parsed.identifiers).select { |row| row["source"] == "user" }.pluck("value")
+    event = parsed.fact("fault_code")
+    labels.prepend(event["value"]) if event&.values_at("source", "status") == [ "user", "known" ]
+    labels.concat(Array(photo_labels))
+    reports = [ message, *parsed.observations.last(4).pluck("text") ].compact.join(" ")
+    words = table_search_words(reports).to_set
+    labels.concat(table_search_words(diagnosis.search).select { |word| words.include?(word) })
+    labels.compact_blank.uniq.first(12)
+  end
+
+  def table_search_words(text)
+    Rag::TurnPerception.orthographic_fold(text.unicode_normalize(:nfc)).split.filter_map do |word|
+      label = word.delete(",.;¿?¡!\"«»")
+      label if label.length >= 2
+    end
+  end
+
+  def companion_section_search(question, episode, number_of_results)
+    parsed = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
+    model, controller = %w[model controller].map do |slot|
+      fact = parsed.fact(slot)
+      fact["value"] if fact&.values_at("source", "status") == [ "user", "known" ]
+    end
+    if model.present?
+      filter = { string_contains: { key: "section_identity", value: model } }
+    elsif controller.present?
+      filter = { list_contains: { key: "aliases", value: controller } }
+    else
+      return nil
+    end
+
+    vector = build_vector_search_configuration(question: question, number_of_results: number_of_results)
+    vector.merge(filter: merge_account_filter(filter))
+  end
+
+  def retrieve_in_companion_section(question, vector, args)
+    result = retrieve_chunks(question, **args, vector_search_configuration: vector, route_taken: "companion_section")
+    return result if result[:chunks].present? || result[:retrieval].to_s == DENY_RETRIEVAL
+
+    Rag::ValidationCapture.record("companion_section_search", "result" => "empty")
+    nil
+  rescue BedrockServiceError
+    Rag::ValidationCapture.record("companion_section_search", "result" => "unavailable")
+    nil
+  end
+
+  def companion_assembled_chunks(chunks, episode: nil, table_labels: nil)
+    chunks = companion_definition_source.mark_retrieved_tables(chunks, labels: table_labels)
     catalog = companion_definition_source.catalog_for(chunks)
+    table = table_labels.present? ? companion_definition_source.table_chunks(catalog, chunks: chunks, labels: table_labels) : []
     result = Rag::CompanionDefinitionExpander.expand(
-      chunks, catalog: catalog, targets: companion_answer_targets(episode)
+      table + chunks, catalog: catalog, targets: companion_answer_targets(episode)
     )
     if Rag::ValidationCapture.active?
       Rag::ValidationCapture.record(
         "companion_definitions",
         "catalog" => catalog.nil? ? "absent" : "present",
         "catalog_origin" => Rag::CompanionDefinitionCatalog.current.nil? ? "document_chunks" : "process",
+        "table_pages" => table.pluck(:location_uri),
         "added" => result.added,
         "omitted" => result.omitted
       )
@@ -2131,6 +2211,8 @@ class BedrockRagService
         "applicability" => applicability,
         "reference_only" => Rag::DocumentIdentityScope.reference_only_chunk?(chunk)
       }
+      table_labels = chunk[:companion_table] || chunk["companion_table"]
+      source["companion_table"] = table_labels if table_labels.present?
       source.merge!(companion_source_locator(metadata, chunk))
       source["number"] = Rag::CompanionCaseRecord.number_of(chunk, index)
       source
@@ -2764,7 +2846,7 @@ class BedrockRagService
         (selected.closes? && !selected.prior_test && diagnosis&.trial_outcomes.present?)
       field_replacement = selected.intervention_blocked || selected.prior_test
       if field_trial && !result[:applicability_violation]
-        publish_reported_trial!(result, diagnosis, locale, diagnostic_episode, correlation_id)
+        publish_reported_trial!(result, diagnosis, locale, diagnostic_episode, correlation_id, question)
         field_replacement = true
 
         note = I18n.t("rag.reported_trial_pending", locale: locale) if selected.action == :hold
@@ -2819,7 +2901,7 @@ class BedrockRagService
 
   # The wording is taken only from the technician's validated spans and
   # recorded checks. A discarded draft can otherwise reinterpret a dictation.
-  def publish_reported_trial!(result, diagnosis, locale, episode, correlation_id)
+  def publish_reported_trial!(result, diagnosis, locale, episode, correlation_id, question)
     trial_cid, ambiguity = episode.pending_question.to_h.values_at("trial_cid", "trial_ambiguity")
     correlations = [ correlation_id, trial_cid ].compact
     checks = episode.checks.select { |row| correlations.include?(row["correlation_id"]) }
@@ -2834,12 +2916,16 @@ class BedrockRagService
     # On confirmation of a short follow-up the original trial scope lives
     # in the stored check subjects, rather than in the current diagnosis.
     trials = finished.select { |row| row["correlation_id"] == trial_cid }.pluck("subject") if trial_cid
-    results = diagnosis.trial_outcomes if diagnosis&.trial_outcomes.present? && trial_cid.nil?
+    results |= diagnosis.trial_outcomes if diagnosis&.trial_outcomes.present? && trial_cid.nil?
+    if trial_cid.nil? && diagnosis&.trial_complete? && diagnosis.test == diagnosis.symptom
+      results |= episode.observations.select { |row| row["correlation_id"] == correlation_id }.pluck("text")
+    end
     spans = [ diagnosis&.test, diagnosis&.symptom, *trials, *results ].compact_blank.uniq
     kept = spans.reject do |span|
       spans.any? { |other| other.length > span.length && Rag::TurnPerception.locate(span, other)["status"] == "located" }
     end
-    quotes = kept.map { |span| "«#{span.delete_suffix('.').rstrip}»" }
+    kept = ordered_trial_spans(kept, question.to_s.squish) unless trial_cid
+    quotes = kept.map { |span| "«#{span.chomp('.').chomp(',').rstrip}»" }
     if quotes.any?
       join = locale.to_s.start_with?("es") ? { two_words_connector: " y ", last_word_connector: " y " } : {}
       text = I18n.t("rag.diagnostic_reported_result", locale: locale, result: quotes.to_sentence(locale: locale, **join))
@@ -2848,6 +2934,26 @@ class BedrockRagService
     note = I18n.t("rag.diagnostic_unverified", locale: locale, details: details) if details.present?
     result[:answer] = [ text, note ].compact_blank.join("\n\n")
     result[:citations] = []
+  end
+
+  # The same turn can select a whole sentence and a partially overlapping
+  # fragment. Read their union in the order the technician reported it.
+  def ordered_trial_spans(spans, text)
+    ranges = spans.map do |span|
+      matches = Rag::TurnPerception.quote_indexes(text, span)
+      return spans unless matches.one?
+
+      start = matches.first
+      [ start, start + span.length ]
+    end
+    merged = ranges.sort.each_with_object([]) do |(start, finish), ordered|
+      if ordered.any? && start < ordered.last.last
+        ordered.last[1] = [ finish, ordered.last.last ].max
+      else
+        ordered << [ start, finish ]
+      end
+    end
+    merged.map { |start, finish| text[start...finish] }
   end
 
   def restore_verified_test!(result, diagnosis, question, locale, episode, correlation_id)

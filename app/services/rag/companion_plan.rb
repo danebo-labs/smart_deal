@@ -138,7 +138,7 @@ module Rag
           droppable = kept.each_with_index.reject { |chunk, _| covered.include?(chunk.object_id) }
           break if droppable.empty?
 
-          index = droppable.min_by { |chunk, position| [ chunk_score(chunk), -position ] }.last
+          index = droppable.min_by { |chunk, position| [ chunk[:companion_table] ? 1 : 0, chunk_score(chunk), -position ] }.last
           omitted << kept.delete_at(index)
         end
         record_companion_sources(kept, omitted, covered)

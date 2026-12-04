@@ -95,7 +95,12 @@ module Rag
             return { actions: [], required: required, active: active, review_reported_trial: true, trial_result: trial&.dig("result") }
           end
         end
-        return { actions: [ "repetir" ], required: required, active: active, pending_reply_unbound: true } if unbound
+        fresh_check = outcome && episode.checks.any? do |check|
+          check.values_at("correlation_id", "status") == [ outcome.correlation_id, "done" ] && check["result"].present?
+        end
+        if unbound && (!diagnostic_only || evidence.blank? || !fresh_check)
+          return { actions: [ "repetir" ], required: required, active: active, pending_reply_unbound: true }
+        end
       end
       trial_cid = episode.pending_question&.dig("trial_cid")
       if required.empty? && trial_cid && diagnosis&.status != "persists" &&
@@ -135,7 +140,7 @@ module Rag
         outcome&.active&.any? { |part| part.state == "complete" && part.settled_this_turn }
       answered_test = settled_diagnostic && diagnosis&.cleared_in_test?
       { actions: actions, defer: defer, required: required, active: active, previous: previous, answered_test: answered_test,
-        settled_diagnostic: settled_diagnostic,
+        settled_diagnostic: settled_diagnostic, pending_reply_unbound: unbound.present?,
         candidate: candidate, deferral_rejection: rejection, evidence: Array(evidence) }
     end
 
@@ -181,8 +186,12 @@ module Rag
         return decision
       end
       if @offer[:pending_reply_unbound]
-        decision = repeat("pending_reply_unbound")
-        record_decision(field, decision, decision.reason)
+        if field&.evidence.present? && field.origin == "terreno" && field.action == "nueva"
+          proposal, reason = proposed(field)
+          decision = proposal if proposal&.deferral&.dig("src") == "technician"
+        end
+        decision ||= repeat("pending_reply_unbound")
+        record_decision(field, decision, reason || decision.reason)
         return decision
       end
       if (decision = reconcile_prior_test)
@@ -219,6 +228,12 @@ module Rag
       end
 
       decision, reason = proposed(field)
+      if reason == "not_one_question" && @offer[:settled_diagnostic] && field.action == "nueva" &&
+          field.purpose == "diagnostico" && field.origin == "terreno" && field.numbers.empty?
+        ending = field.question.each_char.find { |char| char == "?" || char == "？" }
+        first = field.question.partition(ending).first + ending if ending
+        decision, reason = proposed(field.with(question: first)) if first&.start_with?("¿")
+      end
       documented_step = decision&.action == :new && field&.numbers.present?
       if @offer[:answered_test] && !documented_step && field&.action != "cerrar"
         decision = close("answered_test")

@@ -428,11 +428,13 @@ module Rag
       return "missing_source" if pool.any?(&:nil?)
       return "not_citable" unless pool.all? { |source| CompanionTurnPublication.citable_source?(source) }
 
-      checks = documentary_quotes(sentence, QUOTE_PATTERN).map { |quoted, lead| [ quoted, verified?(quoted, pool, lead) ] }
-      return "unverified_quote" if checks.any? { |_quoted, ok| !ok }
+      quotes = documentary_quotes(sentence, QUOTE_PATTERN)
+      return "unverified_quote" unless quotes.all? { |quoted, lead| verified?(quoted, pool, lead) }
 
       bold = documentary_quotes(sentence, BOLD_PATTERN).select { |quoted, lead| verified?(quoted, pool, lead) }
-      backed = (checks.map(&:first) + bold.map(&:first)).any? { |quoted| backing?(quoted) }
+      backed = (quotes + bold).any? do |quoted, lead|
+        backing?(quoted) || pool.any? { |source| CompanionTurnPublication.table_definition(quoted, source, lead) }
+      end
       return "unbacked_citation" unless backed || CitedParaphrase.faithful?(sentence, pool)
       return "unbacked_residue" if foreign_tokens?(sentence, pool)
 
@@ -484,13 +486,12 @@ module Rag
     end
 
     def uncited_reason(sentence)
-      visual = visual_claim?(sentence)
-      unverified = documentary_quotes(sentence, QUOTE_PATTERN).any? do |quoted, lead|
-        next false if visual && sentence[lead.length] == "«"
-
-        !verified?(quoted, @sources, lead)
+      unless visual_claim?(sentence)
+        unverified = documentary_quotes(sentence, QUOTE_PATTERN).any? do |quoted, lead|
+          !verified?(quoted, @sources, lead)
+        end
+        return "unverified_quote" if unverified
       end
-      return "unverified_quote" if unverified
       return nil unless CompanionTurnPublication.source_attribution?(sentence, @manufacturer)
       return nil if CompanionTurnPublication.source_absence?(sentence)
       return nil if CompanionTurnPublication.question_sentence?(sentence)

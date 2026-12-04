@@ -22,11 +22,12 @@ module Rag
 
     attr_reader :errors, :field_drops, :payload, :replies, :diagnosis, :superseded_observations, :settled_checks
 
-    def initialize(raw, spans:, episode:, turn:, explicit_case: false)
+    def initialize(raw, spans:, episode:, turn:, explicit_case: false, photo_context: nil)
       @spans = spans
       @episode = episode
       @turn = turn
       @explicit_case = explicit_case
+      @photo_context = photo_context
       @errors = []
       @field_drops = []
       @properties = TurnPerception.tool_schema(contextual: true).fetch(:properties).stringify_keys
@@ -39,8 +40,13 @@ module Rag
       selected_observations = read_observations
       checks = read_checks
       if @diagnosis&.trial_outcomes.present?
-        checks = checks.select { |row| row["status"] != "done" }
-        checks.concat(@diagnosis.trial_outcomes.map { |text| { "subject" => text, "result" => text, "status" => "done" } })
+        outcomes = @diagnosis.trial_outcomes.reject do |text|
+          @diagnosis.trial_outcomes.any? { |other| other.length > text.length && TurnPerception.locate(text, other)["status"] == "located" }
+        end
+        checks = checks.reject do |row|
+          row["status"] == "done" && outcomes.any? { |text| TurnPerception.locate(row["result"], text)["status"] == "located" }
+        end
+        checks.concat(outcomes.map { |text| { "subject" => text, "result" => text, "status" => "done" } })
       end
       remember_readings!(selected_observations, checks)
       observations = selected_observations.values
@@ -170,12 +176,36 @@ module Rag
     def read_identities
       read_list("identities") do |item, index|
         if TurnPerception.literal_fragment?(item.fetch("span"), @turn)
-          item
+          identity = item.except("fault_evidence_span")
+          fault_evidence = supplied_fault_evidence?(item)
+          if item["act"] == "assert" && item["slot_hint"].blank? && fault_evidence
+            identity.merge("slot_hint" => "fault_code")
+          elsif item.values_at("act", "slot_hint") == [ "assert", "fault_code" ] && !fault_evidence && unconfirmed_photo_label?(item["span"])
+            drop("identities[#{index}].slot_hint", "photo_label_without_fault_evidence")
+            identity.merge("act" => "mention", "slot_hint" => nil)
+          else
+            identity
+          end
         else
           @field_drops << { "field" => "identities[#{index}].span", "reason" => "not_literal" }
           nil
         end
       end
+    end
+
+    def unconfirmed_photo_label?(span)
+      photo = @photo_context&.to_prompt
+      return false if photo.nil? || photo["target_visible"] == true || photo["relevance_to_goal"] == "unrelated"
+
+      label = TurnPerception.orthographic_fold(span.unicode_normalize(:nfc))
+      Array(photo["visible_text"]).any? do |line|
+        TurnPerception.orthographic_fold(line.unicode_normalize(:nfc)).split.include?(label)
+      end
+    end
+
+    def supplied_fault_evidence?(item)
+      evidence = @spans[item["fault_evidence_span"]]
+      evidence&.source == "technician" && evidence.text != item["span"] && TurnPerception.literal_fragment?(item["span"], evidence.text)
     end
 
     def read_target
@@ -206,7 +236,9 @@ module Rag
       test = technician_span(raw["test_span"], "symptom.test_span") unless raw["test_span"] == -1
       case status
       when "cleared_in_test"
-        if !symptom || !test || symptom == test || symptom.text == test.text
+        shared_report = symptom && test && symptom.text == test.text && raw["trial_complete"] == true &&
+          shared_trial_evidence?(raw, symptom)
+        if !symptom || !test || (symptom.text == test.text && !shared_report)
           reject("symptom", "distinct_technician_spans_required")
           status = "undetermined"
         end
@@ -220,19 +252,42 @@ module Rag
       end
 
       verification = raw["verification"]
-      if status == "cleared_in_test" && verification
+      complete_reply = raw["trial_complete"] == true && @episode.pending_question&.dig("purpose") == "diagnostic" &&
+        @replies.any? { |reply| reply["state"] == "complete" && reply["source"] != "photo" }
+      if status == "cleared_in_test" && verification && !complete_reply
         ambiguous = technician_span(verification["span"], "symptom.verification.span", max_chars: ActiveEpisode::MAX_CHECK_CHARS)
         question = verification["question"].squish.presence if ambiguous
       end
       trial_outcomes = []
       if status == "cleared_in_test"
-        trial_outcomes = Array(raw["outcomes"]).filter_map do |index|
-          technician_span(index, "symptom.outcomes", max_chars: ActiveEpisode::MAX_CHECK_CHARS)&.text
-        end.uniq
+        outcomes = Array(raw["outcomes"]).filter_map do |index|
+          technician_span(index, "symptom.outcomes", max_chars: ActiveEpisode::MAX_CHECK_CHARS)
+        end
+        outcomes |= [ symptom ] if shared_report
+        outcomes = [ symptom ] if outcomes.empty? && complete_reply
+        trial_outcomes = outcomes.map(&:text).uniq
+        if raw["trial_complete"] && outcomes.any? &&
+            outcomes.none? { |outcome| symptom.start < outcome.finish && outcome.start < symptom.finish }
+          reject("symptom", "trial_symptom_not_in_outcomes")
+          status = "undetermined"
+          trial_outcomes = []
+        end
       end
       DiagnosticTurn.new(status, (symptom&.text unless status == "undetermined"),
         (test&.text unless status == "undetermined"), nil, search, indexed: true, prior_test: prior_test,
         verification_question: question, verification_span: ambiguous&.text, trial_outcomes: trial_outcomes, trial_complete: raw["trial_complete"] == true)
+    end
+
+    # A complete report can put the trial and its result in the same
+    # sentence. Require a separately grounded completed check before treating
+    # that one span as both, rather than inferring a trial from one result.
+    def shared_trial_evidence?(raw, symptom)
+      outcomes = Array(raw["outcomes"]).filter_map { |index| @spans[index] }
+      results = Array(@raw["checks"]).filter_map do |row|
+        @spans[row["result_span"]] if row.is_a?(Hash) && row["status"] == "done"
+      end
+      selected = (outcomes | results).select { |span| span.source == "technician" }
+      selected.include?(symptom) && selected.any? { |span| span.finish <= symptom.start || symptom.finish <= span.start }
     end
 
     def read_prior_test

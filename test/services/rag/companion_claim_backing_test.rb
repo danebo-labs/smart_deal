@@ -59,6 +59,18 @@ class Rag::CompanionClaimBackingTest < ActiveSupport::TestCase
     assert_empty result.removed
   end
 
+  test "a short definition backs only the complete cited table row with that label" do
+    table = "| AX | Señal lista |\n| BX | Ciclo corto |\n| CX | Senal lista |"
+    source = sources(table).sole.merge("companion_table" => %w[ax bx cx])
+    claim = 'AX indica "SEÑAL LISTA" [1].'
+    assert_equal claim, Rag::CompanionClaimBacking.call(text: claim, sources: [ source ], technician_texts: []).text
+
+    [ claim.sub("AX", "BX"), claim.sub("AX", "CX"), claim.sub("SEÑAL LISTA", "LISTA") ].each do |unsupported|
+      result = Rag::CompanionClaimBacking.call(text: unsupported, sources: [ source ], technician_texts: [])
+      assert_empty result.text
+    end
+  end
+
   test "a one-character label does not back a direction" do
     result = call("Gira el potenciómetro #54 hacia el lado «+» [1].", VF5_54)
 

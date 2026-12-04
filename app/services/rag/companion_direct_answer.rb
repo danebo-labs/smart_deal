@@ -57,7 +57,10 @@ module Rag
     FOLLOWUP_CONTRACT = "#{FOLLOWUP_FORMAT}\n#{LEGACY_FOLLOWUP_RULES}".freeze
     OPEN_CAUSES_SENTENCE = "Si abre varias causas documentadas, pide comprobar una."
     DIAGNOSTIC_FOLLOWUP = <<~TEXT.strip
+      Si el controlador consta, úsalo. Si falta identificar un módulo periférico y eso cambia el diagnóstico, nombra ese módulo por su función y distingue su identidad de la del controlador registrado.
       Conduce el diagnóstico aunque el técnico solo informe un hallazgo. Abre con la acción respaldada o con el dato que permite decidirla. Explica qué cambia ese dato en la decisión.
+      Conserva el identificador exacto de cada entrada, incluido cualquier prefijo o sufijo. Una fila para otra variante no determina qué entrada leyó el técnico y no basta para abrir una pregunta sobre esa variante. Prioriza lo que decide el siguiente paso con la evidencia real. Cuando el técnico localiza un impedimento físico concreto, indica en una línea «Recomendación:» qué impedimento corregir según el procedimiento autorizado. La recomendación de terreno se atribuye al hallazgo, no a una fuente que solo define la señal. En otra línea, encabezada «Comprobación:», indica cómo verificar la función que falló y cómo confirmar, según la prueba autorizada, que la protección sigue actuando cuando corresponde. Conserva distintas la prueba de protección y la de funcionamiento normal. Si ya se conoce un código, pide en la pregunta final que informe si volvió durante la prueba de funcionamiento.
+      Si el evento indica que una operación no terminó en el tiempo previsto, úsalo para explicar el efecto. Puede nombrar las señales de fin de operación sin identificar qué la interrumpió. Si el técnico ya informó que se activó una entrada antes de la interrupción y la fila aplicable identifica el detector que podría provocarla, orienta la pregunta a lo que pudo activar ese detector. Por ejemplo, si la entrada AX1 se activa antes de detenerse el movimiento y la tabla la identifica como un detector de paso, pregunta qué observó en el paso. No hace falta que el evento nombre AX1. Conserva esta relación como hipótesis hasta que se compruebe en terreno. Deja otras entradas para el caso en que este camino se descarte.
       Cuando la rama del manual es una acción (revisar, comprobar, medir), pide al técnico que la haga y dile qué debe informarte. Si es la comprobación siguiente, escribe «Comprobación:» y cita la acción de la fuente. Si el equipo sigue desconocido y hay más de una candidata, no fijes entrada.
       Si el técnico dice que todavía no hizo la comprobación pendiente, decide si sigue siendo la que mejor orienta el diagnóstico a la luz de lo informado y de la observación fotográfica admitida. Si la oferta permite aplazarla y la evidencia respalda una pregunta más útil, usa «nueva» con el motivo y el respaldo que exige la oferta. Prioriza el dato que distingue las causas plausibles o cambia la acción. Pide otra observación del síntoma solo si su respuesta puede cambiar esa decisión. Trata el vínculo de la foto con el síntoma como hipótesis hasta que el técnico lo confirme.
       Si la comprobación pendiente sigue siendo la más útil, explica qué dato falta y, cuando una fuente aplicable indique cómo obtenerlo, qué hacer, dónde, en qué condición y qué informar. Escribe la prosa sin preguntas. Usa como máximo una etiqueta final de las formas ofrecidas para este turno.
@@ -72,7 +75,10 @@ module Rag
       Si este turno incluye un esquema y una lectura de terreno, separa la lectura y su condición de lo que muestra la imagen. Si la lectura no concuerda con la señal documentada y falta el estado del componente que entrega esa señal, prioriza preguntar qué observó o ya comprobó el técnico en ese componente, bajo la misma condición. Usa seguimiento de terreno. Distingue ese componente de los puntos que solo alimentan el circuito. No transformes su función documentada en una nueva medición ni le pidas repetir la lectura. Si el técnico ya informó el resultado funcional, aplica el cierre.
     TEXT
     PHOTO_PROVENANCE_INSTRUCTION = "Termina cada oración que describe lo visible en esta foto con [F] antes del signo final. " \
-      "Copia los rótulos y las lecturas tal como aparecen en este bloque. Usa [F] y [n] en oraciones distintas. " \
+      "Si el técnico adjunta la foto para mostrar qué lee y no aportó otra lectura, empieza con lo legible y, si hay respaldo, su significado en una oración de manual separada. " \
+      "Si el técnico muestra una lectura, publica los rótulos legibles que importan, aunque parte de la pantalla o su relación con la falla sea dudosa. " \
+      "Nombra juntos los rótulos útiles en una sola oración visual; copia cada rótulo, no los caracteres dudosos alrededor. Evita indicar números de línea. Deja fuera las teclas que no ayudan. Para explicar cada rótulo con respaldo, escribe una oración separada por fila: nombra el rótulo fuera de comillas y cita su definición completa entre comillas, aunque solo tenga dos o tres palabras, seguida de [n]. Ejemplo: AX1 indica «En espera» [1]. Si dos rótulos significan lo mismo en campos distintos, identifica cada campo en su oración. " \
+      "Si la foto muestra una consola de servicio y sus rótulos solo describen estados generales, pregunta qué evento o mensaje registró el equipo en la maniobra que falló. Esa es una única pregunta sobre el historial. No preguntes si cambiaron los mismos campos de modo o estado ni sugieras navegar otro menú para volver a leerlos. En otro tipo de foto pide la observación concreta que falta. " \
       "Escribe cada inferencia en otra oración, sin [F].".freeze
     HISTORICAL_MARKER = /\[\d+\]/
     ASLEEP_STATUS = [ 500, 502, 503, 504, 529 ].freeze
@@ -193,6 +199,7 @@ module Rag
         photo = session.admitted_photo_context if session.respond_to?(:admitted_photo_context)
         evidence = NextStep.indexed_evidence(episode, correlation_id, photo) if contextual
         offer = NextStep.offer(episode: episode, outcome: outcome, diagnosis: diagnosis, evidence: evidence) if contextual
+        context = [ context, reported_readings_focus(episode, outcome, merged, correlation_id) ].compact_blank.join("\n\n") if contextual
         current = current_text(raw_question, merged, technician_turn, context: context, outcome: outcome,
                                note: note, photo_followup: photo_followup, diagnosis: diagnosis, offer: offer,
                                episode: episode, number_lines: contextual)
@@ -398,6 +405,43 @@ module Rag
         fields
       end
 
+      # The chronological field report and its manual rows are separate
+      # evidence. Put them together before the generator chooses a branch.
+      def reported_readings_focus(episode, outcome, chunks, correlation_id)
+        return if outcome&.required&.any? { |check| check["purpose"] == "safety" }
+
+        parsed = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
+        event = parsed.fact("fault_code")
+        return unless event&.values_at("source", "status", "correlation_id") == [ "user", "known", correlation_id.to_s ]
+
+        reports = parsed.observations.select { |row| row["correlation_id"] == correlation_id.to_s }.pluck("text")
+        readings = reports.reject { |text| TurnPerception.literal_fragment?(event.fetch("value"), text) }
+        return if readings.empty?
+
+        words = CompanionDefinitionCatalog.normalize_cell(readings.join(" ")).split.map { |word| word.delete(",.;:¿?¡!()") }
+        definitions = chunks.each_with_index.flat_map do |chunk, index|
+          labels = Array(chunk[:companion_table]) & words
+          next [] if labels.empty? || DocumentIdentityScope.reference_only_chunk?(chunk)
+
+          CompanionDefinitionCatalog.table_rows(chunk_body(chunk)).filter_map do |cells|
+            next unless cells.size == 2 && labels.include?(CompanionDefinitionCatalog.normalize_cell(cells.first))
+
+            "#{cells.first} — #{cells.last} [#{CompanionCaseRecord.number_of(chunk, index)}]"
+          end
+        end.uniq.first(4)
+        return if definitions.empty?
+
+        [
+          "Evidencia que decide el siguiente paso:",
+          "Evento registrado: #{event.fetch('value')}.",
+          "Lecturas de terreno: #{readings.first(3).join(' ')}",
+          "Qué identifican esas lecturas según la tabla: #{definitions.join(' / ')}.",
+          "Si un dispositivo observado puede explicar lo que ocurrió justo antes del evento, pide qué condición observó el técnico en ese dispositivo. " \
+            "Un evento que registra el fallo general puede omitir el dispositivo que lo provocó. No exijas que su fila lo nombre ni empieces por señales " \
+            "de fin de operación que el técnico no observó cuando ya hay una hipótesis de terreno que puede comprobar directamente. Conserva las lecturas dadas."
+        ].join("\n")
+      end
+
       def current_text(raw_question, chunks, technician_turn = 1, context: nil, outcome: nil, note: nil, photo_followup: nil, diagnosis: nil, offer: nil, episode: nil, number_lines: false)
         [
           "Mensaje de este turno:\n#{raw_question.to_s.strip}",
@@ -423,10 +467,14 @@ module Rag
           lines << "Resume solo los resultados del ensayo que consten en este turno. La prueba queda pendiente de aclaración."
         end
         if offer[:settled_diagnostic]
-          lines << "Si ya consta lo que se preguntó, elige un solo dato vinculado con el hallazgo actual. Si el intérprete ofrece ese dato, úsalo. Las causas enumeradas por el manual no son una lista de comprobaciones pendientes. Para una nueva pregunta, explica en motivo_pregunta qué decisión permite tomar."
+          lines << "Si ya consta lo que se preguntó, elige un solo dato vinculado con el hallazgo actual. Trata las lecturas unidas por una misma condición temporal como respuestas ya dadas. Pregunta qué vio en el componente cuya función explica la lectura, si es el dato que permite avanzar. Las causas enumeradas por el manual no son una lista de comprobaciones pendientes. Para una nueva pregunta, explica en motivo_pregunta qué decisión permite tomar."
         end
         if offer[:pending_reply_unbound]
-          lines << "Reconoce los resultados que el técnico sí informó. La vinculación con la prueba abierta sigue sin confirmar. Conserva la comprobación y pide aclarar solo el resultado necesario para interpretarla."
+          if offer[:defer]
+            lines << "Conserva la comprobación si sigue siendo necesaria. Aplázala con evidencia del técnico si un hallazgo nuevo ya orienta la acción o una prueba más directa. Pide el resultado de ese paso."
+          else
+            lines << "Reconoce los resultados que el técnico sí informó. La vinculación con la prueba abierta sigue sin confirmar. Conserva la comprobación y pide aclarar solo el resultado necesario para interpretarla."
+          end
         end
         if offer[:retired_after_test] || offer[:answered_test]
           lines << "Cierra para las condiciones de la prueba reportada. Conserva los resultados ya informados y los datos sin verificar. Abre otra comprobación solo si una instrucción documental vigente la exige y puedes citarla en esa pregunta."
@@ -522,6 +570,9 @@ module Rag
           # passage's citation.
           lines << "" if lines.size > 1
           lines << CompanionPlan.source_heading(chunk, number)
+          if chunk[:companion_table].present?
+            lines << "Coincidencias literales con lo leído o reportado: #{chunk[:companion_table].join(', ')}."
+          end
           body = DocumentIdentityScope.omit_terminal_evidence_records(chunk_body(chunk)).strip
           body = DiagnosticFrame.with_line_numbers(body) if number_lines && DiagnosticFrame.number_chunk?(episode, chunk)
           lines << body

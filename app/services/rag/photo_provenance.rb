@@ -47,8 +47,8 @@ module Rag
     end
 
     def unverified_quote?(sentence)
-      sentence.scan(CompanionTurnPublication::QUOTE_PATTERN).any? do |guillemet, _curly, _straight|
-        guillemet.present? && !backs_quote?(guillemet)
+      sentence.scan(CompanionTurnPublication::QUOTE_PATTERN).flatten.compact.any? do |quote|
+        quote.present? && !backs_quote?(quote)
       end
     end
 
@@ -60,7 +60,7 @@ module Rag
     private
 
     def normalize(text)
-      text.unicode_normalize(:nfd).delete("\u0300-\u036f").downcase.squish
+      TurnPerception.orthographic_fold(text.unicode_normalize(:nfc)).squish
     end
   end
 end

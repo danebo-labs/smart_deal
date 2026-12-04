@@ -13,33 +13,45 @@ export default class extends Controller {
 
   open(event) {
     event?.preventDefault?.()
-    const overlay = this.constructor.ensureOverlay()
+    this.constructor.present({
+      fullUrl: this.fullUrlValue,
+      thumbUrl: this.thumbUrlValue,
+      name: this.nameValue,
+      opener: this.element
+    })
+  }
+
+  // Same overlay the manual thumbnails use. fullUrl may be a file still on
+  // the device (blob:) or the stored field photo (/field_photos/:id → S3).
+  static present({ fullUrl, thumbUrl, name, opener } = {}) {
+    if (!fullUrl && !thumbUrl) return
+    const overlay = this.ensureOverlay()
 
     overlay._lastFocus = document.activeElement
-    overlay._opener    = this.element
+    overlay._opener    = opener || null
 
     const img = overlay.querySelector("[data-lightbox-img]")
     const cap = overlay.querySelector("[data-lightbox-caption]")
 
     img.classList.add("is-loading")
     img.removeAttribute("data-loaded")
-    img.src = this.thumbUrlValue || ""
-    cap.textContent = this.nameValue || ""
+    img.src = thumbUrl || ""
+    cap.textContent = name || ""
 
-    if (this.fullUrlValue) {
+    if (fullUrl) {
       const preload = new Image()
       preload.onload = () => {
-        if (overlay._currentSrc !== this.fullUrlValue) return
-        img.src = this.fullUrlValue
+        if (overlay._currentSrc !== fullUrl) return
+        img.src = fullUrl
         img.classList.remove("is-loading")
         img.setAttribute("data-loaded", "true")
       }
       preload.onerror = () => {
         img.classList.remove("is-loading")
-        cap.textContent = `${this.nameValue || ""} — error al cargar`
+        cap.textContent = name ? `${name} — error al cargar` : "Error al cargar la imagen"
       }
-      overlay._currentSrc = this.fullUrlValue
-      preload.src = this.fullUrlValue
+      overlay._currentSrc = fullUrl
+      preload.src = fullUrl
     } else {
       img.classList.remove("is-loading")
     }

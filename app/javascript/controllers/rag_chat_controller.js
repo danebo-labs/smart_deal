@@ -6,9 +6,10 @@ import { FieldDictation } from "rag/field_dictation"
 import { renderSources } from "rag/sources_renderer"
 import { formatAnswerForWeb, renderVerificationNotice } from "rag/answer_presenter"
 import { hasSelectableEvidenceCards, renderEvidenceResolution } from "rag/evidence_cards_renderer"
+import ImageLightboxController from "controllers/image_lightbox_controller"
 
 export default class extends Controller {
-  static targets = ["input", "sendButton", "messages", "chatContainer", "fileInput", "filePreview", "imageThumb", "docIcon", "fileName", "inputStack", "archivosTabBtn", "chatTabBtn", "archivosPanel", "chatPanel", "sourcesBadge", "caseHistoryMenu", "caseList", "caseMore", "caseTitle", "caseNotice", "voiceButton", "voiceRead", "voiceStatus", "voiceHighlights", "voiceTimer", "mobileCases", "caseWorkspace", "mobileCaseList", "voiceDraftSlot", "voiceDraftHome", "composerRow", "accountSheet", "citationSheet", "citationPassage", "citationFrom"]
+  static targets = ["input", "sendButton", "messages", "chatContainer", "fileInput", "filePreview", "imageThumb", "imageThumbButton", "docPreview", "docIcon", "fileName", "inputStack", "archivosTabBtn", "chatTabBtn", "archivosPanel", "chatPanel", "sourcesBadge", "caseHistoryMenu", "caseList", "caseMore", "caseTitle", "caseNotice", "voiceButton", "voiceRead", "voiceStatus", "voiceHighlights", "voiceTimer", "mobileCases", "caseWorkspace", "mobileCaseList", "voiceDraftSlot", "voiceDraftHome", "composerRow", "attachButton", "accountSheet", "citationSheet", "citationPassage", "citationFrom"]
   // locale: chat chrome's own language state (notices/invites/nudges/errors).
   // Deliberately NOT derived from document.documentElement.lang — that reflects
   // the Devise auth-time locale switcher (session[:locale]), which must never
@@ -332,6 +333,7 @@ export default class extends Controller {
             return
           }
           this.pendingFile = { data: base64, media_type: "image/jpeg", filename: file.name, type: "image" }
+          this.keepOriginal(file)
           this.showPreview(dataUrl, file.name, "image")
         }).catch(() => {
           // Fallback: send as-is if Canvas fails (e.g. cross-origin taint)
@@ -342,6 +344,7 @@ export default class extends Controller {
           }
           const base64Data = e.target.result.split(",")[1]
           this.pendingFile = { data: base64Data, media_type: file.type, filename: file.name, type: "image" }
+          this.keepOriginal(file)
           this.showPreview(e.target.result, file.name, "image")
         })
       }
@@ -428,17 +431,59 @@ export default class extends Controller {
   }
 
   showPreview(imageDataUrl, name, fileType) {
-    this.imageThumbTarget.style.display = fileType === "image" ? "block" : "none"
+    const image = fileType === "image"
+    if (this.hasImageThumbButtonTarget) this.imageThumbButtonTarget.hidden = !image
+    if (this.hasDocPreviewTarget) this.docPreviewTarget.hidden = image
+    this.imageThumbTarget.style.display = image ? "block" : "none"
     this.imageThumbTarget.src = imageDataUrl || ""
-    this.docIconTarget.style.display = fileType === "document" ? "block" : "none"
-    this.fileNameTarget.textContent = name
+    this.fileNameTargets.forEach((node) => { node.textContent = name })
     this.filePreviewTarget.style.display = "block"
+    if (!image) this.releaseOriginal()
+    if (image && this.hasVoiceDraftSlotTarget && !this.voiceDraftSlotTarget.hidden && window.innerWidth < 768) {
+      this.parkFilePreview(true)
+    }
+  }
+
+  // The camera file stays on the device until send. The viewer reads it from
+  // this blob URL; the chip keeps the smaller preview.
+  keepOriginal(file) {
+    this.releaseOriginal()
+    if (file) this.pendingOriginalUrl = URL.createObjectURL(file)
+  }
+
+  releaseOriginal() {
+    if (!this.pendingOriginalUrl) return
+    URL.revokeObjectURL(this.pendingOriginalUrl)
+    this.pendingOriginalUrl = null
+  }
+
+  openPendingImage(event) {
+    event?.preventDefault?.()
+    const full = this.pendingOriginalUrl || this.imageThumbTarget.src
+    if (!full) return
+    ImageLightboxController.present({
+      fullUrl: full,
+      thumbUrl: this.imageThumbTarget.src || full,
+      name: this.hasFileNameTarget ? this.fileNameTarget.textContent : "",
+      opener: event?.currentTarget
+    })
+  }
+
+  openStoredImage(event) {
+    event?.preventDefault?.()
+    const button = event.currentTarget
+    const full = button.dataset.imageUrl
+    if (!full) return
+    const thumb = button.querySelector("img")?.getAttribute("src") || full
+    ImageLightboxController.present({ fullUrl: full, thumbUrl: thumb, opener: button })
   }
 
   removeFile() {
     this.pendingFile = null
+    this.releaseOriginal()
     this.fileInputTarget.value = ""
     this.filePreviewTarget.style.display = "none"
+    if (this.hasImageThumbButtonTarget) this.imageThumbButtonTarget.hidden = true
   }
 
   toggleVoice() {
@@ -1068,6 +1113,7 @@ export default class extends Controller {
       this.inputTarget.classList.add("voice-draft-field")
       this.voiceDraftHomeTarget.hidden = true
       this.parkVoiceControls(true)
+      this.parkFilePreview(true)
       if (this.hasComposerRowTarget) {
         this.composerRowTarget.classList.add("is-draft")
         this.composerRowTarget.hidden = true
@@ -1077,6 +1123,7 @@ export default class extends Controller {
       this.voiceDraftHomeTarget.appendChild(this.inputTarget)
       this.inputTarget.classList.remove("voice-draft-field")
       this.parkVoiceControls(false)
+      this.parkFilePreview(false)
       this.voiceDraftSlotTarget.hidden = true
       if (this.hasComposerRowTarget) {
         this.composerRowTarget.classList.remove("is-draft")
@@ -1084,6 +1131,7 @@ export default class extends Controller {
       }
     } else {
       this.parkVoiceControls(false)
+      this.parkFilePreview(false)
       this.voiceDraftSlotTarget.hidden = true
       if (this.hasComposerRowTarget) {
         this.composerRowTarget.classList.remove("is-draft")
@@ -1096,8 +1144,25 @@ export default class extends Controller {
     const controls = this.voiceDraftSlotTarget.querySelector("[data-voice-draft-controls]")
     const home = intoCard ? controls : this.composerRowTarget
     if (!home) return
+    if (this.hasAttachButtonTarget && this.attachButtonTarget.parentElement !== home) {
+      if (intoCard) home.prepend(this.attachButtonTarget)
+      else home.insertBefore(this.attachButtonTarget, this.voiceDraftHomeTarget)
+    }
+    if (this.hasAttachButtonTarget) this.attachButtonTarget.classList.toggle("mr-auto", intoCard)
     if (this.hasVoiceButtonTarget && this.voiceButtonTarget.parentElement !== home) home.appendChild(this.voiceButtonTarget)
     if (this.hasSendButtonTarget && this.sendButtonTarget.parentElement !== home) home.appendChild(this.sendButtonTarget)
+  }
+
+  parkFilePreview(intoCard) {
+    if (!this.hasFilePreviewTarget || !this.hasInputStackTarget) return
+    const preview = this.filePreviewTarget
+    if (intoCard) {
+      const mount = this.voiceDraftSlotTarget.querySelector("[data-voice-draft-mount]")
+      if (mount && preview.parentElement !== mount.parentElement) mount.before(preview)
+      return
+    }
+    const shell = this.inputStackTarget.querySelector(":scope > .border-t")
+    if (shell && preview.parentElement !== this.inputStackTarget) this.inputStackTarget.insertBefore(preview, shell)
   }
 
   discardVoiceDraft() {
@@ -1198,11 +1263,18 @@ export default class extends Controller {
   addImageMessage(imageSrc, text) {
     const row = this._buildMessageRow("user")
     const bubble = row.querySelector(".chat-message")
-    let html = `<img src="${imageSrc}" style="max-width:200px;max-height:150px;border-radius:8px;display:block;margin-bottom:4px;" />`
+    const safeSrc = this.escapeHtml(imageSrc)
+    let html = `<button type="button" data-action="click->rag-chat#openStoredImage" data-image-url="${safeSrc}" aria-label="${this.escapeHtml(this.fullImageLabel())}" style="display:block;padding:0;border:0;background:transparent;margin-bottom:4px;cursor:pointer;">` +
+      `<img src="${safeSrc}" alt="" style="max-width:200px;max-height:150px;min-width:44px;min-height:44px;border-radius:8px;display:block;background:#e2e8f0;">` +
+      `</button>`
     if (text) html += `<span>${this.escapeHtml(text)}</span>`
     bubble.innerHTML = html
     this.messagesTarget.appendChild(row)
     this.scroll()
+  }
+
+  fullImageLabel() {
+    return this.localeValue.startsWith("en") ? "View full image" : "Ver imagen en tamaño completo"
   }
 
   addDocumentMessage(filename, text) {
@@ -1965,13 +2037,12 @@ export default class extends Controller {
 
     const lang = this.localeValue
     const reuseLabel = lang.startsWith("en") ? "Ask about this photo" : "Preguntar sobre esta foto"
-    const viewAria = lang.startsWith("en") ? "Open full photo in a new tab" : "Abrir foto completa en una pestaña nueva"
     const photoUrl = `/field_photos/${encodeURIComponent(data.field_photo_id)}`
     const thumb = data.thumbnail_url
-      ? `<a href="${photoUrl}" target="_blank" rel="noopener" aria-label="${this.escapeHtml(viewAria)}"
-            style="display:flex;height:44px;width:44px;flex-shrink:0;align-items:center;justify-content:center;border-radius:10px;overflow:hidden;background:#e2e8f0;">
+      ? `<button type="button" data-action="click->rag-chat#openStoredImage" data-image-url="${photoUrl}" aria-label="${this.escapeHtml(this.fullImageLabel())}"
+            style="display:flex;height:44px;width:44px;flex-shrink:0;align-items:center;justify-content:center;border-radius:10px;overflow:hidden;background:#e2e8f0;padding:0;border:0;cursor:pointer;">
             <img src="${this.escapeHtml(data.thumbnail_url)}" alt="" style="height:100%;width:100%;object-fit:cover;">
-          </a>`
+          </button>`
       : ""
     return `<div style="margin-top:12px;display:flex;align-items:center;gap:10px;">` +
       thumb +

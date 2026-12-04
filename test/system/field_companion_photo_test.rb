@@ -67,6 +67,90 @@ class FieldCompanionPhotoTest < ApplicationSystemTestCase
     end
   end
 
+  test "the mobile transcription card keeps the photo attachment" do
+    page.driver.browser.execute_cdp(
+      "Emulation.setDeviceMetricsOverride",
+      width: 390, height: 844, deviceScaleFactor: 1, mobile: true
+    )
+
+    evaluate_script(<<~JAVASCRIPT)
+      (function () {
+        const element = document.querySelector('[data-controller~="rag-chat"]')
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(element, "rag-chat")
+        controller.showVoiceDraft({ editing: true })
+      })()
+    JAVASCRIPT
+
+    assert_selector "[data-rag-chat-target='voiceDraftSlot']:not([hidden]) [data-voice-draft-controls] [aria-label='Adjuntar archivo']"
+
+    evaluate_script(<<~JAVASCRIPT)
+      (function () {
+        const element = document.querySelector('[data-controller~="rag-chat"]')
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(element, "rag-chat")
+        controller.showVoiceDraft(false)
+      })()
+    JAVASCRIPT
+
+    assert_selector "[data-rag-chat-target='composerRow']:not([hidden]) [aria-label='Adjuntar archivo']"
+  end
+
+  test "a pending photo and a sent photo open in the viewer" do
+    page.driver.browser.execute_cdp(
+      "Emulation.setDeviceMetricsOverride",
+      width: 390, height: 844, deviceScaleFactor: 1, mobile: true
+    )
+    evaluate_script(<<~JAVASCRIPT)
+      (function () {
+        const element = document.querySelector('[data-controller~="rag-chat"]')
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(element, "rag-chat")
+        controller.showVoiceDraft({ editing: true })
+      })()
+    JAVASCRIPT
+
+    photo = Rails.root.join("test/fixtures/files/field_companion/otis_case29/otis-t1-console.jpg")
+    find("[data-rag-chat-target='fileInput']", visible: :all).set(photo.to_s)
+
+    within "[data-rag-chat-target='voiceDraftSlot'] [data-rag-chat-target='imageThumbButton']" do
+      find("[data-rag-chat-target='fileName']", text: "otis-t1-console.jpg").click
+    end
+    assert_selector "#image-lightbox-overlay:not(.hidden) [data-lightbox-img][data-loaded='true']"
+    assert_match(/\Ablob:/, find("#image-lightbox-overlay [data-lightbox-img]")[:src])
+    find("#image-lightbox-overlay [data-lightbox-close]").click
+    assert_selector "#image-lightbox-overlay.hidden", visible: :all
+    assert_selector "[data-rag-chat-target='voiceDraftSlot']:not([hidden]) [data-rag-chat-target='imageThumbButton']"
+
+    evaluate_script(<<~JAVASCRIPT)
+      (function () {
+        const element = document.querySelector('[data-controller~="rag-chat"]')
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(element, "rag-chat")
+        controller.showVoiceDraft(false)
+        controller.addImageMessage("/field_photos/42", "Foto de la guía")
+      })()
+    JAVASCRIPT
+
+    find(".chat-row-user button[data-image-url='/field_photos/42']").click
+    assert_selector "#image-lightbox-overlay:not(.hidden)"
+    assert_match(%r{/field_photos/42\z}, evaluate_script("document.querySelector('#image-lightbox-overlay [data-lightbox-img]').src"))
+    find("#image-lightbox-overlay [data-lightbox-close]").click
+    assert_selector "#image-lightbox-overlay.hidden", visible: :all
+    assert_text "Foto de la guía"
+
+    invoke_chat_controller(
+      "addPhotoQuestionAnswer",
+      answer: "La guía se ve en la foto.", citations: [], field_photo_id: 42,
+      thumbnail_url: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==",
+      response_locale: "es"
+    )
+    within(all(".chat-row-assistant", visible: :all).last) do
+      find("button[data-image-url='/field_photos/42']").click
+    end
+    assert_selector "#image-lightbox-overlay:not(.hidden)"
+    assert_equal "/field_photos/42", evaluate_script("document.getElementById('image-lightbox-overlay')._currentSrc")
+    find("#image-lightbox-overlay [data-lightbox-close]").click
+    assert_selector "#image-lightbox-overlay.hidden", visible: :all
+    assert_text "La guía se ve en la foto."
+  end
+
   test "a photo alone shows the reading in prose without metadata" do
     before = all(".chat-row-assistant", visible: :all).size
     invoke_chat_controller(

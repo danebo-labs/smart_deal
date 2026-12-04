@@ -252,10 +252,6 @@
     background: transparent;
     box-shadow: none;
   }
-
-  [data-rag-chat-target="composerRow"].is-draft [aria-label="Adjuntar archivo"] {
-    display: none;
-  }
 }
 
 /* ─── Guardrail del piloto (decisión #8, Fase 3): aviso estático de

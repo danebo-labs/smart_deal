@@ -32,8 +32,11 @@ class Account < ApplicationRecord
   validates :display_name, presence: true
   validates :danebo_controlled, inclusion: { in: [ true, false ] }
   validate :certifier_settings_user_belongs_to_account
+  validate :whatsapp_contacts_shape
+  validate :whatsapp_notices_shape
 
   before_validation :default_display_name
+  before_validation :default_whatsapp_fields
 
   # A company is an account, so the issuer header is shared by every report of
   # the account — but reports themselves are not shared between its users
@@ -54,7 +57,25 @@ class Account < ApplicationRecord
     certifier_settings_user_id == user.id
   end
 
+  # One number per line, comma or semicolon. Blank lines drop out.
+  def whatsapp_contacts=(value)
+    list = case value
+    when nil then []
+    when String then value.split(/[\r\n,;]+/)
+    when Array then value
+    else
+      super
+      return
+    end
+    super(list.filter_map { |item| item.to_s.strip.presence }.uniq)
+  end
+
   private
+
+  PHONE = /\A\+[1-9]\d{7,14}\z/
+  NOTICE_KEY = /\A[a-z][a-z0-9_]{0,40}\z/
+  NOTICE_BODY_MAX = 1000
+  CONTACT_MAX = 5
 
   def certifier_settings_user_belongs_to_account
     return if certifier_settings_user_id.blank?
@@ -68,5 +89,42 @@ class Account < ApplicationRecord
   # instead of failing validation.
   def default_display_name
     self.display_name = slug if display_name.blank?
+  end
+
+  def default_whatsapp_fields
+    self.whatsapp_contacts = [] if whatsapp_contacts.nil?
+    self.whatsapp_notices = {} if whatsapp_notices.nil?
+  end
+
+  def whatsapp_contacts_shape
+    list = whatsapp_contacts
+    valid = list.is_a?(Array) && list.size <= CONTACT_MAX && list.all? { |phone| phone.is_a?(String) && phone.match?(PHONE) }
+    errors.add(:base, I18n.t("case_notices.errors.contacts")) unless valid
+  end
+
+  def whatsapp_notices_shape
+    unless whatsapp_notices.is_a?(Hash)
+      errors.add(:base, I18n.t("case_notices.errors.notices"))
+      return
+    end
+
+    whatsapp_notices.each do |key, entry|
+      unless key.to_s.match?(NOTICE_KEY) && entry.is_a?(Hash)
+        errors.add(:base, I18n.t("case_notices.errors.notices"))
+        next
+      end
+      enabled = entry["enabled"]
+      body = entry["body"]
+      sid = entry["content_sid"]
+      unless (enabled == true || enabled == false) && body.is_a?(String) && body.length <= NOTICE_BODY_MAX
+        errors.add(:base, I18n.t("case_notices.errors.notices"))
+      end
+      if sid.present? && !(sid.is_a?(String) && sid.match?(/\A[A-Za-z0-9]{1,64}\z/))
+        errors.add(:base, I18n.t("case_notices.errors.notices"))
+      end
+      if enabled == true && body.to_s.strip.empty? && sid.blank?
+        errors.add(:base, I18n.t("case_notices.errors.body_blank"))
+      end
+    end
   end
 end

@@ -66,6 +66,7 @@ module FieldCases
       end
       kase.reload
       turn.reload
+      notify_case_opened(kase, turn) if decision == :won
       Result.new(decision == :won ? :ok : :lost, field_case: kase, turn:)
     end
 
@@ -133,6 +134,14 @@ module FieldCases
       return false if left.blank? || left.bytesize != given.bytesize
 
       ActiveSupport::SecurityUtils.secure_compare(left, given)
+    end
+
+    def notify_case_opened(kase, turn)
+      return unless @outcome == "completed" && turn.sequence == 1
+
+      WhatsappNotice.enqueue(field_case: kase, event: WhatsappNotice::OPENING_EVENT)
+    rescue StandardError => error
+      Rails.logger.error("Case opened notice failed: #{error.class}")
     end
 
     def apply!(kase, turn)

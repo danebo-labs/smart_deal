@@ -86,7 +86,7 @@ channels are not part of the active pilot surface.
 |---|---|---|
 | Bulk ZIP ingestion | [BULK_INGESTION.md](BULK_INGESTION.md) | Routes commented out in `config/routes.rb` |
 | Tenant dashboard | [DASHBOARD.md](DASHBOARD.md) | Routes commented out in `config/routes.rb` |
-| WhatsApp / Twilio | [WHATSAPP.md](WHATSAPP.md) | Dormant; webhook unmounted |
+| WhatsApp / Twilio | [WHATSAPP.md](WHATSAPP.md) | Chat dormant, webhook unmounted. Outbound notices stay off unless `WHATSAPP_NOTICES_ENABLED=1` |
 
 ## Target architecture
 

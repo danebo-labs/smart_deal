@@ -13,8 +13,9 @@ RAG platform for **field elevator technicians**, delivered today through the **s
   current session only. Contract:
   [docs/SESSION_AND_RETRIEVAL.md](docs/SESSION_AND_RETRIEVAL.md#shared-corpus-current-contract).
 - **Disabled for the pilot:** bulk ZIP and dashboard routes; code is preserved.
-- **Dormant:** WhatsApp / Twilio (webhook unmounted; code preserved). See
-  [docs/WHATSAPP.md](docs/WHATSAPP.md).
+- **Dormant:** WhatsApp chat / Twilio webhook (unmounted; code preserved).
+  Outbound case notices are separate and stay off unless
+  `WHATSAPP_NOTICES_ENABLED=1`. See [docs/WHATSAPP.md](docs/WHATSAPP.md).
 - **Tests:** `WHATSAPP_CHANNEL_DISABLED=true` by default skips `Whatsapp`/`Twilio` test classes.
 
 ## Companion

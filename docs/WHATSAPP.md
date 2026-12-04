@@ -2,6 +2,18 @@
 
 > **Current build:** inbound webhook **not mounted** (`config/routes.rb`). WA jobs exist in code but are **not enqueued**. Tests skip `Whatsapp`/`Twilio` classes unless `WHATSAPP_CHANNEL_DISABLED=false`.
 
+## Outbound case notices
+
+This is not the chat. `POST /twilio/webhook` stays commented. `SendWhatsappReplyJob` is not enqueued.
+
+`WHATSAPP_NOTICES_ENABLED=1` turns on outbound notices. Without that value, nothing is enqueued. Each account stores up to five E.164 numbers in `whatsapp_contacts` and one template per event in `whatsapp_notices`. The signed-in page is `/avisos`.
+
+The first wired event is `case_opened`. `FieldCases::CloseTurn` calls `FieldCases::WhatsappNotice.enqueue` when the first turn is published (`sequence == 1`, outcome `completed`). The job reads that account's template. Placeholders are `{{tecnico}}` (the opener's email; users have no name column), `{{titulo}}` (the case title, or the first turn text when the title is still blank) and `{{hora}}` (`opened_at`). A later call with another event name sends that event's template. The same job is used.
+
+`DeliverWhatsappNoticeJob` runs on the `default` queue. `whatsapp_notice_deliveries` is unique on case, event and recipient, so a retry does not send a row already marked `sent`. If a notice stores `content_sid`, Twilio receives that approved template and variables `1` technician, `2` title, `3` time. Otherwise it receives the rendered body. Free text outside a 24-hour session needs an approved template in production.
+
+Credentials: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` (`whatsapp:+...`).
+
 **Product scope:** [README](../README.md#product-scope-current-build)
 
 ---

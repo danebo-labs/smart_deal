@@ -70,6 +70,7 @@ Rails.application.routes.draw do
 
   # Fase 1A: the company's issuer identity — one per account, configured once
   # (fixed rule 14). Singular resource: there is nothing to list.
+  resource :case_notice, only: %i[show update], path: "avisos", controller: "case_notices"
   resource :certifier_settings, only: %i[show update] do
     get    :logo,  action: :logo,          as: :logo
     delete :logo,  action: :destroy_logo

@@ -252,6 +252,7 @@
           <%= link_to t("certifier.nav.my_reports"), certification_reports_path, class: "flex min-h-14 items-center border-t border-[hsl(215,20%,90%)] text-base" %>
         <% end %>
         <% if user_signed_in? %>
+          <%= link_to t("nav.notices"), case_notice_path, class: "flex min-h-14 items-center border-t border-[hsl(215,20%,90%)] text-base" %>
           <%= link_to t("nav.usage"), (ActivityDashboardFlag.enabled? ? activity_path : dashboard_path), class: "flex min-h-14 items-center border-t border-[hsl(215,20%,90%)] text-base" %>
           <%= link_to "Cerrar sesión", destroy_user_session_path, data: { turbo_method: :delete }, class: "flex min-h-14 items-center border-t border-[hsl(215,20%,90%)] text-base" %>
         <% end %>

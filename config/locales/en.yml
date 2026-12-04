@@ -99,6 +99,22 @@ en:
     metrics_refreshing: "Metrics are updating…"
   nav:
     usage: "Usage"
+    notices: "Notices"
+  case_notices:
+    title: "Notices"
+    subtitle: "When the first turn of a case is published, Danebo sends this text to the account numbers."
+    back: "Back"
+    contacts: "WhatsApp numbers"
+    contacts_hint: "Up to 5 numbers, one per line, with + and country code. Example: +56912345678."
+    enabled: "Send when a case opens"
+    body: "Notice text"
+    body_hint: "You can use {{tecnico}}, {{titulo}} and {{hora}}. Everything else is sent as written."
+    save: "Save"
+    saved: "Notices saved."
+    errors:
+      contacts: "Enter up to 5 numbers with + and a country code."
+      notices: "Check the notice text."
+      body_blank: "Write the notice text before turning sending on."
   bulk_uploads:
     select_zip: "Select a ZIP file."
     retry_enqueued: "Previous upload failed — re-queued ZIP processing."

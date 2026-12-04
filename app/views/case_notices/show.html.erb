@@ -1,0 +1,49 @@
+<% content_for :title, t("case_notices.title") %>
+
+<main class="mx-auto max-w-2xl px-4 pt-20 pb-16 md:pt-28">
+  <%= link_to root_path,
+      class: "mb-4 flex min-h-12 w-fit items-center gap-1.5 text-base font-medium text-[hsl(215,20%,42%)]" do %>
+    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+    </svg>
+    <%= t("case_notices.back") %>
+  <% end %>
+
+  <h1 class="mb-1 text-xl font-semibold text-[hsl(222,47%,10%)] sm:text-2xl"><%= t("case_notices.title") %></h1>
+  <p class="mb-6 text-base text-[hsl(215,20%,42%)]"><%= t("case_notices.subtitle") %></p>
+
+  <% if notice.present? %>
+    <p class="mb-4 rounded-xl bg-emerald-50 px-4 py-3 text-base text-emerald-800"><%= notice %></p>
+  <% end %>
+
+  <% if @account.errors.any? %>
+    <ul class="mb-4 space-y-1 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-base text-red-800">
+      <% @account.errors.full_messages.each do |message| %>
+        <li><%= message %></li>
+      <% end %>
+    </ul>
+  <% end %>
+
+  <%= form_with url: case_notice_path, method: :patch, scope: :case_notice, class: "space-y-5" do %>
+    <div class="space-y-1.5">
+      <label for="case_notice_contacts" class="block text-base font-medium text-[hsl(222,47%,10%)]"><%= t("case_notices.contacts") %></label>
+      <p class="text-sm text-[hsl(215,20%,42%)]"><%= t("case_notices.contacts_hint") %></p>
+      <%= text_area_tag "case_notice[contacts]", @contacts, id: "case_notice_contacts", rows: 5,
+            class: "min-h-32 w-full rounded-xl border border-[hsl(215,20%,80%)] px-3 py-3 text-lg" %>
+    </div>
+
+    <label class="flex min-h-14 items-center gap-3 text-base font-medium text-[hsl(222,47%,10%)]">
+      <%= check_box_tag "case_notice[enabled]", "1", @enabled, class: "h-6 w-6" %>
+      <%= t("case_notices.enabled") %>
+    </label>
+
+    <div class="space-y-1.5">
+      <label for="case_notice_body" class="block text-base font-medium text-[hsl(222,47%,10%)]"><%= t("case_notices.body") %></label>
+      <p class="text-sm text-[hsl(215,20%,42%)]"><%= t("case_notices.body_hint") %></p>
+      <%= text_area_tag "case_notice[body]", @body, id: "case_notice_body", rows: 4,
+            class: "min-h-28 w-full rounded-xl border border-[hsl(215,20%,80%)] px-3 py-3 text-lg" %>
+    </div>
+
+    <%= submit_tag t("case_notices.save"), class: "min-h-14 w-full rounded-xl bg-[hsl(217,91%,50%)] text-base font-semibold text-white" %>
+  <% end %>
+</main>

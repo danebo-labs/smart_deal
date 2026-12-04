@@ -10,6 +10,7 @@ class FieldCase < ApplicationRecord
   belongs_to :account
   belongs_to :user
   has_many :field_turns, dependent: :destroy, inverse_of: :field_case
+  has_many :whatsapp_notice_deliveries, dependent: :delete_all
 
   validates :episode_id, :mode, :opened_at, :last_activity_at, presence: true
   validates :mode, inclusion: { in: MODES }

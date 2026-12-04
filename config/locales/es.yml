@@ -67,6 +67,22 @@ es:
     metrics_refreshing: "Métricas actualizándose…"
   nav:
     usage: "Uso"
+    notices: "Avisos"
+  case_notices:
+    title: "Avisos"
+    subtitle: "Al publicarse el primer turno de un caso, Danebo envía este texto a los números de la cuenta."
+    back: "Volver"
+    contacts: "Números de WhatsApp"
+    contacts_hint: "Hasta 5 números, uno por línea, con + y código de país. Ejemplo: +56912345678."
+    enabled: "Enviar al abrir un caso"
+    body: "Texto del aviso"
+    body_hint: "Puedes usar {{tecnico}}, {{titulo}} y {{hora}}. El resto sale tal como lo escribes."
+    save: "Guardar"
+    saved: "Avisos guardados."
+    errors:
+      contacts: "Indica hasta 5 números con + y código de país."
+      notices: "Revisa el texto del aviso."
+      body_blank: "Escribe el texto del aviso para poder enviarlo."
   bulk_uploads:
     select_zip: "Selecciona un archivo ZIP."
     retry_enqueued: "Carga anterior fallida — se volvió a encolar el procesamiento del ZIP."

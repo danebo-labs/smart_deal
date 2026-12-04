@@ -102,11 +102,11 @@ en:
     notices: "Notices"
   case_notices:
     title: "Notices"
-    subtitle: "When the first turn of a case is published, Danebo sends this text to the account numbers."
+    subtitle: "When the first turn is published, Danebo reports that the case opened. When the diagnosis closes the case, it reports that it was resolved."
     back: "Back"
     contacts: "WhatsApp numbers"
     contacts_hint: "Up to 5 numbers, one per line, with + and country code. Example: +56912345678."
-    enabled: "Send when a case opens"
+    enabled: "Send case notices"
     body: "Notice text"
     body_hint: "You can use {{tecnico}}, {{titulo}} and {{hora}}. Everything else is sent as written."
     save: "Save"

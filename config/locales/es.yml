@@ -70,11 +70,11 @@ es:
     notices: "Avisos"
   case_notices:
     title: "Avisos"
-    subtitle: "Al publicarse el primer turno de un caso, Danebo envía este texto a los números de la cuenta."
+    subtitle: "Al publicarse el primer turno, Danebo avisa que el caso se abrió. Cuando el diagnóstico cierra el caso, avisa que quedó resuelto."
     back: "Volver"
     contacts: "Números de WhatsApp"
     contacts_hint: "Hasta 5 números, uno por línea, con + y código de país. Ejemplo: +56912345678."
-    enabled: "Enviar al abrir un caso"
+    enabled: "Enviar avisos del caso"
     body: "Texto del aviso"
     body_hint: "Puedes usar {{tecnico}}, {{titulo}} y {{hora}}. El resto sale tal como lo escribes."
     save: "Guardar"

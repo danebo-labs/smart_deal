@@ -53,6 +53,44 @@ class DeliverCaseNoticeJobTest < ActiveSupport::TestCase
     assert_equal 0, WhatsappNoticeDelivery.where(field_case_id: kase.id, event: "case_opened").count
   end
 
+  test "a closed case uses the product text when the account only enabled opening" do
+    account = accounts(:legacy)
+    account.update!(
+      whatsapp_contacts: [ "+56911111111" ],
+      whatsapp_notices: { "case_opened" => { "enabled" => true, "body" => "abre" } }
+    )
+    kase = open_case
+    kase.update!(title: "Puerta", last_activity_at: Time.zone.local(2026, 12, 4, 14, 41))
+    sent = []
+    isolate_env("WHATSAPP_NOTICES_ENABLED", "1") do
+      with_outbound(sent) do
+        DeliverWhatsappNoticeJob.perform_now(field_case_id: kase.id, event: "case_closed")
+      end
+    end
+
+    assert_equal(
+      "Danebo Vertical - Notificación\n\nCaso: Puerta\n\nSe ha detectado que este caso atendido por el tecnico user1@example.com ha sido resuelto\n\nFecha/Hora: 04-12-2026 14:41.",
+      sent[0][:body]
+    )
+  end
+
+  test "a closed case stays quiet when opening notices are off" do
+    account = accounts(:legacy)
+    account.update!(
+      whatsapp_contacts: [ "+56911111111" ],
+      whatsapp_notices: { "case_opened" => { "enabled" => false, "body" => "abre" } }
+    )
+    kase = open_case
+    sent = []
+    isolate_env("WHATSAPP_NOTICES_ENABLED", "1") do
+      with_outbound(sent) do
+        DeliverWhatsappNoticeJob.perform_now(field_case_id: kase.id, event: "case_closed")
+      end
+    end
+
+    assert_empty sent
+  end
+
   test "uses the approved template variables when a content sid is stored" do
     account = accounts(:legacy)
     account.update!(

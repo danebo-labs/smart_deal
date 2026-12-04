@@ -26,7 +26,7 @@ module FieldCases
         end
         pdf.new_page
         pdf.image(LOGO.to_s, width: 56) if LOGO.file?
-        pdf.text("INFORME TÉCNICO", font: [ "Helvetica", { variant: :bold } ], font_size: 16, margin: [ 8, 0, 2, 0 ])
+        pdf.text("DANEBO VERTICAL - INFORME TECNICO", font: [ "Helvetica", { variant: :bold } ], font_size: 16, margin: [ 8, 0, 2, 0 ])
         pdf.text("Ref. #{@document[:reference]}", font_size: 11)
         pdf.text(@document[:date], font_size: 11, margin: [ 0, 0, 12, 0 ])
         pdf.text("Señores", font_size: 11)

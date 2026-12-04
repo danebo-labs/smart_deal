@@ -11,7 +11,8 @@ class CaseNoticesControllerTest < ActionDispatch::IntegrationTest
     get case_notice_path
 
     assert_response :success
-    assert_match "Nuevo caso atendido por", response.body
+    assert_match "Danebo Vertical - Notificación", response.body
+    assert_match "Caso: {{titulo}}", response.body
   end
 
   test "saves numbers and the opening text without dropping other events" do

@@ -15,9 +15,9 @@ class DeliverWhatsappNoticeJob < ApplicationJob
     notice = FieldCases::WhatsappNotice.template(account, event)
     return unless FieldCases::WhatsappNotice.deliverable?(account, event)
 
-    body = FieldCases::WhatsappNotice.render(kase, notice["body"].to_s)
+    body = FieldCases::WhatsappNotice.render(kase, notice["body"].to_s, event: event)
     content_sid = notice["content_sid"].presence
-    variables = content_sid ? FieldCases::WhatsappNotice.variables_for(kase) : nil
+    variables = content_sid ? FieldCases::WhatsappNotice.variables_for(kase, event: event) : nil
     account.whatsapp_contacts.each do |phone|
       deliver_one(kase, event, phone, body, content_sid, variables)
     end

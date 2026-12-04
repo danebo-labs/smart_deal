@@ -11,17 +11,17 @@ module FieldCases
     def self.call(account:, user:, field_case_id:, turn_id:, attempt:, execution_token:,
                   expected_state_revision:, outcome:, response: nil, technical_state: nil,
                   prompt_reply: nil, checkpoint: nil, failure_stage: nil, failure_code: nil,
-                  now: Time.current)
+                  case_closed: false, now: Time.current)
       new(
         account:, user:, field_case_id:, turn_id:, attempt:, execution_token:,
         expected_state_revision:, outcome:, response:, technical_state:,
-        prompt_reply:, checkpoint:, failure_stage:, failure_code:, now:
+        prompt_reply:, checkpoint:, failure_stage:, failure_code:, case_closed:, now:
       ).call
     end
 
     def initialize(account:, user:, field_case_id:, turn_id:, attempt:, execution_token:,
                    expected_state_revision:, outcome:, response:, technical_state:,
-                   prompt_reply:, checkpoint:, failure_stage:, failure_code:, now:)
+                   prompt_reply:, checkpoint:, failure_stage:, failure_code:, case_closed:, now:)
       @account = account
       @user = user
       @field_case_id = field_case_id
@@ -36,6 +36,7 @@ module FieldCases
       @checkpoint = checkpoint
       @failure_stage = failure_stage
       @failure_code = failure_code
+      @case_closed = case_closed
       @now = now
     end
 
@@ -67,6 +68,7 @@ module FieldCases
       kase.reload
       turn.reload
       notify_case_opened(kase, turn) if decision == :won
+      notify_case_closed(kase) if decision == :won && @case_closed
       Result.new(decision == :won ? :ok : :lost, field_case: kase, turn:)
     end
 
@@ -142,6 +144,16 @@ module FieldCases
       WhatsappNotice.enqueue(field_case: kase, event: WhatsappNotice::OPENING_EVENT)
     rescue StandardError => error
       Rails.logger.error("Case opened notice failed: #{error.class}")
+    end
+
+    # case_closed is the NextStep decision already applied to technical_state
+    # on this turn. The episode has no separate closed column.
+    def notify_case_closed(kase)
+      return unless @outcome == "completed"
+
+      WhatsappNotice.enqueue(field_case: kase, event: WhatsappNotice::CLOSING_EVENT)
+    rescue StandardError => error
+      Rails.logger.error("Case closed notice failed: #{error.class}")
     end
 
     def apply!(kase, turn)

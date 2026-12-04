@@ -137,7 +137,7 @@ class FieldCasesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "application/pdf", response.media_type
     assert_match(/informe-caso-#{kase.id}\.pdf/, response.headers["Content-Disposition"])
     text = PDF::Reader.new(StringIO.new(response.body)).pages.map(&:text).join("\n")
-    assert_includes text, "INFORME TÉCNICO"
+    assert_includes text, "DANEBO VERTICAL - INFORME TECNICO"
     assert_includes text, "Administración"
     assert_includes text, "La puerta del piso 3 vuelve a abrir."
     assert_includes text, "El diagnóstico queda cerrado para la prueba reportada."

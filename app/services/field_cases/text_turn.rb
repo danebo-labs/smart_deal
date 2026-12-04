@@ -33,7 +33,8 @@ module FieldCases
         }.compact,
         technical_state: context.technical_state,
         checkpoint: context.active_episode,
-        prompt_reply: prompt_reply&.first(Payload::PROMPT_REPLY_MAX)
+        prompt_reply: prompt_reply&.first(Payload::PROMPT_REPLY_MAX),
+        case_closed: next_step&.closes? == true
       )
     end
 

@@ -1,11 +1,28 @@
 # frozen_string_literal: true
 
 module FieldCases
-  # Schedules the template an account stored for an event.
-  # The sentence lives on the account. Callers only pass the case and the event name.
+  # Schedules the notice for an event. Callers pass the case and the event name.
+  # A stored body replaces the product text. A missing closing entry follows
+  # the opening switch and the product closing text.
   class WhatsappNotice
     OPENING_EVENT = "case_opened"
-    OPENING_BODY = "Nuevo caso atendido por {{tecnico}}. Título: {{titulo}}. Hora: {{hora}}."
+    CLOSING_EVENT = "case_closed"
+    OPENING_BODY = <<~TEXT.strip
+      Danebo Vertical - Notificación
+
+      Caso: {{titulo}}
+
+      Hora: {{hora}}.
+    TEXT
+    CLOSING_BODY = <<~TEXT.strip
+      Danebo Vertical - Notificación
+
+      Caso: {{titulo}}
+
+      Se ha detectado que este caso atendido por el tecnico {{tecnico}} ha sido resuelto
+
+      Fecha/Hora: {{hora}}.
+    TEXT
     TITLE_FALLBACK_MAX = 120
 
     def self.enqueue(field_case:, event:)
@@ -31,25 +48,37 @@ module FieldCases
     end
 
     def self.template(account, event_name)
-      entry = account.whatsapp_notices[event_name]
-      entry.is_a?(Hash) ? entry : {}
+      stored = account.whatsapp_notices[event_name]
+      entry = stored.is_a?(Hash) ? stored.dup : {}
+      if entry["body"].to_s.strip.empty? && entry["content_sid"].blank?
+        entry["body"] = default_body(event_name)
+      end
+      if event_name == CLOSING_EVENT && !entry.key?("enabled")
+        opening = account.whatsapp_notices[OPENING_EVENT]
+        entry["enabled"] = opening.is_a?(Hash) && opening["enabled"] == true
+      end
+      entry
     end
 
-    def self.render(field_case, body)
-      values = placeholders(field_case)
+    def self.default_body(event_name)
+      event_name == CLOSING_EVENT ? CLOSING_BODY : OPENING_BODY
+    end
+
+    def self.render(field_case, body, event: OPENING_EVENT)
+      values = placeholders(field_case, event:)
       body.to_s.gsub(/\{\{(tecnico|titulo|hora)\}\}/) { values[Regexp.last_match(1)] }
     end
 
-    def self.variables_for(field_case)
-      values = placeholders(field_case)
+    def self.variables_for(field_case, event: OPENING_EVENT)
+      values = placeholders(field_case, event:)
       { "1" => values["tecnico"], "2" => values["titulo"], "3" => values["hora"] }
     end
 
-    def self.placeholders(field_case)
+    def self.placeholders(field_case, event: OPENING_EVENT)
       {
         "tecnico" => field_case.user&.email.to_s,
         "titulo" => title_for(field_case),
-        "hora" => hour_for(field_case)
+        "hora" => hour_for(field_case, event)
       }
     end
 
@@ -61,8 +90,9 @@ module FieldCases
       message.truncate(TITLE_FALLBACK_MAX)
     end
 
-    def self.hour_for(field_case)
-      time = field_case.opened_at&.in_time_zone
+    def self.hour_for(field_case, event = OPENING_EVENT)
+      stamp = event.to_s == CLOSING_EVENT ? field_case.last_activity_at : field_case.opened_at
+      time = stamp&.in_time_zone
       return "" unless time
 
       time.strftime("%d-%m-%Y %H:%M")

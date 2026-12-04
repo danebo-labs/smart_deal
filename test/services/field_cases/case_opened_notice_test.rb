@@ -48,13 +48,39 @@ class FieldCases::CaseOpenedNoticeTest < ActiveSupport::TestCase
     assert_equal [ [ kase.id, "case_opened" ] ], calls
   end
 
+  test "a published turn that closed the diagnosis asks for the closing event" do
+    kase = open_case
+    first = admit(kase, message: "uno", client_submission_id: "sub-one").turn
+    calls = []
+    with_enqueue_recorder(calls) do
+      assert close_turn(kase, first).ok?
+      second = admit(kase, message: "dos", client_submission_id: "sub-two").turn
+      assert close_turn(kase, second, case_closed: true).ok?
+    end
+
+    assert_equal [ [ kase.id, "case_opened" ], [ kase.id, "case_closed" ] ], calls
+  end
+
   test "fills technician title and time and leaves unknown markers" do
     kase = open_case
     kase.update!(title: "Puerta", opened_at: Time.zone.local(2026, 12, 4, 13, 5))
     text = FieldCases::WhatsappNotice.render(kase, FieldCases::WhatsappNotice::OPENING_BODY)
 
-    assert_equal "Nuevo caso atendido por user1@example.com. Título: Puerta. Hora: 04-12-2026 13:05.", text
+    assert_equal "Danebo Vertical - Notificación\n\nCaso: Puerta\n\nHora: 04-12-2026 13:05.", text
     assert_equal "Hola {{otro}}", FieldCases::WhatsappNotice.render(kase, "Hola {{otro}}")
+  end
+
+  test "the closing text names the technician and uses the resolution time" do
+    kase = open_case
+    kase.update!(title: "Puerta", last_activity_at: Time.zone.local(2026, 12, 4, 14, 41))
+    text = FieldCases::WhatsappNotice.render(
+      kase, FieldCases::WhatsappNotice::CLOSING_BODY, event: "case_closed"
+    )
+
+    assert_equal(
+      "Danebo Vertical - Notificación\n\nCaso: Puerta\n\nSe ha detectado que este caso atendido por el tecnico user1@example.com ha sido resuelto\n\nFecha/Hora: 04-12-2026 14:41.",
+      text
+    )
   end
 
   test "uses the first turn text when the title is still blank" do

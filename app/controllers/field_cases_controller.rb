@@ -26,6 +26,18 @@ class FieldCasesController < ApplicationController
     )
   end
 
+  def report
+    result = FieldCases::TechnicalReport.call(
+      account: current_account, user: current_user, field_case_id: params[:id]
+    )
+    return render_result(result) unless result.ok?
+
+    send_data result.payload.fetch("bytes"),
+      filename: result.payload.fetch("filename"),
+      type: "application/pdf",
+      disposition: "attachment"
+  end
+
   def turn
     render_result FieldCases::Read.turn(
       account: current_account,

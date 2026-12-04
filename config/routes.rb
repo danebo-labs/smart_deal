@@ -43,6 +43,7 @@ Rails.application.routes.draw do
   resources :field_cases, only: %i[index create show] do
     post :transcribe, on: :collection
     member do
+      get :report
       get "turns/:turn_id", action: :turn, as: :turn
       post "turns/:turn_id/playback", action: :voice_playback, as: :voice_playback
       post "turns/:turn_id/retry_photo", action: :retry_photo

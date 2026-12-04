@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "base64"
+require "pdf-reader"
+require "stringio"
 require_relative "../support/field_case_history_helper"
 
 class FieldCasesControllerTest < ActionDispatch::IntegrationTest
@@ -112,6 +115,66 @@ class FieldCasesControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:two)
     host! "ascensoresclimb.localhost"
     get field_case_path(own)
+    assert_response :not_found
+  end
+
+  test "report downloads the recorded consultation and analysis" do
+    sign_in @user
+    kase = open_case
+    turn = admit(kase, message: "La puerta del piso 3 vuelve a abrir.").turn
+    close_turn(kase, turn, published_text: "El diagnóstico queda cerrado para la prueba reportada.", technical_state: {
+      "v" => 1,
+      "facts" => {
+        "manufacturer" => { "value" => "OTIS", "status" => "known" },
+        "model" => { "value" => "no confirmar", "status" => "unknown_confirmed" }
+      },
+      "identifiers" => [ { "value" => "GECB" } ]
+    })
+
+    get report_field_case_path(kase)
+
+    assert_response :success
+    assert_equal "application/pdf", response.media_type
+    assert_match(/informe-caso-#{kase.id}\.pdf/, response.headers["Content-Disposition"])
+    text = PDF::Reader.new(StringIO.new(response.body)).pages.map(&:text).join("\n")
+    assert_includes text, "INFORME TÉCNICO"
+    assert_includes text, "Administración"
+    assert_includes text, "La puerta del piso 3 vuelve a abrir."
+    assert_includes text, "El diagnóstico queda cerrado para la prueba reportada."
+    assert_includes text, "Fabricante: OTIS"
+    assert_includes text, "GECB"
+    assert_not_includes text, "no confirmar"
+    assert_not_includes text, "690$"
+  end
+
+  test "report keeps the photo sent with the consultation" do
+    sign_in @user
+    photo = field_photo_for(@account)
+    photo.update!(thumbnail_data: tiny_jpeg, thumbnail_content_type: "image/jpeg")
+    kase = open_case
+    turn = admit(kase, message: "Foto de la consola.", kind: "photo", field_photo_id: photo.id).turn
+    close_turn(kase, turn, published_text: "La pantalla no se pudo leer.")
+
+    get report_field_case_path(kase)
+
+    assert_response :success
+    text = PDF::Reader.new(StringIO.new(response.body)).pages.map(&:text).join("\n")
+    assert_includes text, "Foto enviada con esta consulta."
+    assert_includes text, "La pantalla no se pudo leer."
+  end
+
+  def tiny_jpeg
+    Base64.decode64(
+      "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAGf/9k="
+    )
+  end
+
+  test "report stays inside the signed in technician" do
+    sign_in @user
+    hidden = open_case(user: colleague)
+
+    get report_field_case_path(hidden)
+
     assert_response :not_found
   end
 end

@@ -27,6 +27,51 @@ class Rag::TurnSpansTest < ActiveSupport::TestCase
     assert_includes Rag::TurnPerception.tool_schema.fetch(:required), "pending_resolution"
   end
 
+  test "numbered identities reject code fragments and retain the technician's finding" do
+    variants = [
+      %w[BX27 BX2], %w[A32.4 A32], %w[CF‑05 CF], %w[CF‑05 05], %w[X05 05], %w[AX1+ AX1], %w[RA-53/P28 P28]
+    ]
+    variants.each do |reported, proposed|
+      message = "En el historial figura #{reported}."
+      validated = validate(numbered(identities: [ fault_identity(proposed) ]), Rag::TurnSpans.new(message),
+        Rag::ActiveEpisode.new, message)
+
+      assert_empty validated.errors, message
+      assert_empty validated.payload.fetch("assertions"), message
+      assert_equal [ message.delete_suffix(".") ], validated.payload.fetch("observations")
+      assert_equal [ "incomplete_identifier" ], validated.field_drops.pluck("reason")
+    end
+  end
+
+  test "numbered identities copy whole labels with the technician's exact typography" do
+    variants = [
+      %w[BX27 BX27], %w[A32.4 A32.4], %w[CF‑05 cf-05], %w[AX1+ AX1+], %w[RA-53/P28 RA-53/P28],
+      [ "DX  08", "DX 08" ]
+    ]
+    variants.each do |reported, proposed|
+      message = "En el historial figura #{reported}, junto al aviso anterior."
+      validated = validate(numbered(identities: [ fault_identity(proposed) ]), Rag::TurnSpans.new(message),
+        Rag::ActiveEpisode.new, message)
+
+      assert_empty validated.field_drops, message
+      assert_equal reported, validated.payload.fetch("assertions").sole.fetch("span")
+      assert_equal [ "En el historial figura #{reported}" ], validated.payload.fetch("observations")
+    end
+  end
+
+  test "numbered fault evidence is bound to a full occurrence in the selected fragment" do
+    message = "Ayer se registró BX2. Hoy se registró BX27."
+    spans = Rag::TurnSpans.new(message)
+    identity = { "span" => "BX2", "act" => "assert", "fault_evidence_span" => 1 }
+
+    later = validate(numbered(identities: [ identity ]), spans, Rag::ActiveEpisode.new, message)
+    earlier = validate(numbered(identities: [ identity.merge("fault_evidence_span" => 0) ]), spans, Rag::ActiveEpisode.new, message)
+
+    assert_nil later.payload.fetch("assertions").sole["slot_hint"]
+    assert_equal "fault_code", earlier.payload.fetch("assertions").sole.fetch("slot_hint")
+    assert_equal [ "Ayer se registró BX2" ], earlier.payload.fetch("observations")
+  end
+
   test "unbranded semantic replies keep the model's state and the selected evidence" do
     variants = [
       [ "¿Ocurre solo la primera vez y luego funciona?", "Solo la primera vez.", "complete" ],
@@ -113,6 +158,10 @@ class Rag::TurnSpansTest < ActiveSupport::TestCase
   end
 
   private
+
+  def fault_identity(span)
+    { "span" => span, "act" => "assert", "slot_hint" => "fault_code" }
+  end
 
   def open_episode(question)
     episode = Rag::ActiveEpisode.open(correlation_id: "query:initial", now: Time.current)

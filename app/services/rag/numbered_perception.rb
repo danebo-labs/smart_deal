@@ -36,6 +36,7 @@ module Rag
       @replies = read_replies
       @diagnosis = read_diagnosis
       target = read_target
+      @identity_readings = []
       identities = read_identities
       selected_observations = read_observations
       checks = read_checks
@@ -175,20 +176,27 @@ module Rag
 
     def read_identities
       read_list("identities") do |item, index|
-        if TurnPerception.literal_fragment?(item.fetch("span"), @turn)
-          identity = item.except("fault_evidence_span")
-          fault_evidence = supplied_fault_evidence?(item)
-          if item["act"] == "assert" && item["slot_hint"].blank? && fault_evidence
-            identity.merge("slot_hint" => "fault_code")
-          elsif item.values_at("act", "slot_hint") == [ "assert", "fault_code" ] && !fault_evidence && unconfirmed_photo_label?(item["span"])
-            drop("identities[#{index}].slot_hint", "photo_label_without_fault_evidence")
-            identity.merge("act" => "mention", "slot_hint" => nil)
-          else
-            identity
-          end
+        evidence = (@identity_evidence ||= IdentityEvidence.new(@turn))
+        matches = evidence.matches(item.fetch("span"))
+        whole = matches.select(&:whole)
+        if whole.empty?
+          remember_identity_reading(matches.first) if item["act"] == "assert"
+          drop("identities[#{index}].span", matches.empty? ? "not_literal" : "incomplete_identifier")
+          next
+        end
+
+        match = whole.find { |hit| @turn[hit.start...hit.finish] == item["span"] } || whole.first
+        literal = @turn[match.start...match.finish]
+        remember_identity_reading(match) if item["act"] == "assert" && EQUIPMENT_SLOTS.exclude?(item["slot_hint"])
+        identity = item.except("fault_evidence_span").merge("span" => literal)
+        fault_evidence = supplied_fault_evidence?(item, whole, literal)
+        if item["act"] == "assert" && item["slot_hint"].blank? && fault_evidence
+          identity.merge("slot_hint" => "fault_code")
+        elsif item.values_at("act", "slot_hint") == [ "assert", "fault_code" ] && !fault_evidence && unconfirmed_photo_label?(literal)
+          drop("identities[#{index}].slot_hint", "photo_label_without_fault_evidence")
+          identity.merge("act" => "mention", "slot_hint" => nil)
         else
-          @field_drops << { "field" => "identities[#{index}].span", "reason" => "not_literal" }
-          nil
+          identity
         end
       end
     end
@@ -203,9 +211,9 @@ module Rag
       end
     end
 
-    def supplied_fault_evidence?(item)
+    def supplied_fault_evidence?(item, matches, literal)
       evidence = @spans[item["fault_evidence_span"]]
-      evidence&.source == "technician" && evidence.text != item["span"] && TurnPerception.literal_fragment?(item["span"], evidence.text)
+      evidence&.source == "technician" && evidence.text != literal && matches.any? { |match| match.within?(evidence) }
     end
 
     def read_target
@@ -322,11 +330,7 @@ module Rag
     def remember_readings!(selected, checks)
       accepted_reply_spans.each { |span| remember_text!(selected, span.text) }
       Array(checks).each { |check| remember_text!(selected, check["result"]) }
-      asserted_values.each do |token|
-        index = shortest_span_containing(token)
-        span = index && @spans[index]
-        remember_text!(selected, span.text) if span&.source == "technician"
-      end
+      @identity_readings.each { |text| remember_text!(selected, text) }
     end
 
     def remember_text!(selected, text)
@@ -347,27 +351,18 @@ module Rag
       end
     end
 
-    def asserted_values
-      Array(@raw["identities"]).filter_map do |row|
-        next unless row.is_a?(Hash) && row["act"] == "assert"
-        next if EQUIPMENT_SLOTS.include?(row["slot_hint"])
-        next unless TurnPerception.literal_fragment?(row["span"], @turn)
+    def remember_identity_reading(match)
+      return unless match
 
-        row["span"]
-      end
-    end
-
-    def shortest_span_containing(token)
-      needle = token.to_s
-      return if needle.empty?
-
-      found = []
+      shortest = nil
       index = 0
       while (span = @spans[index])
-        found << [ index, span.text.length ] if span.source == "technician" && span.text.include?(needle)
+        if span.source == "technician" && match.within?(span) && (shortest.nil? || span.text.length < shortest.text.length)
+          shortest = span
+        end
         index += 1
       end
-      found.min_by(&:last)&.first
+      @identity_readings << shortest.text if shortest
     end
 
     def read_supersedes(observations)

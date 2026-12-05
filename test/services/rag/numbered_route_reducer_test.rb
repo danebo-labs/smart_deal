@@ -35,6 +35,22 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     assert_equal [ READING ], episode.observations.pluck("text")
   end
 
+  test "a rejected code fragment cannot overwrite the reported code after reload" do
+    episode = open_episode
+    apply_numbered(episode, "El historial registró BX27.", identities: [ fault_identity("BX27") ])
+    valid = Rag::ActiveEpisode.parse(episode.to_h).fact("fault_code")
+    assert_equal "BX27", valid.fetch("value")
+
+    turn = "El historial muestra ahora A32.4. La compuerta sigue abierta."
+    perception = apply_numbered(episode, turn, identities: [ fault_identity("A32") ], observations: [ "La compuerta sigue abierta." ])
+    reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+
+    assert_empty perception.facts
+    assert_equal valid, reloaded.fact("fault_code")
+    assert_includes reloaded.observations.pluck("text"), "El historial muestra ahora A32.4"
+    assert_includes reloaded.observations.pluck("text"), "La compuerta sigue abierta."
+  end
+
   test "supersedes replaces the selected observation and removes it from Retrieve" do
     episode = open_episode
     prior = "AX1 marcaba 4 V"
@@ -128,12 +144,16 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     reduce(episode, perception, turn)
   end
 
-  def apply_numbered(episode, turn, observations: [], supersedes_prior: nil)
+  def fault_identity(span)
+    { "span" => span, "act" => "assert", "slot_hint" => "fault_code" }
+  end
+
+  def apply_numbered(episode, turn, observations: [], identities: [], supersedes_prior: nil)
     spans = Rag::TurnSpans.new(turn)
     prompt = spans.to_prompt
     indexes = observations.map { |text| prompt.find { |row| row["text"] == text }.fetch("index") }
     raw = {
-      "move" => "report", "identities" => [], "observations" => indexes, "clarification_target" => nil,
+      "move" => "report", "identities" => identities, "observations" => indexes, "clarification_target" => nil,
       "new_work_evidence" => -1, "checks" => [], "replies" => [],
       "symptom" => { "status" => "undetermined", "symptom_span" => -1, "test_span" => -1 }, "search" => []
     }

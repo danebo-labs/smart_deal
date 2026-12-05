@@ -6,8 +6,8 @@ const REQUEST_TIMEOUT_MS = 25_000
 const TECHNICAL_TEXT = /(?<![\p{L}\p{N}])(?:[+-]?\d+(?:[.,]\d+)?\s*(?:Vcc|Vca|mV|V|mA|A|kΩ|Ω|Hz|mm|cm|m\/s|°C|%)|(?=[A-Z0-9/-]*\d)[A-Z][A-Z0-9]*(?:[-/][A-Z0-9]+)*\+?|0\d+)(?![\p{L}\p{N}])/gu
 
 export class FieldDictation {
-  constructor({ input, button, readButton, status, highlights, url, onDraft }) {
-    Object.assign(this, { input, button, readButton, status, highlights, url, onDraft })
+  constructor({ input, button, readButton, status, highlights, url, onDraft, onSpeak }) {
+    Object.assign(this, { input, button, readButton, status, highlights, url, onDraft, onSpeak })
     this.recording = new AudioRecording()
     this.setState("idle")
   }
@@ -189,18 +189,11 @@ export class FieldDictation {
   read() {
     const text = this.input.value.trim()
     if (!text || !this.raw) return
-
-    try {
-      const utterance = new SpeechSynthesisUtterance(text)
-      utterance.lang = "es-CL"
-      utterance.onerror = ({ error }) => {
-        if (!["canceled", "interrupted"].includes(error)) this.status.textContent = "Audio no disponible en este dispositivo."
-      }
-      window.speechSynthesis.cancel()
-      window.speechSynthesis.speak(utterance)
-    } catch {
-      this.status.textContent = "Audio no disponible en este dispositivo."
+    if (typeof this.onSpeak === "function") {
+      this.onSpeak(text)
+      return
     }
+    this.status.textContent = "Audio no disponible en este dispositivo."
   }
 
   cancelCapture() {

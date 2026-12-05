@@ -156,7 +156,7 @@ class OpeningChatTest < ApplicationSystemTestCase
     page.execute_script("window.releaseFirstSend()")
     assert_selector ".chat-message-assistant", text: "primer aviso móvil"
     assert_no_selector ".chat-typing-dot"
-    assert_no_button "Escuchar"
+    assert_selector "button.answer-listen", text: /Escuchar|Detener/
     boxes = page.evaluate_script(<<~JS)
       (() => {
         const box = (selector) => {

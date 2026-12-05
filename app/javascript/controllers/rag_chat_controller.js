@@ -3,13 +3,14 @@
 import { Controller } from "@hotwired/stimulus"
 import { createConsumer } from "@rails/actioncable"
 import { FieldDictation } from "rag/field_dictation"
+import { matchesLanguage, playbackSegments, QUESTION_PAUSE_MS, readVoiceChoice, resolveVoice, SPOKEN_PREVIEW, voiceKey, voiceLanguageLabel, voicesForLanguage, writeVoiceChoice } from "rag/spoken_voice"
 import { renderSources } from "rag/sources_renderer"
 import { formatAnswerForWeb, renderVerificationNotice } from "rag/answer_presenter"
 import { hasSelectableEvidenceCards, renderEvidenceResolution } from "rag/evidence_cards_renderer"
 import ImageLightboxController from "controllers/image_lightbox_controller"
 
 export default class extends Controller {
-  static targets = ["input", "sendButton", "messages", "chatContainer", "fileInput", "filePreview", "imageThumb", "imageThumbButton", "docPreview", "docIcon", "fileName", "inputStack", "archivosTabBtn", "chatTabBtn", "archivosPanel", "chatPanel", "sourcesBadge", "caseHistoryMenu", "caseList", "caseMore", "caseTitle", "caseNotice", "voiceButton", "voiceRead", "voiceStatus", "voiceHighlights", "voiceTimer", "mobileCases", "caseWorkspace", "mobileCaseList", "voiceDraftSlot", "voiceDraftHome", "composerRow", "attachButton", "accountSheet", "citationSheet", "citationPassage", "citationFrom"]
+  static targets = ["input", "sendButton", "messages", "chatContainer", "fileInput", "filePreview", "imageThumb", "imageThumbButton", "docPreview", "docIcon", "fileName", "inputStack", "archivosTabBtn", "chatTabBtn", "archivosPanel", "chatPanel", "sourcesBadge", "caseHistoryMenu", "caseList", "caseMore", "caseTitle", "caseNotice", "voiceButton", "voiceRead", "voiceStatus", "voiceHighlights", "voiceTimer", "mobileCases", "caseWorkspace", "mobileCaseList", "voiceDraftSlot", "voiceDraftHome", "composerRow", "attachButton", "accountSheet", "citationSheet", "citationPassage", "citationFrom", "spokenVoice", "spokenVoicePreview", "spokenVoiceUse", "spokenVoiceStatus"]
   // locale: chat chrome's own language state (notices/invites/nudges/errors).
   // Deliberately NOT derived from document.documentElement.lang — that reflects
   // the Devise auth-time locale switcher (session[:locale]), which must never
@@ -58,6 +59,7 @@ export default class extends Controller {
   static BOT_SVG  = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>`
 
   connect() {
+    this.playback = null
     this.pendingFile = null
     this.pendingFieldPhotoId = null
     this.pendingPhotoCorrelationId = null
@@ -89,7 +91,8 @@ export default class extends Controller {
           status: this.voiceStatusTarget,
           highlights: this.voiceHighlightsTarget,
           url: this.voiceButtonTarget.dataset.transcribeUrl,
-          onDraft: (active) => this.showVoiceDraft(active)
+          onDraft: (active) => this.showVoiceDraft(active),
+          onSpeak: (text) => this.speakAnswer(text, this.localeValue || "es", null, "manual")
         })
       }
       this.caseSends = new Set()
@@ -114,6 +117,10 @@ export default class extends Controller {
     }
     this._onCitationClick = (event) => this.openCitation(event)
     this.element.addEventListener("click", this._onCitationClick)
+    this._onVoicesChanged = () => {
+      if (this.hasAccountSheetTarget && !this.accountSheetTarget.hidden) this.refreshSpokenVoices()
+    }
+    window.speechSynthesis?.addEventListener("voiceschanged", this._onVoicesChanged)
     // Auto-focus only on desktop. On mobile, programmatic focus after a
     // navigation (e.g. Devise login redirect) opens the on-screen keyboard
     // immediately, shifting the layout up and hiding the nav + tab bar.
@@ -124,6 +131,8 @@ export default class extends Controller {
 
   disconnect() {
     if (this._onCitationClick) this.element.removeEventListener("click", this._onCitationClick)
+    if (this._onVoicesChanged) window.speechSynthesis?.removeEventListener("voiceschanged", this._onVoicesChanged)
+    this.stopPlayback("interrupted")
     this.fieldDictation?.reset()
     clearTimeout(this.casePoll)
     this.caseFocusObserver?.disconnect()
@@ -487,6 +496,7 @@ export default class extends Controller {
   }
 
   toggleVoice() {
+    this.stopPlayback("interrupted")
     this.fieldDictation?.toggle(this.caseId)
   }
 
@@ -679,6 +689,7 @@ export default class extends Controller {
   }
 
   async openCase(id, { speakTurnId } = {}) {
+    this.stopPlayback("interrupted")
     clearTimeout(this.casePoll)
     const view = ++this.caseView
     const switched = this.caseId !== id
@@ -1206,6 +1217,7 @@ export default class extends Controller {
 
   openAccount() {
     if (this.hasAccountSheetTarget) this.accountSheetTarget.hidden = false
+    this.refreshSpokenVoices()
   }
 
   closeAccount() {
@@ -1578,7 +1590,8 @@ export default class extends Controller {
     const noticeHtml = renderVerificationNotice(lang)
 
     const answerRow = this.addMessageHtml(answerHtml + suggestionHtml + focusHtml + resolutionHtml + sourcesHtml + noticeHtml, "assistant")
-    if (autoSpeak) this.speakAnswer(data.spoken, lang, data.playbackPath)
+    const listen = this.appendListenControl(answerRow, data.spoken, lang, data.playbackPath)
+    if (autoSpeak) this.speakAnswer(data.spoken, lang, data.playbackPath, "automatic", listen)
     const cardsOwnSelection = this.evidenceCardsValue && hasSelectableEvidenceCards(data.resolution)
     if (!cardsOwnSelection && Array.isArray(data.quick_replies) && data.quick_replies.length) {
       this.addMessageHtml(this.renderQuickReplies(data.quick_replies), "assistant")
@@ -1586,43 +1599,241 @@ export default class extends Controller {
     this.scrollToMessageTop(answerRow)
   }
 
-  speakAnswer(text, lang, playbackPath) {
-    if (typeof text !== "string" || !text.trim()) return
-    const synthesis = window.speechSynthesis
-    const Utterance = window.SpeechSynthesisUtterance
-    if (!synthesis || typeof synthesis.speak !== "function" || typeof Utterance !== "function") return
+  appendListenControl(row, text, lang, playbackPath) {
+    if (!this.speechReady() || typeof text !== "string" || !text.trim()) return null
 
     const english = String(lang || "").startsWith("en")
+    const button = document.createElement("button")
+    button.type = "button"
+    button.className = "answer-listen"
+    button.dataset.action = "click->rag-chat#listenToAnswer"
+    button.dataset.spoken = text
+    button.dataset.spokenLang = english ? "en" : "es"
+    if (playbackPath) button.dataset.playbackPath = playbackPath
+    button.textContent = english ? "Listen" : "Escuchar"
+    button.setAttribute("aria-pressed", "false")
+    row.querySelector(".chat-message")?.append(button)
+    return button
+  }
+
+  listenToAnswer(event) {
+    event.preventDefault()
+    const button = event.currentTarget
+    if (this.playback?.button === button && !this.playback.closed) {
+      this.stopPlayback("interrupted")
+      return
+    }
+    this.speakAnswer(button.dataset.spoken || "", button.dataset.spokenLang || "es", button.dataset.playbackPath || null, "manual", button)
+  }
+
+  chooseSpokenVoice() {
+    if (this.refreshingVoices) return
+    const voice = this.voiceFromSelect()
+    if (!voice || !writeVoiceChoice(this.voiceStorage(), voice)) return
+    this.refreshSpokenVoices()
+  }
+
+  previewSpokenVoice() {
+    const voice = this.voiceFromSelect()
+    if (!voice) return
+    this.speakAnswer(SPOKEN_PREVIEW, "es", null, "manual", null, voice)
+  }
+
+  refreshSpokenVoices() {
+    if (this.refreshingVoices || !this.hasSpokenVoiceTarget || !this.speechReady()) return
+    this.refreshingVoices = true
+    try {
+      this.fillSpokenVoices()
+    } finally {
+      this.refreshingVoices = false
+    }
+  }
+
+  fillSpokenVoices() {
+
+    const voices = voicesForLanguage(window.speechSynthesis.getVoices(), "es")
+    this.deviceVoices = voices
+    const choice = readVoiceChoice(this.voiceStorage())
+    const resolved = resolveVoice(voices, "es", choice)
+    const selected = voiceKey(resolved.voice)
+    this.spokenVoiceTarget.replaceChildren()
+    for (const voice of voices) {
+      const option = document.createElement("option")
+      option.value = voiceKey(voice)
+      option.textContent = `${voice.name} · ${voiceLanguageLabel(voice.lang)}`
+      option.selected = option.value === selected
+      this.spokenVoiceTarget.append(option)
+    }
+    const available = voices.length > 0
+    this.spokenVoiceTarget.disabled = !available
+    if (this.hasSpokenVoicePreviewTarget) this.spokenVoicePreviewTarget.disabled = !available
+    if (this.hasSpokenVoiceUseTarget) this.spokenVoiceUseTarget.disabled = !available
+    if (!this.hasSpokenVoiceStatusTarget) return
+    if (!available) {
+      this.spokenVoiceStatusTarget.textContent = "Este teléfono no ofreció voces en español."
+    } else if (resolved.fallback) {
+      this.spokenVoiceStatusTarget.textContent = "La voz elegida ya no está en este teléfono. Se usa una voz en español."
+    } else if (choice) {
+      this.spokenVoiceStatusTarget.textContent = "Se escucha con la voz que elegiste en este teléfono."
+    } else {
+      this.spokenVoiceStatusTarget.textContent = "Todavía no eliges una voz. Si hay español de Chile, se ofrece primero."
+    }
+  }
+
+  speechReady() {
+    const synthesis = window.speechSynthesis
+    return Boolean(synthesis && typeof synthesis.speak === "function" && typeof window.SpeechSynthesisUtterance === "function")
+  }
+
+  voiceStorage() {
+    try { return window.localStorage } catch { return null }
+  }
+
+  voiceFromSelect() {
+    if (!this.hasSpokenVoiceTarget) return null
+    const key = this.spokenVoiceTarget.value
+    return (this.deviceVoices || []).find((voice) => voiceKey(voice) === key) || null
+  }
+
+  listenLabel(button, playing) {
+    if (!button) return
+    const english = button.dataset.spokenLang === "en"
+    button.textContent = playing ? (english ? "Stop" : "Detener") : (english ? "Listen" : "Escuchar")
+    button.setAttribute("aria-pressed", playing ? "true" : "false")
+  }
+
+  // One playback owns the synthesizer. A later read cancels the previous one.
+  // The whole answer, including the pause before its question, reports a
+  // single start and a single terminal event.
+  speakAnswer(text, lang, playbackPath, trigger = "automatic", button = null, voiceOverride = null) {
+    if (typeof text !== "string" || !text.trim() || !this.speechReady()) return
+    const segments = playbackSegments(text, lang)
+    if (!segments.length) return
+
+    const canceled = this.stopPlayback("interrupted")
+    const language = String(lang || "").startsWith("en") ? "en" : "es"
     const playbackId = playbackPath && window.crypto?.randomUUID?.()
-    let finished = false
+    let opened = false
+    let reportedTerminal = false
     const report = (state) => {
-      if (finished || !playbackId) return
-      if (state !== "started") finished = true
+      if (!playbackId || reportedTerminal) return
+      if (state === "started") {
+        if (opened) return
+        opened = true
+      } else {
+        reportedTerminal = true
+      }
       fetch(playbackPath, {
         method: "POST", credentials: "same-origin", keepalive: true,
         headers: { "Content-Type": "application/json", "X-CSRF-Token": document.querySelector("meta[name=csrf-token]")?.content },
-        body: JSON.stringify({ playback_id: playbackId, trigger: "automatic", status: state })
+        body: JSON.stringify({ playback_id: playbackId, trigger, status: state })
       }).catch(() => {})
+    }
+    const playback = {
+      segments, button, voice: voiceOverride, language, report, closed: false,
+      timer: null, keepAlive: null, waitedForVoices: false
+    }
+    this.playback = playback
+    if (button) this.listenLabel(button, true)
+    const start = () => this.speakSegment(playback, 0)
+    if (canceled) playback.timer = setTimeout(start, 60)
+    else start()
+  }
+
+  speakSegment(playback, index) {
+    if (this.playback !== playback || playback.closed) return
+    const segment = playback.segments[index]
+    if (!segment) return this.finishPlayback(playback, "ended")
+
+    const synthesis = window.speechSynthesis
+    const voices = synthesis.getVoices()
+    if (!voices.length && !playback.waitedForVoices && !playback.voice) {
+      playback.waitedForVoices = true
+      const proceed = () => {
+        synthesis.removeEventListener("voiceschanged", proceed)
+        if (this.playback !== playback || playback.closed) return
+        clearTimeout(playback.timer)
+        this.speakSegment(playback, index)
+      }
+      synthesis.addEventListener("voiceschanged", proceed)
+      playback.timer = setTimeout(proceed, 700)
+      return
     }
 
     try {
-      const utterance = new Utterance(text)
-      const language = english ? "en" : "es"
-      const voices = synthesis.getVoices().filter((voice) => voice.lang.split(/[-_]/)[0].toLowerCase() === language)
-      const voice = voices.find((candidate) => candidate.localService) || voices[0]
-      if (voice) utterance.voice = voice
-      utterance.lang = voice?.lang || language
-      utterance.onstart = () => report("started")
-      utterance.onend = () => report("ended")
-      utterance.onerror = ({ error }) => {
-        if (error === "canceled" || error === "interrupted") return report("interrupted")
-        report("error")
+      const utterance = new window.SpeechSynthesisUtterance(segment.text)
+      const choice = playback.voice ? null : readVoiceChoice(this.voiceStorage())
+      const resolved = playback.voice
+        ? { voice: playback.voice }
+        : resolveVoice(voices, playback.language, choice)
+      if (!matchesLanguage(resolved.voice, playback.language)) {
+        this.finishPlayback(playback, "unavailable")
+        return
       }
-      synthesis.cancel()
+      utterance.voice = resolved.voice
+      utterance.lang = resolved.voice.lang
+      utterance.onstart = () => {
+        if (this.playback !== playback || playback.closed) return
+        playback.report("started")
+        this.armSpeechKeepAlive(playback)
+      }
+      utterance.onend = () => {
+        if (this.playback !== playback || playback.closed) return
+        const next = playback.segments[index + 1]
+        if (segment.role === "body" && next?.role === "question") {
+          playback.timer = setTimeout(() => this.speakSegment(playback, index + 1), QUESTION_PAUSE_MS)
+        } else {
+          this.speakSegment(playback, index + 1)
+        }
+      }
+      utterance.onerror = (event) => {
+        if (this.playback !== playback || playback.closed) return
+        const canceled = event.error === "canceled" || event.error === "interrupted"
+        this.finishPlayback(playback, canceled ? "interrupted" : "error")
+      }
       synthesis.speak(utterance)
     } catch {
-      report("error")
+      this.finishPlayback(playback, "error")
     }
+  }
+
+  armSpeechKeepAlive(playback) {
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+    if (!ios || playback.keepAlive) return
+    playback.keepAlive = setInterval(() => {
+      const synthesis = window.speechSynthesis
+      if (this.playback !== playback || playback.closed || !synthesis?.speaking) return
+      synthesis.pause()
+      synthesis.resume()
+    }, 10000)
+  }
+
+  stopPlayback(status) {
+    const current = this.playback
+    const synthesis = window.speechSynthesis
+    if (!current) {
+      synthesis?.cancel()
+      return false
+    }
+    this.playback = null
+    clearTimeout(current.timer)
+    clearInterval(current.keepAlive)
+    const already = current.closed
+    current.closed = true
+    if (current.button) this.listenLabel(current.button, false)
+    synthesis?.cancel()
+    if (!already) current.report(status)
+    return true
+  }
+
+  finishPlayback(playback, status) {
+    if (!playback || playback.closed || this.playback !== playback) return
+    playback.closed = true
+    clearTimeout(playback.timer)
+    clearInterval(playback.keepAlive)
+    if (this.playback === playback) this.playback = null
+    if (playback.button) this.listenLabel(playback.button, false)
+    playback.report(status)
   }
 
   // The card does not choose a tie and does not pin by itself.

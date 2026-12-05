@@ -65,6 +65,9 @@ module Rag
       if @perception.move == "meta"
         return finish("meta", outside_discovery: false, owns_query: false, clarification: I18n.t("rag.meta_continue", locale: @locale), capture: true, condition: "move_meta")
       end
+      if (identity_clarification = clarify_identity_conflict(previous))
+        return identity_clarification
+      end
       if unresolved_referent?
         held = open_pending_line("referent")
         if held
@@ -257,6 +260,24 @@ module Rag
       text
     end
 
+    def clarify_identity_conflict(episode)
+      change = ConfirmedFactChange.new(episode, @perception)
+      previous = episode.pending_question
+      conflict = change.conflicts.first
+      return unless conflict || (previous&.key?("identity_slot") && !change.resolves_pending?)
+
+      question = previous
+      if conflict
+        text = I18n.t("rag.clarify_identity_conflict", existing: conflict.fetch("existing"), candidate: conflict.fetch("candidate"), locale: @locale)
+        question = { "type" => "correction_target", "question" => text,
+                     "identity_slot" => conflict.fetch("fact"), "identity_candidate" => conflict.fetch("candidate") }
+        resume = previous&.dig("type") == "documented_context" ? previous : previous&.dig("resume_check")
+        question["resume_check"] = resume if resume
+      end
+      finish("clarify_first", outside_discovery: false, owns_query: false, clarification: question.fetch("question"),
+             pending_subject: "correction_target", pending_question: question, capture: true, condition: "confirmed_fact_conflict")
+    end
+
     # The same clarification was already the pending, so this turn does not
     # publish it again. The route continues with the rest of the episode.
     def repeated_clarification?(target)
@@ -285,7 +306,8 @@ module Rag
       type = question.is_a?(Hash) ? question["type"].to_s : ""
       return nil unless PendingQuestion::CONVERSATIONAL_TYPES.include?(type)
 
-      text = I18n.t("rag.clarify_#{type}", locale: @locale)
+      text = question["question"] if question["identity_slot"]
+      text ||= I18n.t("rag.clarify_#{type}", locale: @locale)
       finish(
         "clarify_first",
         outside_discovery: false,

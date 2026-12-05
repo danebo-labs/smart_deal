@@ -32,13 +32,14 @@ module Rag
     attr_accessor :episode_id, :status, :opened_at, :updated_at, :opened_by,
                   :goal, :facts, :identifiers, :pending_fact, :pending_question, :active_photo, :conflicts,
                   :observations, :checks, :rejected, :excerpts, :qc, :id_seq, :replies, :answer_report,
-                  :next_check_note, :frame, :reference_warnings
+                  :next_check_note, :frame, :reference_warnings, :prior_faults
     attr_reader :reason
 
     def initialize
       @facts = {}
       @identifiers = []
       @conflicts = []
+      @prior_faults = []
       @observations = []
       @checks = []
       @rejected = []
@@ -81,6 +82,7 @@ module Rag
       episode.pending_question = PendingQuestion.coerce_stored(data["pending_question"])
       episode.active_photo = sanitize_photo(data["active_photo"])
       episode.conflicts = sanitize_conflicts(data["conflicts"])
+      episode.prior_faults = sanitize_prior_faults(data["prior_faults"])
       episode.observations = sanitize_observations(data["observations"], packed: data["packed_observations"] == true)
       episode.checks = sanitize_checks(data["checks"])
       episode.rejected = sanitize_rejected(data["rejected"])
@@ -132,6 +134,7 @@ module Rag
       copy.pending_question = pending_question&.deep_dup
       copy.active_photo = active_photo&.deep_dup
       copy.conflicts = conflicts.deep_dup
+      copy.prior_faults = prior_faults.deep_dup
       copy.observations = observations.deep_dup
       copy.checks = checks.deep_dup
       copy.rejected = rejected.deep_dup
@@ -195,6 +198,22 @@ module Rag
 
     def clear_conflicts_for!(fact_key)
       conflicts.reject! { |row| row["fact"] == fact_key.to_s }
+    end
+
+    def remember_fact_conflict!(conflict, correlation_id:)
+      clear_fact_conflict!(conflict.fetch("fact"))
+      conflicts << conflict.merge("correlation_id" => correlation_id.to_s)
+      conflicts.shift while conflicts.size > MAX_CONFLICTS
+    end
+
+    def clear_fact_conflict!(slot)
+      conflicts.reject! { |row| row["fact"] == slot && row.key?("candidate") }
+    end
+
+    def remember_prior_fault!(fact)
+      history = fact.slice("value", "source", "correlation_id", "at")
+      prior_faults << history unless prior_faults.include?(history)
+      prior_faults.shift while prior_faults.size > MAX_CONFLICTS
     end
 
     def append_identifier!(value, correlation_id:, source: "user")
@@ -376,6 +395,7 @@ module Rag
         "pending_question" => pending_question,
         "active_photo" => active_photo,
         "conflicts" => conflicts,
+        "prior_faults" => prior_faults.presence,
         "observations" => observations.presence,
         "checks" => checks.presence,
         "excerpts" => excerpts.presence,
@@ -786,6 +806,14 @@ module Rag
         fact = item["fact"].to_s
         next unless FACT_KEYS.include?(fact)
 
+        if item.key?("candidate")
+          existing = item["existing"].to_s.squish.first(MAX_VALUE_CHARS)
+          candidate = item["candidate"].to_s.squish.first(MAX_VALUE_CHARS)
+          next if existing.blank? || candidate.blank?
+
+          next { "fact" => fact, "existing" => existing, "candidate" => candidate, "correlation_id" => item["correlation_id"].to_s }
+        end
+
         {
           "fact" => fact,
           "user" => item["user"].to_s,
@@ -795,6 +823,21 @@ module Rag
       }.last(MAX_CONFLICTS)
     end
     private_class_method :sanitize_conflicts
+
+    def self.sanitize_prior_faults(raw)
+      Array(raw).filter_map do |item|
+        next unless item.is_a?(Hash)
+
+        value = item["value"].to_s.squish.first(MAX_VALUE_CHARS)
+        next if value.blank? || SOURCES.exclude?(item["source"])
+
+        {
+          "value" => value, "source" => item["source"], "correlation_id" => item["correlation_id"].to_s,
+          "at" => item["at"].to_s
+        }
+      end.last(MAX_CONFLICTS)
+    end
+    private_class_method :sanitize_prior_faults
 
     def mark(reason)
       @reason = reason
@@ -812,6 +855,7 @@ module Rag
       return payload.replace(compact) if json_bytes(compact) <= limit
 
       payload["conflicts"] = []
+      drop_list(payload, "prior_faults", limit)
       return if json_bytes(payload) <= limit
 
       drop_matching_observations(payload, limit) { |rows| redundant_observation_index(rows) }

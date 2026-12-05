@@ -123,6 +123,7 @@ en:
     clarify_work_relation: "Is this still the same equipment, or are you talking about another one?"
     clarify_referent: "Which equipment or element do you mean?"
     clarify_correction_target: "Which equipment detail do you want to correct?"
+    clarify_identity_conflict: "Can you confirm the recorded value ‘%{existing}’ or the newly reported value ‘%{candidate}’?"
     clarify_new_work: "Which equipment or fault are you working on?"
     best_effort_candidate: "What shows up is a candidate from that manual. I cannot confirm it is the one on your equipment."
     manual_focus_clear: "Remove focus"

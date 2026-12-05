@@ -114,6 +114,7 @@ module Rag
       Use review_answer when the technician only asks to revisit or explain Danebo's previous recommendation, including when they point out a contradiction. The reference is to the published answer. Quoting its wording or asking how to verify an intervention reports neither that intervention nor a test result. Keep replies, checks, and observations empty for a request alone. Classify any actual result the technician reports as usual.
       A different symptom of the same equipment stays in this case. For new_work, new_work_evidence selects a numbered technician fragment that explicitly declares the change. Select the new symptom independently. Use -1 for absent new_work_evidence.
       For an identity correction such as "No es AX1, es BX2", emit both the literal negate AX1 and the literal assert BX2, with the appropriate slot_hint when known. A correction of a reported observation without an identity slot is a report with the corrected observation and its stated contrast. If the correction target is ambiguous, use unclear with correction_target.
+      A different identity by itself is a report. In "Anoté AX1 como controlador", assert AX1 even if facts currently hold BX2. Assign assert or negate from the words around the label in this message. Never emit a label copied only from work_context. For an explicit correction, each identity span is just the equipment label, and clarification_target is null. When the pending names two identity values, a direct choice is a report with the chosen literal label as an assert in that slot.
       Meta has empty observations and checks. If a greeting or evidence offer includes a technical report, classify the technical content and select its evidence.
 
       Observations and checks select numbered fragments of the current technician message. Ruby copies the fragment text. Select any reported state, a measured reading with its unit, and separate findings before and after an intervention. Select facts you want stored as observations even when their fragments also support a reply or the symptom status. Select at most #{TurnPerception::MAX_TURN_OBSERVATIONS} observations, the facts this message states, never every fragment; a longer list is rejected and costs a second call. A photo reading is not a technician observation. For checks, select the subject span and the result_span, both up to #{ActiveEpisode::MAX_CHECK_CHARS} characters, with status done or not_done. Use -1 for a missing result. In "No verifiqué AX1, BX2 quedó cerrado.", use a different fragment for each check so the negation stays with AX1.
@@ -122,6 +123,7 @@ module Rag
       A later turn can state the completed identification in different terms. For example, an earlier "Todavía no he seguido cada línea hasta su borne" is settled by the later report that the lines were traced and which terminal each reached. Bind that outcome to the earlier row even if this turn also answers a different open check.
       Identities copy the exact token with assert, negate or mention. The only slot_hint values are manufacturer, model, controller, fault_code, and designator. A model or controller the technician declares for the equipment, such as AX1, is assert with its slot. A declared model uses model and its separately declared control board uses controller. A recorded event or a reported alarm such as "en el historial registró CX3" is assert/fault_code. A display also shows modes, motion, inputs and other states. If the technician calls labels "códigos" while transcribing a status screen, that word alone does not identify an alarm. For example, "En esa pantalla salen AX y BY" stays an observation and uses AX and BY in search. "En el historial quedó BX2 justo tras la falla" asserts BX2 as fault_code. Use mention for a question or hypothesis. Use [] for empty lists and null for absent clarification_target.
       When a literal previously read in the photo appears again, assert it as a fault only with fault_evidence_span pointing to current technician words that identify that exact token in an alarm or event context. A span merely saying "los códigos que veo en la consola son AX y BY" is insufficient, even if the technician calls them codes. Keep the reported line as an observation and include the labels in search. A reading such as "en el historial se registró BX2 como avería" supplies fault evidence for BX2. "No volvió a aparecer BX2" reports a result about the known code, not a new fault assertion, and must not have fault_evidence_span.
+      When reporting a different alarm from the one stored in facts, use fault_evidence_span for the clause stating that the new alarm was observed in this case. A possible or uncertain code is a mention.
 
       For a current photo the technician supplies to show a reading, put the individual legible designators and the document topic that can explain them first in search, then the equipment. E.g. "AX BY modos de funcionamiento estados de movimiento" for a service status screen, instead of copying a whole line or key legends. An uncertain link to the fault, or target_visible false, can still leave those labels legible. Use no label from an unrelated photo. On later turns prioritize the newly reported event and readings that decide the current action. Keep all distinguishing characters of an input label, including prefixes. When a new report gives a more useful path, retain the old check independently of whether it is still the best next question.
     GUIDANCE
@@ -304,6 +306,10 @@ module Rag
       type = question&.dig("type")
       if PendingQuestion::CONVERSATIONAL_TYPES.include?(type)
         payload = { "clarification_target" => type }
+        if question["identity_slot"]
+          payload["slot"] = question["identity_slot"]
+          payload["question"] = question["question"]
+        end
         if type == "referent"
           carry = question["carry"]
           payload["carry"] = carry if carry.is_a?(Array) && carry.any?
@@ -456,6 +462,12 @@ module Rag
       if errors.any? { |issue| issue["reason"] == "review_reported_checks" }
         payload["repair"]["instruction"] += " Read the entire current turn again. Compare how the normal operation ended with the original problem in goal. If it previously failed to complete and now completes after an intervention, select cleared_in_test and the distinct numbered spans for normal trial and functional outcome, even if the cause remains uncertain or another check was open. Include each separate result the technician explicitly reported and set trial_complete if no primary result is missing. A separate protective-function check does not undo the outcome of the normal trial. If these are only pre-intervention findings, keep undetermined."
       end
+      if errors.any? { |issue| issue["reason"] == "correction_roles_unresolved" }
+        payload["repair"]["instruction"] += " Read only the current message to assign identity roles. A label the technician says they wrote down or read is asserted, even if it differs from the stored fact. Use report when that message names only the new value. Include a negation only if this message rejects that exact label."
+      end
+      if errors.any? { |issue| issue["reason"] == "invalid_fault_evidence_span" }
+        payload["repair"]["instruction"] += " Use a listed work_context.spans index for the technician's clause that reports the exact alarm. If there is no such clause, omit fault_evidence_span."
+      end
       if errors.any? { |issue| issue["field"] == "symptom" && issue["reason"].in?(%w[distinct_technician_spans_required trial_symptom_not_in_outcomes]) }
         payload["repair"]["instruction"] += " Choose the full report of the normal test as test_span and its shorter observed result as symptom_span; use different indices. Include the symptom result in outcomes along with the other verified results. The repair action itself is an observation, not the outcome of the normal test."
       end
@@ -476,6 +488,10 @@ module Rag
       return failed_repair("tool_use_missing", perception, usage) if raw.nil?
 
       repaired, result = build_indexed_perception(raw, previous: first)
+      if perception&.identity_candidates.present? && result.identity_candidates.blank?
+        pending_candidates = perception.identity_candidates.reject { |candidate| result.facts.any? { |item| item.slot == candidate["fact"] } }
+        result = result.with(identity_candidates: pending_candidates)
+      end
       if repaired.errors.any?
         ValidationCapture.record("interpreter_invalid", "stage" => "repair", "reasons" => repaired.errors)
       end

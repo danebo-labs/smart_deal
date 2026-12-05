@@ -10,6 +10,21 @@ module FieldIdentityReplay
     [ "Después la compuerta cerró. El código de falla que quedó registrado fue DX  08.", "DX  08" ]
   ].freeze
 
+  MEMORY_TURNS = [
+    [ "El controlador es GECB. La compuerta se detuvo. El historial registró la alarma BX27.",
+      { "controller" => "GECB", "fault_code" => "BX27", "candidates" => [], "prior_faults" => [], "route" => "ready" } ],
+    [ "El controlador es TCBC. La compuerta volvió a detenerse.",
+      { "controller" => "GECB", "fault_code" => "BX27", "candidates" => [ "TCBC" ], "prior_faults" => [], "route" => "clarify_first" } ],
+    [ "Revisé la placa. El controlador no es GECB, es TCBC.",
+      { "controller" => "TCBC", "fault_code" => "BX27", "candidates" => [], "prior_faults" => [], "route" => "ready" } ],
+    [ "En otro ciclo volvió a detenerse. El historial registró una nueva alarma A32.4.",
+      { "controller" => "TCBC", "fault_code" => "A32.4", "candidates" => [], "prior_faults" => [ "BX27" ], "route" => "ready" } ],
+    [ "Anoté GECB como controlador.",
+      { "controller" => "TCBC", "fault_code" => "A32.4", "candidates" => [ "GECB" ], "prior_faults" => [ "BX27" ], "route" => "clarify_first" } ],
+    [ "Confirmo GECB.",
+      { "controller" => "GECB", "fault_code" => "A32.4", "candidates" => [], "prior_faults" => [ "BX27" ], "route" => "ready" } ]
+  ].freeze
+
   PROBES = [
     [ "En el historial figura BX27.", "BX2" ],
     [ "En el historial figura A32.4.", "A32" ],
@@ -20,15 +35,16 @@ module FieldIdentityReplay
 
   module_function
 
-  def run(directory)
+  def run(directory, turns: TURNS)
     FileUtils.mkdir_p(directory.parent)
     Dir.mkdir(directory)
     episode = Rag::ActiveEpisode.open(correlation_id: "identity-replay", now: Time.current)
     session = FieldCases::TurnContext.new(conversation_history: [])
-    live = TURNS.map.with_index(1) do |(message, expected), index|
+    live = turns.map.with_index(1) do |(message, expected), index|
       cid = "text:#{SecureRandom.uuid}"
       applied = nil
       result = nil
+      route = nil
       events = Rag::ValidationCapture.capture do
         result = Rag::TurnInterpreter.call(turn: message, episode:, viewer_account: nil, correlation_id: cid, session:)
         if result.perception&.valid
@@ -40,18 +56,26 @@ module FieldIdentityReplay
         end
       end
       session.conversation_history += [ { "role" => "user", "content" => message } ]
+      if route&.clarification.present?
+        session.conversation_history += [ { "role" => "assistant", "content" => route.clarification } ]
+      end
       episode = Rag::ActiveEpisode.parse(JSON.parse(JSON.generate(applied.to_h))) if applied
       path = directory.join("turn-#{index}")
       write_json(path, "capture", Rag::ValidationCapture.export_capture(events, path, run_id: cid))
       write_json(path, "reloaded_state", episode.to_h)
       raw = events.reverse.find { |event| event["kind"] == "interpreter_raw" }&.fetch("tool_input", nil)
       fault = result.perception&.facts&.find { |item| item.slot == "fault_code" }&.value
-      {
+      row = {
         "expected" => expected, "raw" => raw&.fetch("identities", nil), "accepted" => fault,
         "stored" => episode.fact("fault_code")&.fetch("value", nil), "status" => result.status, "error" => result.error_reason,
-        "input_tokens" => result.input_tokens, "output_tokens" => result.output_tokens,
-        "passed" => fault == expected && episode.fact("fault_code")&.fetch("value", nil) == expected.squish
+        "input_tokens" => result.input_tokens, "output_tokens" => result.output_tokens
       }
+      if expected.is_a?(Hash)
+        observed = memory_state(episode, route)
+        row.merge("memory" => observed, "clarification" => route&.clarification, "passed" => applied.present? && expected == observed)
+      else
+        row.merge("passed" => fault == expected && episode.fact("fault_code")&.fetch("value", nil) == expected.squish)
+      end
     end
     probes = PROBES.map { |message, proposed| probe(message, proposed) }
     result = {
@@ -62,6 +86,16 @@ module FieldIdentityReplay
     }
     write_json(directory, "summary", result)
     result
+  end
+
+  def memory_state(episode, route)
+    {
+      "controller" => episode.fact("controller")&.dig("value"),
+      "fault_code" => episode.fact("fault_code")&.dig("value"),
+      "candidates" => episode.conflicts.filter_map { |row| row["candidate"] },
+      "prior_faults" => Array(episode.to_h["prior_faults"]).pluck("value"),
+      "route" => route&.decision
+    }
   end
 
   def probe(message, proposed)

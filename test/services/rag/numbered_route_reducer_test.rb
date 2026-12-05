@@ -51,6 +51,56 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     assert_includes reloaded.observations.pluck("text"), "La compuerta sigue abierta."
   end
 
+  test "a disputed controller pauses the documented check and a confirmed choice restores it" do
+    episode = open_episode
+    controller = ->(span, act = "assert") { { "span" => span, "act" => act, "slot_hint" => "controller" } }
+    apply_numbered(episode, "El controlador es GECB.", identities: [ controller.call("GECB") ])
+    prior = episode.fact("controller").deep_dup
+    episode.pending_question = { "type" => "documented_context", "question" => "¿Cómo terminó el ciclo?", "targets" => [], "purpose" => "safety" }
+    Rag::AnswerContract.stamp!(episode)
+    check = episode.pending_question.deep_dup
+
+    turn = "El controlador es TCBC. La compuerta volvió a detenerse."
+    apply_numbered(episode, turn, move: "correct", identities: [ controller.call("GECB", "negate"), controller.call("TCBC") ],
+      observations: [ "La compuerta volvió a detenerse." ], route: true)
+    episode = Rag::ActiveEpisode.parse(episode.to_h)
+
+    assert_equal prior, episode.fact("controller")
+    assert_equal "TCBC", episode.conflicts.sole.fetch("candidate")
+    assert_nil episode.fact("model")
+    assert_includes episode.observations.pluck("text"), "La compuerta volvió a detenerse."
+    assert_equal "correction_target", episode.pending_question.fetch("type")
+    assert_equal check, episode.pending_question.fetch("resume_check")
+
+    apply_numbered(episode, "Confirmo TCBC.", identities: [ controller.call("TCBC") ], route: true)
+    episode = Rag::ActiveEpisode.parse(episode.to_h)
+
+    assert_equal "TCBC", episode.fact("controller").fetch("value")
+    assert_empty episode.conflicts
+    assert_equal check, episode.pending_question
+  end
+
+  test "a new observed fault keeps the previously confirmed event with its provenance" do
+    episode = open_episode
+    apply_numbered(episode, "El historial registró BX27.", identities: [ fault_identity("BX27") ])
+    prior = episode.fact("fault_code").except("status")
+
+    apply_numbered(episode, "En otro ciclo el historial registró A32.4.",
+      identities: [ fault_identity("A32.4").merge("fault_evidence_span" => 0) ], route: true)
+    episode = Rag::ActiveEpisode.parse(episode.to_h)
+
+    assert_equal "A32.4", episode.fact("fault_code").fetch("value")
+    assert_equal [ prior ], episode.prior_faults
+    assert_empty episode.conflicts
+
+    apply_numbered(episode, "Podría ser CX2.", identities: [ fault_identity("CX2") ], route: true)
+    episode = Rag::ActiveEpisode.parse(episode.to_h)
+
+    assert_equal "A32.4", episode.fact("fault_code").fetch("value")
+    assert_equal [ prior ], episode.prior_faults
+    assert_equal "CX2", episode.conflicts.sole.fetch("candidate")
+  end
+
   test "supersedes replaces the selected observation and removes it from Retrieve" do
     episode = open_episode
     prior = "AX1 marcaba 4 V"
@@ -148,24 +198,26 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     { "span" => span, "act" => "assert", "slot_hint" => "fault_code" }
   end
 
-  def apply_numbered(episode, turn, observations: [], identities: [], supersedes_prior: nil)
+  def apply_numbered(episode, turn, observations: [], identities: [], supersedes_prior: nil, move: "report", route: false)
     spans = Rag::TurnSpans.new(turn)
     prompt = spans.to_prompt
     indexes = observations.map { |text| prompt.find { |row| row["text"] == text }.fetch("index") }
     raw = {
-      "move" => "report", "identities" => identities, "observations" => indexes, "clarification_target" => nil,
+      "move" => move, "identities" => identities, "observations" => indexes, "clarification_target" => nil,
       "new_work_evidence" => -1, "checks" => [], "replies" => [],
       "symptom" => { "status" => "undetermined", "symptom_span" => -1, "test_span" => -1 }, "search" => []
     }
     raw["supersedes"] = [ { "span" => indexes.sole, "prior" => supersedes_prior } ] unless supersedes_prior.nil?
     indexed = Rag::NumberedPerception.new(raw, spans: spans, episode: episode, turn: turn)
-    perception = Rag::TurnPerception.build(raw, turn: turn, episode: episode, catalog: nil, viewer_account: nil, indexed: indexed)
-    reduce(episode, perception, turn)
+    perception = Rag::TurnPerception.build(raw, turn: turn, episode: episode,
+      catalog: Rag::DocumentIdentityCatalog.current, viewer_account: nil, indexed: indexed)
+    decision = Rag::RoutePolicy.call(previous: episode, perception: perception, focus_count: 0, turn: turn) if route
+    reduce(episode, perception, turn, decision: decision)
   end
 
-  def reduce(episode, perception, turn)
+  def reduce(episode, perception, turn, decision: nil)
     Rag::WorkContextReducer.apply!(
-      episode: episode, perception: perception, decision: nil,
+      episode: episode, perception: perception, decision: decision,
       turn: turn, correlation_id: "query:trial", now: Time.current
     )
     perception

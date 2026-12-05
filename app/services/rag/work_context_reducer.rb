@@ -632,6 +632,7 @@ module Rag
       @correlation_id = correlation_id
       @now = now
       @photo_context = photo_context if photo_context&.correlation_id == correlation_id
+      @confirmed_changes = ConfirmedFactChange.new(episode, perception) if perception
     end
 
     def apply!
@@ -651,6 +652,10 @@ module Rag
       promote_carry if promote_existing_carry?
 
       if @decision&.decision == "clarify_first"
+        if @decision.pending_question&.key?("identity_slot")
+          @confirmed_changes.conflicts.each { |row| @episode.remember_fact_conflict!(row, correlation_id: @correlation_id) }
+          write_observations(holding_identity: true)
+        end
         record_part_replies
         retain_turn_excerpts
         @episode.touch!(@now)
@@ -668,6 +673,7 @@ module Rag
 
       apply_negations
       write_assertions
+      restore_check_after_identity_confirmation
       write_replacement_fault_code
       write_absent_fault_code
       write_observations unless @decision&.decision == "clarify_first"
@@ -785,6 +791,8 @@ module Rag
           remove_identifier(item.span)
           @episode.append_rejected!("identifier", item.span)
         elsif ActiveEpisode::FACT_KEYS.include?(item.slot)
+          next if @confirmed_changes.protected_fact(item.slot) && !@confirmed_changes.corrected?(item.slot)
+
           fact = @episode.fact(item.slot)
           value = fact&.dig("value").presence || item.span
           if item.slot == "controller" && @episode.fact("manufacturer")&.dig("source") == "catalog"
@@ -802,6 +810,17 @@ module Rag
 
     def write_assertions
       @perception.facts.each do |item|
+        if (conflict = @confirmed_changes.conflict(item))
+          @episode.remember_fact_conflict!(conflict, correlation_id: @correlation_id)
+          next
+        end
+
+        prior = @confirmed_changes.protected_fact(item.slot)
+        if prior && @confirmed_changes.new_event?(item) && !@confirmed_changes.corrected?(item.slot) &&
+            !@confirmed_changes.same_value?(prior["value"], item.value)
+          @episode.remember_prior_fault!(prior)
+        end
+        @episode.clear_fact_conflict!(item.slot) if @perception.indexed?
         @episode.delete_rejected!(item.slot, item.value)
         @episode.write_fact!(
           item.slot,
@@ -834,6 +853,14 @@ module Rag
         @episode.write_fact!("fault_code", status: "absent_confirmed", source: "user", correlation_id: @correlation_id, at: @now.iso8601)
       end
       @perception.identifiers.each { |item| remember_identifier(item.value) }
+    end
+
+    def restore_check_after_identity_confirmation
+      return unless @confirmed_changes.resolves_pending?
+
+      pending = @episode.pending_question
+      @episode.clear_fact_conflict!(pending.fetch("identity_slot"))
+      @episode.pending_question = pending["resume_check"]
     end
 
     # A designator the technician named, even as a mention, is the equipment
@@ -983,8 +1010,8 @@ module Rag
       FollowupQueryRewriter.normalize_label(current) != FollowupQueryRewriter.normalize_label(item.manufacturer)
     end
 
-    def write_observations
-      return if %w[meta clarify_first].include?(@decision&.decision)
+    def write_observations(holding_identity: false)
+      return if %w[meta clarify_first].include?(@decision&.decision) && !holding_identity
 
       if @perception.indexed?
         Array(@perception.superseded_observations).each do |prior|

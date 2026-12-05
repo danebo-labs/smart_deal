@@ -303,6 +303,7 @@ module Rag
       changed << "pending_question" if left["pending_question"] != right["pending_question"]
       changed << "active_photo" if left["active_photo"] != right["active_photo"]
       changed << "conflicts" if left["conflicts"] != right["conflicts"]
+      changed << "prior_faults" if left["prior_faults"] != right["prior_faults"]
       changed << "observations" if left["observations"] != right["observations"]
       changed
     end

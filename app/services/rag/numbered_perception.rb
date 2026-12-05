@@ -20,7 +20,8 @@ module Rag
         (?:what|which)[^?¿.!;]{0,35}\brecommend\w*)\b
     /ix.freeze
 
-    attr_reader :errors, :field_drops, :payload, :replies, :diagnosis, :superseded_observations, :settled_checks
+    attr_reader :errors, :field_drops, :payload, :replies, :diagnosis, :superseded_observations, :settled_checks, :grounded_faults,
+                :identity_candidates
 
     def initialize(raw, spans:, episode:, turn:, explicit_case: false, photo_context: nil)
       @spans = spans
@@ -37,6 +38,8 @@ module Rag
       @diagnosis = read_diagnosis
       target = read_target
       @identity_readings = []
+      @grounded_faults = []
+      @identity_candidates = []
       identities = read_identities
       selected_observations = read_observations
       checks = read_checks
@@ -120,7 +123,10 @@ module Rag
         return move if identities.any? { |item| item["act"] == "negate" } && identities.any? { |item| item["act"] == "assert" }
 
         drop("move", "correct_without_identity_pair")
-        identities.select! { |item| item["act"] == "mention" }
+        remember_uncertain_correction(identities)
+        identities.select! do |item|
+          item["act"] == "mention" || unresolved_identity_candidate?(item)
+        end
       when "new_work"
         return move if !@explicit_case || evidence
 
@@ -157,6 +163,27 @@ module Rag
       "report"
     end
 
+    def unresolved_identity_candidate?(item)
+      return false unless item["act"] == "assert" && ActiveEpisode::FACT_KEYS.include?(item["slot_hint"])
+
+      @episode&.fact(item["slot_hint"])&.dig("status") == "known"
+    end
+
+    def remember_uncertain_correction(identities)
+      assertions = identities.select { |item| item["act"] == "assert" }.pluck("slot_hint")
+      uncertain = identities.select { |item| assertions.exclude?(item["slot_hint"]) && competing_literal?(item) }
+      @identity_candidates = uncertain.map { |item| { "fact" => item["slot_hint"], "candidate" => item["span"] } }
+      reject("move", "correction_roles_unresolved") if uncertain.any? { |item| item["act"] == "negate" }
+    end
+
+    def competing_literal?(item)
+      return false unless ActiveEpisode::FACT_KEYS.include?(item["slot_hint"])
+
+      known = @episode&.fact(item["slot_hint"])
+      known&.dig("status") == "known" && TurnPerception.orthographic_fold(known.fetch("value")) !=
+        TurnPerception.orthographic_fold(item.fetch("span"))
+    end
+
     def diagnostic_review_move
       question = @episode&.pending_question
       return "follow_up" unless question&.dig("type") == "documented_context"
@@ -189,7 +216,13 @@ module Rag
         literal = @turn[match.start...match.finish]
         remember_identity_reading(match) if item["act"] == "assert" && EQUIPMENT_SLOTS.exclude?(item["slot_hint"])
         identity = item.except("fault_evidence_span").merge("span" => literal)
+        if item.key?("fault_evidence_span") && !@spans[item["fault_evidence_span"]]
+          reject("identities[#{index}].fault_evidence_span", "invalid_fault_evidence_span")
+        end
         fault_evidence = supplied_fault_evidence?(item, whole, literal)
+        if item["act"] == "assert" && item["slot_hint"].in?([ nil, "fault_code" ]) && fault_evidence
+          @grounded_faults << literal
+        end
         if item["act"] == "assert" && item["slot_hint"].blank? && fault_evidence
           identity.merge("slot_hint" => "fault_code")
         elsif item.values_at("act", "slot_hint") == [ "assert", "fault_code" ] && !fault_evidence && unconfirmed_photo_label?(literal)

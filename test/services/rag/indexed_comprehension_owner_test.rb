@@ -63,6 +63,45 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
     assert_equal [ "AX1" ], unchanged.identifiers.pluck("value")
   end
 
+  test "an indexed correction with reversed roles is repaired before asking to confirm the reported identity" do
+    recorded = { "span" => "GECB", "act" => "assert", "slot_hint" => "controller" }
+    prior = { "span" => "TCBC", "act" => "assert", "slot_hint" => "controller" }
+    outputs = [ numbered(move: "correct", identities: [ recorded.merge("act" => "negate"), prior ]),
+                numbered(identities: [ recorded ]) ]
+
+    episode, client, events = interpret("Anoté GECB como controlador.", confirmed_controller: "TCBC") { outputs.shift }
+
+    assert_equal 2, client.requests.size
+    assert_includes invalid(events).first.fetch("reasons").pluck("reason"), "correction_roles_unresolved"
+    assert_equal "TCBC", episode.fact("controller").fetch("value")
+    assert_equal "GECB", episode.conflicts.sole.fetch("candidate")
+    assert_equal "GECB", episode.pending_question.fetch("identity_candidate")
+  end
+
+  test "a literal mention in an incomplete correction remains a candidate for confirmation" do
+    episode, client, events = interpret("Anoté GECB como controlador.", confirmed_controller: "TCBC") do
+      numbered(move: "correct", identities: [ { "span" => "GECB", "act" => "mention", "slot_hint" => "controller" } ])
+    end
+
+    assert_equal 1, client.requests.size
+    assert_empty invalid(events)
+    assert_equal "TCBC", episode.fact("controller").fetch("value")
+    assert_equal "GECB", episode.conflicts.sole.fetch("candidate")
+    assert_equal "GECB", episode.pending_question.fetch("identity_candidate")
+  end
+
+  test "an invalid event index is repaired before promoting the newly observed code" do
+    alarm = { "span" => "BX27", "act" => "assert" }
+    outputs = [ numbered(identities: [ alarm.merge("fault_evidence_span" => 999) ]),
+                numbered(identities: [ alarm.merge("fault_evidence_span" => 0) ]) ]
+
+    episode, client, events = interpret("El historial registró BX27.") { outputs.shift }
+
+    assert_equal 2, client.requests.size
+    assert_includes invalid(events).first.fetch("reasons").pluck("reason"), "invalid_fault_evidence_span"
+    assert_equal "BX27", episode.fact("fault_code").fetch("value")
+  end
+
   test "new work uses a numbered technician declaration and drops when it is absent" do
     declaration = "Ahora estoy en otro equipo."
     symptom = "BX2 se detuvo."
@@ -300,7 +339,7 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
 
   private
 
-  def interpret(turn, question: nil, observation: nil, purpose: "diagnostic", &payload)
+  def interpret(turn, question: nil, observation: nil, purpose: "diagnostic", confirmed_controller: nil, &payload)
     isolate_env("HAIKU_QUERY_ANALYSIS_MODE", "owner") do
       user = users(:one)
       kase = FieldCases::Create.call(account: accounts(:legacy), user: user).field_case
@@ -309,6 +348,9 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
       episode = Rag::ActiveEpisode.open(correlation_id: "query:seed", now: now)
       episode.append_identifier!("AX1", correlation_id: "query:seed")
       episode.append_observation!(observation, correlation_id: "query:seed") if observation
+      if confirmed_controller
+        episode.write_fact!("controller", status: "known", value: confirmed_controller, source: "user", correlation_id: "query:seed", at: now.iso8601)
+      end
       if question
         episode.pending_question = { "type" => "documented_context", "question" => question, "targets" => [],
           "purpose" => purpose, "asked_cid" => "query:seed" }

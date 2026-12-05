@@ -50,6 +50,15 @@ module Rag
       question["question"] = text if text.present? && kept
       carry = sanitize_carry(raw["carry"])
       question["carry"] = carry if carry.any?
+      if type == "correction_target" && FACT_TYPES.include?(raw["identity_slot"])
+        candidate = raw["identity_candidate"].to_s.squish.first(ActiveEpisode::MAX_VALUE_CHARS)
+        if candidate.present?
+          question["identity_slot"] = raw["identity_slot"]
+          question["identity_candidate"] = candidate
+          resume = raw["resume_check"]
+          question["resume_check"] = documented_context(resume, untargeted: true) if resume.is_a?(Hash) && resume["type"] == "documented_context"
+        end
+      end
       return question unless type == "choice"
 
       options = Array(raw["options"]).map { |option| option.to_s.strip }.reject(&:empty?)

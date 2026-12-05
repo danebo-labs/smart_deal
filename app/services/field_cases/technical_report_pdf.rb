@@ -22,7 +22,7 @@ module FieldCases
           style.frame = style.create_frame(canvas.context, 56)
           canvas.fill_color(0.35)
           canvas.font("Helvetica", size: 9)
-          canvas.text("danebo.ai", at: [ 56, 32 ])
+          canvas.text(footer_host, at: [ 56, 32 ])
         end
         pdf.new_page
         pdf.image(LOGO.to_s, width: 56) if LOGO.file?
@@ -50,6 +50,10 @@ module FieldCases
     end
 
     private
+
+    def footer_host
+      @document[:host].to_s.strip.presence || "danebo.ai"
+    end
 
     def intro
       who = @document[:technician].present? ? " La atención quedó registrada por #{@document[:technician]}." : ""

@@ -138,6 +138,7 @@ class FieldCasesControllerTest < ActionDispatch::IntegrationTest
     assert_match(/informe-caso-#{kase.id}\.pdf/, response.headers["Content-Disposition"])
     text = PDF::Reader.new(StringIO.new(response.body)).pages.map(&:text).join("\n")
     assert_includes text, "DANEBO VERTICAL - INFORME TECNICO"
+    assert_includes text, "danebo.ai"
     assert_includes text, "Administración"
     assert_includes text, "La puerta del piso 3 vuelve a abrir."
     assert_includes text, "El diagnóstico queda cerrado para la prueba reportada."
@@ -167,6 +168,21 @@ class FieldCasesControllerTest < ActionDispatch::IntegrationTest
     Base64.decode64(
       "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAGf/9k="
     )
+  end
+
+  test "report footer uses the account host" do
+    user = User.create!(email: "pilot-report@example.com", password: "password123", password_confirmation: "password123", account: accounts(:pilot))
+    sign_in user
+    host! "piloto.localhost"
+    kase = open_case(account: accounts(:pilot), user:)
+    turn = admit(kase, message: "La puerta no cierra.").turn
+    close_turn(kase, turn, published_text: "El análisis queda publicado.")
+
+    get report_field_case_path(kase)
+
+    assert_response :success
+    text = PDF::Reader.new(StringIO.new(response.body)).pages.map(&:text).join("\n")
+    assert_includes text, "piloto.danebo.ai"
   end
 
   test "report stays inside the signed in technician" do

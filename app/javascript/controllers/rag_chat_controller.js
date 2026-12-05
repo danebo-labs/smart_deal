@@ -1078,11 +1078,28 @@ export default class extends Controller {
     const link = document.createElement("a")
     link.href = `/field_cases/${encodeURIComponent(id)}/report`
     link.className = mobile
-      ? "flex min-h-[4.75rem] min-w-[5.75rem] items-center justify-center px-3 text-sm font-semibold text-[hsl(217,91%,50%)]"
-      : "flex min-h-11 shrink-0 items-center rounded px-2 text-sm font-semibold text-blue-700"
-    link.textContent = "Informe"
+      ? "flex min-h-[4.75rem] min-w-[4.75rem] items-center justify-center px-3 text-[hsl(217,91%,50%)]"
+      : "flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded px-2 text-blue-700"
     link.setAttribute("aria-label", "Informe del caso")
+    link.title = "Informe del caso"
+    link.append(this.reportIcon())
     return link
+  }
+
+  reportIcon() {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
+    svg.setAttribute("viewBox", "0 0 24 24")
+    svg.setAttribute("fill", "none")
+    svg.setAttribute("aria-hidden", "true")
+    svg.setAttribute("class", "h-6 w-6")
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path")
+    path.setAttribute("stroke", "currentColor")
+    path.setAttribute("stroke-width", "2")
+    path.setAttribute("stroke-linecap", "round")
+    path.setAttribute("stroke-linejoin", "round")
+    path.setAttribute("d", "M9 12h6m-6 4h6m-9 5h12a2 2 0 002-2V7a2 2 0 00-2-2h-3.5l-1-2h-3l-1 2H6a2 2 0 00-2 2v12a2 2 0 002 2z")
+    svg.append(path)
+    return svg
   }
 
   async loadMobileCases() {

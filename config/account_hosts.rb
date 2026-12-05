@@ -23,4 +23,13 @@ module AccountHosts
     "www.example.com"              => "danebo-legacy",
     "example.com"                  => "danebo-legacy"
   ).freeze
+
+  # The name printed on a case report. One production host per account.
+  # danebo-legacy keeps danebo.ai; www and elevator are aliases.
+  def self.canonical_host(slug)
+    PRODUCTION.each do |host, mapped|
+      return host if mapped == slug && !host.start_with?("www.")
+    end
+    "danebo.ai"
+  end
 end

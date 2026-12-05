@@ -3,6 +3,13 @@
 require "test_helper"
 
 class AccountHostResolverTest < ActiveSupport::TestCase
+  test "canonical host is the account production name" do
+    assert_equal "danebo.ai", AccountHosts.canonical_host("danebo-legacy")
+    assert_equal "ascensoresclimb.danebo.ai", AccountHosts.canonical_host("elevadores-climb")
+    assert_equal "piloto.danebo.ai", AccountHosts.canonical_host("danebo-pilot-elevator")
+    assert_equal "danebo.ai", AccountHosts.canonical_host("missing")
+  end
+
   test "resolves production hosts to account slugs" do
     assert_equal accounts(:legacy), AccountHostResolver.account_for("elevator.danebo.ai")
     assert_equal accounts(:legacy), AccountHostResolver.account_for("danebo.ai")

@@ -55,6 +55,7 @@ module FieldCases
         date: "#{moment.day} de #{MONTHS[moment.month - 1]} de #{moment.year}",
         technician: @user.email.to_s,
         account: @account.display_name.to_s,
+        host: AccountHosts.canonical_host(@account.slug),
         subject: subject_for(kase, state, turns),
         equipment: equipment_for(state),
         references: references_for(state),

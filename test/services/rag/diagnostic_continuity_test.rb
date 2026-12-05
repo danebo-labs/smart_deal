@@ -231,7 +231,7 @@ class Rag::DiagnosticContinuityTest < ActiveSupport::TestCase
     assert_not_equal :new, decision.action
   end
 
-  test "otis T2 corrected: a declined check with no usable proposal closes without a question and the case stays open" do
+  test "otis T2 corrected: a declined check with no usable proposal leaves the case open without a question" do
     turn = captured("otis_n1", "t2")
     result = replay(turn) { |spans| decline(spans, "unknown") }
     episode = result[:episode]
@@ -239,7 +239,7 @@ class Rag::DiagnosticContinuityTest < ActiveSupport::TestCase
     [ "", turn.fetch("generator_followup").sub(/ aplaza="[^"]*"/, "").sub(/ motivo="[^"]*"/, "").sub(/>[^<]*</, "><") ].each do |markup|
       decision = decide(result, turn, markup)
 
-      assert decision.closes?, "#{markup.inspect} gave #{decision.action}"
+      assert_equal :none, decision.action, markup.inspect
       assert_nil decision.line
       assert_nil decision.pending
     end
@@ -356,8 +356,9 @@ class Rag::DiagnosticContinuityTest < ActiveSupport::TestCase
 
   test "the numbered guidance defines the four outcomes with synthetic designators" do
     prompt = Rag::TurnInterpreter.system_prompt(contextual: true)
-    assert_includes prompt, "Unknown is the technician saying they do not have, cannot obtain or cannot verify what the part asks"
-    assert_includes prompt, "Unanswered is only for a message that says nothing about the part"
+    assert_includes prompt, "Use unknown when the technician says they cannot supply exactly what an open part asks"
+    assert_includes prompt, "Access to another source is not a partial result"
+    assert_includes prompt, "Use unanswered with no spans when the technician says nothing about the part"
     assert_includes prompt, "Before choosing partial, read every fragment of this message"
     assert_includes prompt, "a reading stated after or together with an intervention"
     %w[DCL DOS DFC EA P28 LRD 0102].each { |designator| assert_not_includes prompt, designator }

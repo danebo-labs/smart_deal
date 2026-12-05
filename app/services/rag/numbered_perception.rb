@@ -514,13 +514,15 @@ module Rag
 
         seen.add(row["part_id"])
         first = evidence.find { |span| span.source == "technician" } || evidence.first
+        followup = row["state"].in?(%w[complete partial]) ||
+          (row["state"] == "unknown" && PendingQuestion.purpose_for_followup(@episode.pending_question["purpose"]) == "diagnostic")
         {
           "question_id" => @episode.pending_question.fetch("id"),
           "part_id" => row["part_id"], "state" => row["state"],
           "quote" => first.text, "indexed_spans" => evidence.uniq,
           "source" => ("photo" if first.source == "photo"),
-          "next_question" => (row["next_question"] if row["state"].in?(%w[complete partial])),
-          "blocks_intervention" => (true if row["blocks_intervention"] && row["state"].in?(%w[complete partial])),
+          "next_question" => (row["next_question"] if followup),
+          "blocks_intervention" => (true if followup && row["blocks_intervention"]),
           "missing" => row["missing"].join(", ").first(TurnPerception::MAX_MISSING_CHARS).presence
         }.compact
       end

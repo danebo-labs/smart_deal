@@ -50,6 +50,7 @@ en:
     reported_trial_deferral: "The technician reported a later test."
     reported_trial_closed: "The diagnosis is closed for the conditions of the reported test."
     intervention_blocked: "The check is recorded. Confirm one more detail about this equipment before choosing a correction."
+    reference_unavailable_for_intervention: "The reference was recorded as unavailable. One more detail about this equipment is needed before choosing a correction."
     diagnostic_unverified: "Unverified: %{details}"
     prior_test_confirmed: "Result: After the correction, you reported the following. %{result}"
     prior_test_reported: "Result: You already reported the following. %{result}"

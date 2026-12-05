@@ -3,9 +3,9 @@
 module Rag
   # Decides the follow-up against the episode that produced the answer.
   class NextStep
-    Decision = Data.define(:action, :pending, :line, :deferral, :reason, :prior_test, :intervention_blocked) do
-      def initialize(prior_test: nil, intervention_blocked: false, **attributes)
-        super(prior_test: prior_test, intervention_blocked: intervention_blocked, **attributes)
+    Decision = Data.define(:action, :pending, :line, :deferral, :reason, :prior_test, :intervention_blocked, :reference_unavailable) do
+      def initialize(prior_test: nil, intervention_blocked: false, reference_unavailable: false, **attributes)
+        super(prior_test: prior_test, intervention_blocked: intervention_blocked, reference_unavailable: reference_unavailable, **attributes)
       end
 
       def repeat?
@@ -18,7 +18,8 @@ module Rag
 
       def publish(text, locale:)
         if intervention_blocked
-          text = I18n.t("rag.intervention_blocked", locale: locale)
+          key = reference_unavailable ? "reference_unavailable_for_intervention" : "intervention_blocked"
+          text = I18n.t("rag.#{key}", locale: locale)
         elsif prior_test
           result = prior_test.results.join(" ")
           key = closes? ? "confirmed" : "reported"
@@ -311,7 +312,8 @@ module Rag
       end
       decision ||= interpreted_clarification(blocking_only: true)
       decision ||= @offer[:required].any? ? repeat : Decision.new(:none, nil, nil, nil, nil)
-      decision.with(intervention_blocked: true, reason: "intervention_blocked")
+      unavailable = @outcome.active.any? { |part| part.state == "unknown" && @outcome.blocks_intervention?(part) }
+      decision.with(intervention_blocked: true, reference_unavailable: unavailable, reason: "intervention_blocked")
     end
 
     # Narrow only the accepted part. Its answers and id survive the change
@@ -323,7 +325,8 @@ module Rag
 
       field = field_clarification(question, field_only: blocking_only)
       return unless field
-      return new_check(field).first unless part.state == "partial"
+      # Naming an accessible source can repeat every word in the question without providing its value.
+      return new_check(field, check_current_answer: part.state != "unknown").first unless part.state == "partial"
 
       current = @episode.pending_question
       return unless current&.dig("id") == part.question_id && field.question != current["question"]
@@ -435,7 +438,7 @@ module Rag
       spans.any? { |span| question.include?(span) }
     end
 
-    def new_check(field)
+    def new_check(field, check_current_answer: true)
       deferral = nil
       if @offer[:required].any?
         unless @offer[:defer] && field.defer == @offer[:defer]
@@ -460,7 +463,7 @@ module Rag
       return [ nil, "invalid_question_markup" ] if field.question.to_s.match?(/[<>]/)
 
       reason = FollowupQuestion.rejection(field, @sources, @texts, @episode, @outcome, @unconfirmed_reference,
-                                          check_continuity: false)
+                                          check_continuity: false, check_current_answer: check_current_answer)
       return [ nil, reason ] if reason
 
       purpose = PendingQuestion.purpose_for_followup(field.purpose)
@@ -586,12 +589,12 @@ module Rag
       @episode.qc = saved[:qc]
     end
 
-    # A declined check (every part unknown) or one the observations already
-    # answered is closed. It is not asked again. Safety stays open.
+    # A declined diagnostic question can be removed without closing the case.
     def settled_decision(reason)
-      return unless declined_pending? || answered_in_observations?
+      return close(reason) if answered_in_observations?
+      return unless declined_pending? && @offer[:required].empty?
 
-      close(reason)
+      @offer[:actions].include?("cerrar") ? close(reason) : Decision.new(:none, nil, nil, nil, reason)
     end
 
     def declined_pending?

@@ -104,7 +104,17 @@ module Rag
     end
 
     def blocks_intervention?(part)
-      part.state.in?(%w[complete partial obsolete]) && Array(@report["intervention_blocked_by"]).include?(part.reply_id)
+      part.state.in?(%w[complete partial obsolete unknown]) && Array(@report["intervention_blocked_by"]).include?(part.reply_id)
+    end
+
+    def unavailable_question?(question)
+      text = FollowupQueryRewriter.normalize_label(question)
+      return false if text.blank?
+
+      declined_ids = @episode.replies.filter_map { |reply| reply["id"] if reply.values_at("state", "purpose") == %w[unknown diagnostic] }
+      declined = active.filter_map { |part| part.text if part.state == "unknown" && declined_ids.include?(part.reply_id) }
+      declined.concat(closed.filter_map { |part| part.question if part.state == "unknown" && declined_ids.include?(part.reply_id) })
+      declined.any? { |asked| FollowupQueryRewriter.normalize_label(asked) == text }
     end
 
     def answered_this_turn?

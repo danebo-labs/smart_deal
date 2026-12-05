@@ -227,13 +227,13 @@ class Rag::NextStepTest < ActiveSupport::TestCase
     assert_equal QUESTION, @episode.pending_question["question"]
   end
 
-  test "an unknown reply closes a diagnostic pending and a safety one stays open" do
+  test "an unknown reply clears the diagnostic question without closing the case and leaves safety open" do
     reply = { "id" => "r1", "q" => "q1", "p" => "p1", "state" => "unknown", "cid" => "query:result", "a" => 0, "b" => 8, "purpose" => "diagnostic" }
     @episode.replies = [ reply ]
-    closed = select_step(nil, nil)
-    assert closed.closes?
-    assert_nil closed.line
-    assert_nil apply(closed)
+    cleared = select_step(nil, nil)
+    assert_equal :none, cleared.action
+    assert_nil cleared.line
+    assert_nil apply(cleared)
     assert_nil @episode.pending_question
 
     @episode = Rag::ActiveEpisode.open(correlation_id: "query:open", now: Time.current)

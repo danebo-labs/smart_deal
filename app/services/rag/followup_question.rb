@@ -157,7 +157,7 @@ module Rag
       stored
     end
 
-    def rejection(field, sources, texts, episode, outcome, unconfirmed_reference = false, check_continuity: true)
+    def rejection(field, sources, texts, episode, outcome, unconfirmed_reference = false, check_continuity: true, check_current_answer: true)
       question = field.question.to_s
       return "empty" if question.blank?
       return "not_one_question" unless question.count("?？") == 1 && question.match?(PendingQuestion::QUESTION_END)
@@ -170,8 +170,10 @@ module Rag
       provenance = origin == "manual" ? manual_rejection(field, sources, texts) : field_rejection(question, sources, texts)
       return provenance if provenance
       return "declared_unverified" if episode && DeclaredUnverified.repeated_question?(question, episode)
+      return "unavailable_question" if outcome.respond_to?(:unavailable_question?) && outcome.unavailable_question?(question)
 
-      return "already_answered" if already_answered?(question, texts.first.to_s, outcome)
+      current = texts.first.to_s if check_current_answer
+      return "already_answered" if already_answered?(question, current, outcome)
 
       continuity_rejection(field, texts.first.to_s, outcome) if check_continuity
     end
@@ -269,7 +271,7 @@ module Rag
         Array(outcome&.closed).select { |row| row.state == "complete" }.map(&:question)
       return true if answered.compact.any? { |asked| similarity(words, content_words(asked)) >= SIMILAR }
 
-      (words - content_words(current)).empty?
+      current && (words - content_words(current)).empty?
     end
 
     def similarity(left, right)

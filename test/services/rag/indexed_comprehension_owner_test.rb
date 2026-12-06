@@ -4,7 +4,7 @@ require "test_helper"
 
 class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
   class InterpreterDouble
-    attr_reader :requests
+    attr_reader :requests, :system_prompt, :move_enum
 
     def initialize(&payload)
       @payload = payload
@@ -15,6 +15,8 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
       request = JSON.parse(params.dig(:messages, 0, :content, 0, :text))
       @requests << request
       schema = params.dig(:tool_config, :tools, 0, :tool_spec, :input_schema, :json)
+      @system_prompt = params.dig(:system, 0, :text)
+      @move_enum = schema.dig(:properties, :move, :enum)
       input = @payload.call(request.dig("work_context", "spans"))
       unless input.key?("new_work_evidence")
         input["new_work_evidence"] = -1 if schema.dig(:properties, :new_work_evidence, :type) == "integer"
@@ -320,6 +322,21 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
     assert_equal "AX1", diagnosis.fetch("search")
     assert_nil diagnosis["symptom"]
     assert_nil diagnosis["test"]
+  end
+
+  test "review guidance reaches the interpreter only with an active diagnostic check" do
+    turn = "¿En qué punto hago esa comprobación?"
+    question = "¿Qué lectura dejó la prueba?"
+    _, review, = interpret(turn, question: question) { numbered(move: "review_check") }
+    _, opening, = interpret(turn) { numbered(move: "follow_up") }
+    _, safety, = interpret(turn, question: question, purpose: "safety") { numbered(move: "unclear", clarification_target: "referent") }
+
+    assert_includes review.system_prompt, Rag::TurnInterpreter::CHECK_REVIEW_GUIDANCE
+    assert_includes review.move_enum, "review_check"
+    [ opening, safety ].each do |client|
+      assert_equal Rag::TurnInterpreter::INDEXED_GUIDANCE, client.system_prompt
+      assert_not_includes client.move_enum, "review_check"
+    end
   end
 
   test "the contextual prompt describes numbered declarations and uses synthetic designators" do

@@ -280,6 +280,56 @@ class Rag::CompanionCaseRecordTest < ActiveSupport::TestCase
     assert_includes prepared.user, "gamma nueva"
   end
 
+  test "check evidence is reauthorized and scoped to the published page and current model" do
+    account = accounts(:legacy)
+    uri = "s3://#{KbDocument::KB_BUCKET}/replay/equipment-phase-check.pdf"
+    KbDocument.create!(account: account, s3_key: uri, display_name: "RDX-17")
+    cid = "query:seed"
+    episode = Rag::ActiveEpisode.open(correlation_id: cid, now: Time.current)
+    episode.write_fact!("model", status: "known", value: "RDX-17", correlation_id: cid, at: Time.current.iso8601)
+    episode.pending_question = {
+      "targets" => [ { "document_key" => uri, "page" => "14" } ]
+    }
+    metadata = { "canonical_name" => "RDX-17", "original_source_uri" => uri }
+    chunks = [
+      { content: "Otra página del manual", location_uri: uri, metadata: metadata.merge("page_number" => 13) },
+      { content: "Lectura documentada de la fase", location_uri: uri, metadata: metadata.merge("page_number" => 14) }
+    ]
+    evidence = Rag::CompanionCaseRecord.record(state: {}, episode_id: episode.episode_id, chunks: chunks,
+      published_text: "Base documental [1] [2].", correlation_id: cid, outcome: "published").state
+    session = memory_session([], evidence)
+    identity = Rag::EquipmentIdentity.from_episode(episode)
+
+    reuse = Rag::CompanionCaseRecord.review_sources(session, episode, identity: identity, scope_uris: [], viewer_account: account)
+
+    assert Rag::CompanionCaseRecord.gap?(reuse.first)
+    assert_equal "Lectura documentada de la fase", reuse.last.fetch(:content)
+    assert_equal 2, reuse.last.fetch(:case_number)
+    assert_nil Rag::CompanionCaseRecord.review_sources(session, episode, identity: identity,
+      scope_uris: [], viewer_account: accounts(:climb))
+    assert_nil Rag::CompanionCaseRecord.review_sources(session, episode, identity: identity,
+      scope_uris: [ "s3://#{KbDocument::KB_BUCKET}/other.pdf" ], viewer_account: account)
+
+    episode.write_fact!("model", status: "known", value: "RSQ-24", correlation_id: "query:current", at: Time.current.iso8601)
+    assert_nil Rag::CompanionCaseRecord.review_sources(session, episode, identity: Rag::EquipmentIdentity.from_episode(episode),
+      scope_uris: [], viewer_account: account)
+  end
+
+  test "a review renders only the exact fragment on the selected source" do
+    renderer = Rag::CompanionDirectAnswer
+    chunks = [ { content: "La pantalla indica DX  08 durante la lectura." }, { case_gap: true } ]
+    quoted = "indica DX  08 durante la lectura"
+
+    assert_equal "«#{quoted}» [1].", renderer.render_check_review({ source: 1, quote: quoted }.to_json, chunks)
+    assert_empty renderer.render_check_review({ source: 1, quote: quoted.squish }.to_json, chunks)
+    assert_empty renderer.render_check_review({ source: 2, quote: quoted }.to_json, chunks)
+    assert_empty renderer.render_check_review("Una indicación sin respaldo", chunks)
+    I18n.with_locale(:es) do
+      assert_equal "Para aclarar la comprobación, falta confirmar el punto de lectura.",
+        renderer.render_check_review({ missing: "el punto de lectura" }.to_json, chunks)
+    end
+  end
+
   test "a full ledger retires the new number and does not give it to another text" do
     chunks = 9.times.map { |index| passage("pasaje #{index}", "s3://manual/#{index}") }
     cited = (1..9).map { |number| "[#{number}]" }.join(" ")

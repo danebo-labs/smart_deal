@@ -35,6 +35,42 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     assert_equal [ READING ], episode.observations.pluck("text")
   end
 
+  test "a request about the diagnostic check leaves the same part open" do
+    episode = open_episode
+    episode.pending_question = { "type" => "documented_context", "question" => "¿Qué lectura dejó la prueba?",
+                                 "purpose" => "diagnostic", "targets" => [], "asked_cid" => "query:seed" }
+    Rag::AnswerContract.stamp!(episode)
+    pending = episode.pending_question.deep_dup
+    turn = "¿En qué punto hago esa comprobación?"
+
+    perception = apply_numbered(episode, turn, move: "review_check", route: true)
+    reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+    outcome = Rag::CheckOutcome.new(episode: reloaded, session: nil, correlation_id: "query:trial",
+      perception_move: perception.move)
+
+    assert_equal "review_check", perception.move
+    assert_equal pending, reloaded.pending_question
+    assert_empty reloaded.replies
+    assert_empty reloaded.observations
+    assert_equal [ "repetir" ], Rag::NextStep.offer(episode: reloaded, outcome: outcome, diagnosis: nil).fetch(:actions)
+  end
+
+  test "a bound result takes precedence over the review move" do
+    episode = open_episode
+    episode.pending_question = { "type" => "documented_context", "question" => "¿Qué lectura dejó la prueba?",
+                                 "purpose" => "diagnostic", "targets" => [], "asked_cid" => "query:seed" }
+    Rag::AnswerContract.stamp!(episode)
+    turn = "Medí 23,8 Vcc durante la prueba. ¿Así era?"
+    reply = { "part_id" => "p1", "state" => "complete", "spans" => [ 0 ], "missing" => [] }
+
+    perception = apply_numbered(episode, turn, move: "review_check", route: true, replies: [ reply ])
+    reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+
+    assert_equal "answer_pending", perception.move
+    assert_equal "complete", Rag::AnswerContract.part_state(reloaded, "p1")
+    assert_includes reloaded.observations.pluck("text"), "Medí 23,8 Vcc durante la prueba."
+  end
+
   test "a rejected code fragment cannot overwrite the reported code after reload" do
     episode = open_episode
     apply_numbered(episode, "El historial registró BX27.", identities: [ fault_identity("BX27") ])
@@ -198,13 +234,13 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     { "span" => span, "act" => "assert", "slot_hint" => "fault_code" }
   end
 
-  def apply_numbered(episode, turn, observations: [], identities: [], supersedes_prior: nil, move: "report", route: false)
+  def apply_numbered(episode, turn, observations: [], identities: [], supersedes_prior: nil, move: "report", route: false, replies: [])
     spans = Rag::TurnSpans.new(turn)
     prompt = spans.to_prompt
     indexes = observations.map { |text| prompt.find { |row| row["text"] == text }.fetch("index") }
     raw = {
       "move" => move, "identities" => identities, "observations" => indexes, "clarification_target" => nil,
-      "new_work_evidence" => -1, "checks" => [], "replies" => [],
+      "new_work_evidence" => -1, "checks" => [], "replies" => replies,
       "symptom" => { "status" => "undetermined", "symptom_span" => -1, "test_span" => -1 }, "search" => []
     }
     raw["supersedes"] = [ { "span" => indexes.sole, "prior" => supersedes_prior } ] unless supersedes_prior.nil?

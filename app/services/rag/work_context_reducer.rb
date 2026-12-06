@@ -638,7 +638,7 @@ module Rag
     def apply!
       return @episode if @perception.nil?
       return @episode if @decision&.decision == "meta"
-      if @perception.move == "review_answer"
+      if @perception.move.in?(%w[review_answer review_check])
         @episode.touch!(@now)
         return @episode
       end

@@ -31,7 +31,7 @@ module Rag
       @photo_context = photo_context
       @errors = []
       @field_drops = []
-      @properties = TurnPerception.tool_schema(contextual: true).fetch(:properties).stringify_keys
+      @properties = TurnPerception.tool_schema(contextual: true, review_check: true).fetch(:properties).stringify_keys
       @raw = raw.is_a?(Hash) ? raw.deep_stringify_keys : {}
       (@raw.keys - @properties.keys).each { |key| reject(key, "not_in_schema") }
       @replies = read_replies
@@ -61,8 +61,8 @@ module Rag
       evidence = technician_span(evidence_index, "new_work_evidence")&.text if evidence_index && evidence_index != -1
       move = read_move(target: target, identities: identities, observations: observations, checks: checks, evidence: evidence)
       target = nil unless move == "unclear"
-      target ||= "referent" if move == "unclear" && @raw["move"] == "review_answer"
-      if move == "review_answer" && @diagnosis && @diagnosis.status != "undetermined"
+      target ||= "referent" if move == "unclear" && @raw["move"].in?(%w[review_answer review_check])
+      if move.in?(%w[review_answer review_check]) && @diagnosis && @diagnosis.status != "undetermined"
         @diagnosis = DiagnosticTurn.new("undetermined", nil, nil, nil, @diagnosis.search, indexed: true)
       end
       @payload = {
@@ -132,10 +132,14 @@ module Rag
 
         drop("move", "new_work_without_evidence")
         return "follow_up"
-      when "review_answer"
+      when "review_answer", "review_check"
         return "answer_pending" if answered_pending?
         return "report" if observations.any? || checks.any? || replies.any?
-        return diagnostic_review_move
+        if move == "review_check" && (@settled_checks.any? || identities.any? { |item| item["act"] != "mention" })
+          return "report"
+        end
+
+        return diagnostic_review_move(move)
       when "unclear"
         # The same turn holds an accepted reply on the open check, backed by the
         # technician's own fragment. That is not an ambiguous referent: the
@@ -194,14 +198,14 @@ module Rag
         TurnPerception.orthographic_fold(item.fetch("span"))
     end
 
-    def diagnostic_review_move
+    def diagnostic_review_move(move = "review_answer")
       question = @episode&.pending_question
       return "follow_up" unless question&.dig("type") == "documented_context"
       return "follow_up" if AnswerContract.open_parts(@episode).empty?
 
       return "unclear" if question["purpose"] == "safety"
 
-      question["purpose"] == "diagnostic" ? "review_answer" : "follow_up"
+      question["purpose"] == "diagnostic" ? move : "follow_up"
     end
 
     def answered_pending?

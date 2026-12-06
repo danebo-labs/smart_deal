@@ -567,11 +567,26 @@ class BedrockRagService
       conversation_session_id: conversation_session_id,
       correlation_id: correlation_id
     }
-    table_labels = companion_table_labels(episode, diagnosis, photo_labels, raw_question) if focused_case
-    vector = companion_section_search(retrieve_question, episode, number_of_results) if
-      table_labels.present? && entity_s3_uris.empty?
-    retrieval = retrieve_in_companion_section(retrieve_question, vector, retrieval_args) if vector
-    retrieval ||= retrieve_chunks(retrieve_question, **retrieval_args)
+    outcome = conv_session.check_outcome if case_text
+    reviewing_check = outcome&.perception_move == "review_check" && outcome.correlation_id == correlation_id.to_s
+    review_sources = if reviewing_check && companion_turn_enabled? && !document_identity_system_role?
+      retained_check_sources(episode, identity, conv_session, entity_s3_uris, raw_question)
+    end
+    if review_sources
+      retained = review_sources.reject { |chunk| Rag::CompanionCaseRecord.gap?(chunk) }
+      retrieval = { chunks: retained, retrieval_trace: { retrieval: "case_evidence", bedrock_calls: 0 } }
+      Rag::ValidationCapture.record("check_review_evidence", "stage" => "evidence", "result" => "reused",
+        "source_numbers" => retained.pluck(:case_number), "bedrock_calls" => 0)
+    else
+      if reviewing_check
+        Rag::ValidationCapture.record("check_review_evidence", "stage" => "evidence", "result" => "retrieve")
+      end
+      table_labels = companion_table_labels(episode, diagnosis, photo_labels, raw_question) if focused_case
+      vector = companion_section_search(retrieve_question, episode, number_of_results) if
+        table_labels.present? && entity_s3_uris.empty?
+      retrieval = retrieve_in_companion_section(retrieve_question, vector, retrieval_args) if vector
+      retrieval ||= retrieve_chunks(retrieve_question, **retrieval_args)
+    end
     if retrieval[:retrieval].to_s == DENY_RETRIEVAL
       return deny_retrieval_result(question: question, response_locale: response_locale, correlation_id: correlation_id)
     end
@@ -635,14 +650,20 @@ class BedrockRagService
     else
       @companion_case_retrieve_question || question
     end
-    evidence_chunks = companion_evidence_chunks(
-      applied.chunks,
-      focus: companion_focus && profile_count == RagRetrievalProfile::PINNED_DOCUMENT_RESULTS,
-      companion_turn: companion_turn,
-      profile_count: profile_count,
-      question: rerank_question
-    )
-    companion_chunks = companion_turn ? companion_assembled_chunks(evidence_chunks, episode: episode, table_labels:) : nil
+    evidence_chunks = if review_sources
+      applied.chunks
+    else
+      companion_evidence_chunks(
+        applied.chunks,
+        focus: companion_focus && profile_count == RagRetrievalProfile::PINNED_DOCUMENT_RESULTS,
+        companion_turn: companion_turn,
+        profile_count: profile_count,
+        question: rerank_question
+      )
+    end
+    companion_chunks = if companion_turn && !review_sources
+      companion_assembled_chunks(evidence_chunks, episode: episode, table_labels:)
+    end
     direct_turn = companion_turn && companion_generation_direct?
     @companion_direct_turn = direct_turn
     companion_plan = if companion_turn && !direct_turn
@@ -656,7 +677,7 @@ class BedrockRagService
         raw_question: raw_question, chunks: companion_chunks, episode: episode,
         session: conv_session, correlation_id: correlation_id,
         scope_uris: entity_s3_uris, viewer_account: @account, photo_evidence: photo_evidence,
-        unresolved_question: same_work_question(conv_session, raw_question, correlation_id)
+        unresolved_question: same_work_question(conv_session, raw_question, correlation_id), review_sources: review_sources
       )
     end
     prompt = if companion
@@ -1865,13 +1886,25 @@ class BedrockRagService
       blocks = { "block_types" => response.block_types, "thinking" => response.thinking_text }
     end
     record_companion_direct(composed, usage.merge("latency_ms" => latency_ms).merge(blocks))
-    composed.text
+    return composed.text unless prepared.check_review
+
+    Rag::CompanionDirectAnswer.render_check_review(composed.text, prepared.chunks)
   end
 
   def same_work_question(session, raw_question, correlation_id)
     return unless Rag::TurnPerception.same_equipment_reply?(raw_question) && session
 
     session.same_work_question_for(correlation_id)
+  end
+
+  def retained_check_sources(episode, identity, session, scope_uris, raw_question)
+    parsed = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
+    return unless parsed&.status == "active" && raw_question.present?
+    return unless parsed.pending_question&.values_at("type", "purpose") == %w[documented_context diagnostic]
+    return if Rag::AnswerContract.open_parts(parsed).empty?
+
+    sources = Rag::CompanionCaseRecord.review_sources(session, parsed, identity:, scope_uris:, viewer_account: @account)
+    sources unless companion_field_records?(sources)
   end
 
   def companion_text_turn?(session, correlation_id)

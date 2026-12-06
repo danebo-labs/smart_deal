@@ -77,7 +77,7 @@ module Rag
       required = AnswerContract.required_checks(episode)
       active = required.find { |check| check["question_id"] == episode.pending_question&.dig("id") }
       previous = outcome&.required&.find { |check| check["text"].present? }
-      if outcome&.perception_move == "review_answer" && active
+      if outcome&.perception_move.in?(%w[review_answer review_check]) && active
         return { actions: [ "repetir" ], required: required, active: active, review_answer: true }
       end
       if diagnosis&.trial_complete? && required.none? { |check| check["purpose"] == "safety" }

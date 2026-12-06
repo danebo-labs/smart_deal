@@ -6,8 +6,8 @@ module Rag
   # Case file owned by code for one episode of the direct companion.
   # It stores the technician's literal turns only by reading them, the
   # passages cited in a published answer, and the turn outcome. It does not
-  # store an applicability judgment: that stays on the fresh chunk and the
-  # publication gate reads it on the turn that retrieved the chunk.
+  # store an applicability judgment. The evidence used on a later turn must
+  # pass the current scope and applicability checks.
   class CompanionCaseRecord
     MAX_PASSAGES = 8
     MAX_PASSAGE_CHARS = 12_000
@@ -79,6 +79,32 @@ module Rag
         state = episode_state(read_state(session), episode_id)
         fresh = Array(fresh_chunks)
         align(state, fresh, scope_uris: scope_uris, viewer_account: viewer_account)
+      end
+
+      # A check can reuse only published passages linked to its document and
+      # page. Authorize them again under the current focus and equipment.
+      def review_sources(session, episode, identity:, scope_uris:, viewer_account:)
+        targets = Array(episode.pending_question&.dig("targets")).filter_map do |target|
+          uri = KbDocument.canonical_source(target["document_key"])
+          page = target["page"].to_s.delete_suffix(".0")
+          [ uri, page ] if uri && page.present?
+        end
+        return if targets.empty?
+
+        candidates = sources(session, episode.episode_id, [], scope_uris: scope_uris, viewer_account: viewer_account).select do |chunk|
+          uri = KbDocument.canonical_source(chunk.dig(:metadata, "original_source_uri"))
+          page = page_of(chunk).to_s.delete_suffix(".0")
+          chunk[:case_provenance] == PROVENANCE && !gap?(chunk) && targets.include?([ uri, page ])
+        end
+        return if candidates.empty?
+
+        scoped = DocumentIdentityScope.apply(candidates, identity, focus_uris: scope_uris, viewer_account: viewer_account)
+        compatible_review_slots(scoped.chunks).presence
+      end
+
+      def compatible_review_slots(chunks)
+        numbered = chunks.select { |chunk| chunk[:identity_applicability] == "compatible" }.index_by { |chunk| chunk.fetch(:case_number) }
+        (1..numbered.keys.max.to_i).map { |number| numbered.fetch(number) { gap_chunk(number) } }
       end
 
       # Identities of the passages the ledger delivers on every turn of this

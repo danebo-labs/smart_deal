@@ -127,8 +127,8 @@ module Rag
       FollowupQueryRewriter.normalize_label(turn).match?(SAME_EQUIPMENT_REPLY)
     end
 
-    def self.tool_schema(contextual: false, photo: false)
-      return indexed_schema if contextual
+    def self.tool_schema(contextual: false, photo: false, review_check: false)
+      return indexed_schema(review_check: review_check) if contextual
 
       schema = {
         type: "object",
@@ -199,9 +199,14 @@ module Rag
       schema
     end
 
-    def self.indexed_schema
+    def self.indexed_schema(review_check: false)
       properties = tool_schema.fetch(:properties).except(:assertions, :pending_resolution, :part_replies)
-      properties[:move] = { type: "string", enum: MOVES + [ "review_answer" ] }
+      moves = MOVES + [ "review_answer" ]
+      moves << "review_check" if review_check
+      properties[:move] = { type: "string", enum: moves }
+      if review_check
+        properties[:move][:description] = "Read the whole turn for actual reports first. A request to clarify the active check alone is review_check."
+      end
       properties[:identities] = tool_schema.dig(:properties, :assertions)
       properties[:identities][:items][:properties][:fault_evidence_span] = { type: "integer" }
       properties[:new_work_evidence] = { type: "integer" }

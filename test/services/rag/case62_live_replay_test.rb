@@ -84,6 +84,46 @@ class Rag::Case62LiveReplayTest < ActiveSupport::TestCase
     assert_not_includes result.answer, "¿Había algo en el vano"
   end
 
+  test "the Otis replay closes when the technician describes the protection and normal tests separately" do
+    turn = TURNS.last
+    correction = "Quité la cinta."
+    reading = "Con el haz libre LRD quedó inactiva."
+    protection = "Hice la prueba de protección de la fotocélula."
+    reopened = "En esa prueba la puerta volvió a abrir como corresponde."
+    normal = "Después hice un cierre normal, en una maniobra aparte."
+    closed = "En ese cierre la puerta cerró por completo, DFC se mantuvo activo y no apareció otro 0102."
+    message = [ correction, reading, protection, reopened, normal, closed ].join(" ")
+    spans = Rag::TurnSpans.new(message).to_prompt.index_by { |span| span.fetch("text") }
+    indices = spans.transform_values { |span| span.fetch("index") }
+    raw = turn.fetch("interpreter_raw").deep_dup.merge(
+      "observations" => indices.values_at(correction, reading, reopened, closed),
+      "checks" => [
+        { "span" => indices.fetch(protection), "status" => "done", "result_span" => indices.fetch(reopened) },
+        { "span" => indices.fetch(normal), "status" => "done", "result_span" => indices.fetch(closed) }
+      ],
+      "replies" => [
+        { "part_id" => "p3", "state" => "complete", "spans" => [ indices.fetch(closed) ], "missing" => [] }
+      ],
+      "symptom" => {
+        "status" => "cleared_in_test", "symptom_span" => indices.fetch(closed), "test_span" => indices.fetch(normal),
+        "outcomes" => indices.values_at(reading, reopened, closed), "trial_complete" => true
+      }
+    )
+
+    result = replay_turn(turn, history: TURNS.first(3), message: message, raw: raw)
+
+    assert_nil result.apply_error
+    assert result.next_step.closes?
+    assert_nil result.stored.pending_question
+    [ result.answer, result.spoken ].each do |text|
+      assert_includes text, "volvió a abrir"
+      assert_includes text, "cerró por completo"
+      assert_includes text, "DFC se mantuvo activo"
+      assert_includes text, "no apareció otro 0102"
+      assert_not_includes text, "¿"
+    end
+  end
+
   test "the captured normal and protection tests close and keep each reported result in storage web and speech" do
     turn = TURNS.last
     [ turn.fetch("interpreter_raw"), CAPTURE.fetch("shared_report_interpreter_raw") ].each do |raw|

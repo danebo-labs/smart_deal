@@ -154,9 +154,19 @@ module Rag
         end
         return move if target
       when "meta"
-        return move if observations.empty? && checks.empty?
+        if answered_pending?
+          drop("move", "meta_with_bound_reply")
+          return "answer_pending"
+        end
 
-        drop("move", "meta_with_observations_or_checks")
+        identity_evidence = identities.any? { |item| item["act"] != "mention" }
+        symptom_evidence = @diagnosis && @diagnosis.status != "undetermined"
+        if observations.empty? && checks.empty? && replies.empty? && @settled_checks.empty? && !identity_evidence && !symptom_evidence
+          return move
+        end
+
+        reason = observations.any? || checks.any? ? "meta_with_observations_or_checks" : "meta_with_technical_evidence"
+        drop("move", reason)
       else
         return move if move
       end

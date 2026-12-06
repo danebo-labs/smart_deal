@@ -44,6 +44,68 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
     assert_equal "query:seed", episode.opened_by
   end
 
+  test "a pause preserves the open check and the known symptom without a retrieval query" do
+    symptom = "La compuerta se detiene antes de terminar el ciclo."
+    question = "¿Qué indicaba AX1 cuando se detuvo?"
+    episode, client, events = interpret("Voy llegando, dame un momento.", question: question, observation: symptom) do
+      numbered(move: "meta")
+    end
+
+    assert_equal 1, client.requests.size
+    route = events.find { |event| event["kind"] == "route_decision" }
+    assert_equal [ "meta", false ], route.values_at("route", "retrieval")
+    assert_nil events.find { |event| event["kind"] == "effective_query" }.fetch("composed")
+    assert_equal question, episode.pending_question.fetch("question")
+    assert_equal [ "p1" ], Rag::AnswerContract.open_parts(episode).pluck("id")
+    assert_equal [ symptom ], episode.observations.pluck("text")
+    assert_empty episode.replies
+    assert_empty episode.excerpts
+  end
+
+  test "an unavailable answer with an opening pause is retained even if the tool selects meta" do
+    absence = "No tengo el registro anterior."
+    turn = "Dame un momento. #{absence}"
+    episode, client, events = interpret(turn, question: "¿Qué valor indica el registro anterior?") do |spans|
+      numbered(move: "meta", replies: [ { "part_id" => "p1", "state" => "unknown", "spans" => [ index(spans, absence) ], "missing" => [] } ])
+    end
+
+    assert_equal 1, client.requests.size
+    assert_equal "answer_pending", applied(events).fetch("move")
+    assert_includes field_drops(events).pluck("reason"), "meta_with_bound_reply"
+    assert_equal "unknown", Rag::AnswerContract.part_state(episode, "p1")
+    assert_equal absence, Rag::AnswerContract.reply_slice(episode.replies.sole, turn)
+  end
+
+  test "a confirmed equipment identity remains a report even if the tool selects meta" do
+    episode, client, events = interpret("Un segundo. El controlador es GECB.") do
+      numbered(move: "meta", identities: [ { "span" => "GECB", "act" => "assert", "slot_hint" => "controller" } ])
+    end
+
+    assert_equal 1, client.requests.size
+    assert_equal "report", applied(events).fetch("move")
+    assert_includes field_drops(events).pluck("reason"), "meta_with_technical_evidence"
+    assert_equal "GECB", episode.fact("controller").fetch("value")
+  end
+
+  test "a mixed report preserves the answered check and the separately reported literal code" do
+    result = "AX1 quedó apagado."
+    event = "El historial registró la alarma CF-05."
+    turn = "Espera un momento. #{result} #{event}"
+    episode, client, events = interpret(turn, question: "¿Cómo quedó AX1?") do |spans|
+      reading = index(spans, result)
+      alarm = index(spans, event)
+      numbered(move: "meta", observations: [ reading, alarm ],
+        identities: [ { "span" => "CF-05", "act" => "assert", "slot_hint" => "fault_code", "fault_evidence_span" => alarm } ],
+        replies: [ { "part_id" => "p1", "state" => "complete", "spans" => [ reading ], "missing" => [] } ])
+    end
+
+    assert_equal 1, client.requests.size
+    assert_equal "answer_pending", applied(events).fetch("move")
+    assert_equal "complete", Rag::AnswerContract.part_state(episode, "p1")
+    assert_equal result, Rag::AnswerContract.reply_slice(episode.replies.sole, turn)
+    assert_equal "CF-05", episode.fact("fault_code").fetch("value")
+  end
+
   test "a valid correction replaces the identity and an incomplete one is dropped" do
     turn = "No es AX1, es BX2."
     corrected, accepted, valid_events = interpret(turn) do

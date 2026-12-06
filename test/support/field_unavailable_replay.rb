@@ -69,14 +69,14 @@ module FieldUnavailableReplay
     { episode: reloaded, summary: summary }
   end
 
-  def initial_episode(purpose: "diagnostic")
+  def initial_episode(purpose: "diagnostic", question: QUESTION,
+                      why: "La referencia anterior de este equipo permite distinguir cuál fue el cambio antes de elegir una corrección.")
     now = Time.current
     cid = FieldCases::Payload.correlation_for("text")
     episode = Rag::ActiveEpisode.open(correlation_id: cid, now:)
-    question = { "type" => "documented_context", "question" => QUESTION, "purpose" => purpose, "targets" => [],
-                 "why" => "La referencia anterior de este equipo permite distinguir cuál fue el cambio antes de elegir una corrección." }
-    error = Rag::ActiveEpisodeTurn.apply_next_step!(episode, Rag::NextStep::Decision.new(action: :new, pending: question,
-      line: QUESTION, deferral: nil, reason: nil), cid)
+    pending = { "type" => "documented_context", "question" => question, "purpose" => purpose, "targets" => [], "why" => why }
+    error = Rag::ActiveEpisodeTurn.apply_next_step!(episode, Rag::NextStep::Decision.new(action: :new, pending:,
+      line: question, deferral: nil, reason: nil), cid)
     raise error if error
 
     episode

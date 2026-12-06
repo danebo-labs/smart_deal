@@ -24,7 +24,9 @@ class Rag::Case62LiveReplayTest < ActiveSupport::TestCase
     assert_empty backed.removed
     assert_includes backed.text, '"CR"'
     session = FieldCases::TurnContext.new(active_episode: episode.to_h, conversation_history: [])
-    spoken = FieldCases::SpokenAnswer.call(photo.fetch("published"), session: session, correlation_id: photo.fetch("correlation_id"), locale: :es)
+    spoken = travel_to(Time.iso8601(episode.updated_at)) do
+      FieldCases::SpokenAnswer.call(photo.fetch("published"), session: session, correlation_id: photo.fetch("correlation_id"), locale: :es)
+    end
     assert_includes spoken, "COR indica Viaje de Corrección"
     assert_includes spoken, "CR indica Viaje de Corrección"
     assert_includes spoken, episode.pending_question.fetch("question")

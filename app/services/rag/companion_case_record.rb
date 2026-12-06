@@ -83,8 +83,9 @@ module Rag
 
       # A check can reuse only published passages linked to its document and
       # page. Authorize them again under the current focus and equipment.
-      def review_sources(session, episode, identity:, scope_uris:, viewer_account:)
-        targets = Array(episode.pending_question&.dig("targets")).filter_map do |target|
+      def review_sources(session, episode, identity:, scope_uris:, viewer_account:, review_part_id: nil)
+        question = AnswerContract.open_review_question(episode, review_part_id)
+        targets = Array(question&.dig("targets")).filter_map do |target|
           uri = KbDocument.canonical_source(target["document_key"])
           page = target["page"].to_s.delete_suffix(".0")
           [ uri, page ] if uri && page.present?

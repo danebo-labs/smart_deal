@@ -80,7 +80,8 @@ module Rag
       if outcome&.perception_move.in?(%w[review_answer review_check]) && active
         return { actions: [ "repetir" ], required: required, active: active, review_answer: true }
       end
-      if diagnosis&.trial_complete? && required.none? { |check| check["purpose"] == "safety" }
+      if diagnosis&.trial_complete? && required.none? { |check| check["purpose"] == "safety" } &&
+          !unavailable_reference?(outcome)
         return { actions: [ "cerrar" ], required: required, trial_complete: true }
       end
       verification = diagnosis&.verification_question
@@ -135,7 +136,7 @@ module Rag
         end
       end
       partial_verification = unobserved_detail && outcome.active.any? { |part| part.state == "partial" }
-      actions << "cerrar" if !partial_verification && closable?(diagnosis, required)
+      actions << "cerrar" if !partial_verification && closable?(diagnosis, required, outcome)
 
       settled_diagnostic = required.empty? && episode.pending_question&.dig("purpose") == "diagnostic" &&
         outcome&.active&.any? { |part| part.state == "complete" && part.settled_this_turn }
@@ -284,10 +285,17 @@ module Rag
       )
     end
 
-    def self.closable?(diagnosis, required)
+    def self.closable?(diagnosis, required, outcome = nil)
       return false unless diagnosis&.cleared_in_test?
+      return false if unavailable_reference?(outcome)
 
       required.none? { |check| check["purpose"] == "safety" }
+    end
+
+    # Unknown means the requested source was not available. The comparison
+    # that still needs it is not a completed test, for any manual.
+    def self.unavailable_reference?(outcome)
+      outcome&.unverified&.any? { |row| row.kind == "unknown" }
     end
 
     def self.photo_labels(photo_context)

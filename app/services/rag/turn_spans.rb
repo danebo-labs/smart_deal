@@ -9,6 +9,16 @@ module Rag
     MAX_PHOTO_SPAN_CHARS = 180
 
     Span = Data.define(:source, :text, :start, :finish)
+    # Numbering drops this tail from a phrase. Two spans that open on the same
+    # character and differ only by it are one fragment of the technician's message.
+    TRAILING_DELIMITER = ".!?;:,"
+
+    def self.same_numbered_fragment?(left, right, turn)
+      return false unless left.respond_to?(:start) && right.respond_to?(:start) && left.start == right.start
+
+      shorter, longer = [ left.finish, right.finish ].minmax
+      turn.to_s[shorter...longer].to_s.each_char.all? { |char| TRAILING_DELIMITER.include?(char) }
+    end
 
     def self.fragments(text, separator, source:, offset: 0)
       cursor = 0

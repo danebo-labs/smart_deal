@@ -24,6 +24,20 @@ class Rag::CitedConditionRestoreTest < ActiveSupport::TestCase
     assert_not_includes restored, "disminuir"
   end
 
+  test "a quote that drops the limit of its sentence is replaced by that sentence" do
+    sentence = "Medir el valor del control, pero solo si consta la prueba de protección."
+    source = { "index" => 1, "content" => "Manual de servicio. #{sentence} Registre después el resultado.", "applicability" => "compatible" }
+    restored = Rag::CitedConditionRestore.call(
+      text: "La medición quedó registrada.",
+      sources: [ source ],
+      removed: [ { "sentence" => "La fuente indica «Medir el valor del control» [1].", "reason" => "unverified_quote" } ]
+    )
+
+    assert_includes restored, "La medición quedó registrada."
+    assert_includes restored, "«#{sentence}» [1]"
+    assert_not_includes restored, "«Medir el valor del control»"
+  end
+
   test "an uncited comparison does not invent a quote" do
     source = { "index" => 1, "content" => PASSAGE, "applicability" => "compatible" }
     restored = Rag::CitedConditionRestore.call(

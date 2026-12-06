@@ -38,9 +38,14 @@ module Rag
         source = @sources[number - 1]
         next unless source && CompanionTurnPublication.citable_source?(source)
 
-        line = matching_line(CompanionTurnPublication.content_of(source), needles(body))
-        next if line.blank?
-        next unless CompanionTurnPublication.verified_quote(line, [ source ])
+        content = CompanionTurnPublication.content_of(source)
+        line = matching_line(content, needles(body))
+        if line.present?
+          next unless CompanionTurnPublication.verified_quote(line, [ source ])
+        else
+          line = governing_sentence(content, body, source)
+          next if line.blank?
+        end
 
         return [ line, number ]
       end
@@ -54,6 +59,29 @@ module Rag
         plain = line.gsub("**", "")
         plain.length > 40 && plain.match?(CONDITION) && needles.any? { |token| plain.include?(token) }
       }.max_by { |line| needles.count { |token| line.gsub("**", "").include?(token) } }
+    end
+
+    # The removed quote is a clause of a sentence that still carries its limit.
+    # The published citation is that sentence, for whichever manual it came from.
+    def governing_sentence(content, body, source)
+      quotes = body.scan(CompanionTurnPublication::QUOTE_PATTERN).flatten.compact.map(&:strip).select { |quote|
+        quote.split.size >= CompanionClaimBacking::MIN_BACKING_WORDS &&
+          CompanionTurnPublication.verified_quote(quote, [ source ])&.dig(:condition_dropped)
+      }
+      return if quotes.empty?
+
+      TurnSpans.fragments(content.to_s, TurnSpans::SENTENCE, source: "document").filter_map { |span|
+        text = span.text.sub(/\A[-*•]\s+/, "")
+        next unless quotes.any? { |quote| TurnPerception.locate(quote, text)["status"] == "located" }
+        next unless quote_accepted?(text, source)
+
+        text
+      }.min_by(&:length)
+    end
+
+    def quote_accepted?(text, source)
+      verdict = CompanionTurnPublication.verified_quote(text, [ source ])
+      verdict && !verdict[:condition_dropped]
     end
 
     def needles(sentence)

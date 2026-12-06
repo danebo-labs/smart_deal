@@ -76,6 +76,56 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     assert_equal pending, reloaded.pending_question
     assert decision.clarify_first?
     assert_not decision.performs_retrieval?
+    assert_includes decision.clarification, pending.fetch("question")
+    assert_includes decision.clarification, pending.dig("shown", "question")
+  end
+
+  test "a specified check can be reviewed without settling either open part" do
+    episode = open_episode
+    episode.pending_question = {
+      "type" => "documented_context", "question" => "¿Qué tensión registraste en la entrada de señal?",
+      "purpose" => "diagnostic", "targets" => [], "asked_cid" => "query:seed",
+      "shown" => { "question" => "¿Qué tensión registraste en la alimentación?", "targets" => [] }
+    }
+    Rag::AnswerContract.stamp!(episode)
+    pending = episode.pending_question.deep_dup
+    turn = "¿En qué borne mido la alimentación?"
+    part = { "part_id" => "p2", "span" => 0 }
+
+    perception = apply_numbered(episode, turn, move: "review_check", route: true, review_part: part)
+    reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+
+    assert_equal "review_check", perception.move
+    assert_equal "p2", perception.review_part_id
+    assert_equal pending.fetch("shown"), Rag::AnswerContract.open_review_question(reloaded, perception.review_part_id)
+    assert_equal pending, reloaded.pending_question
+    assert_empty reloaded.replies
+
+    unbound = apply_numbered(episode, turn, move: "review_check", route: true, review_part: part.merge("span" => 999))
+
+    assert_equal "unclear", unbound.move
+    assert_nil unbound.review_part_id
+  end
+
+  test "a reported reading keeps an unavailable comparison and its intervention block" do
+    episode = open_episode
+    episode.pending_question = { "type" => "documented_context", "question" => "¿Coincide la tensión medida con la del plano anterior?",
+                                 "purpose" => "diagnostic", "targets" => [], "asked_cid" => "query:seed" }
+    Rag::AnswerContract.stamp!(episode)
+    reading = "Medí 0 V en el borne."
+    absence = "No tengo el plano anterior."
+    turn = "#{reading} #{absence}"
+    reply = { "part_id" => "p1", "state" => "unknown", "spans" => [ 0, 1 ],
+              "missing" => [ "la tensión de referencia" ], "blocks_intervention" => true }
+    check = { "span" => 0, "status" => "done", "result_span" => 0 }
+
+    apply_numbered(episode, turn, observations: [ reading ], move: "answer_pending", route: true,
+      replies: [ reply ], checks: [ check ])
+    reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+
+    assert_equal "unknown", reloaded.replies.sole.fetch("state")
+    assert_includes reloaded.observations.pluck("text"), reading
+    assert_includes episode.answer_report.fetch("intervention_blocked_by"), reloaded.replies.sole.fetch("id")
   end
 
   test "a bound result takes precedence over the review move" do
@@ -92,6 +142,63 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     assert_equal "answer_pending", perception.move
     assert_equal "complete", Rag::AnswerContract.part_state(reloaded, "p1")
     assert_includes reloaded.observations.pluck("text"), "Medí 23,8 Vcc durante la prueba."
+  end
+
+  test "a reading recorded as done does not stay an unavailable answer" do
+    episode = open_episode
+    episode.pending_question = { "type" => "documented_context", "question" => "¿Qué tensión registraste en la entrada de señal?",
+                                 "purpose" => "diagnostic", "targets" => [], "asked_cid" => "query:seed" }
+    Rag::AnswerContract.stamp!(episode)
+    turn = "Medí 0 V entre J7-4 y J7-9. Reconecté el conector J7."
+    prompt = Rag::TurnSpans.new(turn).to_prompt
+    reading = prompt.find { |row| row.fetch("text").include?("0 V") }.fetch("index")
+    reply = { "part_id" => "p1", "state" => "unknown", "spans" => [ reading ], "missing" => [ "la tensión previa" ] }
+    check = { "span" => reading, "status" => "done", "result_span" => reading }
+
+    apply_numbered(episode, turn, move: "answer_pending", route: true, replies: [ reply ], checks: [ check ])
+    reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+
+    stored = reloaded.replies.sole
+    fragment = turn[stored.fetch("a")...stored.fetch("b")]
+    assert_equal "complete", stored.fetch("state")
+    assert_equal "located", Rag::TurnPerception.locate(fragment, turn).fetch("status")
+  end
+
+  test "the same numbered fragment stays reported when only its delimiter differs" do
+    episode = open_episode
+    episode.pending_question = { "type" => "documented_context", "question" => "¿Qué tensión registraste en la entrada de señal?",
+                                 "purpose" => "diagnostic", "targets" => [], "asked_cid" => "query:seed" }
+    Rag::AnswerContract.stamp!(episode)
+    turn = "Medí 0 V entre J7-4 y J7-9. Reconecté el conector J7."
+    spans = Rag::TurnSpans.new(turn)
+    opening = spans.to_prompt.map { |row| spans[row.fetch("index")] }.select { |span| span.start.zero? }
+    sentence = opening.max_by(&:finish)
+    phrase = opening.find { |span| span.finish < sentence.finish && Rag::TurnSpans.same_numbered_fragment?(sentence, span, turn) }
+    assert phrase
+    assert_operator sentence.finish, :>, phrase.finish
+
+    reply = { "part_id" => "p1", "state" => "unknown", "spans" => [ span_index(spans, sentence) ], "missing" => [ "la tensión previa" ] }
+    check = { "span" => span_index(spans, phrase), "status" => "done", "result_span" => span_index(spans, phrase) }
+    apply_numbered(episode, turn, move: "answer_pending", route: true, replies: [ reply ], checks: [ check ])
+
+    assert_equal "complete", Rag::ActiveEpisode.parse(episode.to_h).replies.sole.fetch("state")
+  end
+
+  test "a completed check of another fragment leaves an unavailable answer unknown" do
+    episode = open_episode
+    episode.pending_question = { "type" => "documented_context", "question" => "¿Qué tensión registraste en la entrada de señal?",
+                                 "purpose" => "diagnostic", "targets" => [], "asked_cid" => "query:seed" }
+    Rag::AnswerContract.stamp!(episode)
+    turn = "Medí 0 V entre J7-4 y J7-9. Reconecté el conector J7."
+    spans = Rag::TurnSpans.new(turn)
+    reading = spans.to_prompt.filter_map { |row| spans[row.fetch("index")] if spans[row.fetch("index")].start.zero? }.max_by(&:finish)
+    other = spans.to_prompt.map { |row| spans[row.fetch("index")] }.find { |span| span.start != reading.start }
+    reply = { "part_id" => "p1", "state" => "unknown", "spans" => [ span_index(spans, reading) ], "missing" => [ "la fuente pedida" ] }
+    check = { "span" => span_index(spans, other), "status" => "done", "result_span" => span_index(spans, other) }
+
+    apply_numbered(episode, turn, move: "answer_pending", route: true, replies: [ reply ], checks: [ check ])
+
+    assert_equal "unknown", Rag::ActiveEpisode.parse(episode.to_h).replies.sole.fetch("state")
   end
 
   test "a rejected code fragment cannot overwrite the reported code after reload" do
@@ -213,6 +320,10 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     Rag::ActiveEpisode.open(correlation_id: "query:seed", now: Time.current)
   end
 
+  def span_index(spans, span)
+    spans.to_prompt.find { |row| spans[row.fetch("index")] == span }.fetch("index")
+  end
+
   def seeded_indicator(question)
     episode = open_episode
     episode.pending_question = question
@@ -257,15 +368,17 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     { "span" => span, "act" => "assert", "slot_hint" => "fault_code" }
   end
 
-  def apply_numbered(episode, turn, observations: [], identities: [], supersedes_prior: nil, move: "report", route: false, replies: [])
+  def apply_numbered(episode, turn, observations: [], identities: [], supersedes_prior: nil, move: "report", route: false,
+                     replies: [], checks: [], review_part: nil)
     spans = Rag::TurnSpans.new(turn)
     prompt = spans.to_prompt
     indexes = observations.map { |text| prompt.find { |row| row["text"] == text }.fetch("index") }
     raw = {
       "move" => move, "identities" => identities, "observations" => indexes, "clarification_target" => nil,
-      "new_work_evidence" => -1, "checks" => [], "replies" => replies,
+      "new_work_evidence" => -1, "checks" => checks, "replies" => replies,
       "symptom" => { "status" => "undetermined", "symptom_span" => -1, "test_span" => -1 }, "search" => []
     }
+    raw["review_part"] = review_part if review_part
     raw["supersedes"] = [ { "span" => indexes.sole, "prior" => supersedes_prior } ] unless supersedes_prior.nil?
     indexed = Rag::NumberedPerception.new(raw, spans: spans, episode: episode, turn: turn)
     perception = Rag::TurnPerception.build(raw, turn: turn, episode: episode,

@@ -435,10 +435,42 @@ module Rag
       backed = (quotes + bold).any? do |quoted, lead|
         backing?(quoted) || pool.any? { |source| CompanionTurnPublication.table_definition(quoted, source, lead) }
       end
-      return "unbacked_citation" unless backed || CitedParaphrase.faithful?(sentence, pool)
+      return "unbacked_citation" unless backed || CitedParaphrase.faithful?(sentence, pool) || cited_in_source?(sentence, pool)
       return "unbacked_residue" if foreign_tokens?(sentence, pool)
 
       nil
+    end
+
+    # A citation whose words are one numbered fragment of the cited source is
+    # that source's statement. The same comparison applies to any manual.
+    def cited_in_source?(sentence, pool)
+      claim = citation_claim(sentence)
+      return false if claim.blank? || claim.split.size < MIN_BACKING_WORDS
+      return false unless pool.any? { |source| numbered_source_fragment?(claim, CompanionTurnPublication.content_of(source)) }
+
+      verdict = CompanionTurnPublication.verified_quote(claim, pool, "")
+      verdict && !verdict[:condition_dropped]
+    end
+
+    def citation_claim(sentence)
+      claim = sentence.to_s.dup
+      claim.scan(CITATION_PATTERN).flatten.uniq.each { |number| claim.gsub!("[#{number}]", " ") }
+      trimmed = claim.squish
+      trimmed = trimmed.chop while trimmed[-1] && TurnSpans::TRAILING_DELIMITER.include?(trimmed[-1])
+      trimmed.rstrip
+    end
+
+    def numbered_source_fragment?(claim, content)
+      return false if content.blank?
+
+      found = TurnPerception.locate(claim, content)
+      return false unless found["status"] == "located"
+
+      claim_span = TurnSpans::Span.new("technician", found["fragment"], found["start"], found["end"])
+      spans = TurnSpans.new(content)
+      spans.to_prompt.any? do |row|
+        TurnSpans.same_numbered_fragment?(spans[row.fetch("index")], claim_span, content)
+      end
     end
 
     # What the technician said they cannot identify or check is a limit of

@@ -21,7 +21,7 @@ module Rag
     /ix.freeze
 
     attr_reader :errors, :field_drops, :payload, :replies, :diagnosis, :superseded_observations, :settled_checks, :grounded_faults,
-                :identity_candidates
+                :identity_candidates, :review_part_id
 
     def initialize(raw, spans:, episode:, turn:, explicit_case: false, photo_context: nil)
       @spans = spans
@@ -52,6 +52,7 @@ module Rag
         end
         checks.concat(outcomes.map { |text| { "subject" => text, "result" => text, "status" => "done" } })
       end
+      promote_reported_unknowns!(@replies, checks)
       remember_readings!(selected_observations, checks)
       observations = selected_observations.values
       @superseded_observations = read_supersedes(selected_observations)
@@ -138,14 +139,9 @@ module Rag
         if move == "review_check" && (@settled_checks.any? || identities.any? { |item| item["act"] != "mention" })
           return "report"
         end
-        # An indirect request cannot name one check while several remain open.
-        # The route then keeps the clarification instead of citing one passage.
-        if move == "review_check" && AnswerContract.open_parts(@episode).size > 1
-          drop("move", "ambiguous_open_checks")
-          return "unclear"
-        end
+        return diagnostic_review_move(move) unless move == "review_check"
 
-        return diagnostic_review_move(move)
+        return review_check_move
       when "unclear"
         # The same turn holds an accepted reply on the open check, backed by the
         # technician's own fragment. That is not an ambiguous referent: the
@@ -202,6 +198,29 @@ module Rag
       known = @episode&.fact(item["slot_hint"])
       known&.dig("status") == "known" && TurnPerception.orthographic_fold(known.fetch("value")) !=
         TurnPerception.orthographic_fold(item.fetch("span"))
+    end
+
+    def review_check_move
+      move = diagnostic_review_move("review_check")
+      return move unless move == "review_check"
+
+      parts = AnswerContract.open_parts(@episode)
+      @review_part_id = parts.one? ? parts.first.fetch("id") : selected_review_part_id(parts)
+      return move if @review_part_id
+
+      drop("move", "ambiguous_open_checks")
+      "unclear"
+    end
+
+    # The interpreter names the check and points at a span of this message.
+    # Ruby only accepts a part that is still open and a span the technician wrote.
+    def selected_review_part_id(parts)
+      selection = @raw["review_part"]
+      return unless selection.is_a?(Hash)
+      return unless parts.any? { |part| part["id"] == selection["part_id"] }
+      return unless technician_span(selection["span"], "review_part.span")
+
+      selection["part_id"]
     end
 
     def diagnostic_review_move(move = "review_answer")
@@ -630,6 +649,47 @@ module Rag
             value.all? { |key, item| shape?(item, properties.fetch(key)) }
         end
       end
+    end
+
+    # Unknown means the requested source was not available. Promote it only
+    # when every fragment it cites is a result this turn already reported.
+    # A reply that also cites the missing reference stays unknown.
+    def promote_reported_unknowns!(replies, checks)
+      done = reported_result_spans(checks)
+      replies.each do |reply|
+        next unless reply["state"] == "unknown" && reported_datum?(reply, done)
+
+        reply["state"] = "complete"
+        reply.delete("missing")
+        reply.delete("next_question")
+        reply.delete("blocks_intervention")
+        drop("replies", "unknown_reported_result")
+      end
+    end
+
+    def reported_result_spans(checks)
+      indexed = Array(@raw["checks"]).filter_map do |row|
+        next unless row.is_a?(Hash) && row["status"] == "done"
+
+        span = @spans[row["result_span"]]
+        span if span&.source == "technician"
+      end
+      located = checks.filter_map do |row|
+        next unless row["status"] == "done" && row["result"].present?
+
+        found = TurnPerception.locate(row["result"], @turn)
+        next unless found["status"] == "located"
+
+        TurnSpans::Span.new("technician", found["fragment"], found["start"], found["end"])
+      end
+      indexed + located
+    end
+
+    def reported_datum?(reply, done)
+      evidence = Array(reply["indexed_spans"]).select { |span| span.is_a?(TurnSpans::Span) && span.source == "technician" }
+      return false if evidence.empty?
+
+      evidence.all? { |span| done.any? { |result| TurnSpans.same_numbered_fragment?(span, result, @turn) } }
     end
 
     def reject(field, reason)

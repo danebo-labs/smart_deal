@@ -98,6 +98,25 @@ module Rag
       Array(question["parts"]).select { |part| open_part?(episode, question, part) }
     end
 
+    # The selected open check carries its own question and targets. With one
+    # open check, that check is the pending question. The same reading applies
+    # to any manual.
+    def open_review_question(episode, part_id)
+      return unless episode
+
+      pending = episode.pending_question
+      return unless pending.is_a?(Hash)
+
+      parts = open_parts(episode)
+      return pending if parts.empty?
+
+      part = parts.find { |row| row["id"] == part_id } if part_id
+      part ||= parts.first if part_id.nil? && parts.one?
+      return unless part
+
+      part["role"] == "clarification" ? pending["shown"] : pending
+    end
+
     def open_part?(episode, question, part)
       return false unless part.is_a?(Hash)
       state = part_state(episode, part["id"])

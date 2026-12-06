@@ -1276,7 +1276,8 @@ class ConversationSession < ApplicationRecord
   def record_check_outcome!(episode, perception, correlation_id)
     outcome = Rag::CheckOutcome.new(
       episode: episode, session: self, correlation_id: correlation_id,
-      perception_move: perception.move, report: episode.answer_report, pending_reply_unbound: perception.pending_reply_unbound
+      perception_move: perception.move, report: episode.answer_report, pending_reply_unbound: perception.pending_reply_unbound,
+      review_part_id: perception.review_part_id
     )
     self.check_outcome = outcome
     Rag::ValidationCapture.record("check_outcome", outcome.to_trace) if Rag::ValidationCapture.active?

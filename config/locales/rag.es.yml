@@ -124,6 +124,7 @@ es:
     clarify_controller: "¿Qué controlador o modelo estás revisando? Si no lo sabes, puedes mandarme una foto."
     clarify_work_relation: "¿Esto sigue siendo el mismo equipo o estás hablando de otro?"
     clarify_referent: "¿A qué equipo o elemento te refieres?"
+    clarify_open_check: "¿A cuál de estas comprobaciones te refieres?"
     clarify_correction_target: "¿Qué dato del equipo quieres corregir?"
     clarify_identity_conflict: "¿Confirmas «%{existing}», que ya estaba registrado, o «%{candidate}»?"
     clarify_new_work: "¿Qué equipo o qué falla estás revisando?"

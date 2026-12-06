@@ -43,7 +43,7 @@ module Rag
     Unverified = Data.define(:kind, :text, :correlation_id, :turn)
 
     attr_reader :correlation_id, :move, :perception_move, :active, :closed, :unverified, :open_parts,
-                :missing_references, :required, :deferred, :pending_reply_unbound
+                :missing_references, :required, :deferred, :pending_reply_unbound, :review_part_id
 
     # The outcome stored on the session this turn, else the one the episode
     # and the correlation give. Both are the same reading.
@@ -63,12 +63,14 @@ module Rag
 
     # report is AnswerContract.apply!'s report. Without it the replies that
     # carry this turn's correlation id say the same thing.
-    def initialize(episode:, session:, correlation_id:, perception_move: nil, report: nil, pending_reply_unbound: nil)
+    def initialize(episode:, session:, correlation_id:, perception_move: nil, report: nil, pending_reply_unbound: nil,
+                   review_part_id: nil)
       @episode = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
       @session = session
       @correlation_id = correlation_id.to_s
       @perception_move = perception_move.to_s.presence
       @pending_reply_unbound = pending_reply_unbound
+      @review_part_id = review_part_id
       @report = report.is_a?(Hash) ? report : {}
       @active = []
       @closed = []
@@ -221,6 +223,7 @@ module Rag
         "stored" => Array(@report["stored"]),
         "refused" => Array(@report["refused"])
       }
+      trace["review_part_id"] = review_part_id if review_part_id
       if contextual?
         trace["required"] = required
         trace["deferred"] = deferred

@@ -570,7 +570,7 @@ class BedrockRagService
     outcome = conv_session.check_outcome if case_text
     reviewing_check = outcome&.perception_move == "review_check" && outcome.correlation_id == correlation_id.to_s
     review_sources = if reviewing_check && companion_turn_enabled? && !document_identity_system_role?
-      retained_check_sources(episode, identity, conv_session, entity_s3_uris, raw_question)
+      retained_check_sources(episode, identity, conv_session, entity_s3_uris, raw_question, outcome.review_part_id)
     end
     if review_sources
       retained = review_sources.reject { |chunk| Rag::CompanionCaseRecord.gap?(chunk) }
@@ -1897,13 +1897,13 @@ class BedrockRagService
     session.same_work_question_for(correlation_id)
   end
 
-  def retained_check_sources(episode, identity, session, scope_uris, raw_question)
+  def retained_check_sources(episode, identity, session, scope_uris, raw_question, review_part_id)
     parsed = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
     return unless parsed&.status == "active" && raw_question.present?
     return unless parsed.pending_question&.values_at("type", "purpose") == %w[documented_context diagnostic]
     return if Rag::AnswerContract.open_parts(parsed).empty?
 
-    sources = Rag::CompanionCaseRecord.review_sources(session, parsed, identity:, scope_uris:, viewer_account: @account)
+    sources = Rag::CompanionCaseRecord.review_sources(session, parsed, identity:, scope_uris:, viewer_account: @account, review_part_id:)
     sources unless companion_field_records?(sources)
   end
 
@@ -2744,12 +2744,10 @@ class BedrockRagService
       )
       record_companion_claim_backing(backing)
       extracted = backing.text
-      if reference_mode
-        restored = Rag::CitedConditionRestore.call(text: extracted, sources: sources, removed: backing.removed)
-        if restored
-          Rag::ValidationCapture.record("companion_cited_condition", "text" => restored)
-          extracted = restored
-        end
+      restored = Rag::CitedConditionRestore.call(text: extracted, sources: sources, removed: backing.removed)
+      if restored
+        Rag::ValidationCapture.record("companion_cited_condition", "text" => restored)
+        extracted = restored
       end
       unless parameter_review
         floor = Rag::CompanionCitedFloor.call(
@@ -2872,7 +2870,10 @@ class BedrockRagService
     end
     if next_step
       evidence_guard_passed = accepted || publication.reasons.all? { |row| row["rule"] == "R5" }
-      usable_field = (field if evidence_guard_passed && !result[:applicability_violation] && stop_reason == "end_turn")
+      # A rejected answer did not state the correction. Its new question would
+      # ask the technician to verify a step the publication never gave.
+      stated_step = accepted || field&.action != "nueva"
+      usable_field = (field if evidence_guard_passed && stated_step && !result[:applicability_violation] && stop_reason == "end_turn")
       selected = next_step.call(usable_field, prose: prose_followup && usable_field.present?)
       result[:next_step] = selected
       field_trial = selected.reason.in?(%w[unbound_reported_trial reported_trial_gap reported_trial_complete retired_after_test]) ||

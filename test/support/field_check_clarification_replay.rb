@@ -22,7 +22,8 @@ module FieldCheckClarificationReplay
     "missing_detail" => [ "¿En qué punto saco la lectura?", PASSAGE_WITHOUT_POINT ],
     "mixed" => [ MIXED, PASSAGE ],
     "mixed_matched" => [ MIXED_MATCHED, PASSAGE ],
-    "ambiguous" => [ "¿Dónde mido eso?", PASSAGE_BOTH, ALTERNATE ]
+    "ambiguous" => [ "¿Dónde mido eso?", PASSAGE_BOTH, ALTERNATE ],
+    "selected_alternate" => [ "¿En qué bornes mido la alimentación del operador?", PASSAGE_BOTH, ALTERNATE ]
   }.freeze
 
   extend Warden::Test::Helpers
@@ -56,7 +57,7 @@ module FieldCheckClarificationReplay
     FieldIdentityReplay.write_json(directory, "summary", result)
     result
   ensure
-    Warden.test_reset!
+    Warden.test_reset! if Warden.respond_to?(:test_reset!)
   end
 
   def metadata(account)
@@ -152,7 +153,11 @@ module FieldCheckClarificationReplay
       calls.positive? && reply.present? && observed && (name == "mixed" || reply["state"] == "complete")
     when "ambiguous"
       open = Rag::AnswerContract.open_parts(Rag::ActiveEpisode.parse(after))
-      calls.zero? && held && reply.nil? && open.size == 2 && answer.exclude?("J7-") && answer.exclude?("K2-")
+      calls.zero? && held && reply.nil? && open.size == 2 && answer.exclude?("J7-") && answer.exclude?("K2-") &&
+        answer.include?(QUESTION) && answer.include?(ALTERNATE)
+    when "selected_alternate"
+      calls.zero? && held && reply.nil? && recorded_citations.present? &&
+        %w[K2-1 K2-2].all? { |point| answer.include?(point) } && answer.exclude?("J7-")
     end
     row.merge("passed" => browser.response.status == 200 && turn.status == "completed" && passed)
   end

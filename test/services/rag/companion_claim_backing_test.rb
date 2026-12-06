@@ -17,6 +17,56 @@ class Rag::CompanionClaimBackingTest < ActiveSupport::TestCase
     Rag::CompanionClaimBacking.call(text: text, sources: sources(*contents), technician_texts: technician)
   end
 
+  test "the check review does not publish a quote that drops the following limit" do
+    statement = "La primera indicación es medir el valor del control, pero solo si consta la prueba de protección."
+    chunk = { content: "Manual de servicio. #{statement} Registre después el resultado." }
+    render = ->(quote) { Rag::CompanionDirectAnswer.render_check_review(JSON.generate("source" => 1, "quote" => quote), [ chunk ]) }
+
+    assert_equal "", render.call("La primera indicación es medir el valor del control")
+    assert_equal "", render.call("medir el valor del control")
+    assert_equal "«#{statement}» [1]", render.call(statement)
+    carried = "medir el valor del control, pero solo si consta la prueba de protección"
+    assert_includes render.call(carried), carried
+  end
+
+  test "a cited head is not the statement when the same sentence still limits it" do
+    source = "Medir el valor del control, pero solo si consta la prueba de protección."
+    kept = call("#{source} [1]", source)
+    dropped = call("Medir el valor del control [1].", source)
+
+    assert_includes kept.text, source
+    assert_empty kept.removed
+    assert_empty dropped.text
+    assert_equal [ "unbacked_citation" ], dropped.removed.pluck("reason")
+  end
+
+  test "keeps a cited sentence that is a numbered fragment of its source" do
+    source = "Si la entrada mide 0 V, la corrección documentada es reponer el conector y después verificar el cierre."
+    text = "Si la entrada mide 0 V, la corrección documentada es reponer el conector [1]."
+    result = call(text, source)
+
+    assert_equal text, result.text
+    assert_empty result.removed
+  end
+
+  test "drops a cited sentence that adds words around a source fragment" do
+    source = "Si la entrada mide 0 V, la corrección documentada es reponer el conector y después verificar el cierre."
+    text = "Recomendación: reponer el conector según el procedimiento de la empresa [1]."
+    result = call(text, source)
+
+    assert_empty result.text
+    assert_equal [ "unbacked_citation" ], result.removed.pluck("reason")
+  end
+
+  test "a cited sentence that starts inside a fragment is not that statement" do
+    source = "Si la entrada mide 0 V, la corrección documentada es reponer el conector y después verificar el cierre."
+    text = "entrada mide 0 V, la corrección documentada [1]."
+    result = call(text, source)
+
+    assert_empty result.text
+    assert_equal [ "unbacked_citation" ], result.removed.pluck("reason")
+  end
+
   test "keeps a cited sentence with a literal quote of that source" do
     text = "Es esperado: «Las puertas se abrirán lentamente en la primera operación» [1]."
     result = call(text, VF5_58)

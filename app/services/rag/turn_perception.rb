@@ -68,7 +68,7 @@ module Rag
       :identities, :ambiguities, :field_rejections, :catalog_disagreements, :invalid_reason,
       :correction, :checks, :adjustments, :part_replies, :part_replies_given,
       :part_replies_field, :diagnosis, :indexed, :superseded_observations, :settled_checks, :pending_reply_unbound, :grounded_faults,
-      :identity_candidates,
+      :identity_candidates, :review_part_id,
       keyword_init: true
     ) do
       def facts
@@ -258,6 +258,9 @@ module Rag
         type: "array", maxItems: ActiveEpisode::MAX_CHECKS,
         items: indexed_object(span: { type: "integer" }, prior: { type: "integer" })
       }
+      if review_check
+        schema[:properties][:review_part] = indexed_object(part_id: { type: "string" }, span: { type: "integer" })
+      end
       schema
     end
 
@@ -1135,11 +1138,13 @@ module Rag
       build_result(move: data.fetch("move"), observations: observations, target: data["clarification_target"],
         identities: identities, ambiguities: ambiguities, checks: data.fetch("checks"), replies: replies,
         diagnosis: @indexed.diagnosis, indexed: true, superseded_observations: @indexed.superseded_observations,
-        settled_checks: @indexed.settled_checks, grounded_faults: @indexed.grounded_faults, identity_candidates: @indexed.identity_candidates)
+        settled_checks: @indexed.settled_checks, grounded_faults: @indexed.grounded_faults,
+        identity_candidates: @indexed.identity_candidates, review_part_id: @indexed.review_part_id)
     end
 
     def build_result(move:, observations:, target:, identities:, ambiguities:, checks:, replies:, diagnosis:, resolution: nil,
-                     indexed: false, superseded_observations: nil, settled_checks: nil, grounded_faults: nil, identity_candidates: nil)
+                     indexed: false, superseded_observations: nil, settled_checks: nil, grounded_faults: nil,
+                     identity_candidates: nil, review_part_id: nil)
       result = Result.new(
         valid: true,
         move: move,
@@ -1162,7 +1167,8 @@ module Rag
         superseded_observations: superseded_observations,
         settled_checks: settled_checks,
         grounded_faults: grounded_faults,
-        identity_candidates: identity_candidates
+        identity_candidates: identity_candidates,
+        review_part_id: review_part_id
       )
       record_perception(result)
       result

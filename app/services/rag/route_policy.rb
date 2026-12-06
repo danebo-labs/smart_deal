@@ -70,7 +70,7 @@ module Rag
         return identity_clarification
       end
       if unresolved_referent?
-        held = open_pending_line("referent")
+        held = referent_options("referent") || open_pending_line("referent")
         if held
           return finish(
             "clarify_first",
@@ -99,7 +99,7 @@ module Rag
       end
       if @perception.move == "unclear" && @perception.clarification_target.present?
         target = @perception.clarification_target
-        held = open_pending_line(target)
+        held = referent_options(target) || open_pending_line(target)
         if held
           return finish(
             "clarify_first",
@@ -247,6 +247,16 @@ module Rag
 
     def thin_new_work?
       @perception.move == "new_work" && !@perception.technical_payload?
+    end
+
+    def referent_options(target)
+      return unless target == "referent" && @previous.pending_question&.dig("purpose") == "diagnostic"
+
+      options = AnswerContract.open_parts(@previous).pluck("text").uniq
+      return unless options.size > 1
+
+      prompt = I18n.t("rag.clarify_open_check", locale: @locale)
+      [ prompt, *options.map { |text| "– #{text}" } ].join("\n")
     end
 
     # An open documented question is what this turn is about. The generic

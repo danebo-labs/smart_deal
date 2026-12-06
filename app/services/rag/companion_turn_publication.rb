@@ -260,13 +260,24 @@ module Rag
       def local_condition?(fragment, match, lead = "", context = [])
         before = sentence_before(fragment, match.begin(0))
         after = sentence_after(fragment, match.end(0))
-        return false if starts_with_marker?(after)
+        # The limit can follow the quote in the next clause of the same
+        # statement. A later alternative in that sentence does not.
+        return false if governing_continuation?(after)
         return true unless marker_in?(before)
 
         families = governing_families(before)
         return true if families.empty?
 
         carried?(families, "#{lead} #{opening_words(match[0])} #{stated_conditions(before, context)}")
+      end
+
+      # The clause immediately after the quote, using the same clause split as
+      # the numbered spans. A marker there still limits the quoted words.
+      def governing_continuation?(after)
+        clause = TurnSpans.fragments(after.to_s, TurnSpans::CLAUSE, source: "document").find { |span|
+          span.text.each_char.any? { |char| char != " " && TurnSpans::TRAILING_DELIMITER.exclude?(char) }
+        }
+        clause.present? && marker_in?(clause.text)
       end
 
       # A condition of a table row governs every cell after it. A negation or

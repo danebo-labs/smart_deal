@@ -9,6 +9,8 @@ module FieldCheckClarificationReplay
   CHECK = "Comprobación: registra la tensión de la entrada de señal justo antes de que se detenga la compuerta [1]."
   PASSAGE = "LMX-26 — entrada de señal de cierre, página 14. Para esta comprobación, registra la tensión entre los bornes J7-4 (señal) y J7-9 (común) justo antes de que se detenga la compuerta."
   PASSAGE_WITHOUT_POINT = "LMX-26. Registra la tensión de la entrada de señal justo antes de que se detenga la compuerta."
+  ALTERNATE = "¿Qué tensión registraste en la alimentación del operador?"
+  PASSAGE_BOTH = "LMX-26. La entrada de señal se mide entre los bornes J7-4 y J7-9. La alimentación del operador se mide entre los bornes K2-1 y K2-2."
   SOURCE = "s3://#{KbDocument::KB_BUCKET}/replay/LMX-26.pdf"
   TITLE = "LMX-26 Manual de servicio"
   MIXED = "Medí 23,8 Vcc entre J7-4 y J7-9 justo antes de que se detuviera la compuerta. ¿Era ese el punto que me pedías?"
@@ -19,7 +21,8 @@ module FieldCheckClarificationReplay
     "without_ledger" => [ "¿A qué borne te refieres?", nil ],
     "missing_detail" => [ "¿En qué punto saco la lectura?", PASSAGE_WITHOUT_POINT ],
     "mixed" => [ MIXED, PASSAGE ],
-    "mixed_matched" => [ MIXED_MATCHED, PASSAGE ]
+    "mixed_matched" => [ MIXED_MATCHED, PASSAGE ],
+    "ambiguous" => [ "¿Dónde mido eso?", PASSAGE_BOTH, ALTERNATE ]
   }.freeze
 
   extend Warden::Test::Helpers
@@ -40,8 +43,8 @@ module FieldCheckClarificationReplay
       @retrieves = []
       install_retrieve_fixture(account)
       Warden.test_mode!
-      rows = SCENARIOS.map do |name, (message, passage)|
-        kase = seed_case(user, account, passage:)
+      rows = SCENARIOS.map do |name, (message, passage, alternate)|
+        kase = seed_case(user, account, passage:, alternate:)
         run_turn(directory.join(name), user, kase, name, message)
       end
       raise ActiveRecord::Rollback
@@ -71,7 +74,7 @@ module FieldCheckClarificationReplay
     }
   end
 
-  def seed_case(user, account, passage:)
+  def seed_case(user, account, passage:, alternate: nil)
     admission = FieldCases::OpenText.call(account:, user:, creation_key: SecureRandom.uuid,
       client_submission_id: SecureRandom.uuid, message: SYMPTOM)
     raise "Seed admission failed: #{admission.inspect}" unless admission.created?
@@ -87,6 +90,7 @@ module FieldCheckClarificationReplay
     targets = [ { "item" => TITLE, "document_key" => SOURCE, "filename" => "LMX-26.pdf", "page" => "14" } ]
     pending = { "type" => "documented_context", "question" => QUESTION, "purpose" => "diagnostic", "targets" => targets,
                 "why" => "La tensión de la entrada orienta la comprobación de la señal de cierre." }
+    pending["shown"] = { "question" => alternate, "targets" => targets } if alternate
     error = Rag::ActiveEpisodeTurn.apply_next_step!(episode, Rag::NextStep::Decision.new(action: :new, pending:,
       line: QUESTION, deferral: nil, reason: nil), cid)
     raise error if error
@@ -146,6 +150,9 @@ module FieldCheckClarificationReplay
     when "mixed", "mixed_matched"
       observed = Array(after["observations"]).any? { |entry| entry.fetch("text").include?("23,8 Vcc") }
       calls.positive? && reply.present? && observed && (name == "mixed" || reply["state"] == "complete")
+    when "ambiguous"
+      open = Rag::AnswerContract.open_parts(Rag::ActiveEpisode.parse(after))
+      calls.zero? && held && reply.nil? && open.size == 2 && answer.exclude?("J7-") && answer.exclude?("K2-")
     end
     row.merge("passed" => browser.response.status == 200 && turn.status == "completed" && passed)
   end

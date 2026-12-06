@@ -55,6 +55,29 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     assert_equal [ "repetir" ], Rag::NextStep.offer(episode: reloaded, outcome: outcome, diagnosis: nil).fetch(:actions)
   end
 
+  test "an indirect request stays unresolved when more than one diagnostic check is open" do
+    episode = open_episode
+    episode.pending_question = {
+      "type" => "documented_context", "question" => "¿Qué tensión registraste en la entrada de señal?",
+      "purpose" => "diagnostic", "targets" => [], "asked_cid" => "query:seed",
+      "shown" => { "question" => "¿Qué tensión registraste en la alimentación?", "targets" => [] }
+    }
+    Rag::AnswerContract.stamp!(episode)
+    pending = episode.pending_question.deep_dup
+    turn = "¿Dónde mido eso?"
+
+    perception = apply_numbered(episode, turn, move: "review_check", route: true)
+    reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+    decision = Rag::RoutePolicy.call(previous: reloaded, perception: perception, focus_count: 0, turn: turn)
+
+    assert_equal 2, Rag::AnswerContract.open_parts(episode).size
+    assert_equal "unclear", perception.move
+    assert_equal "referent", perception.clarification_target
+    assert_equal pending, reloaded.pending_question
+    assert decision.clarify_first?
+    assert_not decision.performs_retrieval?
+  end
+
   test "a bound result takes precedence over the review move" do
     episode = open_episode
     episode.pending_question = { "type" => "documented_context", "question" => "¿Qué lectura dejó la prueba?",

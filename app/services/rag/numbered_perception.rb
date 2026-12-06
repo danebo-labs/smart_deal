@@ -138,6 +138,12 @@ module Rag
         if move == "review_check" && (@settled_checks.any? || identities.any? { |item| item["act"] != "mention" })
           return "report"
         end
+        # An indirect request cannot name one check while several remain open.
+        # The route then keeps the clarification instead of citing one passage.
+        if move == "review_check" && AnswerContract.open_parts(@episode).size > 1
+          drop("move", "ambiguous_open_checks")
+          return "unclear"
+        end
 
         return diagnostic_review_move(move)
       when "unclear"

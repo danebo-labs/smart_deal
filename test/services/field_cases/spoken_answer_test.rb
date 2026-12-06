@@ -142,7 +142,66 @@ class FieldCases::SpokenAnswerTest < ActiveSupport::TestCase
                  "Report whether the door closes after the check.", spoken
   end
 
+  test "a repeated question is spoken without reading a stored passage sentence again" do
+    spoken = speak_reading(repeated: true)
+
+    assert_equal "La corrección todavía depende de esa lectura. ¿Qué lectura registraste antes del paro?", spoken
+    assert_not_includes spoken, "rango nominal"
+  end
+
+  test "a new question leaves the stored passage sentence in the written answer" do
+    spoken = speak_reading(repeated: false)
+
+    assert_equal "La corrección todavía depende de esa lectura. ¿Qué lectura registraste antes del paro?", spoken
+    assert_not_includes spoken, "rango nominal"
+  end
+
+  test "a recommendation is spoken even when its words are in the stored passage" do
+    question = "¿Qué lectura registraste antes del paro?"
+    action = "Revisar el conjunto antes de cerrar la prueba."
+    spoken = speak_reading(repeated: false, question:, orientation: "Recomendación: #{action}",
+      passage_sentence: "Si la lectura está en el rango nominal, la corrección documentada es revisar el conjunto.",
+      passage: "La corrección documentada es revisar el conjunto antes de cerrar la prueba.")
+
+    assert_includes spoken, action
+    assert_includes spoken, question
+  end
+
+  test "a question speaks the sentence when the episode has no stored passage" do
+    spoken = speak_reading(repeated: false, passage: "")
+
+    assert_includes spoken, "Si la lectura está en el rango nominal, la corrección documentada es revisar el conjunto."
+  end
+
+  test "a repeated question still speaks the execution condition stored in the passage" do
+    question = "¿Qué lectura registraste antes del paro?"
+    condition = "Léelo en el equipo y sigue el procedimiento autorizado de la empresa."
+    spoken = speak_reading(repeated: true, question:, orientation: nil, passage_sentence: condition, passage: "#{condition} El resto del apartado no cambia el paso.")
+
+    assert_includes spoken, condition
+    assert_includes spoken, question
+  end
+
   private
+
+  def speak_reading(repeated:, question: "¿Qué lectura registraste antes del paro?",
+                    orientation: "La corrección todavía depende de esa lectura.",
+                    passage_sentence: "Si la lectura está en el rango nominal, la corrección documentada es revisar el conjunto.",
+                    passage: nil)
+    kase = open_case
+    admission = admit(kase, locale: "es")
+    context = FieldCases::TurnContext.build(admission.field_case, focus: [])
+    cid = admission.turn.correlation_id
+    episode = Rag::ActiveEpisode.open(correlation_id: cid, now: Time.current)
+    asked = repeated ? "query:previous" : cid
+    episode.pending_question = Rag::PendingQuestion.from_publication(question).merge("asked_cid" => asked, "purpose" => "diagnostic")
+    passage = "#{passage_sentence} Otro apartado describe el circuito." if passage.nil?
+    context.update!(active_episode: episode.to_h)
+    context.update!(case_evidence: { "sources" => [ { "n" => 1, "text" => passage } ] })
+    body = [ orientation, passage_sentence, question ].compact.join("\n\n")
+    FieldCases::SpokenAnswer.call(body, session: context, correlation_id: cid, locale: :es,
+      repeated_question: (question if repeated))
+  end
 
   def replay(rows, number, facts)
     kase = open_case

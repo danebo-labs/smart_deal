@@ -5,6 +5,8 @@ require "warden/test/helpers"
 
 # One synthetic operator, three turns of the real ask path.
 # The passage is the only manual. No character or round cap is applied.
+# Speech is measured: one current question, and that question does not also
+# read a clause of the stored passage.
 module FieldConvergenceReplay
   SYMPTOM = "El operador LMX-26 detiene la compuerta durante el cierre."
   QUESTION = "¿Qué tensión registraste en la entrada de señal justo antes de que se detuviera la compuerta?"
@@ -145,6 +147,8 @@ module FieldConvergenceReplay
       "route" => route&.slice("route", "condition", "retrieval"), "retrieve_calls" => @retrieves.size - requests,
       "followup" => followup&.slice("action", "reason", "selected_question"),
       "published" => answer, "spoken" => spoken, "spoken_chars" => spoken.length,
+      "question_mentions" => question_mentions(spoken, pending),
+      "passage_sentence_spoken" => passage_sentence_spoken?(spoken, @current_passage, pending),
       "pending" => pending, "repeated_question" => repeated, "reported_fragment" => reported.any?,
       "passage_fragment" => passage_fragment?(answer, citations, @current_passage),
       "unverified" => Array(outcome&.dig("unverified")),
@@ -155,14 +159,49 @@ module FieldConvergenceReplay
     when "backed"
       reported.any? && pending.present? && !repeated && followup&.dig("action") == "new" &&
         passage_fragment?(answer, citations, @current_passage) &&
-        answer.exclude?(I18n.t("rag.uncited_technical_answer"))
+        answer.exclude?(I18n.t("rag.uncited_technical_answer")) &&
+        spoken_once?(spoken, pending) && spoken.exclude?(QUESTION) && spoken.count("?") <= 1 &&
+        !passage_sentence_spoken?(spoken, @current_passage, pending)
     when "ambiguous"
-      repeated && followup&.dig("action") == "repeat"
+      repeated && followup&.dig("action") == "repeat" &&
+        spoken_once?(spoken, pending) && spoken.count("?") <= 1 &&
+        !passage_sentence_spoken?(spoken, @current_passage, pending)
     when "mixed"
-      reported.any? && pending.nil? && row["unverified"].empty?
+      reported.any? && pending.nil? && row["unverified"].empty? &&
+        spoken.present? && spoken.exclude?("?")
     end
     passed = browser.response.status == 200 && turn.status == "completed" && scenario_passed
     row.merge("passed" => passed)
+  end
+
+  def question_mentions(spoken, question)
+    return spoken.to_s.count("?") if question.blank?
+
+    spoken.to_s.scan(question).size
+  end
+
+  def spoken_once?(spoken, question)
+    question.present? && question_mentions(spoken, question) == 1
+  end
+
+  # A clause of the stored passage in the speech, or a spoken clause that is
+  # itself a fragment of that passage. The question and the execution
+  # condition are the step, so they are not counted as a reread.
+  def passage_sentence_spoken?(spoken, passage, question)
+    body = spoken.to_s
+    body = body.sub(question.to_s, "") if question.present?
+    body = body.split(Rag::PendingQuestion::SENTENCE_BREAK).reject { |sentence|
+      sentence.match?(FieldCases::SpokenAnswer::EXECUTION_CONDITION)
+    }.join(" ")
+    passage_clauses(passage).any? { |clause| body.include?(clause) } ||
+      passage_clauses(body).any? { |clause| Rag::TurnPerception.locate(clause, passage.to_s)["status"] == "located" }
+  end
+
+  def passage_clauses(text)
+    Rag::TurnSpans.fragments(text.to_s, Rag::TurnSpans::CLAUSE, source: "document").filter_map do |span|
+      clause = span.text.strip.sub(/[#{Regexp.escape(Rag::TurnSpans::TRAILING_DELIMITER)}]+\z/, "")
+      clause if clause.split.size >= Rag::CompanionClaimBacking::MIN_BACKING_WORDS
+    end
   end
 
   def this_turn_fragments(message, after, turn)

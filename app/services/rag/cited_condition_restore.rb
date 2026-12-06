@@ -39,7 +39,11 @@ module Rag
         next unless source && CompanionTurnPublication.citable_source?(source)
 
         content = CompanionTurnPublication.content_of(source)
-        line = matching_line(content, needles(body))
+        # A sentence that already states its own condition was not dropped for
+        # lack of one. A shared parameter is not enough: the removed sentence
+        # has to use the line's own wording.
+        line = matching_line(content, needles(body)) unless body.match?(CONDITION)
+        line = nil if line.present? && !shares_wording?(body, line)
         if line.present?
           next unless CompanionTurnPublication.verified_quote(line, [ source ])
         else
@@ -86,6 +90,19 @@ module Rag
 
     def needles(sentence)
       sentence.scan(PARAMETER).uniq
+    end
+
+    def shares_wording?(sentence, line)
+      Rag::TurnSpans.fragments(sentence, Rag::TurnSpans::CLAUSE, source: "document").any? do |span|
+        wording_located?(span.text, line) || wording_located?(span.text.split(" ", 2).last.to_s, line)
+      end
+    end
+
+    def wording_located?(quote, line)
+      text = quote.to_s.strip.sub(/[#{Regexp.escape(Rag::TurnSpans::TRAILING_DELIMITER)}]+\z/, "")
+      return false if text.split.size < CompanionClaimBacking::MIN_BACKING_WORDS
+
+      TurnPerception.locate(text, line.to_s.gsub("**", ""))["status"] == "located"
     end
   end
 end

@@ -273,11 +273,21 @@ module Rag
 
       # The clause immediately after the quote, using the same clause split as
       # the numbered spans. A marker there still limits the quoted words.
+      # The next «;» item or table cell is another entry, not that limit.
       def governing_continuation?(after)
-        clause = TurnSpans.fragments(after.to_s, TurnSpans::CLAUSE, source: "document").find { |span|
+        body = after.to_s
+        clause = TurnSpans.fragments(body, TurnSpans::CLAUSE, source: "document").find { |span|
           span.text.each_char.any? { |char| char != " " && TurnSpans::TRAILING_DELIMITER.exclude?(char) }
         }
-        clause.present? && marker_in?(clause.text)
+        return false unless clause
+        return false if list_sibling?(body, clause)
+
+        marker_in?(clause.text)
+      end
+
+      def list_sibling?(after, clause)
+        gap = after.to_s[0...clause.start].to_s
+        gap.include?(";") || gap.include?("|")
       end
 
       # A condition of a table row governs every cell after it. A negation or

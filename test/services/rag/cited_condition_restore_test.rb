@@ -38,6 +38,33 @@ class Rag::CitedConditionRestoreTest < ActiveSupport::TestCase
     assert_not_includes restored, "«Medir el valor del control»"
   end
 
+  test "a removed sentence that already states its condition is not replaced" do
+    source = { "index" => 1, "content" => "16 - Si el contacto quedó abierto, cambiar el parámetro AB-CD (0->1).",
+               "applicability" => "compatible" }
+    restored = Rag::CitedConditionRestore.call(
+      text: "La lectura no confirma el cruce.",
+      sources: [ source ],
+      removed: [ {
+        "sentence" => "Si el contacto está abierto, corresponde cambiar el parámetro AB-CD [1].",
+        "reason" => "unbacked_citation"
+      } ]
+    )
+
+    assert_nil restored
+  end
+
+  test "a shared parameter does not append a conditional line when the answer already asks" do
+    source = { "index" => 1, "content" => "16 - Si el contacto quedó abierto, cambiar el parámetro AB-CD (0->1 ó 1->0).",
+               "applicability" => "compatible" }
+    restored = Rag::CitedConditionRestore.call(
+      text: "La lectura no confirma el cruce.\n\n¿El síntoma sigue?",
+      sources: [ source ],
+      removed: [ { "sentence" => "Recomendación: cambiar AB-CD de 0 a 1 [1].", "reason" => "unbacked_citation" } ]
+    )
+
+    assert_nil restored
+  end
+
   test "an uncited comparison does not invent a quote" do
     source = { "index" => 1, "content" => PASSAGE, "applicability" => "compatible" }
     restored = Rag::CitedConditionRestore.call(

@@ -52,6 +52,7 @@ module FieldCases
 
     def initialize(answer, session:, correlation_id:, locale:, repeated_question: nil)
       @answer = answer
+      @session = session
       @correlation_id = correlation_id
       @locale = locale
       @repeated_question = repeated_question
@@ -68,7 +69,9 @@ module FieldCases
       end
       before_action, other_conditions = execution_conditions.partition { |text| text.match?(/\A(?:antes de|before)\b/i) }
       verification_notes = published_unverified.presence || unverified
-      (before_action + finding + other_conditions + deferred + verification_notes + Array(checks) + [ question ]).compact.uniq.join(" ").presence
+      parts = (before_action + finding + other_conditions + deferred + verification_notes + Array(checks) + [ question ]).compact.uniq
+      parts = without_passage_reading(parts, question) if question.present?
+      parts.join(" ").presence
     end
 
     private
@@ -97,6 +100,59 @@ module FieldCases
         candidates = statements.reject { |label, text| UNVERIFIED_LABELS.include?(label) || text.match?(NEGATED_RECOMMENDATION) }
         labeled = candidates.filter_map { |label, text| text if RECOMMENDATION_LABELS.include?(label) }
         labeled.presence || candidates.filter_map { |_, text| text if text.match?(RECOMMENDATION) }
+      end
+    end
+
+    # The question is the next step. A sentence that reads a stored passage
+    # stays in the written answer. The recommendation and the execution
+    # condition are the step itself, so they stay in the speech.
+    def without_passage_reading(parts, question)
+      passages = heard_passages
+      return parts if passages.empty?
+
+      parts.reject { |text| passage_reading?(text, question, passages) }
+    end
+
+    def passage_reading?(text, question, passages)
+      return false if text == question || text.match?(EXECUTION_CONDITION) || recommendations.include?(text)
+
+      readings_of(text).any? do |reading|
+        passages.any? { |passage| reads_passage?(reading, passage) }
+      end
+    end
+
+    def reads_passage?(reading, passage)
+      return true if located?(reading, passage)
+
+      spoken_clauses(reading).any? { |clause| located?(clause, passage) } ||
+        spoken_clauses(passage).any? { |clause| located?(clause, reading) }
+    end
+
+    def spoken_clauses(text)
+      Rag::TurnSpans.fragments(text.to_s, Rag::TurnSpans::CLAUSE, source: "document").filter_map do |span|
+        clause = span.text.strip.sub(/[#{Regexp.escape(Rag::TurnSpans::TRAILING_DELIMITER)}]+\z/, "")
+        clause if clause.split.size >= Rag::CompanionClaimBacking::MIN_BACKING_WORDS
+      end
+    end
+
+    def located?(quote, text)
+      Rag::TurnPerception.locate(quote, text)["status"] == "located"
+    end
+
+    def readings_of(text)
+      quote = text.to_s.strip
+      trimmed = quote.sub(/[#{Regexp.escape(Rag::TurnSpans::TRAILING_DELIMITER)}]+\z/, "")
+      [ quote, trimmed ].uniq.select { |reading| reading.split.size >= Rag::CompanionClaimBacking::MIN_BACKING_WORDS }
+    end
+
+    def heard_passages
+      evidence = @session.case_evidence if @session.respond_to?(:case_evidence)
+      return [] unless evidence.is_a?(Hash)
+
+      Array(evidence["sources"] || evidence[:sources]).filter_map do |row|
+        next unless row.is_a?(Hash)
+
+        (row["text"] || row[:text]).to_s.presence
       end
     end
 

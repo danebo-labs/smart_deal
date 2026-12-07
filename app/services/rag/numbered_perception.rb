@@ -54,6 +54,7 @@ module Rag
       end
       promote_reported_unknowns!(@replies, checks)
       remember_readings!(selected_observations, checks)
+      recover_omitted_statements!(selected_observations)
       observations = selected_observations.values
       @superseded_observations = read_supersedes(selected_observations)
       @settled_checks = read_settled_checks
@@ -247,24 +248,29 @@ module Rag
         whole = matches.select(&:whole)
         if whole.empty?
           remember_identity_reading(matches.first) if item["act"] == "assert"
+          remember_unmatched_evidence(item)
           drop("identities[#{index}].span", matches.empty? ? "not_literal" : "incomplete_identifier")
           next
         end
 
         match = whole.find { |hit| @turn[hit.start...hit.finish] == item["span"] } || whole.first
         literal = @turn[match.start...match.finish]
+        promoted = promote_reported_fault?(item, match)
+        item = item.merge("act" => "assert") if promoted
         remember_identity_reading(match) if item["act"] == "assert" && EQUIPMENT_SLOTS.exclude?(item["slot_hint"])
         identity = item.except("fault_evidence_span").merge("span" => literal)
         if item.key?("fault_evidence_span") && !@spans[item["fault_evidence_span"]]
           reject("identities[#{index}].fault_evidence_span", "invalid_fault_evidence_span")
         end
         fault_evidence = supplied_fault_evidence?(item, whole, literal)
-        if item["act"] == "assert" && item["slot_hint"].in?([ nil, "fault_code" ]) && fault_evidence
+        photo_label = item.values_at("act", "slot_hint") == [ "assert", "fault_code" ] && !fault_evidence &&
+          unconfirmed_photo_label?(literal)
+        if item["act"] == "assert" && item["slot_hint"].in?([ nil, "fault_code" ]) && (fault_evidence || promoted) && !photo_label
           @grounded_faults << literal
         end
         if item["act"] == "assert" && item["slot_hint"].blank? && fault_evidence
           identity.merge("slot_hint" => "fault_code")
-        elsif item.values_at("act", "slot_hint") == [ "assert", "fault_code" ] && !fault_evidence && unconfirmed_photo_label?(literal)
+        elsif photo_label
           drop("identities[#{index}].slot_hint", "photo_label_without_fault_evidence")
           identity.merge("act" => "mention", "slot_hint" => nil)
         else
@@ -423,9 +429,66 @@ module Rag
       end
     end
 
+    # A mixed report can leave out one short statement that is not a question,
+    # a code, or a declared check. An empty list, a pause, a review, and a
+    # change of job stay as the interpreter sent them.
+    def recover_omitted_statements!(selected)
+      return unless selected.any? && @raw["move"].in?(%w[report follow_up answer_pending])
+
+      chosen = selected.values
+      Array(@spans.sentences).each do |span|
+        next unless span.source == "technician"
+
+        text = span.text
+        next if text.length < TurnPerception::MIN_OBSERVATION_CHARS
+        next if text.length > ActiveEpisode::MAX_CHECK_CHARS
+        next if text.include?("?") || text.include?("¿")
+        next if text.match?(TurnPerception::NOT_DONE_SPAN)
+        next if text.each_char.any? { |char| TurnSpans.digit?(char) }
+        next if chosen.any? { |kept| kept.include?(text) || text.include?(kept) }
+
+        remember_text!(selected, text)
+        chosen << text
+      end
+    end
+
     def remember_identity_reading(match)
       return unless match
 
+      span = carrying_span(match)
+      @identity_readings << span.text if span
+    end
+
+    # A fault the technician reported, which the interpreter marked only as a
+    # mention. The carrying clause is a statement, so the written code is the
+    # fault. A question or a hedge stays a mention.
+    def promote_reported_fault?(item, match)
+      return false unless item["act"] == "mention" && item["slot_hint"] == "fault_code"
+
+      text = carrying_span(match)&.text.to_s
+      return false if text.blank? || text.include?("?") || text.include?("¿")
+      return false if text.match?(TurnPerception::IDENTITY_HEDGE)
+
+      true
+    end
+
+    # The proposed token is not in the turn. Keep the clause the interpreter
+    # pointed at, with the technician's spelling, and do not store the rewrite.
+    def remember_unmatched_evidence(item)
+      return unless item["act"] == "assert" || item["slot_hint"] == "fault_code"
+
+      span = @spans[item["fault_evidence_span"]]
+      return unless span&.source == "technician"
+
+      text = span.text.dup
+      text.chop! while text[-1] && TurnSpans::TRAILING_DELIMITER.include?(text[-1])
+      text = text.rstrip
+      return if text.blank? || @identity_readings.include?(text)
+
+      @identity_readings << text
+    end
+
+    def carrying_span(match)
       shortest = nil
       index = 0
       while (span = @spans[index])
@@ -434,7 +497,7 @@ module Rag
         end
         index += 1
       end
-      @identity_readings << shortest.text if shortest
+      shortest
     end
 
     def read_supersedes(observations)
@@ -552,12 +615,22 @@ module Rag
         next reject(field, reason) if reason
 
         seen.add(row["part_id"])
+        state = row["state"]
+        # Naming another source, without the value the part asks for, is not a
+        # partial result. The unknown reply keeps the absence, not the offer.
+        if state == "partial" && row["blocks_intervention"] && row["next_question"].present? &&
+            evidence.none? { |span| span.text.to_s.each_char.any? { |char| TurnSpans.digit?(char) } }
+          state = "unknown"
+          asked = FollowupQuestion.content_words(row["next_question"])
+          absence = evidence.select { |span| (asked & FollowupQuestion.content_words(span.text)).empty? }
+          evidence = [ absence.max_by { |span| span.text.length } ] if absence.any?
+        end
         first = evidence.find { |span| span.source == "technician" } || evidence.first
-        followup = row["state"].in?(%w[complete partial]) ||
-          (row["state"] == "unknown" && PendingQuestion.purpose_for_followup(@episode.pending_question["purpose"]) == "diagnostic")
+        followup = state.in?(%w[complete partial]) ||
+          (state == "unknown" && PendingQuestion.purpose_for_followup(@episode.pending_question["purpose"]) == "diagnostic")
         {
           "question_id" => @episode.pending_question.fetch("id"),
-          "part_id" => row["part_id"], "state" => row["state"],
+          "part_id" => row["part_id"], "state" => state,
           "quote" => first.text, "indexed_spans" => evidence.uniq,
           "source" => ("photo" if first.source == "photo"),
           "next_question" => (row["next_question"] if followup),

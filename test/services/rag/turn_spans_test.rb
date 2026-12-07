@@ -144,6 +144,84 @@ class Rag::TurnSpansTest < ActiveSupport::TestCase
     assert_equal "El indicador dice AX1.", Rag::AnswerContract.reply_slice(reply, photo.reply_text)
   end
 
+  test "a rewritten code is dropped and the technician's sentence is kept" do
+    message = "En el historial figura BX28."
+    parsed = validate(numbered(identities: [ fault_identity("BX27").merge("fault_evidence_span" => 0) ]),
+      Rag::TurnSpans.new(message), Rag::ActiveEpisode.new, message)
+
+    assert_empty parsed.payload.fetch("assertions")
+    assert_equal [ "En el historial figura BX28" ], parsed.payload.fetch("observations")
+    assert_equal [ "not_literal" ], parsed.field_drops.pluck("reason")
+  end
+
+  test "a spaced dotted code stays one fragment and is not rewritten" do
+    message = "Figura A32 . 4 en el registro."
+    spans = Rag::TurnSpans.new(message)
+
+    assert_equal [ "Figura A32 . 4 en el registro." ], spans.sentences.map(&:text)
+    parsed = validate(numbered(identities: [ fault_identity("A32.4").merge("fault_evidence_span" => 0) ]),
+      spans, Rag::ActiveEpisode.new, message)
+
+    assert_empty parsed.payload.fetch("assertions")
+    assert parsed.payload.fetch("observations").any? { |text| text.include?("A32 . 4") }
+  end
+
+  test "a code reported in a statement is the fault and a question or a hedge is not" do
+    reported = "AX1 sigue apagdo y ahora figura CF-05."
+    spans = Rag::TurnSpans.new(reported)
+    parsed = validate(numbered(
+      identities: [ { "span" => "CF-05", "act" => "mention", "slot_hint" => "fault_code" } ],
+      observations: [ 0 ]
+    ), spans, Rag::ActiveEpisode.new, reported)
+
+    assert_equal [ "assert", "fault_code" ], parsed.payload.fetch("assertions").sole.values_at("act", "slot_hint")
+    assert_equal [ "CF-05" ], parsed.grounded_faults
+
+    question = "¿Qué significa CF-05?"
+    asked = validate(numbered(identities: [ { "span" => "CF-05", "act" => "mention", "slot_hint" => "fault_code" } ]),
+      Rag::TurnSpans.new(question), Rag::ActiveEpisode.new, question)
+    assert_equal "mention", asked.payload.fetch("assertions").sole.fetch("act")
+    assert_empty asked.grounded_faults
+
+    hedge = "Creo que puede ser CF-05."
+    hedged = validate(numbered(identities: [ { "span" => "CF-05", "act" => "mention", "slot_hint" => "fault_code" } ]),
+      Rag::TurnSpans.new(hedge), Rag::ActiveEpisode.new, hedge)
+    assert_equal "mention", hedged.payload.fetch("assertions").sole.fetch("act")
+    assert_empty hedged.grounded_faults
+  end
+
+  test "a mixed report keeps an omitted statement and an empty list stays empty" do
+    message = "Un segundo. No pude leer el manual. AX1 sigue apagdo."
+    spans = Rag::TurnSpans.new(message)
+    selected = spans.to_prompt.find { |row| row.fetch("text").include?("apagdo") }.fetch("index")
+    episode = open_episode("¿Qué indicaba AX1?")
+    parsed = validate(numbered(observations: [ selected ]), spans, episode, message)
+
+    assert_includes parsed.payload.fetch("observations"), "No pude leer el manual."
+    assert parsed.payload.fetch("observations").none? { |text| text == "Un segundo" }
+
+    empty = validate(numbered(observations: []), spans, episode, message)
+    assert_empty empty.payload.fetch("observations")
+  end
+
+  test "a blocked reply that names another source without a value is unknown" do
+    message = "No tengo el diagrama previo de esta instalación. Sí puedo leer la etiqueta original del cable."
+    episode = open_episode("¿Qué borne figuraba asignado al cable en el diagrama previo de esta instalación?")
+    spans = Rag::TurnSpans.new(message)
+    reply = { "part_id" => "p1", "state" => "partial", "spans" => [ 0, 1 ], "missing" => [],
+              "next_question" => "¿Qué borne indica la etiqueta original del cable?", "blocks_intervention" => true }
+    parsed = validate(numbered(move: "answer_pending", replies: [ reply ], observations: [ 1 ]), spans, episode, message)
+
+    assert_equal "unknown", parsed.replies.sole.fetch("state")
+    assert_equal "No tengo el diagrama previo de esta instalación.", parsed.replies.sole.fetch("quote")
+
+    measured = "Medí 0 V en el borne. No tengo el plano anterior."
+    measured_spans = Rag::TurnSpans.new(measured)
+    kept = validate(numbered(move: "answer_pending", replies: [ reply.merge("spans" => [ 0 ]) ], observations: [ 0 ]),
+      measured_spans, episode, measured)
+    assert_equal "partial", kept.replies.sole.fetch("state")
+  end
+
   test "published reasons survive reload and appear in open checks" do
     why = "Separar el indicador principal del auxiliar"
     field = Rag::FollowupQuestion.extract(%(<seguimiento accion="nueva" origen="terreno" motivo_pregunta="#{why}">¿Qué rótulo se distingue?</seguimiento>))

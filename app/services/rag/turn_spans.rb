@@ -9,6 +9,7 @@ module Rag
     MAX_PHOTO_SPAN_CHARS = 180
 
     Span = Data.define(:source, :text, :start, :finish)
+    attr_reader :sentences
     # Numbering drops this tail from a phrase. Two spans that open on the same
     # character and differ only by it are one fragment of the technician's message.
     TRAILING_DELIMITER = ".!?;:,"
@@ -18,6 +19,38 @@ module Rag
 
       shorter, longer = [ left.finish, right.finish ].minmax
       turn.to_s[shorter...longer].to_s.each_char.all? { |char| TRAILING_DELIMITER.include?(char) }
+    end
+
+    # "A32 . 4" is one dictated code. The sentence split sees the dot and the
+    # following space and would keep only "A32". A dot between digits stays
+    # inside the same fragment, with the technician's spaces.
+    def self.join_dotted_codes(sentences, turn)
+      sentences.each_with_object([]) do |span, merged|
+        previous = merged.last
+        if previous && dotted_continuation?(previous, span)
+          merged[-1] = Span.new(previous.source, turn[previous.start...span.finish], previous.start, span.finish)
+        else
+          merged << span
+        end
+      end
+    end
+
+    def self.dotted_continuation?(left, right)
+      body = strip_trailing_space(left.text)
+      return false unless body.end_with?(".")
+
+      core = strip_trailing_space(body[0...-1].to_s)
+      digit?(core[-1]) && digit?(right.text[0])
+    end
+
+    def self.strip_trailing_space(text)
+      text = text.to_s.dup
+      text.chop! while text.end_with?(" ")
+      text
+    end
+
+    def self.digit?(char)
+      !char.nil? && char >= "0" && char <= "9"
     end
 
     def self.fragments(text, separator, source:, offset: 0)
@@ -34,7 +67,8 @@ module Rag
     end
 
     def initialize(turn, photo_context: nil)
-      sentences = self.class.fragments(turn, SENTENCE, source: "technician")
+      sentences = self.class.join_dotted_codes(self.class.fragments(turn, SENTENCE, source: "technician"), turn)
+      @sentences = sentences
       clauses = sentences.flat_map do |sentence|
         self.class.fragments(sentence.text, CLAUSE, source: sentence.source, offset: sentence.start)
       end

@@ -85,8 +85,8 @@ gem 'bootsnap', require: false
 # Add HTTP asset caching/compression and X-Sendfile acceleration to Puma [https://github.com/basecamp/thruster/]
 gem 'thruster', require: false
 
-# Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem 'image_processing', '~> 1.2'
+# Bundler-audit: GHSA-jm85-wxjw-3vv5 and GHSA-v99p-m5vm-fqqc — need >= 2.0.3
+gem 'image_processing', '~> 2.3'
 gem 'ruby-vips'
 
 # PDF processing

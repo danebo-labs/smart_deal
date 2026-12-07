@@ -1449,10 +1449,11 @@ export default class extends Controller {
   }
 
   scrollToMessageTop(element) {
-    const container = this.chatContainerTarget
-    const containerRect = container.getBoundingClientRect()
-    const elementRect = element.getBoundingClientRect()
-    container.scrollTop += elementRect.top - containerRect.top
+    const container = this.hasChatContainerTarget ? this.chatContainerTarget : null
+    if (!container || !element) return
+
+    const top = element.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop
+    container.scrollTop = top
   }
 
   handleKeyPress(event) {

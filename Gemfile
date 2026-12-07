@@ -59,8 +59,8 @@ gem 'mail', '>= 2.9.1'
 # Bundler-audit: msgpack decoder allocation — need >= 1.8.7
 gem 'msgpack', '>= 1.8.7'
 
-# Bundler-audit: GHSA-pf93-24xc-xgxc (websocket-driver message corruption) — need >= 0.9.0
-gem 'websocket-driver', '>= 0.9.0'
+# Bundler-audit: websocket-driver message corruption and unbounded draft/close buffers — need >= 0.9.2
+gem 'websocket-driver', '>= 0.9.2'
 # Bundler-audit: loofah HTML/CSS sanitizer bypasses — need >= 2.25.3
 gem 'loofah', '>= 2.25.3'
 # Bundler-audit: rack host, multipart, and static path advisories — need >= 3.2.8

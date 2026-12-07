@@ -116,6 +116,8 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
         "spoken" => spoken
       }).ok?
 
+      answer = find(".chat-message-assistant", text: "SDI-DIR", visible: :all, wait: 8)
+      page.execute_script("arguments[0].scrollIntoView({block:'center', inline:'nearest'})", answer)
       assert_text "SDI-DIR"
       assert_text "S03"
       assert_text "LRD"

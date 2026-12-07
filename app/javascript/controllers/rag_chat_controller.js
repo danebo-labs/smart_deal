@@ -817,8 +817,12 @@ export default class extends Controller {
     this.switchToChatTab()
     let openingLoadingId = null
     if (opening) {
-      this.disableForm()
       openingLoadingId = this.addLoadingMessage()
+      // A second requestSubmit in this same turn still has to dispatch submit.
+      // Disabling the button before that call skips the handler and reloads the chat.
+      queueMicrotask(() => {
+        if (this.openingSend) this.disableForm()
+      })
     } else {
       this.caseSends.add(id)
       this.updateCaseComposer()

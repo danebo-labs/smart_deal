@@ -206,5 +206,14 @@ class OpeningChatTest < ApplicationSystemTestCase
   def assert_field_ready
     assert_selector "[data-rag-chat-target='input']:not([disabled])"
     assert_equal "", find("[data-rag-chat-target='input']").value
+    page.document.synchronize do
+      ready = page.evaluate_script(<<~JS)
+        (() => {
+          const el = document.querySelector("[data-controller~='rag-chat']")
+          return !!(window.Stimulus && el && window.Stimulus.getControllerForElementAndIdentifier(el, "rag-chat"))
+        })()
+      JS
+      raise Capybara::ElementNotFound, "rag-chat controller" unless ready
+    end
   end
 end

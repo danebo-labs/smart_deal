@@ -148,7 +148,7 @@
 
     <%# Input area %>
     <div class="border-t border-[hsl(215,20%,90%)] p-3 md:p-4 bg-white flex-shrink-0 shadow-[0_-2px_12px_rgba(0,0,0,0.06)] md:shadow-none">
-      <form id="chat-composer-form" class="chat-composer-form" data-action="submit->rag-chat#sendMessage">
+      <form id="chat-composer-form" class="chat-composer-form" data-turbo="false" data-action="submit->rag-chat#sendMessage">
         <input type="file"
                data-rag-chat-target="fileInput"
                data-action="change->rag-chat#selectFile"

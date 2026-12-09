@@ -180,6 +180,25 @@ class OpeningChatTest < ApplicationSystemTestCase
     page.current_window.resize_to(1400, 1400)
   end
 
+  test "history rows use a report icon, the activity time, and alternating colors" do
+    sign_in_through_the_form
+    send_case_message("puerta del piso")
+    first = FieldCase.order(:id).last
+    send_case_message("motor en falla")
+    second = FieldCase.order(:id).last
+    first.update!(title: "Puerta", last_activity_at: Time.zone.local(2026, 12, 4, 14, 41))
+    second.update!(title: "Motor", last_activity_at: Time.zone.local(2026, 12, 4, 15, 2))
+
+    visit root_path
+    find("summary", text: "Historial").click
+    assert_history_rows("[data-rag-chat-target='caseList']")
+
+    page.current_window.resize_to(390, 844)
+    visit root_path
+    assert_selector "[data-rag-chat-target='mobileCases']", text: "Casos"
+    assert_history_rows("[data-rag-chat-target='mobileCaseList']")
+  end
+
   test "history stays on when the env is absent" do
     ENV.delete("FIELD_CASE_HISTORY_ENABLED")
     sign_in_through_the_form
@@ -194,6 +213,25 @@ class OpeningChatTest < ApplicationSystemTestCase
   end
 
   private
+
+  def send_case_message(text)
+    click_button "＋ Nuevo caso"
+    find("[data-rag-chat-target='input']").set(text)
+    find("[data-rag-chat-target='sendButton']").click
+    assert_text "Respuesta: #{text}"
+  end
+
+  def assert_history_rows(list)
+    rows = all("#{list} > div", minimum: 2)
+    assert_includes rows[0][:class], "bg-white"
+    assert_includes rows[1][:class], "bg-[hsl(217,91%,97%)]"
+    assert_equal "Motor", rows[0].find("span").text
+    assert_equal "04-12-2026 15:02", rows[0].find("time").text
+    assert_equal "Puerta", rows[1].find("span").text
+    assert_equal "04-12-2026 14:41", rows[1].find("time").text
+    assert_selector "#{list} a[aria-label='Informe del caso'] svg", count: 2
+    assert_no_selector "#{list} a", text: "Informe"
+  end
 
   def sign_in_through_the_form
     visit new_user_session_path

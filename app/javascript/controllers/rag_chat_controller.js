@@ -662,16 +662,7 @@ export default class extends Controller {
     try {
       const data = await this.caseRequest(`/field_cases?${params}`)
       for (const entry of data.cases) {
-        const row = document.createElement("div")
-        row.className = "flex items-center gap-1"
-        const button = document.createElement("button")
-        button.type = "button"
-        button.className = "block min-h-11 min-w-0 flex-1 truncate rounded px-2 text-left hover:bg-slate-100"
-        button.textContent = entry.title || `Caso ${entry.id}`
-        button.dataset.action = "rag-chat#chooseCase"
-        button.dataset.caseId = entry.id
-        row.append(button, this.caseReportLink(entry.id))
-        this.caseListTarget.append(row)
+        this.appendHistoryRow(this.caseListTarget, entry, { mobile: false })
       }
       if (!this.caseCursor && !data.cases.length) this.caseListTarget.textContent = "Aún no hay casos."
       this.caseCursor = data.next_cursor
@@ -1089,24 +1080,58 @@ export default class extends Controller {
     if (this.hasMobileCasesTarget && window.innerWidth < 768) this.mobileCasesTarget.hidden = true
   }
 
+  appendHistoryRow(list, entry, { mobile }) {
+    const index = list.childElementCount
+    const stripe = index % 2 === 0 ? "bg-white" : "bg-[hsl(217,91%,97%)]"
+    const row = document.createElement("div")
+    row.className = mobile
+      ? `flex items-stretch border-b border-[hsl(215,20%,90%)] ${stripe}`
+      : `flex items-stretch rounded-md ${stripe} hover:bg-[hsl(217,91%,94%)]`
+    const button = document.createElement("button")
+    button.type = "button"
+    button.className = mobile
+      ? "block min-h-[4.75rem] min-w-0 flex-1 px-4 py-3 text-left"
+      : "block min-h-14 min-w-0 flex-1 rounded-md px-2 py-1.5 text-left"
+    const title = document.createElement("span")
+    title.className = mobile
+      ? "block truncate text-base font-semibold text-[hsl(222,47%,10%)]"
+      : "block truncate text-sm font-medium text-[hsl(222,47%,10%)]"
+    title.textContent = entry.title || `Caso ${entry.id}`
+    const when = document.createElement("time")
+    when.className = mobile
+      ? "mt-0.5 block text-sm tabular-nums text-[hsl(215,20%,42%)]"
+      : "mt-0.5 block text-xs tabular-nums text-[hsl(215,20%,42%)]"
+    when.dateTime = entry.last_activity_at || entry.opened_at || ""
+    when.textContent = entry.activity_label || ""
+    button.append(title, when)
+    if (mobile) {
+      button.addEventListener("click", () => this.openCase(entry.id))
+    } else {
+      button.dataset.action = "rag-chat#chooseCase"
+      button.dataset.caseId = entry.id
+    }
+    row.append(button, this.caseReportLink(entry.id, mobile))
+    list.append(row)
+  }
+
   caseReportLink(id, mobile = false) {
     const link = document.createElement("a")
     link.href = `/field_cases/${encodeURIComponent(id)}/report`
     link.className = mobile
       ? "flex min-h-[4.75rem] min-w-[4.75rem] items-center justify-center px-3 text-[hsl(217,91%,50%)]"
-      : "flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded px-2 text-blue-700"
+      : "flex min-h-14 min-w-11 shrink-0 items-center justify-center rounded px-2 text-blue-700"
     link.setAttribute("aria-label", "Informe del caso")
     link.title = "Informe del caso"
-    link.append(this.reportIcon())
+    link.append(this.reportIcon(mobile))
     return link
   }
 
-  reportIcon() {
+  reportIcon(mobile = false) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
     svg.setAttribute("viewBox", "0 0 24 24")
     svg.setAttribute("fill", "none")
     svg.setAttribute("aria-hidden", "true")
-    svg.setAttribute("class", "h-6 w-6")
+    svg.setAttribute("class", mobile ? "h-7 w-7" : "h-6 w-6")
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path")
     path.setAttribute("stroke", "currentColor")
     path.setAttribute("stroke-width", "2")
@@ -1127,18 +1152,7 @@ export default class extends Controller {
         return
       }
       for (const entry of data.cases) {
-        const row = document.createElement("div")
-        row.className = "flex items-stretch border-b border-[hsl(215,20%,90%)]"
-        const button = document.createElement("button")
-        button.type = "button"
-        button.className = "block min-h-[4.75rem] min-w-0 flex-1 px-4 py-3 text-left"
-        const title = document.createElement("span")
-        title.className = "block text-base font-semibold"
-        title.textContent = entry.title || `Caso ${entry.id}`
-        button.appendChild(title)
-        button.addEventListener("click", () => this.openCase(entry.id))
-        row.append(button, this.caseReportLink(entry.id, true))
-        this.mobileCaseListTarget.appendChild(row)
+        this.appendHistoryRow(this.mobileCaseListTarget, entry, { mobile: true })
       }
     } catch {
       this.mobileCaseListTarget.textContent = "No se pudo cargar el historial."

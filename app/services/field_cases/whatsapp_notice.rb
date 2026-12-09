@@ -19,6 +19,7 @@ module FieldCases
 
       Caso: {{titulo}}
 
+      Técnico: {{tecnico}}
       Se ha detectado que este caso atendido por el tecnico {{tecnico}} ha sido resuelto
 
       Fecha/Hora: {{hora}}.

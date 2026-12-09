@@ -69,7 +69,7 @@ class DeliverCaseNoticeJobTest < ActiveSupport::TestCase
     end
 
     assert_equal(
-      "Danebo Vertical - Notificación\n\nCaso: Puerta\n\nSe ha detectado que este caso atendido por el tecnico user1@example.com ha sido resuelto\n\nFecha/Hora: 04-12-2026 14:41.",
+      "Danebo Vertical - Notificación\n\nCaso: Puerta\n\nTécnico: user1@example.com\nSe ha detectado que este caso atendido por el tecnico user1@example.com ha sido resuelto\n\nFecha/Hora: 04-12-2026 14:41.",
       sent[0][:body]
     )
   end

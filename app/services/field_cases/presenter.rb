@@ -14,12 +14,21 @@ module FieldCases
         "title" => record.title,
         "opened_at" => record.opened_at&.iso8601,
         "last_activity_at" => record.last_activity_at&.iso8601,
+        "activity_label" => activity_label(record),
         "state_revision" => record.state_revision,
         "last_sequence" => record.last_sequence,
         "schema_version" => record.schema_version,
         "document_focus" => record.document_focus,
         "technical_state" => record.technical_state
       }
+    end
+
+    def activity_label(record)
+      stamp = record.last_activity_at || record.opened_at
+      time = stamp&.in_time_zone
+      return "" unless time
+
+      time.strftime("%d-%m-%Y %H:%M")
     end
 
     def turn_hash(record)

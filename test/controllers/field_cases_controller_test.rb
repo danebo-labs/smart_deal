@@ -82,6 +82,24 @@ class FieldCasesControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "index labels each case with the Santiago activity time" do
+    sign_in @user
+    later = open_case
+    later.update!(title: "Motor", last_activity_at: Time.zone.local(2026, 12, 4, 15, 2))
+    earlier = open_case
+    earlier.update!(title: "Puerta", last_activity_at: Time.zone.local(2026, 12, 4, 14, 41))
+
+    get field_cases_path
+
+    assert_response :success
+    cases = response.parsed_body.fetch("cases")
+    assert_equal [ later.id, earlier.id ], cases.pluck("id")
+    assert_equal "04-12-2026 15:02", cases[0]["activity_label"]
+    assert_equal "04-12-2026 14:41", cases[1]["activity_label"]
+    opened = Struct.new(:last_activity_at, :opened_at).new(nil, Time.zone.local(2026, 12, 4, 13, 5))
+    assert_equal "04-12-2026 13:05", FieldCases::Presenter.activity_label(opened)
+  end
+
   test "index and show stay inside the signed in technician" do
     sign_in @user
     own = open_case

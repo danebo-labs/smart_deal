@@ -495,7 +495,8 @@ export default class extends Controller {
     if (this.hasImageThumbButtonTarget) this.imageThumbButtonTarget.hidden = true
   }
 
-  toggleVoice() {
+  toggleVoice(event) {
+    event?.preventDefault()
     this.stopPlayback("interrupted")
     this.fieldDictation?.toggle(this.caseId)
   }
@@ -1162,7 +1163,8 @@ export default class extends Controller {
   showVoiceDraft(session) {
     const mobile = window.innerWidth < 768
     const editing = session === true || Boolean(session?.editing)
-    const show = editing && mobile && this.hasVoiceDraftSlotTarget && this.hasVoiceDraftHomeTarget
+    const capturing = session === true || Boolean(session?.capturing)
+    const show = (capturing || (editing && mobile)) && this.hasVoiceDraftSlotTarget && this.hasVoiceDraftHomeTarget
     if (!this.hasVoiceDraftSlotTarget) return
     if (this.hasVoiceTimerTarget) {
       const timing = Boolean(session?.recording)

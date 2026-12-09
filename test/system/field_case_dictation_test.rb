@@ -68,6 +68,29 @@ class FieldCaseDictationTest < ApplicationSystemTestCase
     end
   end
 
+  test "desktop dictation stays open until the technician stops it" do
+    with_shared_session(false) do
+      visit_chat
+      page.current_window.resize_to(1280, 800)
+      with_transcript(RAW) do
+        click_button "Dictar"
+        assert_selector "#{VOICE}[data-state='recording']"
+        assert_selector "[data-rag-chat-target='voiceTimer']:not([hidden])", text: /\d+:\d{2}/
+        assert_selector STATUS, text: /Grabando/
+        sleep 1.6
+        assert_selector "#{VOICE}[data-state='recording']"
+        assert_selector "[data-rag-chat-target='voiceDraftSlot']:not([hidden])"
+        assert_selector STATUS, text: /Grabando \d+:\d{2}/
+        click_button "Detener dictado"
+        assert_selector INPUT do |element|
+          element.value == RAW
+        end
+      end
+    end
+  ensure
+    page.current_window.resize_to(390, 844)
+  end
+
   test "an empty transcript leaves the composer and the case untouched" do
     with_shared_session(false) do
       visit_chat
@@ -139,8 +162,10 @@ class FieldCaseDictationTest < ApplicationSystemTestCase
     click_button "Dictar"
     assert_selector "#{VOICE}[data-state='recording']"
     assert_selector "[data-rag-chat-target='voiceTimer']", text: /\d+:\d{2}/
-    assert_selector STATUS, text: "Grabando. Máximo 45 segundos."
-    sleep 1.1
+    assert_selector STATUS, text: /Grabando/
+    sleep 1.6
+    assert_selector "#{VOICE}[data-state='recording']"
+    assert_selector STATUS, text: /Grabando/
     click_button "Detener dictado"
     assert_selector "#{VOICE}[data-state='idle'], #{VOICE}[data-state='retry']", wait: 10
   end

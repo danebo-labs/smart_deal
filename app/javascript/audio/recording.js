@@ -44,7 +44,9 @@ export class AudioRecording {
       })
 
       session.startedAt = performance.now()
-      recorder.start(1000)
+      // One blob when the technician stops. A timeslice makes desktop Safari
+      // (audio/mp4) end the take at the first slice.
+      recorder.start()
       if (maxMs) session.timer = setTimeout(() => this.stop(), maxMs)
       return true
     } catch (error) {

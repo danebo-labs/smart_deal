@@ -22,9 +22,13 @@ export class FieldDictation {
       transcribing: "Transcribiendo…"
     }[state] || "Dictar"
     this.button.setAttribute("aria-label", label)
+    this.button.setAttribute("aria-pressed", state === "recording" ? "true" : "false")
     const name = this.button.querySelector("[data-voice-name]")
     if (name) name.textContent = label
     else this.button.textContent = label
+    const recording = state === "recording"
+    this.button.querySelector("[data-voice-icon='mic']")?.toggleAttribute("hidden", recording)
+    this.button.querySelector("[data-voice-icon='stop']")?.toggleAttribute("hidden", !recording)
     this.setDisabled(this.disabled)
     this.status.textContent = message
     if (state === "recording") this.startClock()
@@ -34,12 +38,15 @@ export class FieldDictation {
 
   setDisabled(disabled) {
     this.disabled = disabled
-    this.button.disabled = disabled || this.state === "starting" || this.state === "transcribing"
+    this.button.disabled = Boolean(disabled) || this.state === "transcribing"
     this.readButton.disabled = disabled || this.state !== "idle"
   }
 
   async toggle(caseId) {
-    if (this.state === "recording") return this.recording.stop()
+    if (this.state === "recording") {
+      if (Date.now() - this.startedAt < MIN_MS) return
+      return this.recording.stop()
+    }
     if (this.state === "retry") return this.transcribe(true)
     if (this.state !== "idle" || this.disabled) return
 
@@ -151,6 +158,9 @@ export class FieldDictation {
     this.clock = setInterval(() => {
       const total = Math.min(MAX_MS / 1000, Math.floor((Date.now() - this.startedAt) / 1000))
       this.elapsed = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`
+      if (this.state === "recording") {
+        this.status.textContent = `Grabando ${this.elapsed}. Máximo ${MAX_MS / 1000} segundos.`
+      }
       this.notify()
     }, 250)
   }

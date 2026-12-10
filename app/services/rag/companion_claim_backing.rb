@@ -236,7 +236,8 @@ module Rag
       moved = reattributed(sentence) if reason == "unverified_quote"
       return moved if moved
       if reason == "unbacked_citation" &&
-          (kept = bind_table_quantity(sentence, previous) || faithful_prefix(sentence) || salvage_report(sentence))
+          (kept = bind_table_quantity(sentence, previous) || faithful_prefix(sentence) || split_judgment(sentence) ||
+            salvage_report(sentence))
         return kept
       end
 
@@ -336,6 +337,32 @@ module Rag
         return "#{candidate} #{marker}#{stop}"
       end
       nil
+    end
+
+    # Live replay mixed_matched 2026-12-10. «Sí, es el punto pedido: J7-4
+    # (señal) y J7-9 (común), justo antes de que se detenga la compuerta [1]»
+    # joins the answer's own judgment to a backed fragment. The fragment keeps
+    # [n]. The judgment stays as its own sentence without [n] only if it
+    # passes alone.
+    def split_judgment(sentence)
+      marker = sentence[CITATION_PATTERN]
+      return nil unless marker && sentence.scan(CITATION_PATTERN).one?
+
+      head, tail = sentence.split(/:\s+/, 2).map(&:strip)
+      return nil if head.blank? || tail.blank? || tail.exclude?(marker)
+      # A quoted label after the colon is not a statement (a heading such as
+      # «Carga cero»); only a paraphrased fragment of a full claim splits.
+      return nil if tail.match?(QUOTE_PATTERN) || !backing?(tail.gsub(CITATION_PATTERN, " "))
+      return nil if OPENERS.any? { |open, close| head.count(open) != head.count(close) || (open == close && head.count(open).odd?) }
+
+      cited = "#{tail[0].upcase}#{tail[1..]}"
+      return nil unless drop_reason(cited).nil?
+
+      judgment = "#{head.sub(/[.!?]\z/, '')}."
+      reason = drop_reason(judgment)
+      @removed << { "sentence" => judgment, "reason" => reason } if reason
+      @removed << { "sentence" => sentence, "reason" => "split_judgment" }
+      reason ? cited : "#{judgment} #{cited}"
     end
 
     # Words before a [n] that does not close the sentence; nil when it closes it.

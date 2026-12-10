@@ -291,4 +291,19 @@ class Rag::CitedParaphraseTest < ActiveSupport::TestCase
 
     assert_equal [ "unbacked_citation" ], result.removed.pluck("reason"), guarded
   end
+  # Live replay mixed 2026-12-10: four of seven abstentions came from a
+  # measurement verb or a framing verb that the line says another way.
+  CLOSING_SIGNAL = "Para esta comprobación, registra la tensión entre los bornes J7-4 (señal) y J7-9 (común) " \
+    "justo antes de que se detenga la compuerta."
+
+  test "a measurement verb is backed by a line that names the measured magnitude" do
+    source = [ { "content" => CLOSING_SIGNAL } ]
+
+    assert Rag::CitedParaphrase.faithful?("La fuente indica medir entre J7-4 (señal) y J7-9 (común) justo antes de que se detenga la compuerta [1].", source)
+    assert Rag::CitedParaphrase.faithful?("La fuente ubica esa medición entre J7-4 (señal) y J7-9 (común) [1].", source)
+    assert Rag::CitedParaphrase.faithful?("La fuente pide medir entre J7-4 (señal) y J7-9 (común) [1].", source)
+    assert_not Rag::CitedParaphrase.faithful?("La fuente indica medir la corriente entre J7-4 y J7-9 [1].", source)
+    assert_not Rag::CitedParaphrase.faithful?("La fuente indica medir entre J7-4 y J7-5 [1].", source)
+    assert_not Rag::CitedParaphrase.faithful?("La fuente indica medir entre J7-4 y J7-9 [1].", [ { "content" => "Conecte el puente entre J7-4 y J7-9." } ])
+  end
 end

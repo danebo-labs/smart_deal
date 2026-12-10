@@ -539,4 +539,16 @@ class Rag::CompanionClaimBackingTest < ActiveSupport::TestCase
 
     assert_equal [ "unverified_quote" ], result.removed.pluck("reason")
   end
+  test "a judgment joined to a backed fragment by a colon leaves the fragment cited" do
+    source = "Para esta comprobación, registra la tensión entre los bornes J7-4 (señal) y J7-9 (común) justo antes de que se detenga la compuerta."
+    technician = [ "Medí 23,8 Vcc entre J7-4 y J7-9 justo antes de que se detuviera la compuerta. ¿Era ese el punto que me pedías?" ]
+    joined = call("Sí, es el punto pedido: J7-4 (señal) y J7-9 (común), justo antes de que se detenga la compuerta [1].", source, technician:)
+    invented = call("Sí, es el punto pedido: la compuerta se detiene por falla del encoder [1].", source, technician:)
+    heading = call("Apartado en curso: «Para esta comprobación» [1].", source, technician:)
+
+    assert_equal "Sí, es el punto pedido. J7-4 (señal) y J7-9 (común), justo antes de que se detenga la compuerta [1].", joined.text
+    assert_equal [ "split_judgment" ], joined.removed.pluck("reason")
+    assert_empty invented.text
+    assert_empty heading.text
+  end
 end

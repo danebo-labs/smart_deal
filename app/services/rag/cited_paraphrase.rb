@@ -15,7 +15,7 @@ module Rag
     # Words that frame a sentence (where the passage is, that it happens, that
     # one thing follows another) and say nothing a source line has to contain.
     RHETORIC = %w[
-      segun indica indican abarca incluye incluyen comprende comprenden cubre
+      segun indica indican pide piden ubica ubican abarca incluye incluyen comprende comprenden cubre
       corresponden corresponde destaca destacan senala caso casos fuente manual
       siguiente tambien donde dentro entre cuando quando
       tabla tablas ocurre ocurren sucede suceden aparece aparecen produce producen
@@ -37,6 +37,11 @@ module Rag
     # señales» backs «revisar las señales». The entity and the object still
     # have to be in the line.
     CHECK_ROOTS = %w[revis comprob comprueb verific chequ].freeze
+    # «Medir entre J7-4 y J7-9» restates «registra la tensión entre los
+    # bornes J7-4 y J7-9»: the line names what is measured there. The
+    # magnitude itself (tensión, corriente) stays a word the line must hold.
+    MEASURE_WORDS = %w[medir mide miden mida midan medicion mediciones medido midiendo].freeze
+    MAGNITUDES = %w[tension tensiones voltaje voltajes corriente corrientes resistencia resistencias].freeze
     # Endings that make two forms of one verb (cerró, cerrar, cerrado) meet.
     VERB_ENDINGS = %w[aron ieron aban ando iendo ado ido ar er ir an en o a e].freeze
     # A source line that lists a set («DCL, DFC o DW», «P28, P26, S0S E BKF»).
@@ -219,8 +224,17 @@ module Rag
       # «señales DCL, DFC o DW» names the items a row lists. «la señal es ^DCL»
       # does not: one quoted code is not that list, so «señal» stays required.
       return true if signal_category?(token) && lists_named_signals?(clause)
+      return true if measure_word?(token) && measured_in?(clause)
 
       anchor_token?(token) ? anchor_in?(clause, token) : word_in?(clause, token)
+    end
+
+    def measure_word?(token)
+      MEASURE_WORDS.include?(norm(token))
+    end
+
+    def measured_in?(clause)
+      clause.to_s.scan(/[[:alnum:]]+/).any? { |word| MAGNITUDES.include?(norm(word)) || measure_word?(word) }
     end
 
     def signal_category?(token)

@@ -145,6 +145,8 @@ module FieldCheckClarificationReplay
       "response" => (browser.response.parsed_body unless browser.response.status == 200 && turn.status == "completed")
     }
     points = %w[J7-4 J7-9].all? { |point| answer.include?(point) } && recorded_citations.present?
+    abstained = answer.include?(I18n.t("rag.companion_contract_invalid", locale: :es))
+    row["abstained"] = abstained
     passed = case name
     when "supported", "explicit_review" then calls.zero? && points && held && reply.nil?
     when "without_ledger" then calls.positive? && points && held && reply.nil?
@@ -153,10 +155,13 @@ module FieldCheckClarificationReplay
         answer.include?(I18n.t("rag.check_review_missing_detail", locale: :es, detail: "").delete_suffix("."))
     when "mixed", "mixed_matched"
       observed = Array(after["observations"]).any? { |entry| entry.fetch("text").include?("23,8 Vcc") }
-      calls.positive? && reply.present? && observed && (name == "mixed" || reply["state"] == "complete")
+      # The technician did not name the terminals in mixed_matched, so the
+      # answer names them. Neither mixed turn may end in the abstention line.
+      named = name == "mixed" || %w[J7-4 J7-9].all? { |point| answer.include?(point) }
+      calls.positive? && reply.present? && observed && (name == "mixed" || reply["state"] == "complete") && !abstained && named
     when "mixed_history"
       observed = Array(after["observations"]).any? { |entry| entry.fetch("text").include?("dos paradas en el piso 3") }
-      observed && held && reply.nil? && points
+      observed && held && reply.nil? && points && !abstained
     when "ambiguous"
       open = Rag::AnswerContract.open_parts(Rag::ActiveEpisode.parse(after))
       calls.zero? && held && reply.nil? && open.size == 2 && answer.exclude?("J7-") && answer.exclude?("K2-") &&

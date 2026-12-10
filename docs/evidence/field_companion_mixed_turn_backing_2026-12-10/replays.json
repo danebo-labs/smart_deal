@@ -1,0 +1,72 @@
+{
+  "fecha": "2026-12-10",
+  "revision_base": "db2ac511",
+  "problema": "En un turno mixto («Medí 23,8 Vcc entre J7-4 y J7-9… ¿Era ese el punto que me pedías?»), Danebo publicaba «No pude preparar una orientación fiable para este turno; el caso se conserva.» en vez de una respuesta correcta y documentada. El replay lo contaba como aprobado porque los escenarios mixtos solo revisaban el estado.",
+  "runner": {
+    "archivo": "test/support/field_check_clarification_replay.rb",
+    "cambio": "mixed, mixed_matched y mixed_history fallan si publican la abstención. mixed_matched además debe nombrar J7-4 y J7-9, porque el técnico no dijo dónde midió."
+  },
+  "primera_divergencia": {
+    "capa": "validación de citas",
+    "archivos": [ "app/services/rag/cited_paraphrase.rb", "app/services/rag/companion_claim_backing.rb" ],
+    "detalle": "El generador escribía la respuesta correcta con [1] parafraseando el pasaje «registra la tensión entre los bornes J7-4 (señal) y J7-9 (común) justo antes de que se detenga la compuerta». CompanionClaimBacking la eliminaba como unbacked_citation y, sin oración citada, la compuerta de publicación la rechazaba por R5 technical_without_citation.",
+    "oraciones_eliminadas_en_la_base": [
+      "La fuente indica medir entre J7-4 (señal) y J7-9 (común) justo antes de que se detenga la compuerta [1].",
+      "Sí, es el punto pedido: J7-4 (señal) y J7-9 (común), justo antes de que se detenga la compuerta [1].",
+      "Sí, corresponde a la comprobación pedida: la tensión en la entrada de señal justo antes de que se detenga la compuerta [1].",
+      "La fuente ubica esa medición entre J7-4 (señal) y J7-9 (común) [1].",
+      "La fuente pide medir entre J7-4 (señal) y J7-9 (común) justo antes de que se detenga la compuerta [1].",
+      "Sí, coincide con la comprobación de la fuente: medir la tensión en la entrada de señal justo antes de que se detenga la compuerta [1].",
+      "Sí, ese es el punto que pedía: entre J7-4 (señal) y J7-9 (común), justo antes de que se detenga la compuerta [1]."
+    ],
+    "causas": [
+      "«medir», «medición» no se alineaban con «registra la tensión».",
+      "«pide», «ubica» enmarcan lo que dice la fuente igual que «indica», pero no estaban en RHETORIC.",
+      "El modelo unía su juicio («Sí, es el punto pedido») y el fragmento citado con dos puntos en una sola oración [1]."
+    ]
+  },
+  "cambios": [
+    "CitedParaphrase: un verbo de medición (medir, mide, medición…) está respaldado si la línea citada nombra una magnitud medida (tensión, voltaje, corriente, resistencia) o un verbo de medición. La magnitud sigue siendo una palabra que la línea debe contener.",
+    "CitedParaphrase: «pide», «piden», «ubica», «ubican» pasan a RHETORIC.",
+    "CompanionClaimBacking#split_judgment: si «juicio: fragmento [n]» no está respaldada, el fragmento sin comillas y de al menos cuatro palabras conserva [n] si pasa la verificación, y el juicio queda como oración propia sin [n] solo si pasa por sí mismo."
+  ],
+  "replay": {
+    "script": "script/field_companion/run_check_clarification_replay.rb",
+    "modelo": "claude-haiku-5-5",
+    "base_db2ac511": {
+      "corridas": 8,
+      "mixed": "4/8 (4 abstenciones)",
+      "mixed_matched": "5/8 (3 abstenciones)",
+      "mixed_history": "8/8"
+    },
+    "con_el_cambio": {
+      "corridas": 8,
+      "mixed": "8/8",
+      "mixed_matched": "8/8",
+      "mixed_history": "8/8",
+      "abstenciones": 0
+    },
+    "nueve_escenarios": "2 corridas completas, ambas pasan"
+  },
+  "replays_acumulados": {
+    "identity": "pasa",
+    "memory": "1 falla y 2 pasan: el intérprete marcó GECB como mention en vez de assert",
+    "turn_activity": "pasa",
+    "unavailable": "pasa",
+    "identity_unclear": "falla 3/3 con el cambio y 2/2 sin el cambio (db2ac511). En el escenario 2 Haiku devuelve review_check, y la regla de numbered_perception.rb:140 (be7dcaa3, 2026-12-06) lo convierte en report con búsqueda porque el turno afirma el controlador. Es anterior a este cambio y no pasa por la generación ni por el verificador de citas. Más temprano hoy pasó 1/1, y 3/3 en cd0ab1f8."
+  },
+  "pruebas_offline": {
+    "nuevas": [
+      "test/services/rag/cited_paraphrase_test.rb: a measurement verb is backed by a line that names the measured magnitude",
+      "test/services/rag/companion_claim_backing_test.rb: a judgment joined to a backed fragment by a colon leaves the fragment cited"
+    ],
+    "sin_el_cambio": "las 2 fallan",
+    "controles_que_siguen_rechazados": [
+      "medir la corriente cuando la línea habla de tensión",
+      "un borne que la línea no nombra (J7-5)",
+      "un verbo de medición contra una línea que solo pide conectar un puente",
+      "un juicio unido a una causa que la fuente no trae (encoder)",
+      "un rótulo entre comillas después de los dos puntos"
+    ]
+  }
+}

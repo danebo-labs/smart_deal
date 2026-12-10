@@ -200,6 +200,28 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     assert_nil unbound.review_part_id
   end
 
+  test "a chosen check is refused when the technician's words name neither open check" do
+    episode = open_episode
+    episode.pending_question = {
+      "type" => "documented_context", "question" => "¿Qué tensión registraste en la entrada de señal?",
+      "purpose" => "diagnostic", "targets" => [], "asked_cid" => "query:seed",
+      "shown" => { "question" => "¿Qué tensión registraste en la alimentación?", "targets" => [] }
+    }
+    Rag::AnswerContract.stamp!(episode)
+    pending = episode.pending_question.deep_dup
+    turn = "¿Dónde mido eso?"
+
+    perception = apply_numbered(episode, turn, move: "review_check", route: true, review_part: { "part_id" => "p1", "span" => 0 })
+    decision = Rag::RoutePolicy.call(previous: Rag::ActiveEpisode.parse(episode.to_h), perception: perception, focus_count: 0, turn: turn)
+
+    assert_equal "unclear", perception.move
+    assert_equal "referent", perception.clarification_target
+    assert_nil perception.review_part_id
+    assert_equal pending, Rag::ActiveEpisode.parse(episode.to_h).pending_question
+    assert decision.clarify_first?
+    assert_not decision.performs_retrieval?
+  end
+
   test "a reported reading keeps an unavailable comparison and its intervention block" do
     episode = open_episode
     episode.pending_question = { "type" => "documented_context", "question" => "¿Coincide la tensión medida con la del plano anterior?",

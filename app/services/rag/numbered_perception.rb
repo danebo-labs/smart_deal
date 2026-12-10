@@ -218,10 +218,24 @@ module Rag
     def selected_review_part_id(parts)
       selection = @raw["review_part"]
       return unless selection.is_a?(Hash)
-      return unless parts.any? { |part| part["id"] == selection["part_id"] }
-      return unless technician_span(selection["span"], "review_part.span")
+      chosen = parts.find { |part| part["id"] == selection["part_id"] }
+      return unless chosen
+
+      span = technician_span(selection["span"], "review_part.span")
+      return unless span && names_part?(span.text, chosen, parts - [ chosen ])
 
       selection["part_id"]
+    end
+
+    # "¿Dónde mido eso?" points at no check in particular. The span has to
+    # carry a word of the chosen check that the other open checks do not use.
+    def names_part?(text, chosen, others)
+      own = part_words(chosen["text"]) - others.flat_map { |part| part_words(part["text"]) }
+      (part_words(text) & own).any?
+    end
+
+    def part_words(text)
+      TurnPerception.orthographic_fold(text.to_s).scan(/[[:alnum:]]{4,}/)
     end
 
     def diagnostic_review_move(move = "review_answer")

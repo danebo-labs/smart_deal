@@ -306,4 +306,15 @@ class Rag::CitedParaphraseTest < ActiveSupport::TestCase
     assert_not Rag::CitedParaphrase.faithful?("La fuente indica medir entre J7-4 y J7-5 [1].", source)
     assert_not Rag::CitedParaphrase.faithful?("La fuente indica medir entre J7-4 y J7-9 [1].", [ { "content" => "Conecte el puente entre J7-4 y J7-9." } ])
   end
+
+  WIRED_SERIES = "Los contactos de cerradura de las puertas de piso, CP1 a CP6, van en serie entre los bornes X3-13 y X3-14 de la placa."
+
+  test "a connection verb is backed by a line that states the series wiring" do
+    source = [ { "content" => WIRED_SERIES } ]
+
+    assert Rag::CitedParaphrase.faithful?("Los contactos de cerradura de piso son CP1 a CP6, conectados en serie entre los bornes X3-13 y X3-14 [1].", source)
+    assert Rag::CitedParaphrase.faithful?("El contacto de cerradura de cada puerta de piso, CP1 a CP6, está en serie entre X3-13 y X3-14 [1].", source)
+    assert_not Rag::CitedParaphrase.faithful?("Los contactos CP1 a CP6 están conectados en paralelo entre X3-13 y X3-14 [1].", source)
+    assert_not Rag::CitedParaphrase.faithful?("Los contactos CP1 a CP6 están conectados en serie entre X3-13 y X3-15 [1].", source)
+  end
 end

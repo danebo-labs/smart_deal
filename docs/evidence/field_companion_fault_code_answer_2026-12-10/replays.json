@@ -1,0 +1,98 @@
+{
+  "fecha": "2026-12-10",
+  "revision_base": "2884e47c",
+  "problema": "Ante un código de falla, Danebo no citaba la condición para reanudar de la fila («Cerrar Cerradura») y, si el técnico preguntaba algo concreto («La MPX-90 marca E2. ¿Qué tiene que pasar para que vuelva a andar?»), podía publicar «La identidad de este equipo no está confirmada. Referencia no aplicada…» sin responder.",
+  "guia_del_usuario": "Responder en una sola respuesta: qué significa el código según el manual (definición y condición para reanudar citadas), qué significa en la práctica, y qué permite avanzar; responder primero la pregunta concreta; ante «¿Dónde aparece el contacto?» buscar el esquema compatible o decir qué referencia falta.",
+  "runner": {
+    "archivos": [
+      "script/field_companion/run_fault_code_replay.rb",
+      "test/support/field_fault_code_replay.rb"
+    ],
+    "transporte": "Haiku en vivo (intérprete y generador) por la ruta HTTP del caso; Retrieve sintético que solo entrega el esquema si la consulta nombra la cerradura. Escrituras locales con rollback.",
+    "escenarios": {
+      "report": "Es una MPX-90. En el historial aparece E2 dos veces, las dos en el piso 3.",
+      "concrete_question": "La MPX-90 marca E2. ¿Qué tiene que pasar para que vuelva a andar?",
+      "where_contact": "¿Dónde aparece el contacto? (después de una respuesta sobre E2; hay esquema indexado)",
+      "where_contact_unindexed": "¿Dónde aparece el contacto? (no hay esquema indexado, como hoy con MPK 708A en el piloto)"
+    },
+    "forma_de_la_tabla": "La tabla sintética copia la forma que el índice del piloto da al listado MPK 708A: cinco columnas, la última «Método de Reanudar», y dos filas E2 («Cerradura de puerta dañada» y «Cerradura de puerta abierta, detiene el ascensor»). El modelo MPX-90 está en el catálogo sin tipo, igual que MPK708A en config/document_identities.yml, por lo que la respuesta pasa por el modo referencia, como en el piloto."
+  },
+  "verificacion_documental_piloto": {
+    "metodo": "Retrieve de solo lectura sobre la KB del piloto (cuenta 3) y lectura del PDF original en S3 (bulk_uploads/3/2026-08-20/Fallas MPK 708.pdf y Listado Fallas MPK 708A.pdf).",
+    "pdf": "Columnas «No. de falla | Comentario | Display de Piso muestra la falla | Método de Reanudar». E2 tiene dos filas, ambas con «Cerrar Cerradura».",
+    "indice": {
+      "Fallas MPK 708": "Tabla fiel: encabezado con «Método de Reanudar» y las dos filas E2 en líneas separadas.",
+      "Listado Fallas MPK 708A": "Une las dos filas E2 en una («Cerradura de puerta dañada / Cerradura de puerta abierta — detiene el ascensor»); la coma del original pasa a raya.",
+      "registros_derivados": "Algunos FIELD_RECORD convierten una condición en acción que el PDF no dice (ACTION «Verificar cerradura de puerta cuando aparece E2»; «Verificar si botón está bloqueado por más de 30 seg.» para E23, que no trae método) o ponen «Cerrar Cerradura» como EXPECTED_RESULT. No causa las fallas de este replay; queda abierto.",
+      "esquema": "La búsqueda «MPK 708A esquema contacto de cerradura serie de seguridad» no trae ningún plano MPK 708A, solo esquemas Thyssen."
+    }
+  },
+  "divergencias_y_capas": [
+    {
+      "capa": "prompt del generador (modo referencia)",
+      "detalle": "REFERENCE_CONTEXT prohíbe «indicar una maniobra», y el generador evitaba citar la columna de reanudación. Se aclara que citar la acción que documenta la fila de un código, atribuida al listado, no es indicar una maniobra. DIAGNOSTIC_FOLLOWUP pide copiar esa celda exacta entre «», nombrar el código, responder primero la pregunta concreta y escribir «En la práctica» sin volver a nombrar el código (una oración sin cita que dice qué «indica» E2 la quita el filtro de referencia por promoted_code_meaning, a propósito)."
+    },
+    {
+      "capa": "validación de citas (CompanionClaimBacking)",
+      "detalle": "«Cerrar Cerradura» tiene dos palabras y no alcanzaba el mínimo de cuatro; table_definition solo aceptaba tablas de dos columnas con section_identity. Se acepta una cita corta literal en la línea que abre con el código que nombra la oración, o la última oración citada de la respuesta, con la misma fuente.",
+      "eliminadas_en_la_base": [
+        "La acción documentada es cerrar esa cerradura [1].",
+        "El listado indica «Cerrar Cerradura» como acción [1].",
+        "La fila asocia el evento con la acción «Cerrar Cerradura» [1].",
+        "La acción indicada es «Cerrar Cerradura» [1], pero la fuente no detalla cómo ejecutarla."
+      ]
+    },
+    {
+      "capa": "paráfrasis citada (CitedParaphrase)",
+      "detalle": "«conectados en serie entre X3-13 y X3-14» frente a «van en serie entre los bornes X3-13 y X3-14»: «conectado» queda respaldado si la línea dice «en serie» o «en paralelo»; «cada» no exige respaldo. Se probó también liberar «están», pero el replay offline del caso 54 de producción volvió a publicar una recomendación sin respaldo, así que se revirtió."
+    },
+    {
+      "capa": "seguridad de conexiones (AnswerSafetyProcessor)",
+      "detalle": "Reemplazaba el párrafo por «La relación componente-conector no está documentada…» porque el fragmento de evidencia dice «bornes» y no «borna». En la evidencia, «borne(s)» y «en serie/paralelo» cuentan como relación; un borne o componente inventado (X3-15, CP7) sigue rechazado."
+    }
+  ],
+  "resultados_en_vivo": {
+    "base_tabla_real_2_corridas": {
+      "report": "0/2",
+      "concrete_question": "0/2",
+      "where_contact": "1/2",
+      "where_contact_unindexed": "2/2"
+    },
+    "arreglo_tabla_real_4_corridas": {
+      "report": "2/4",
+      "concrete_question": "4/4",
+      "where_contact": "3/4",
+      "where_contact_unindexed": "3/4"
+    },
+    "arreglo_tabla_3_columnas_6_corridas": {
+      "report": "3/6 (condición para reanudar 5/6)",
+      "concrete_question": "6/6",
+      "where_contact": "6/6"
+    },
+    "base_tabla_3_columnas_3_corridas": {
+      "report": "0/3 (condición para reanudar 0/3)",
+      "concrete_question": "0/3 (2 con «identidad no confirmada»)",
+      "where_contact": "3/3"
+    },
+    "fallas_restantes": "report: 2/7 con la tabla real; el generador casi siempre omite la frase «En la práctica» o se centra en las dos filas E2, y a veces la condición. where_contact: a veces escribe el texto del esquema sin [n]. Variación del generador, no una capa que lo borre. Queda abierto.",
+    "final_tabla_real_3_corridas": {
+      "report": "0/3 (omite «En la práctica» en 3, la condición en 1)",
+      "concrete_question": "3/3",
+      "where_contact": "2/3",
+      "where_contact_unindexed": "3/3"
+    }
+  },
+  "replays_acumulados": {
+    "identity": true,
+    "memory": true,
+    "turn_activity": true,
+    "unavailable": true,
+    "check_clarification_9": true,
+    "identity_unclear": "false: escenario 2 (review_check → ready), la falla intermitente conocida previa a este cambio"
+  },
+  "pruebas": {
+    "focalizadas": "136 runs, 0 failures",
+    "suite_completa": "6579 runs, 0 failures, 0 errors, 190 skips",
+    "nuevas_fallan_sin_el_arreglo": "3 fallas (una por capa)"
+  }
+}

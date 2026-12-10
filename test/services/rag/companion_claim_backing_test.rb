@@ -551,4 +551,31 @@ class Rag::CompanionClaimBackingTest < ActiveSupport::TestCase
     assert_empty invented.text
     assert_empty heading.text
   end
+
+  CODE_LIST = "Listado de códigos de error.\n| Código | Descripción | Acción |\n" \
+              "| E1 | Cerradura de puerta de cabina abierta, detiene el ascensor | Cerrar puerta de cabina |\n" \
+              "| E2 | Cerradura de puerta abierta, detiene el ascensor | Cerrar Cerradura |"
+  CODE_DEFINITION = "E2 indica «Cerradura de puerta abierta, detiene el ascensor» [1]."
+
+  test "a short cell is the row's statement when the sentence or the cited one before names its code" do
+    named = call("Para E2, el listado indica «Cerrar Cerradura» como condición para reanudar [1].", CODE_LIST)
+    plain = call("Para E2, el listado indica «Cerrar Cerradura» [1].", "Fallas\nE2 Cerradura de puerta abierta Cerrar Cerradura")
+    after = call("#{CODE_DEFINITION} El código no dice qué puerta. La acción listada es «Cerrar Cerradura» [1].", CODE_LIST)
+    next_paragraph = call("#{CODE_DEFINITION}\n\nLa acción listada es «Cerrar Cerradura» [1].", CODE_LIST)
+
+    [ named, plain, after, next_paragraph ].each do |result|
+      assert_empty result.removed
+      assert_includes result.text, "«Cerrar Cerradura»"
+    end
+  end
+
+  test "a short cell stays unbacked without its code or under another code" do
+    unnamed = call("La acción listada es «Cerrar Cerradura» [1].", CODE_LIST)
+    other_row = call("Para E1, el listado indica «Cerrar Cerradura» [1].", CODE_LIST)
+    other_lead = call("E1 indica «Cerradura de puerta de cabina abierta, detiene el ascensor» [1]. La acción es «Cerrar Cerradura» [1].", CODE_LIST)
+    other_cell = call("Para E2, el listado indica «Cerrar puerta» [1].", CODE_LIST)
+
+    [ unnamed, other_row, other_cell ].each { |result| assert_equal [ "unbacked_citation" ], result.removed.pluck("reason") }
+    assert_equal [ "La acción es «Cerrar Cerradura» [1]." ], other_lead.removed.pluck("sentence")
+  end
 end

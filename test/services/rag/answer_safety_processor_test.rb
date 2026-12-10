@@ -115,6 +115,15 @@ class Rag::AnswerSafetyProcessorTest < ActiveSupport::TestCase
     assert_equal answer, processor.call(answer, evidence: evidence)
   end
 
+  test "a series wiring between named terminals backs the connection of those terminals" do
+    evidence = [ { content: "Los contactos de cerradura CP1 a CP6 van en serie entre los bornes X3-13 y X3-14 de la placa." } ]
+    answer = "Los contactos CP1 a CP6 están conectados en serie entre X3-13 y X3-14."
+    invented = "CP7 está conectado al borne X3-13."
+
+    assert_equal answer, processor.call(answer, evidence: evidence)
+    assert_includes processor.call(invented, evidence: evidence), t("unsupported_connection")
+  end
+
   test "the joined absence sentinels are not treated as connector components" do
     answer = "El conector documentado es XQ22 — DATA_NOT_AVAILABLE REQUIRES_FIELD_VERIFICATION."
     evidence = [ { content: "El conector documentado es XQ22." } ]

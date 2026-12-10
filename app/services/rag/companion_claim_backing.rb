@@ -128,6 +128,7 @@ module Rag
       # Track the original predecessor across line and paragraph breaks.
       # Adjacency in the shortened answer can give a pronoun a new meaning.
       previous_removed = false
+      cited = nil
       @text.split("\n", -1).filter_map do |line|
         next line if line.strip.empty?
 
@@ -139,7 +140,8 @@ module Rag
             @removed << { "sentence" => sentence, "reason" => "removed_antecedent" }
             previous = nil
           else
-            previous = kept_sentence(sentence, previous: previous)
+            previous = kept_sentence(sentence, previous: previous, cited: cited)
+            cited = previous if previous&.match?(CITATION_PATTERN)
           end
           previous_removed = previous.nil? || (@removed.size > before && @removed.last["reason"] == "unbacked_citation") unless label?(sentence)
           previous
@@ -229,15 +231,15 @@ module Rag
       line.strip.gsub("**", "").end_with?(":")
     end
 
-    def kept_sentence(sentence, previous: nil)
+    def kept_sentence(sentence, previous: nil, cited: nil)
       reason = drop_reason(sentence)
       return sentence if reason.nil?
 
       moved = reattributed(sentence) if reason == "unverified_quote"
       return moved if moved
       if reason == "unbacked_citation" &&
-          (kept = bind_table_quantity(sentence, previous) || faithful_prefix(sentence) || split_judgment(sentence) ||
-            salvage_report(sentence))
+          (kept = bind_table_quantity(sentence, previous) || row_cell_after_code(sentence, cited) ||
+            faithful_prefix(sentence) || split_judgment(sentence) || salvage_report(sentence))
         return kept
       end
 
@@ -275,6 +277,21 @@ module Rag
 
       @removed << { "sentence" => sentence, "reason" => "rebound_table_quantity" }
       candidate
+    end
+
+    # «E2 indica «…» [1]. La acción es «Cerrar Cerradura» [1].» The last
+    # kept cited sentence of the answer names the code and cites the same
+    # source, so the short cell is read against that code's row.
+    def row_cell_after_code(sentence, cited)
+      return unless cited
+
+      markers = sentence.scan(CITATION_PATTERN).flatten.uniq
+      return unless markers.one? && cited.scan(CITATION_PATTERN).flatten.uniq == markers
+
+      @row_context = cited.gsub(QUOTE_PATTERN, " ")
+      sentence if drop_reason(sentence).nil?
+    ensure
+      @row_context = nil
     end
 
     def table_quantity_rows(source, quotes, values)
@@ -460,7 +477,9 @@ module Rag
 
       bold = documentary_quotes(sentence, BOLD_PATTERN).select { |quoted, lead| verified?(quoted, pool, lead) }
       backed = (quotes + bold).any? do |quoted, lead|
-        backing?(quoted) || pool.any? { |source| CompanionTurnPublication.table_definition(quoted, source, lead) }
+        backing?(quoted) || pool.any? { |source|
+          CompanionTurnPublication.table_definition(quoted, source, lead) || code_row_cell?(quoted, source, sentence)
+        }
       end
       return "unbacked_citation" unless backed || CitedParaphrase.faithful?(sentence, pool) || cited_in_source?(sentence, pool)
       return "unbacked_residue" if foreign_tokens?(sentence, pool)
@@ -599,6 +618,25 @@ module Rag
 
     def backing?(quoted)
       quoted.split.count { |word| word.match?(/[[:alnum:]]/) } >= MIN_BACKING_WORDS
+    end
+
+    CODE_TOKEN = /[[:alnum:]]+(?:[-.][[:alnum:]]+)*/
+
+    # A short quote is still the row's statement when it is literal in the
+    # source line that opens with the code this sentence names, as «Cerrar
+    # Cerradura» in «| E2 | … | Cerrar Cerradura |». Pipe tables and plain
+    # rows alike. The code needs a digit, so a common word never opens a row.
+    def code_row_cell?(quoted, source, sentence)
+      cell = CompanionDefinitionCatalog.normalize_cell(quoted)
+      return false if cell.empty?
+
+      words = "#{@row_context} #{sentence.gsub(QUOTE_PATTERN, ' ')}"
+      named = words.scan(CODE_TOKEN).map { |word| CompanionDefinitionCatalog.normalize_cell(word) }
+      within = /(?<![[:alnum:]])#{Regexp.escape(cell)}(?![[:alnum:]])/
+      CompanionTurnPublication.content_of(source).each_line.any? do |line|
+        code, rest = CompanionDefinitionCatalog.normalize_cell(line.tr("|", " ")).split(" ", 2)
+        code&.match?(/\d/) && named.include?(code) && rest.to_s.match?(within)
+      end
     end
 
     # A period inside a quotation, a decimal, or a short abbreviation does not

@@ -22,7 +22,7 @@ module Rag
       porque pues puede pueden
       origina originar originarse originan
       referencia referencias condicional condicionales figura figuran codigo codigos
-      logra lograr logran capaz significa significan
+      logra lograr logran capaz significa significan cada
     ].freeze
     PAIRS = [
       %w[fiacao cableado], %w[sinais senales], %w[sinal senal], %w[porta puerta],
@@ -42,6 +42,10 @@ module Rag
     # magnitude itself (tensión, corriente) stays a word the line must hold.
     MEASURE_WORDS = %w[medir mide miden mida midan medicion mediciones medido midiendo].freeze
     MAGNITUDES = %w[tension tensiones voltaje voltajes corriente corrientes resistencia resistencias].freeze
+    # «Conectados en serie entre X3-13 y X3-14» restates «van en serie entre
+    # los bornes X3-13 y X3-14»: the line states the wiring arrangement.
+    CONNECTION_WORDS = %w[conectado conectada conectados conectadas conecta conectan].freeze
+    WIRING = /(?<![[:alnum:]])en\s+(?:serie|paralelo)(?![[:alnum:]])/i
     # Endings that make two forms of one verb (cerró, cerrar, cerrado) meet.
     VERB_ENDINGS = %w[aron ieron aban ando iendo ado ido ar er ir an en o a e].freeze
     # A source line that lists a set («DCL, DFC o DW», «P28, P26, S0S E BKF»).
@@ -225,6 +229,7 @@ module Rag
       # does not: one quoted code is not that list, so «señal» stays required.
       return true if signal_category?(token) && lists_named_signals?(clause)
       return true if measure_word?(token) && measured_in?(clause)
+      return true if CONNECTION_WORDS.include?(norm(token)) && clause.match?(WIRING)
 
       anchor_token?(token) ? anchor_in?(clause, token) : word_in?(clause, token)
     end

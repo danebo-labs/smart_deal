@@ -556,8 +556,13 @@ module Rag
       @traced_records = nil
     end
 
+    # «van en serie entre los bornes X3-13 y X3-14» states a wiring
+    # relationship too; only the evidence side reads it, so an answer line is
+    # not judged a connection claim for saying «bornes».
+    EVIDENCE_WIRING_PATTERN = /\bbornes?\b|\ben\s+(?:serie|paralelo)\b/i
+
     def relationship_fragment?(fragment)
-      fragment.match?(CONNECTION_CLAIM_PATTERN) ||
+      fragment.match?(CONNECTION_CLAIM_PATTERN) || fragment.match?(EVIDENCE_WIRING_PATTERN) ||
         fragment.include?("|") ||
         fragment.match?(/\b(?:ACTION|DETAILS|EXPECTED_RESULT):/i)
     end

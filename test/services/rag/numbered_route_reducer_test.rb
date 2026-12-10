@@ -55,6 +55,55 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     assert_equal [ "repetir" ], Rag::NextStep.offer(episode: reloaded, outcome: outcome, diagnosis: nil).fetch(:actions)
   end
 
+  test "a fact stated beside a request about the check is kept and the check stays open" do
+    episode = open_episode
+    episode.pending_question = { "type" => "documented_context", "question" => "¿Qué lectura dejó la prueba?",
+                                 "purpose" => "diagnostic", "targets" => [], "asked_cid" => "query:seed" }
+    Rag::AnswerContract.stamp!(episode)
+    pending = episode.pending_question.deep_dup
+    fact = "El historial muestra Er2 dos veces en el piso 3."
+    turn = "#{fact} ¿Qué significa que el circuito esté abierto?"
+
+    perception = apply_numbered(episode, turn, move: "review_check", route: true, observations: [ fact ])
+    reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+
+    assert_equal "review_check", perception.move
+    assert_includes reloaded.observations.pluck("text"), fact
+    assert_equal pending, reloaded.pending_question
+    assert_empty reloaded.replies
+  end
+
+  test "a request alone about the check stores no observation" do
+    episode = open_episode
+    episode.pending_question = { "type" => "documented_context", "question" => "¿Qué lectura dejó la prueba?",
+                                 "purpose" => "diagnostic", "targets" => [], "asked_cid" => "query:seed" }
+    Rag::AnswerContract.stamp!(episode)
+    turn = "¿Qué significa que el circuito esté abierto?"
+
+    apply_numbered(episode, turn, move: "review_check", route: true)
+
+    assert_empty Rag::ActiveEpisode.parse(episode.to_h).observations
+  end
+
+  test "a review move that carries a target keeps its meaning instead of being rejected" do
+    episode = open_episode
+    episode.pending_question = { "type" => "documented_context", "question" => "¿Qué lectura dejó la prueba?",
+                                 "purpose" => "diagnostic", "targets" => [], "asked_cid" => "query:seed" }
+    Rag::AnswerContract.stamp!(episode)
+    turn = "¿Dónde mido eso?"
+    raw = {
+      "move" => "review_check", "identities" => [], "observations" => [], "clarification_target" => "referent",
+      "new_work_evidence" => -1, "checks" => [], "replies" => [],
+      "symptom" => { "status" => "undetermined", "symptom_span" => -1, "test_span" => -1 }, "search" => []
+    }
+
+    parsed = Rag::NumberedPerception.new(raw, spans: Rag::TurnSpans.new(turn), episode: episode, turn: turn)
+
+    assert_empty parsed.errors
+    assert_equal "review_check", parsed.payload.fetch("move")
+    assert_nil parsed.payload.fetch("clarification_target")
+  end
+
   test "an indirect request stays unresolved when more than one diagnostic check is open" do
     episode = open_episode
     episode.pending_question = {

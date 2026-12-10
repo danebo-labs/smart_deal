@@ -1,0 +1,51 @@
+{
+  "fecha": "2026-12-10",
+  "revision_base": "248f41e2",
+  "traza_de_origen": {
+    "caso": 83,
+    "turno": 433,
+    "mensaje": "El historial muestra Er2 dos veces en el piso 3. ¿Qué significa que el circuito esté abierto?",
+    "interprete_intento_1": {"move": "review_check", "observations": [], "clarification_target": "referent", "rechazo": "clarification_target_not_null"},
+    "interprete_intento_2": {"move": "review_check", "observations": [], "clarification_target": null},
+    "estado_guardado": "sin la observación del historial; solo 'El Er2' del turno anterior"
+  },
+  "primera_divergencia": [
+    "interprete: el prompt pedía observations vacías en todo review_check, también en un mensaje mixto",
+    "validacion: review_check con clarification_target referent se rechazaba y el reintento volvía a perder el hecho",
+    "estado: un review_check no escribía observaciones",
+    "generacion: con el hecho guardado, la aclaración a veces lo trataba como condición faltante"
+  ],
+  "cambios": [
+    "turn_interpreter.rb: review_check conserva en observations lo que el técnico vio o leyó junto a la petición",
+    "numbered_perception.rb: un target en review_check o review_answer se descarta sin rechazar el turno; review_check con solo observaciones sigue siendo review_check",
+    "work_context_reducer.rb: review_check escribe sus observaciones; el pendiente no cambia",
+    "companion_direct_answer.rb: el hecho informado junto a la petición no es una condición por confirmar"
+  ],
+  "replay": {
+    "script": "script/field_companion/run_check_clarification_replay.rb",
+    "modelo": "claude-haiku-5-5",
+    "transporte": "HTTP de casos con Retrieve simulado y pasaje sintético LMX-26",
+    "escenario_nuevo": {
+      "nombre": "mixed_history",
+      "mensaje": "El historial muestra dos paradas en el piso 3. ¿En qué bornes mido esa tensión?",
+      "criterio": "observación guardada, mismo pendiente, sin respuesta ligada, bornes J7-4 y J7-9 citados"
+    },
+    "iteraciones": [
+      {"version": "base (248f41e2)", "mixed_history": "0/1", "detalle": "review_check sin observación; respuesta correcta; hecho perdido"},
+      {"version": "prompt v1", "mixed_history": "0/1", "detalle": "intento 1 con observación, rechazado por target; el reintento la perdió"},
+      {"version": "prompt v1 + target descartado", "mixed_history": "0/1", "detalle": "pasó a report: hecho guardado, pero la frase de bornes se eliminó por cita sin respaldo"},
+      {"version": "review_check conserva observaciones, prompt v1", "mixed_history": "2/6", "detalle": "el intérprete omitió la observación en 4 corridas"},
+      {"version": "prompt v2 con ejemplo genérico", "mixed_history": "5/5 aislado, 0/1 en corrida completa", "detalle": "la falla de la corrida completa fue de generación: pidió confirmar la parada del piso 3"},
+      {"version": "prompt de aclaración ajustado (final)", "mixed_history": "4/4", "missing_detail": "3/4"}
+    ],
+    "corrida_completa_final_previa_al_ajuste_de_generacion": {
+      "supported": true, "explicit_review": true, "without_ledger": true, "missing_detail": true,
+      "mixed": true, "mixed_matched": true, "mixed_history": false, "ambiguous": false, "selected_alternate": true
+    },
+    "notas": [
+      "ambiguous ya fallaba en la base del 2026-12-10 (docs/evidence/field_companion_bl6_2026-12-10); no es regresión de este cambio",
+      "missing_detail falló 2 de 6 veces desde v3 y 0 de 3 antes; el generador recibe el mismo mensaje, comprobación y pasaje en ambas versiones, de modo que se atribuye a varianza de generación (citó un pasaje sin el punto en vez de devolver missing). Queda como hallazgo abierto",
+      "con el target descartado el turno mixto usa un intento del intérprete en vez de dos"
+    ]
+  }
+}

@@ -14,6 +14,7 @@ module FieldCheckClarificationReplay
   SOURCE = "s3://#{KbDocument::KB_BUCKET}/replay/LMX-26.pdf"
   TITLE = "LMX-26 Manual de servicio"
   MIXED = "Medí 23,8 Vcc entre J7-4 y J7-9 justo antes de que se detuviera la compuerta. ¿Era ese el punto que me pedías?"
+  MIXED_HISTORY = "El historial muestra dos paradas en el piso 3. ¿En qué bornes mido esa tensión?"
   MIXED_MATCHED = "Medí en la entrada de señal justo antes de que se detuviera la compuerta: 23,8 Vcc. ¿Es la comprobación que querías?"
   SCENARIOS = {
     "supported" => [ "¿Dónde mido eso?", PASSAGE ],
@@ -22,6 +23,7 @@ module FieldCheckClarificationReplay
     "missing_detail" => [ "¿En qué punto saco la lectura?", PASSAGE_WITHOUT_POINT ],
     "mixed" => [ MIXED, PASSAGE ],
     "mixed_matched" => [ MIXED_MATCHED, PASSAGE ],
+    "mixed_history" => [ MIXED_HISTORY, PASSAGE ],
     "ambiguous" => [ "¿Dónde mido eso?", PASSAGE_BOTH, ALTERNATE ],
     "selected_alternate" => [ "¿En qué bornes mido la alimentación del operador?", PASSAGE_BOTH, ALTERNATE ]
   }.freeze
@@ -44,7 +46,8 @@ module FieldCheckClarificationReplay
       @retrieves = []
       install_retrieve_fixture(account)
       Warden.test_mode!
-      rows = SCENARIOS.map do |name, (message, passage, alternate)|
+      selected = ENV["CHECK_REPLAY_SCENARIOS"].to_s.split(",").map(&:strip).presence
+      rows = SCENARIOS.select { |name, _| selected.nil? || selected.include?(name) }.map do |name, (message, passage, alternate)|
         kase = seed_case(user, account, passage:, alternate:)
         run_turn(directory.join(name), user, kase, name, message)
       end
@@ -151,6 +154,9 @@ module FieldCheckClarificationReplay
     when "mixed", "mixed_matched"
       observed = Array(after["observations"]).any? { |entry| entry.fetch("text").include?("23,8 Vcc") }
       calls.positive? && reply.present? && observed && (name == "mixed" || reply["state"] == "complete")
+    when "mixed_history"
+      observed = Array(after["observations"]).any? { |entry| entry.fetch("text").include?("dos paradas en el piso 3") }
+      observed && held && reply.nil? && points
     when "ambiguous"
       open = Rag::AnswerContract.open_parts(Rag::ActiveEpisode.parse(after))
       calls.zero? && held && reply.nil? && open.size == 2 && answer.exclude?("J7-") && answer.exclude?("K2-") &&

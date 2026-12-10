@@ -136,7 +136,7 @@ module Rag
         return "follow_up"
       when "review_answer", "review_check"
         return "answer_pending" if answered_pending?
-        return "report" if observations.any? || checks.any? || replies.any?
+        return "report" if checks.any? || replies.any? || (observations.any? && move == "review_answer")
         if move == "review_check" && (@settled_checks.any? || identities.any? { |item| item["act"] != "mention" })
           return "report"
         end
@@ -299,7 +299,7 @@ module Rag
       error = TurnPerception.clarification_failure({ "move" => @raw["move"], "clarification_target" => target })
       return target unless error
 
-      if error == "unclear_without_target"
+      if error == "unclear_without_target" || (error == "clarification_target_not_null" && @raw["move"].in?(%w[review_answer review_check]))
         drop("clarification_target", error)
       else
         reject("clarification_target", error)

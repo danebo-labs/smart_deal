@@ -1922,7 +1922,7 @@ class BedrockRagService
     record_companion_direct(composed, usage.merge("latency_ms" => latency_ms).merge(blocks))
     return composed.text unless prepared.check_review
 
-    Rag::CompanionDirectAnswer.render_check_review(composed.text, prepared.chunks)
+    Rag::CompanionDirectAnswer.render_check_review(composed.text, prepared.chunks, check_question: prepared.check_question)
   end
 
   def same_work_question(session, raw_question, correlation_id)

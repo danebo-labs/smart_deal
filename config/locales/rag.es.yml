@@ -68,6 +68,7 @@ es:
     controller_plate_mismatch: "El documento seleccionado corresponde a %{documented} y la placa que reportas dice %{reported}. No lo uso como instrucción para este equipo. Si tienes el manual de %{reported}, selecciónalo para consultarlo."
     focus_evidence_insufficient: "No encontré evidencia suficiente en los documentos seleccionados para responder este punto."
     check_review_missing_detail: "Para aclarar la comprobación, falta confirmar %{detail}."
+    check_review_restated_detail: "el dato que pides: la fuente solo repite la comprobación, sin ese detalle"
     open_evidence_insufficient: "No encontré evidencia documental suficiente para responder este punto."
     unknown_identity_opening: "El material recuperado no está confirmado para este equipo."
     unknown_identity_observation_intro: "Mientras tanto, solo mira, lee o escucha:"

@@ -1,0 +1,64 @@
+{
+  "fecha": "2026-12-10",
+  "revision_base": "ab120a65",
+  "problema": "Dos escenarios intermitentes del replay de aclaraciones. missing_detail: ante «¿En qué punto saco la lectura?» y un pasaje sin el punto, Danebo citaba la oración que solo repite la comprobación. selected_alternate: al aclarar la alimentación del operador, a veces citaba también los bornes J7-4 y J7-9 de la otra comprobación.",
+  "primera_divergencia": {
+    "capa": "generación",
+    "archivo": "app/services/rag/companion_direct_answer.rb",
+    "detalle": "El intérprete devolvía review_check, la parte elegida era la correcta y no había búsqueda. El generador de aclaraciones (CHECK_REVIEW_PROMPT) devolvía {source, quote} con «LMX-26. Registra la tensión de la entrada de señal justo antes de que se detenga la compuerta.», que repite la comprobación activa, y render_check_review la publicaba porque la cita es literal."
+  },
+  "segunda_divergencia": {
+    "capa": "parseo de la salida del generador",
+    "detalle": "Con el guardia aplicado, una corrida devolvió un missing correcto envuelto en un bloque ```json. JSON.parse fallaba y el turno publicaba la abstención genérica."
+  },
+  "cambios": [
+    "CHECK_REVIEW_PROMPT: un pasaje que solo repite la comprobación activa no la aclara; la cita deja fuera las oraciones de otra comprobación u otro componente.",
+    "render_check_review recibe la comprobación activa (Prepared#check_question). Si al menos el 75 % de las palabras de contenido de la cita están en esa comprobación y la cita no trae ningún identificador o valor nuevo, publica «Para aclarar la comprobación, falta confirmar el dato que pides: la fuente solo repite la comprobación, sin ese detalle.» El nombre del documento en el encabezado del pasaje no cuenta como detalle.",
+    "render_check_review lee un objeto JSON envuelto completo en un único bloque de código. Cualquier otro texto alrededor sigue rechazándose."
+  ],
+  "replay": {
+    "script": "script/field_companion/run_check_clarification_replay.rb",
+    "modelo": "claude-haiku-5-5 (intérprete y generación)",
+    "base_ab120a65": {
+      "corridas": 4,
+      "missing_detail": "2/4",
+      "selected_alternate": "4/4",
+      "nota": "En la sesión anterior, con la misma base: missing_detail 1/3 y selected_alternate 2/3."
+    },
+    "solo_prompt": { "corridas": 6, "missing_detail": "4/6", "selected_alternate": "6/6" },
+    "prompt_y_guardia": {
+      "corridas": 6,
+      "missing_detail": "5/6",
+      "selected_alternate": "6/6",
+      "nota": "El guardia actuó en 3 corridas. La falla restante fue el bloque ```json."
+    },
+    "final": {
+      "corridas_pareja": 3,
+      "corridas_completas": 3,
+      "missing_detail": "6/6 (3 por missing del modelo, 3 por el guardia)",
+      "selected_alternate": "6/6",
+      "nueve_escenarios": "27/27 en 3 corridas completas"
+    }
+  },
+  "replays_acumulados": {
+    "identity": "pasa",
+    "memory": "pasa",
+    "identity_unclear": "pasa",
+    "turn_activity": "pasa",
+    "unavailable": "pasa"
+  },
+  "limites": [
+    "selected_alternate pasó 4/4 en la base de hoy, así que 12/12 después del cambio no demuestra por sí solo que la oración nueva del prompt corrija la sobrecita; solo que no la empeora.",
+    "El umbral del guardia (75 %, raíz de 5 letras) se calibró con frases sintéticas del replay y no con turnos reales del piloto."
+  ],
+  "observacion_fuera_de_alcance": "En la corrida completa 1, mixed_matched publicó la abstención genérica: la compuerta de publicación rechazó el texto de la ruta diagnóstica normal, que no pasa por render_check_review. El escenario cuenta como aprobado porque solo revisa el estado (reply y observación), no el texto publicado.",
+  "pruebas_offline": {
+    "archivo": "test/services/rag/companion_case_record_test.rb",
+    "nuevas": [
+      "a review quote that only repeats the active check reports the missing detail",
+      "a review quote with the check's words and a new condition still renders",
+      "a review object inside one code fence is read like the bare object"
+    ],
+    "sin_el_cambio": "las 3 fallan (1 failure, 2 errors)"
+  }
+}

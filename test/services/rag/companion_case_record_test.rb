@@ -330,6 +330,40 @@ class Rag::CompanionCaseRecordTest < ActiveSupport::TestCase
     end
   end
 
+  test "a review quote that only repeats the active check reports the missing detail" do
+    renderer = Rag::CompanionDirectAnswer
+    check = "¿Qué tensión registraste en la entrada de señal justo antes de que se detuviera la compuerta?"
+    restated = "LMX-26. Registra la tensión de la entrada de señal justo antes de que se detenga la compuerta."
+    pointed = "Para esta comprobación, registra la tensión entre los bornes J7-4 (señal) y J7-9 (común) justo antes de que se detenga la compuerta."
+    metadata = { "canonical_name" => "LMX-26 Manual de servicio", "original_filename" => "LMX-26.pdf" }
+    chunks = [ { content: "#{restated} #{pointed}", metadata: metadata } ]
+
+    I18n.with_locale(:es) do
+      assert_equal "Para aclarar la comprobación, falta confirmar el dato que pides: la fuente solo repite la comprobación, sin ese detalle.",
+        renderer.render_check_review({ source: 1, quote: restated }.to_json, chunks, check_question: check)
+    end
+    assert_equal "«#{pointed}» [1]", renderer.render_check_review({ source: 1, quote: pointed }.to_json, chunks, check_question: check)
+    assert_equal "«#{restated}» [1]", renderer.render_check_review({ source: 1, quote: restated }.to_json, chunks)
+  end
+
+  test "a review quote with the check's words and a new condition still renders" do
+    check = "¿Qué tensión registraste en la entrada de señal justo antes de que se detuviera la compuerta?"
+    quoted = "Registra la tensión de la entrada de señal con la compuerta cerrada y el operador en reposo."
+
+    assert_equal "«#{quoted}» [1]",
+      Rag::CompanionDirectAnswer.render_check_review({ source: 1, quote: quoted }.to_json, [ { content: quoted } ], check_question: check)
+  end
+
+  test "a review object inside one code fence is read like the bare object" do
+    fenced = "```json\n{\"missing\": \"el punto de lectura\"}\n```"
+
+    I18n.with_locale(:es) do
+      assert_equal "Para aclarar la comprobación, falta confirmar el punto de lectura.",
+        Rag::CompanionDirectAnswer.render_check_review(fenced, [ { content: "Texto." } ])
+    end
+    assert_empty Rag::CompanionDirectAnswer.render_check_review("Nota previa\n#{fenced}", [ { content: "Texto." } ])
+  end
+
   test "a full ledger retires the new number and does not give it to another text" do
     chunks = 9.times.map { |index| passage("pasaje #{index}", "s3://manual/#{index}") }
     cited = (1..9).map { |number| "[#{number}]" }.join(" ")

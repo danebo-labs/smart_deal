@@ -3,6 +3,21 @@
 require "test_helper"
 
 class Rag::DocumentDiscoveryTest < ActiveSupport::TestCase
+  test "a field location request offers the matching plan only when it was published as a source" do
+    entry = Rag::DocumentIdentityCatalog.current.entries.find { |row| row.display_name == "BL6-PLANO ELECTRICO" }
+    plan = document_for_entry(entry)
+    session = FieldCases::TurnContext.new(account: @account)
+    args = { question: "¿Dónde aparece el contacto de puerta en el plano del BL6?", viewer_account: @account, session:,
+      doc_refs: [ { "source_uri" => plan.canonical_uri } ] }
+
+    assert_empty Rag::DocumentDiscovery.call(**args).cards
+
+    cited = Rag::DocumentDiscovery.call(**args, published_citations: [ { metadata: { original_source_uri: plan.canonical_uri } } ])
+    assert_equal plan.id, cited.cards.sole.kb_document_id
+    assert_equal "CITED", cited.cards.sole.label
+    assert_empty session.document_focus_entries
+  end
+
   setup do
     @account = accounts(:climb)
     @monarch = catalog_document("NICE3000")

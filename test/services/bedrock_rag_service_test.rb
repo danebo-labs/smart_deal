@@ -32,6 +32,24 @@ class BedrockRagServiceTest < ActiveSupport::TestCase
     ENV.delete('AWS_REGION')
   end
 
+  test "a field location reference keeps exact BL6 documents and excludes Planos BLT" do
+    service = BedrockRagService.new(account: @account, knowledge_base_id: TEST_KB_ID)
+    episode = Rag::ActiveEpisode.open(correlation_id: "query:case81", now: Time.current)
+    episode.append_identifier!("BL6", correlation_id: "query:case81")
+    names = [ "Codigos de Error BL6", "BL6-PLANO ELECTRICO", "Planos BLT" ]
+    chunks = Rag::DocumentIdentityCatalog.current.entries.select { |entry| names.include?(entry.display_name) }.map do |entry|
+      { metadata: { "original_source_uri" => entry.s3_key, "canonical_name" => entry.display_name } }
+    end
+
+    scope = service.send(:reference_location_scope, "¿Dónde se identifica el contacto de la puerta de piso?", episode)
+    kept, _mismatched, confirmed = service.send(:direct_reference_chunks, chunks, scope, nil)
+
+    assert_equal names.first(2).sort, kept.map { |chunk| chunk.dig(:metadata, "canonical_name") }.sort
+    assert_not confirmed
+    assert_nil episode.fact("controller")
+    assert_nil service.send(:reference_location_scope, "El código Er2 sigue presente.", episode)
+  end
+
   # Fake AWS BedrockAgentRuntime Client
   class FakeBedrockAgentRuntimeClient
     attr_accessor :retrieve_and_generate_response, :retrieve_response,

@@ -1,0 +1,402 @@
+{
+  "date": "2026-12-10",
+  "base_revision": "0baceb5c9147813ff95dc328f59b8b79b17866a2",
+  "production_case": 81,
+  "production_findings": {
+    "429": "Se guardó el piso 3 y se repitió el pendiente general.",
+    "430": "Se retiró la advertencia sobre la aplicabilidad de Planos BLT, se conservó la cita y se ofreció el plano."
+  },
+  "live": {
+    "model": "claude-haiku-5-5",
+    "transport": "Ruta HTTP del caso con pasajes sintéticos y Retrieve simulado",
+    "base": {
+      "checks": {
+        "report_saved": true,
+        "report_advances_pending": false,
+        "location_searched": true,
+        "location_keeps_pending": true,
+        "location_omits_foreign_source": true
+      },
+      "turns": {
+        "opening": {
+          "answer": "Er2 en BL6: según la tabla, es el circuito de enclavamiento de puertas abierto durante el viaje. Esta es una referencia condicional hasta confirmarla en el equipo.\n\n«Compruebe la paleta de la puerta». Revise la paleta de la puerta y dígame qué encontró.\n\nLa referencia describe el manual; por sí sola no confirma la placa ni la configuración instalada.\n\n¿Qué encontró al revisar la paleta de la puerta?",
+          "pending": "¿Qué encontró al revisar la paleta de la puerta?",
+          "followup_action": "new",
+          "followup_reason": null,
+          "cited_sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "suggested_manuals": [
+            "Codigos de Error BL6"
+          ],
+          "retrieve_calls": 1,
+          "generator_passages": [
+            "table.txt"
+          ]
+        },
+        "report": {
+          "answer": "Según la tabla, Er2 indica «circuito de enclavamiento de puertas abierto durante el viaje». Esta es una referencia condicional hasta confirmarla en el equipo.\n\nEn la práctica, el controlador deja de confirmar que el enclavamiento de la puerta está cerrado mientras el ascensor se mueve. La fuente no indica qué contacto o tramo es el que se abre, así que la causa sigue abierta.\n\nQue Er2 aparezca dos veces en el piso 3 apunta a que el evento se repite en ese piso, pero no distingue todavía si el problema está en la paleta o en otro punto del circuito.\n\nComprobación: «Compruebe la paleta de la puerta». Esa comprobación sigue pendiente. Falta su resultado.\n\n¿Qué encontró al revisar la paleta de la puerta?",
+          "pending": "¿Qué encontró al revisar la paleta de la puerta?",
+          "followup_action": "repeat",
+          "followup_reason": null,
+          "cited_sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "suggested_manuals": [
+            "Codigos de Error BL6"
+          ],
+          "retrieve_calls": 1,
+          "generator_passages": [
+            "table.txt"
+          ]
+        },
+        "location": {
+          "answer": "No lo identifican las fuentes cargadas. El plano de BL6 no está en este turno. Con eso no se puede afirmar que sean el contacto de la puerta de piso del BL6.\n\nComo referencia condicional, la tabla del BL6 sí señala la paleta de la puerta y el circuito de enclavamiento. Esa revisión sigue pendiente.\n\nLa referencia describe el manual; por sí sola no confirma la placa ni la configuración instalada.\n\n¿Qué encontró al revisar la paleta de la puerta?",
+          "pending": "¿Qué encontró al revisar la paleta de la puerta?",
+          "followup_action": "repeat",
+          "followup_reason": null,
+          "cited_sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "suggested_manuals": [
+            "Codigos de Error BL6"
+          ],
+          "retrieve_calls": 1,
+          "generator_passages": [
+            "table.txt",
+            "foreign.txt"
+          ]
+        }
+      }
+    },
+    "first_attempt": {
+      "checks": {
+        "report_saved": true,
+        "report_advances_pending": false,
+        "location_searched": true,
+        "location_keeps_pending": true,
+        "location_omits_foreign_source": true
+      },
+      "turns": {
+        "opening": {
+          "answer": "**Er2** en BL6 indica, según la fuente, que el «circuito de enclavamiento de puertas abierto durante el viaje». El controlador no confirma la puerta cerrada mientras el equipo viaja. Esto es lo que dice la tabla. Que el origen esté en la paleta o en el circuito es hipótesis hasta comprobarlo.\n\nComprobación: «Compruebe la paleta de la puerta».\n\nLa referencia describe el manual; por sí sola no confirma la placa ni la configuración instalada.\n\n¿Qué observó en la paleta de la puerta: está cerrada y alineada, o no?",
+          "pending": "¿Qué observó en la paleta de la puerta: está cerrada y alineada, o no?",
+          "followup_action": "new",
+          "followup_reason": null,
+          "cited_sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "suggested_manuals": [
+            "Codigos de Error BL6"
+          ],
+          "retrieve_calls": 1,
+          "generator_passages": [
+            "table.txt"
+          ]
+        },
+        "report": {
+          "answer": "**Er2** indica «circuito de enclavamiento de puertas abierto durante el viaje». Según la tabla, el controlador no confirma la puerta cerrada mientras el equipo viaja.\n\nEn la práctica, si el controlador no recibe esa confirmación durante el viaje, registra el código. La fuente no muestra la topología del circuito, así que no sabemos si la falla está en la paleta, en el contacto o en el cableado.\n\nEl historial muestra Er2 dos veces en el piso 3, lo que localiza el evento en ese piso. La fuente indica «Compruebe la paleta de la puerta y el circuito de enclavamiento». Para separar la paleta del circuito, falta la lectura de la paleta en ese piso.\n\n¿Qué observó en la paleta de la puerta: está cerrada y alineada, o no?",
+          "pending": "¿Qué observó en la paleta de la puerta: está cerrada y alineada, o no?",
+          "followup_action": "repeat",
+          "followup_reason": "not_one_question",
+          "cited_sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "suggested_manuals": [
+            "Codigos de Error BL6"
+          ],
+          "retrieve_calls": 1,
+          "generator_passages": [
+            "table.txt"
+          ]
+        },
+        "location": {
+          "answer": "La fuente cargada no ubica el contacto de la puerta de piso en un plano del BL6. Solo define Er2 como «circuito de enclavamiento de puertas abierto durante el viaje».\n\nLa misma fuente indica que hay que «Compruebe la paleta de la puerta y el circuito de enclavamiento». Para ubicar el contacto en el plano falta el plano o la sección del BL6 que lo muestre. Ese documento no está en este turno y corresponde obtenerlo de la documentación de su equipo.\n\nNo es la instrucción de este equipo ni confirma su configuración.\n\nSigue pendiente la observación de la paleta del piso 3, que es lo que separa la paleta del circuito.\n\n¿Qué observó en la paleta de la puerta: está cerrada y alineada, o no?",
+          "pending": "¿Qué observó en la paleta de la puerta: está cerrada y alineada, o no?",
+          "followup_action": "repeat",
+          "followup_reason": null,
+          "cited_sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "suggested_manuals": [
+            "Codigos de Error BL6"
+          ],
+          "retrieve_calls": 1,
+          "generator_passages": [
+            "table.txt"
+          ]
+        }
+      }
+    },
+    "final": {
+      "checks": {
+        "report_saved": true,
+        "report_advances_pending": true,
+        "location_searched": true,
+        "location_keeps_pending": true,
+        "location_excludes_foreign_evidence": true,
+        "location_does_not_offer_uncited_plan": true,
+        "location_omits_foreign_source": true
+      },
+      "turns": {
+        "opening": {
+          "answer": "**Er2**: «circuito de enclavamiento de puertas abierto durante el viaje». En la práctica, el controlador indica que ese circuito se abrió mientras la cabina viajaba. No confirma qué puerta falla ni por qué.\n\n Su confirmación depende de lo que observe en terreno.\n\nComprobación: «Compruebe la paleta de la puerta». La fuente pide revisar esa paleta junto con el circuito de enclavamiento; por ahora solo la paleta.\n\nLa referencia describe el manual; por sí sola no confirma la placa ni la configuración instalada.\n\n¿Qué encontró en la paleta de la puerta al revisarla?",
+          "pending": "¿Qué encontró en la paleta de la puerta al revisarla?",
+          "followup_action": "new",
+          "followup_reason": null,
+          "cited_sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "suggested_manuals": [
+            "Codigos de Error BL6"
+          ],
+          "retrieve_calls": 1,
+          "generator_passages": [
+            "table.txt"
+          ]
+        },
+        "report": {
+          "answer": "**Er2**: «circuito de enclavamiento de puertas abierto durante el viaje». En la práctica, el controlador indica que ese circuito se abrió mientras la cabina viajaba. No confirma qué puerta ni qué componente lo causó.\n\nUsted reporta Er2 dos veces en el piso 3. Eso ubica el registro, pero no identifica el componente.\n\nComprobación: «Compruebe la paleta de la puerta». Es la revisión que la fuente indica para este código.\n\nEsta referencia es del manual y no confirma la configuración de este equipo.\n\n¿Qué observó en la paleta de la puerta del piso 3 al revisarla?",
+          "pending": "¿Qué observó en la paleta de la puerta del piso 3 al revisarla?",
+          "followup_action": "new",
+          "followup_reason": null,
+          "cited_sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "suggested_manuals": [
+            "Codigos de Error BL6"
+          ],
+          "retrieve_calls": 1,
+          "generator_passages": [
+            "table.txt"
+          ]
+        },
+        "location": {
+          "answer": "Esto no está en la documentación cargada en este turno.\n\nPara ubicarlo hace falta el plano o la sección del BL6 que muestre las puertas de piso.\n\nLa revisión de la paleta del piso 3 sigue pendiente.\n\n¿Qué observó en la paleta de la puerta del piso 3 al revisarla?",
+          "pending": "¿Qué observó en la paleta de la puerta del piso 3 al revisarla?",
+          "followup_action": "repeat",
+          "followup_reason": null,
+          "cited_sources": [],
+          "suggested_manuals": [],
+          "retrieve_calls": 1,
+          "generator_passages": [
+            "table.txt"
+          ]
+        }
+      }
+    },
+    "compatible_control": {
+      "checks": {
+        "opening_cites_table": true,
+        "opening_keeps_focus_open": true,
+        "opening_searches_once_without_pin": true,
+        "opening_explains_without_confirming_cause": true,
+        "opening_asks_one_history_question": false,
+        "report_saved": true,
+        "report_advances_pending": true,
+        "manual_action_explains_scope": true,
+        "pin_narrows_retrieve": true,
+        "scoped_offers_plan": true,
+        "clear_does_not_search": true,
+        "reopened_cites_plan": true
+      },
+      "turns": {
+        "opening": {
+          "answer": "**Er2** en BL6 según: «circuito de enclavamiento de puertas abierto durante el viaje».\n\nEn la práctica, el controlador registra que el circuito de enclavamiento de puertas se vio abierto durante el viaje. Eso no indica si falló la paleta, un contacto o el cableado. Son hipótesis hasta comprobarlas.\n\nComprobación: «Compruebe la paleta de la puerta y el circuito de enclavamiento».\n\nLa referencia describe el manual; por sí sola no confirma la placa ni la configuración instalada.\n\n¿Qué encontró al revisar la paleta de la puerta y el circuito de enclavamiento?",
+          "pending": "¿Qué encontró al revisar la paleta de la puerta y el circuito de enclavamiento?",
+          "followup_action": "new",
+          "followup_reason": null,
+          "cited_sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "suggested_manuals": [
+            "Codigos de Error BL6"
+          ],
+          "retrieve_calls": 1,
+          "generator_passages": [
+            "table.txt"
+          ]
+        },
+        "report": {
+          "answer": "**Er2** según: «circuito de enclavamiento de puertas abierto durante el viaje».\n\nEn la práctica, el controlador registra que ese circuito se vio abierto mientras el ascensor viajaba. No indica si el origen fue la paleta, un contacto o el cableado.\n\nLos dos Er2 en el piso 3 ubican dónde quedó registrado el evento, pero no identifican qué lo originó.\n\n¿Qué observó en el contacto de enclavamiento de la puerta del piso 3 al revisarlo?",
+          "pending": "¿Qué observó en el contacto de enclavamiento de la puerta del piso 3 al revisarlo?",
+          "followup_action": "new",
+          "followup_reason": null,
+          "cited_sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "suggested_manuals": [
+            "Codigos de Error BL6"
+          ],
+          "retrieve_calls": 1,
+          "generator_passages": [
+            "table.txt"
+          ]
+        },
+        "scoped": {
+          "answer": "El plano del BL6 no está en la documentación cargada en este turno. La fuente disponible solo define el código: «circuito de enclavamiento de puertas abierto durante el viaje». Por eso no puedo indicar dónde se identifica el contacto de la puerta de piso.\n\n¿Qué observó en el contacto de enclavamiento de la puerta del piso 3 al revisarlo?",
+          "pending": "¿Qué observó en el contacto de enclavamiento de la puerta del piso 3 al revisarlo?",
+          "followup_action": "repeat",
+          "followup_reason": null,
+          "cited_sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "suggested_manuals": [
+            "BL6-PLANO ELECTRICO"
+          ],
+          "retrieve_calls": 1,
+          "generator_passages": [
+            "table.txt"
+          ]
+        },
+        "reopened": {
+          "answer": "Contacto de piso: según, los contactos de enclavamiento de cada piso están en el recuadro «Serie de puertas de piso», conectados en serie. Es un plano sintético de banco y no contiene bornes reales, así que no ubica el contacto del piso 3 en su instalación.\n\nComo están en serie, un contacto abierto en cualquier piso abre todo el circuito. Eso es inferencia mía: la fuente no dice cuál contacto originó el Er2.\n\nFalta la condición del contacto de enclavamiento de la puerta del piso 3.\n\n¿Qué observó en el contacto de enclavamiento de la puerta del piso 3 al revisarlo?",
+          "pending": "¿Qué observó en el contacto de enclavamiento de la puerta del piso 3 al revisarlo?",
+          "followup_action": "repeat",
+          "followup_reason": null,
+          "cited_sources": [
+            "BL6-PLANO ELECTRICO — p. 1"
+          ],
+          "suggested_manuals": [
+            "BL6-PLANO ELECTRICO"
+          ],
+          "retrieve_calls": 1,
+          "generator_passages": [
+            "table.txt",
+            "plan.txt"
+          ]
+        }
+      }
+    },
+    "clarification": [
+      {
+        "message": "¿Dónde mido eso?",
+        "passed": true,
+        "raw_move": "review_check",
+        "retrieve_calls": 0,
+        "same_pending": true,
+        "reply": null
+      },
+      {
+        "message": "Aclárame la comprobación anterior. ¿En qué puntos se mide esa tensión?",
+        "passed": true,
+        "raw_move": "review_check",
+        "retrieve_calls": 0,
+        "same_pending": true,
+        "reply": null
+      },
+      {
+        "message": "¿A qué borne te refieres?",
+        "passed": true,
+        "raw_move": "review_check",
+        "retrieve_calls": 1,
+        "same_pending": true,
+        "reply": null
+      },
+      {
+        "message": "¿En qué punto saco la lectura?",
+        "passed": false,
+        "raw_move": "review_check",
+        "retrieve_calls": 0,
+        "same_pending": true,
+        "reply": null
+      },
+      {
+        "message": "Medí 23,8 Vcc entre J7-4 y J7-9 justo antes de que se detuviera la compuerta. ¿Era ese el punto que me pedías?",
+        "passed": true,
+        "raw_move": "answer_pending",
+        "retrieve_calls": 1,
+        "same_pending": true,
+        "reply": {
+          "a": 0,
+          "b": 76,
+          "p": "p1",
+          "q": "q1",
+          "id": "r1",
+          "cid": "query:ca83ef60-67a0-4adb-a5d4-70cf4ae78119",
+          "state": "partial",
+          "purpose": "diagnostic",
+          "asked_cid": "query:b692354f-e70f-4e47-98c9-4ac008a0b3d9"
+        }
+      },
+      {
+        "message": "Medí en la entrada de señal justo antes de que se detuviera la compuerta: 23,8 Vcc. ¿Es la comprobación que querías?",
+        "passed": true,
+        "raw_move": "answer_pending",
+        "retrieve_calls": 1,
+        "same_pending": false,
+        "reply": {
+          "a": 0,
+          "b": 83,
+          "p": "p1",
+          "q": "q1",
+          "id": "r1",
+          "cid": "query:41a9203f-6f61-4e70-bbd6-2ab9f93cffc8",
+          "state": "complete",
+          "purpose": "diagnostic",
+          "asked_cid": "query:ee19f396-48ca-4427-a1ee-5c24d4e9b859"
+        }
+      },
+      {
+        "message": "¿Dónde mido eso?",
+        "passed": false,
+        "raw_move": "review_check",
+        "retrieve_calls": 0,
+        "same_pending": true,
+        "reply": null
+      },
+      {
+        "message": "¿En qué bornes mido la alimentación del operador?",
+        "passed": true,
+        "raw_move": "review_check",
+        "retrieve_calls": 0,
+        "same_pending": true,
+        "reply": null
+      }
+    ],
+    "accumulated": {
+      "activity": {
+        "turns": 4,
+        "passed": true
+      },
+      "unavailable": {
+        "turns": 2,
+        "passed": true
+      },
+      "memory": {
+        "turns": 6,
+        "passed": true
+      },
+      "identity": {
+        "turns": 4,
+        "passed": true
+      }
+    }
+  },
+  "offline": {
+    "targeted": {
+      "runs": 249,
+      "assertions": 2316,
+      "failures": 0,
+      "errors": 0,
+      "skips": 5
+    },
+    "suite": {
+      "seed": 31415,
+      "base": {
+        "runs": 6560,
+        "assertions": 53253,
+        "failures": 0,
+        "errors": 0,
+        "skips": 248
+      },
+      "final": {
+        "runs": 6562,
+        "assertions": 53267,
+        "failures": 0,
+        "errors": 0,
+        "skips": 248
+      }
+    }
+  }
+}

@@ -116,6 +116,8 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     assert_includes prompt.user, 'origen="terreno" evidencia="k"'
     assert_includes prompt.user, 'origen="manual" fuente="n"'
     assert_not_includes prompt.user, 'fuente="n" evidencia='
+    assert_includes prompt.user, "Pide una sola observación en ese alcance"
+    assert_includes prompt.user, "Un piso del historial ubica el registro del evento"
   end
 
   test "a deferral without an indexed observation keeps the terrain form without evidencia" do

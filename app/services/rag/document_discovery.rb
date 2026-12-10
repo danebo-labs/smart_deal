@@ -117,6 +117,10 @@ module Rag
         sources = published_citation_cards
         return sources if sources.any?
       end
+      # A catalog match alone cannot locate a component or a connection.
+      if @session.is_a?(FieldCases::TurnContext) && Rag::QueryEntities.requested_relation(@question).intersect?(%i[location connection])
+        return []
+      end
 
       designator_cards + citation_cards
     end

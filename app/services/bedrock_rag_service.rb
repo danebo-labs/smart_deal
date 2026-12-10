@@ -1433,7 +1433,10 @@ class BedrockRagService
     active = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
     controller = active&.fact("controller")
     resolved = controller&.dig("status")
-    chunks, mismatched, confirmed = direct_reference_chunks(chunks, scope_uris, controller)
+    location_scope = reference_location_scope(raw_question, active) if conv_session.is_a?(FieldCases::TurnContext) && Array(scope_uris).empty?
+    evidence_scope = location_scope || scope_uris
+    chunks = [] if location_scope == []
+    chunks, mismatched, confirmed = direct_reference_chunks(chunks, evidence_scope, controller)
     plate = { reported: controller["value"], documented: mismatched } if chunks.empty? && mismatched.any?
     documented_question = active&.pending_question&.dig("question") if active&.pending_question&.dig("type") == "documented_context"
     pending = controller_label_pending(
@@ -1445,6 +1448,7 @@ class BedrockRagService
       "correlation_id" => correlation_id,
       "controller_status" => resolved, "controller_source" => controller&.dig("source"),
       "focus_uris" => Array(scope_uris), "evidence_count" => chunks.size,
+      "location_evidence_uris" => location_scope,
       "condition" => incompatible ? "incompatible" : plate ? "plate_mismatch" : chunks.empty? ? "empty" : "reference"
     )
     result = nil
@@ -1463,7 +1467,7 @@ class BedrockRagService
       prepared = Rag::CompanionDirectAnswer.prepare(
         raw_question: raw_question, chunks: chunks, episode: episode, session: conv_session,
         correlation_id: correlation_id, reference_context: context, photo_evidence: photo_evidence,
-        scope_uris: scope_uris, viewer_account: @account
+        scope_uris: evidence_scope, viewer_account: @account
       )
       raw = companion_direct_answer(prepared, attribution.merge(correlation_id: correlation_id, user_query: raw_question))
       result = finish_companion_turn_generation(
@@ -1512,6 +1516,36 @@ class BedrockRagService
       text = message["full_content"].presence || message["content"].to_s
       asked.any? { |question| text.include?(question) }
     end
+  end
+
+  # A physical location lookup can use an exact catalog association without
+  # promoting a technician's literal identifier to confirmed equipment.
+  def reference_location_scope(question, episode)
+    relations = Rag::QueryEntities.requested_relation(question.to_s)
+    return unless episode && relations.intersect?(%i[location connection])
+
+    catalog = Rag::DocumentIdentityCatalog.current
+    label = ->(value) { Rag::DocumentIdentityCatalog.designator_label(value) }
+    entries = catalog.entries.select { |entry| Rag::DocumentIdentityCatalog.effectively_confirmed?(entry) }
+    names = entries.flat_map(&:designators).map(&label)
+    declared = %w[controller model].filter_map do |slot|
+      fact = episode.fact(slot)
+      label.call(fact["value"]) if fact&.dig("status") == "known"
+    end
+    declared += episode.identifiers.pluck("value").map(&label)
+    targets = declared & names
+    mentioned = targets & label.call(question).split
+    targets = mentioned.presence || targets
+    return unless targets.one?
+
+    manufacturer = episode.fact("manufacturer")
+    brand = label.call(manufacturer["value"]) if manufacturer&.dig("status") == "known"
+    entries.filter_map do |entry|
+      next unless entry.designators.map(&label).include?(targets.first)
+      next if entry.role != "component" && brand.present? && entry.brands.any? && entry.brands.map(&label).exclude?(brand)
+
+      entry.s3_key
+    end.uniq
   end
 
   # Returns the chunks for this focus, the designators of the component

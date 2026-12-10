@@ -565,6 +565,7 @@ module Rag
             if rows.any?
               lines << "Evidencia indexada de este turno:"
               rows.each_with_index { |text, index| lines << "#{index + 1}. #{text}" }
+              lines << "Si el hallazgo acota la comprobación anterior a un lugar, mecanismo o condición, usa nueva con esa evidencia. Pide una sola observación en ese alcance y elige un solo componente cuando queden varios. Un piso del historial ubica el registro del evento. La identidad del componente que lo originó sigue abierta. Escribe la condición dentro de una pregunta completa, desde ¿ hasta ?. Por ejemplo: ¿Qué observó en el mecanismo de la puerta del piso indicado?"
             end
           end
           evidence_index = rows.any? ? ' evidencia="k"' : ""

@@ -19,6 +19,7 @@ def run_context_turn(browser, user, directory, requests, name, message, **parame
   end
   response = browser.response.parsed_body
   record = events.reverse.find { |event| event["kind"] == "published_answer" }.to_h
+  sent = events.reverse.find { |event| event["kind"] == "generator_evidence" }.to_h
   kase = FieldCase.find_by(id: response["field_case_id"])
   capture_folder = directory.join(name)
   FileUtils.mkdir_p(capture_folder)
@@ -27,6 +28,7 @@ def run_context_turn(browser, user, directory, requests, name, message, **parame
     "case_id" => kase&.id, "status" => response.dig("field_turn", "status"),
     "answer" => response["answer"], "spoken" => response["spoken"],
     "sources" => Array(record["citations"]).pluck("title"),
+    "generator_uris" => Array(sent["rows"]).pluck("uri"),
     "cards" => Array(response.dig("manual_suggestion", "cards")).pluck("display_name"),
     "focus_action" => response.dig("manual_suggestion", "focus_action"),
     "focus" => kase&.document_focus&.pluck("kb_document_id"),
@@ -42,7 +44,10 @@ ActiveRecord::Base.transaction do
   account = Account.find_or_create_by!(slug: "danebo-legacy")
   user = User.create!(account:, email: "replay-#{SecureRandom.hex(8)}@example.test", password: SecureRandom.hex(20))
   entries = Rag::DocumentIdentityCatalog.current.entries.index_by(&:display_name)
-  table, plan = [ "Codigos de Error BL6", "BL6-PLANO ELECTRICO" ].map do |name|
+  case_81 = ENV["DIAGNOSTIC_CONTEXT_SCENARIO"] == "case81"
+  names = [ "Codigos de Error BL6", "BL6-PLANO ELECTRICO" ]
+  names << "Planos BLT" if case_81
+  table, plan, foreign = names.map do |name|
     entry = entries.fetch(name)
     KbDocument.create!(account:, s3_key: entry.s3_key, document_uid: entry.document_id, display_name: name)
   end
@@ -57,6 +62,9 @@ ActiveRecord::Base.transaction do
   end
   code_chunk = document.call(table, "table", "Tabla sintética BL6. Er2: circuito de enclavamiento de puertas abierto durante el viaje. Compruebe la paleta de la puerta y el circuito de enclavamiento.")
   plan_chunk = document.call(plan, "plan", "Plano sintético de banco de pruebas YIDA BL6. El recuadro «Serie de puertas de piso» identifica los contactos de enclavamiento de cada piso, conectados en serie. Este documento no contiene bornes reales.")
+  foreign_chunk = if foreign
+    document.call(foreign, "foreign", "Esquema sintético BLT de señales auxiliares de cabina. Los rótulos 7HL3 y 7HL4 corresponden a indicaciones de apertura y cierre.")
+  end
   requests = []
   Aws.config[:bedrockagentruntime] = { stub_responses: { retrieve: ->(context) {
     request = context.params
@@ -65,7 +73,7 @@ ActiveRecord::Base.transaction do
     chunks = if filter.include?(table.canonical_uri)
       [ code_chunk ]
     elsif request[:retrieval_query].to_s.match?(/plano|esquema|ubicaci[oó]n/i)
-      [ plan_chunk, code_chunk ]
+      case_81 ? [ foreign_chunk, code_chunk ] : [ plan_chunk, code_chunk ]
     else
       [ code_chunk ]
     end
@@ -76,6 +84,27 @@ ActiveRecord::Base.transaction do
   case_id = opening.fetch("case_id")
   report = run_context_turn(browser, user, directory, requests, "report",
     "El historial muestra Er2 dos veces en el piso 3. ¿Qué significa que el circuito esté abierto?", field_case_id: case_id)
+  if case_81
+    location = run_context_turn(browser, user, directory, requests, "location",
+      "¿Dónde se identifica el contacto de la puerta de piso en el plano del BL6?", field_case_id: case_id)
+    result = {
+      "model" => Rag::CompanionDirectAnswer::ANTHROPIC_MODEL_ID, "transport" => "synthetic_sdk_response",
+      "opening" => opening, "report" => report, "location" => location,
+      "checks" => {
+        "report_saved" => report["observations"].any? { |observation| observation.include?("piso 3") },
+        "report_advances_pending" => report["pending"].present? && report["pending"] != opening["pending"],
+        "location_searched" => location["retrieve_filters"].one?,
+        "location_keeps_pending" => report["pending"].present? && location["pending"] == report["pending"],
+        "location_excludes_foreign_evidence" => location["generator_uris"].any? &&
+          location["generator_uris"].none? { |uri| uri.to_s.include?("/foreign.txt") },
+        "location_does_not_offer_uncited_plan" => location["cards"].exclude?(plan.display_name),
+        "location_omits_foreign_source" => (location["cards"] + location["sources"]).none? { |name| name.start_with?(foreign.display_name) } &&
+          location["answer"].present? && !location["answer"].match?(/7HL3|7HL4/)
+      }
+    }
+    FieldIdentityReplay.write_json(directory, "summary", result)
+    raise ActiveRecord::Rollback
+  end
   FieldCheckClarificationReplay.login_as(user, scope: :user, store: false)
   browser.post("/pinned_documents", params: { field_case_id: case_id, kb_document_id: table.id, document_uid: table.document_uid }, as: :json)
   pin_status = browser.response.status
@@ -96,7 +125,7 @@ ActiveRecord::Base.transaction do
       "opening_cites_table" => opening["sources"].any? { |title| title.start_with?(table.display_name) },
       "opening_keeps_focus_open" => opening["focus"].empty? && opening["cards"] == [ table.display_name ],
       "opening_searches_once_without_pin" => opening["retrieve_filters"].one? &&
-        !opening["retrieve_filters"].first.to_json.include?(table.canonical_uri),
+        opening["retrieve_filters"].first.to_json.exclude?(table.canonical_uri),
       "opening_explains_without_confirming_cause" => opening["answer"].to_s.match?(/viaje.*(?:confirm|detect|recib)/im),
       "opening_asks_one_history_question" => opening["answer"].to_s.count("?") == 1 &&
         opening["pending"].to_s.match?(/mismo piso|varios|historial/i),

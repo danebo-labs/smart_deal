@@ -661,13 +661,17 @@ module Rag
         retain_turn_excerpts
         @episode.touch!(@now)
         return @episode if @perception.move == "new_work"
-        return @episode if @perception.move == "unclear" && documented_pending?
+        if @perception.move == "unclear" && documented_pending?
+          write_identity_despite_unclear!
+          return @episode
+        end
 
         preserve_referent_opening if opening_referent?
         write_pending(@decision.pending_question)
         return @episode
       end
       if @perception.move == "unclear"
+        write_identity_despite_unclear!
         record_part_replies
         return @episode
       end
@@ -764,6 +768,14 @@ module Rag
         @episode.append_observation!(text, correlation_id: @correlation_id)
       end
       assign_referent_goal
+    end
+
+    # The turn stays unclear and the pending question is untouched, but a
+    # manufacturer, model, or controller stated in the same turn is not the
+    # doubt: it stays recorded even while the clarification is open.
+    def write_identity_despite_unclear!
+      apply_negations
+      write_assertions
     end
 
     def assign_referent_goal

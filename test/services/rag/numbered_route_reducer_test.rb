@@ -129,6 +129,50 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
     assert_includes decision.clarification, pending.dig("shown", "question")
   end
 
+  test "a controller stated in an unclear turn is kept while the documented check stays open" do
+    episode = open_episode
+    episode.pending_question = { "type" => "documented_context", "question" => "¿Qué mostraba la pantalla antes del corte?",
+                                 "purpose" => "diagnostic", "targets" => [], "asked_cid" => "query:seed" }
+    Rag::AnswerContract.stamp!(episode)
+    pending = episode.pending_question.deep_dup
+    turn = "No sé si sigo en el mismo tablero o ya es el de otra parada. El controlador que tengo ahora es un GECB."
+
+    perception = apply_numbered(episode, turn, move: "unclear", clarification_target: "work_relation", route: true,
+      identities: [ { "span" => "GECB", "act" => "assert", "slot_hint" => "controller" } ])
+    reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+
+    assert_equal "unclear", perception.move
+    assert_equal "GECB", reloaded.fact("controller")&.dig("value")
+    assert_equal pending, reloaded.pending_question
+    assert_empty reloaded.replies
+  end
+
+  test "an unclear turn without a route decision still keeps the stated controller" do
+    episode = open_episode
+    turn = "No sé si sigo en el mismo tablero o ya es el de otra parada. El controlador que tengo ahora es un GECB."
+
+    perception = apply_numbered(episode, turn, move: "unclear", clarification_target: "work_relation",
+      identities: [ { "span" => "GECB", "act" => "assert", "slot_hint" => "controller" } ])
+
+    assert_equal "unclear", perception.move
+    assert_equal "GECB", Rag::ActiveEpisode.parse(episode.to_h).fact("controller")&.dig("value")
+  end
+
+  test "an unclear turn that states no identity writes no fact" do
+    episode = open_episode
+    episode.pending_question = { "type" => "documented_context", "question" => "¿Qué mostraba la pantalla antes del corte?",
+                                 "purpose" => "diagnostic", "targets" => [], "asked_cid" => "query:seed" }
+    Rag::AnswerContract.stamp!(episode)
+    pending = episode.pending_question.deep_dup
+    turn = "No sé si sigo en el mismo tablero o ya es el de otra parada."
+
+    apply_numbered(episode, turn, move: "unclear", clarification_target: "work_relation", route: true)
+    reloaded = Rag::ActiveEpisode.parse(episode.to_h)
+
+    assert_nil reloaded.fact("controller")&.dig("value")
+    assert_equal pending, reloaded.pending_question
+  end
+
   test "a specified check can be reviewed without settling either open part" do
     episode = open_episode
     episode.pending_question = {
@@ -418,12 +462,12 @@ class Rag::NumberedRouteReducerTest < ActiveSupport::TestCase
   end
 
   def apply_numbered(episode, turn, observations: [], identities: [], supersedes_prior: nil, move: "report", route: false,
-                     replies: [], checks: [], review_part: nil)
+                     replies: [], checks: [], review_part: nil, clarification_target: nil)
     spans = Rag::TurnSpans.new(turn)
     prompt = spans.to_prompt
     indexes = observations.map { |text| prompt.find { |row| row["text"] == text }.fetch("index") }
     raw = {
-      "move" => move, "identities" => identities, "observations" => indexes, "clarification_target" => nil,
+      "move" => move, "identities" => identities, "observations" => indexes, "clarification_target" => clarification_target,
       "new_work_evidence" => -1, "checks" => checks, "replies" => replies,
       "symptom" => { "status" => "undetermined", "symptom_span" => -1, "test_span" => -1 }, "search" => []
     }

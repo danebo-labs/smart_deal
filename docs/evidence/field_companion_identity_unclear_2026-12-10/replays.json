@@ -1,0 +1,68 @@
+{
+  "fecha": "2026-12-10",
+  "revision_base": "f79a566e",
+  "problema": "Un controlador, fabricante o modelo que el técnico declara dentro de un turno clasificado como unclear no quedaba guardado en el caso.",
+  "primera_divergencia": {
+    "capa": "estado",
+    "archivo": "app/services/rag/work_context_reducer.rb",
+    "detalle": "Con move unclear, apply! retornaba antes de write_assertions en dos ramas: clarify_first con un pendiente documented_context, y unclear sin clarify_first. El intérprete, la validación y la ruta ya entregaban la identidad: interpreter_raw trae el assert de GECB con slot_hint controller y la ruta es clarify_first."
+  },
+  "cambio": "work_context_reducer.rb: en esas dos ramas se aplican apply_negations y write_assertions antes de retornar. El pendiente, las respuestas y la aclaración no cambian.",
+  "replay": {
+    "script": "script/field_companion/run_identity_unclear_replay.rb",
+    "soporte": "test/support/field_identity_unclear_replay.rb",
+    "modelo": "claude-haiku-5-5",
+    "alcance": "Intérprete en vivo, validación, ruta, reducer y QueryComposer. Sin Retrieve, sin generación y sin escritura de casos.",
+    "escenarios": [
+      {
+        "nombre": "mid_case_pending",
+        "pendiente": "¿Qué mostraba la pantalla del controlador antes de este corte?",
+        "mensaje": "No sé si sigo en el mismo tablero o ya es el de otra parada. El controlador que tengo ahora es un GECB.",
+        "criterio": "move unclear, controller GECB guardado, mismo pendiente"
+      },
+      {
+        "nombre": "referent_regression",
+        "pendiente": "¿Qué tensión registraste en la entrada de señal? (dos partes abiertas, con la variante de alimentación)",
+        "mensaje": "¿Dónde mido eso? El controlador que tengo delante es un GECB.",
+        "criterio": "move unclear, controller GECB guardado, pendiente presente"
+      }
+    ],
+    "base": {
+      "corridas": 3,
+      "mid_case_pending": "0/3: move unclear, ruta clarify_first, sin búsqueda, pendiente intacto, controller nulo",
+      "referent_regression": "0/3: en 2 corridas move unclear con controller nulo; en 1 el intérprete devolvió report y el controlador sí se guardó, pero el criterio exige unclear"
+    },
+    "con_el_cambio": {
+      "corridas": 3,
+      "mid_case_pending": "3/3: move unclear, controller GECB, mismo pendiente",
+      "referent_regression": "3/3: move unclear, controller GECB, pendiente presente",
+      "busqueda": "ninguna corrida inició búsqueda: ruta clarify_first, retrieval false, query nulo"
+    },
+    "redacciones_descartadas": [
+      "«No sé si es el mismo tablero del edificio o cambiaron de controlador, pero el que tengo ahora es un GECB.» se clasificó review_answer y pasó a report: la identidad se guardó por la ruta normal, no reproduce el problema",
+      "«No, ese era el otro. El controlador que tengo ahora es un GECB.» se clasificó correct: la identidad se guardó por la ruta normal, no reproduce el problema"
+    ]
+  },
+  "replays_acumulados_con_el_cambio": {
+    "identity": "pasa",
+    "memory": "pasa",
+    "turn_activity": "pasa",
+    "unavailable": "pasa",
+    "check_clarification": {
+      "corridas": 3,
+      "pasan_siempre": [ "supported", "explicit_review", "without_ledger", "mixed", "mixed_matched", "mixed_history", "selected_alternate" ],
+      "missing_detail": "1/3",
+      "ambiguous": "0/3",
+      "nota": "ambiguous ya fallaba en la base del 2026-12-10 y missing_detail ya era intermitente (docs/evidence/field_companion_mixed_check_2026-12-10). Ninguno de los dos pasa por las ramas unclear que cambió este arreglo: ambos se clasifican review_check. Siguen como hallazgo abierto."
+    }
+  },
+  "pruebas_offline": {
+    "archivo": "test/services/rag/numbered_route_reducer_test.rb",
+    "nuevas": [
+      "a controller stated in an unclear turn is kept while the documented check stays open",
+      "an unclear turn without a route decision still keeps the stated controller",
+      "an unclear turn that states no identity writes no fact"
+    ],
+    "sin_el_cambio": "las dos primeras fallan con controller nil"
+  }
+}

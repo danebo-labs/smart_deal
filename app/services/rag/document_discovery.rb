@@ -2,10 +2,9 @@
 
 module Rag
   # Suggests manuals. It does not write Document Focus and it does not add
-  # chunks to the answer. Badge 0 offers a catalog designator or the one
-  # cited document that outranks the rest. Badge N offers something outside
-  # the focus, and an abstention may run one direct Retrieve whose chunks
-  # stay out of the prompt.
+  # chunks to the answer. With no focus, published sources take precedence
+  # over catalog matches. With a focus, an abstention may run one outside
+  # Retrieve whose chunks stay out of the prompt.
   class DocumentDiscovery
     MAX_CARDS = 2
     ABSTENTION_TOP_K = 3
@@ -44,13 +43,14 @@ module Rag
     end
 
     class << self
-      def call(question:, viewer_account:, session: nil, doc_refs: [], abstained: false, retriever: nil, entries: nil,
+      def call(question:, viewer_account:, session: nil, doc_refs: [], published_citations: [], abstained: false, retriever: nil, entries: nil,
                discovery_query: nil, allow_outside: true)
         new(
           question: question,
           viewer_account: viewer_account,
           session: session,
           doc_refs: doc_refs,
+          published_citations: published_citations,
           abstained: abstained,
           retriever: retriever,
           entries: entries,
@@ -60,13 +60,15 @@ module Rag
       end
     end
 
-    def initialize(question:, viewer_account:, session:, doc_refs:, abstained:, retriever:, entries:, discovery_query: nil, allow_outside: true)
+    def initialize(question:, viewer_account:, session:, doc_refs:, published_citations:, abstained:, retriever:, entries:,
+                   discovery_query: nil, allow_outside: true)
       @question = question.to_s
       @discovery_query = discovery_query.presence || @question
       @allow_outside = allow_outside
       @viewer_account = viewer_account
       @session = session
       @doc_refs = Array(doc_refs)
+      @published_citations = Array(published_citations)
       @abstained = abstained
       @retriever = retriever
       @entries = entries || Rag::DocumentIdentityCatalog.current.entries
@@ -105,7 +107,24 @@ module Rag
     end
 
     def open_cards
+      unless @abstained
+        sources = published_citation_cards
+        return sources if sources.any?
+      end
+
       designator_cards + citation_cards
+    end
+
+    def published_citation_cards
+      uris = @published_citations.filter_map do |citation|
+        ref_value(ref_value(citation, :metadata), :original_source_uri).presence ||
+          ref_value(ref_value(citation, :location), :uri).presence
+      end
+      label = I18n.t("rag.manual_discovery_published_source")
+      uris.uniq.lazy.filter_map do |uri|
+        document = document_for_uri(uri)
+        manual_card(document, CITED_LABEL, label) if document
+      end.uniq(&:kb_document_id).first(MAX_CARDS)
     end
 
     def focused_cards(focus_ids)

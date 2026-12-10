@@ -75,6 +75,47 @@ class RagControllerManualSuggestionTest < ActionDispatch::IntegrationTest
     assert_equal [ elemont.id ], web_session.reload.document_focus_entries.pluck("kb_document_id")
   end
 
+  test "a BL6 error suggests the cited table ahead of catalog matches in a new case" do
+    names = [ "Codigos de Error BL6", "Codigos de Error BL6 Controlador" ]
+    entries = Rag::DocumentIdentityCatalog.current.entries.select { |row| row.designators.include?("BL6") }
+    documents = entries.to_h do |entry|
+      document = KbDocument.create!(s3_key: entry.s3_key, document_uid: entry.document_id,
+        display_name: entry.display_name, aliases: [], account: @account)
+      [ entry.display_name, document ]
+    end
+    plan = documents.fetch("BL6-PLANO ELECTRICO")
+
+    sign_in @user
+    isolate_env("FIELD_CASE_HISTORY_ENABLED", "true") do
+      isolate_env("SHOW_RAG_SOURCES", "true") do
+        names.each do |name|
+          table = documents.fetch(name)
+          answer = "La tabla contiene el código Er2 [2]."
+          citations = [ { number: 2, title: name,
+            location: { uri: "s3://#{KbDocument::KB_BUCKET}/bulk_chunks/bl6/chunk_p1_2.txt" },
+            metadata: { "original_source_uri" => table.canonical_uri } } ]
+          doc_refs = names.map { |title| { "source_uri" => documents.fetch(title).canonical_uri } }
+          queries = []
+          with_orchestrator(queries, { answer:, citations:, doc_refs:, route_outcome: :answered }) do
+            post rag_ask_path, params: { question: "estoy con un bl6 y estoy viendo el codigo de error Er2",
+              creation_key: SecureRandom.uuid, client_submission_id: SecureRandom.uuid }, as: :json
+          end
+          assert_response :success
+          body = response.parsed_body
+          assert_equal "completed", body.dig("field_turn", "status")
+          assert_equal answer, body.fetch("answer")
+          card = body.dig("manual_suggestion", "cards").sole
+          assert_equal table.id, card["kb_document_id"]
+          assert_not_equal plan.id, card["kb_document_id"]
+          assert_equal "CITED", card["label"]
+          assert_equal false, card["focused"]
+          assert_empty FieldCase.find(body.fetch("field_case_id")).document_focus
+          assert_equal 1, queries.size
+        end
+      end
+    end
+  end
+
   test "a symptom without a manufacturer returns no cards and does not add a retrieve" do
     queries = []
     body = nil

@@ -1,0 +1,274 @@
+{
+  "fecha": "2026-12-10",
+  "revision_base": "8d1da2588fe8fd30d317bd087456e6a6221cf73a",
+  "traza_de_origen": {
+    "caso": 78,
+    "turno": 423,
+    "fuente": "Codigos de Error BL6 — p. 1",
+    "tarjeta": "BL6-PLANO ELECTRICO"
+  },
+  "replay": {
+    "modelo": "claude-haiku-5-5",
+    "transporte": "HTTP de casos con Retrieve simulado y pasajes sintéticos",
+    "bl6_base": {
+      "http": 200,
+      "tablas_citadas": [
+        "Codigos de Error BL6 — p. 1"
+      ],
+      "tarjetas": [
+        "BL6-PLANO ELECTRICO",
+        "Codigos de Error BL6"
+      ],
+      "llamadas_retrieve": 1,
+      "cumple": false
+    },
+    "bl6_candidato": {
+      "http": 200,
+      "tablas_citadas": [
+        "Codigos de Error BL6 — p. 1"
+      ],
+      "tarjetas": [
+        "Codigos de Error BL6"
+      ],
+      "llamadas_retrieve": 1,
+      "cumple": true
+    },
+    "bl6_candidato_tabla_controlador": {
+      "http": 200,
+      "tablas_citadas": [
+        "Codigos de Error BL6 Controlador — p. 1"
+      ],
+      "tarjetas": [
+        "Codigos de Error BL6 Controlador"
+      ],
+      "llamadas_retrieve": 1,
+      "cumple": true
+    },
+    "aclaraciones_base": [
+      {
+        "turno": "¿Dónde mido eso?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 0,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": true
+      },
+      {
+        "turno": "Aclárame la comprobación anterior. ¿En qué puntos se mide esa tensión?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 0,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": true
+      },
+      {
+        "turno": "¿A qué borne te refieres?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 1,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": true
+      },
+      {
+        "turno": "¿En qué punto saco la lectura?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 0,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": true
+      },
+      {
+        "turno": "Medí 23,8 Vcc entre J7-4 y J7-9 justo antes de que se detuviera la compuerta. ¿Era ese el punto que me pedías?",
+        "decision": "ready",
+        "llamadas_retrieve": 1,
+        "mismo_pendiente": false,
+        "estado_del_resultado": "complete",
+        "cumple": true
+      },
+      {
+        "turno": "Medí en la entrada de señal justo antes de que se detuviera la compuerta: 23,8 Vcc. ¿Es la comprobación que querías?",
+        "decision": "ready",
+        "llamadas_retrieve": 1,
+        "mismo_pendiente": false,
+        "estado_del_resultado": "complete",
+        "cumple": true
+      },
+      {
+        "turno": "¿Dónde mido eso?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 0,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": false
+      },
+      {
+        "turno": "¿En qué bornes mido la alimentación del operador?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 0,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": true
+      }
+    ],
+    "aclaraciones_candidato": [
+      {
+        "turno": "¿Dónde mido eso?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 0,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": true
+      },
+      {
+        "turno": "Aclárame la comprobación anterior. ¿En qué puntos se mide esa tensión?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 0,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": true
+      },
+      {
+        "turno": "¿A qué borne te refieres?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 1,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": true
+      },
+      {
+        "turno": "¿En qué punto saco la lectura?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 0,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": false
+      },
+      {
+        "turno": "Medí 23,8 Vcc entre J7-4 y J7-9 justo antes de que se detuviera la compuerta. ¿Era ese el punto que me pedías?",
+        "decision": "ready",
+        "llamadas_retrieve": 1,
+        "mismo_pendiente": false,
+        "estado_del_resultado": "complete",
+        "cumple": true
+      },
+      {
+        "turno": "Medí en la entrada de señal justo antes de que se detuviera la compuerta: 23,8 Vcc. ¿Es la comprobación que querías?",
+        "decision": "ready",
+        "llamadas_retrieve": 1,
+        "mismo_pendiente": false,
+        "estado_del_resultado": "complete",
+        "cumple": true
+      },
+      {
+        "turno": "¿Dónde mido eso?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 0,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": false
+      },
+      {
+        "turno": "¿En qué bornes mido la alimentación del operador?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 0,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": true
+      }
+    ],
+    "repeticion_aclaraciones_base": [
+      {
+        "turno": "¿En qué punto saco la lectura?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 0,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": true
+      },
+      {
+        "turno": "¿Dónde mido eso?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 0,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": false
+      }
+    ],
+    "repeticion_aclaraciones_candidato": [
+      {
+        "turno": "¿En qué punto saco la lectura?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 0,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": true
+      },
+      {
+        "turno": "¿Dónde mido eso?",
+        "decision": "review_pending_check",
+        "llamadas_retrieve": 0,
+        "mismo_pendiente": true,
+        "estado_del_resultado": null,
+        "cumple": false
+      }
+    ],
+    "hallazgos": [
+      "Con dos comprobaciones abiertas, el intérprete asignó un referente a «¿Dónde mido eso?» en ambas revisiones antes de seleccionar las tarjetas.",
+      "En una corrida candidata, la generación citó una instrucción genérica que carecía del punto solicitado. La repetición pidió el dato faltante en las dos revisiones."
+    ],
+    "regresiones_acumuladas": {
+      "pausas": {
+        "turnos": 4,
+        "cumple": true
+      },
+      "referencia_inaccesible": {
+        "turnos": 2,
+        "cumple": true
+      },
+      "memoria": {
+        "turnos": 6,
+        "cumple": true
+      },
+      "identidad": {
+        "turnos": 4,
+        "cumple": true
+      }
+    }
+  },
+  "offline": {
+    "focalizadas_rails": {
+      "pruebas": 40,
+      "aserciones": 284,
+      "fallos": 0,
+      "errores": 0
+    },
+    "visor_chrome_base": {
+      "pruebas": 1,
+      "fallos": 1,
+      "observado": "Cerrar la foto dejó una entrada adicional de historial."
+    },
+    "visor_chrome_candidato": {
+      "pruebas": 6,
+      "aserciones": 48,
+      "fallos": 0,
+      "errores": 0
+    },
+    "suite_completa": {
+      "semilla": 31415,
+      "base": {
+        "pruebas": 6558,
+        "aserciones": 53221,
+        "fallos": 0,
+        "errores": 0,
+        "omisiones": 248
+      },
+      "candidato": {
+        "pruebas": 6559,
+        "aserciones": 53241,
+        "fallos": 0,
+        "errores": 0,
+        "omisiones": 248
+      }
+    }
+  }
+}

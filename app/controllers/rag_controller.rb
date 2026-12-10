@@ -237,7 +237,7 @@ class RagController < ApplicationController
     json[:images_uploaded]    = result.images_uploaded    if result.images_uploaded.present?
     json[:correlation_id]     = result.correlation_id     if result.correlation_id.present?
     attach_manual_suggestion(json, question, correlation_id, conv_session, result,
-      allow_outside: !field_turn || entity_s3_uris.empty?)
+      published_citations: raw_citations, allow_outside: !field_turn || entity_s3_uris.empty?)
     json[:quick_replies]      = result.quick_replies      if result.quick_replies.present?
     if json[:quick_replies].blank? && resolution[:needs_selection]
       json[:quick_replies] = resolution[:evidence_cards].first(3).filter_map do |card|
@@ -410,7 +410,7 @@ class RagController < ApplicationController
       correlation_id: replay_id,
       response_locale: result.response_locale
     }
-    attach_manual_suggestion(json, question, replay_id, conv_session, result)
+    attach_manual_suggestion(json, question, replay_id, conv_session, result, published_citations: raw_citations)
     emit_interaction_completed(
       correlation_id: replay_id,
       conv_session: conv_session,
@@ -599,7 +599,7 @@ class RagController < ApplicationController
   # Suggest-only. The ranker does not retrieve and does not write active_entities.
   # Eligibility is the physical KbDocument through Rag::KnowledgeScopePolicy.
   # A catalog classification is not an approval. A card tap is a later request.
-  def attach_manual_suggestion(json, question, correlation_id, conv_session, result, allow_outside: true)
+  def attach_manual_suggestion(json, question, correlation_id, conv_session, result, published_citations:, allow_outside: true)
     return if question.blank? || current_account.nil?
     return if result&.generation_mode.to_s == "clarify_first"
 
@@ -609,6 +609,7 @@ class RagController < ApplicationController
       viewer_account: current_account,
       session: conv_session,
       doc_refs: result&.doc_refs,
+      published_citations: published_citations,
       abstained: result.present? && interaction_outcome(result) == "abstained",
       discovery_query: understanding&.retrieval_query.presence || result&.effective_question.presence || question,
       allow_outside: allow_outside && result&.generation_mode != "direct_reference" &&

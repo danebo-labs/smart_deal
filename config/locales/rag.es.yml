@@ -113,6 +113,7 @@ es:
     manual_focus_replace: "Cambiar manual y volver a consultar"
     manual_focus_select: "Dejar este manual seleccionado"
     manual_discovery_cited: "Es el manual que más aparece en esta respuesta. No queda seleccionado hasta que lo confirmes."
+    manual_discovery_published_source: "Fuente citada en esta respuesta."
     manual_discovery_component: "Este manual puede aportar la lógica y el diagnóstico del controlador indicado. El plano sigue seleccionado para consultar el equipo. La tarjeta no verifica el rótulo instalado."
     manual_discovery_outside: "Puede servir para esta consulta. No entra en la respuesta hasta que lo agregues."
     manual_replay_failed: "El manual quedó seleccionado. No pude volver a consultar. Podés reintentar."

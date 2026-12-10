@@ -108,6 +108,7 @@ class RagControllerManualSuggestionTest < ActionDispatch::IntegrationTest
           assert_equal table.id, card["kb_document_id"]
           assert_not_equal plan.id, card["kb_document_id"]
           assert_equal "CITED", card["label"]
+          assert_equal "Buscar solo en este manual", card["action_label"]
           assert_equal false, card["focused"]
           assert_empty FieldCase.find(body.fetch("field_case_id")).document_focus
           assert_equal 1, queries.size

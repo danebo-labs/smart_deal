@@ -83,7 +83,7 @@ class RagChatManualSuggestionTest < ApplicationSystemTestCase
     assert_selector ".manual-focus-status", text: "Manual enfocado", visible: :all
     assert_equal "none", find(".manual-suggestion", visible: :all)["data-selected"]
     assert_equal 1, all("button", text: "Quitar foco", visible: :all).size
-    assert_equal 1, all("button", text: "Usar este manual", visible: :all).size
+    assert_equal 1, all("button", text: "Agregar a los manuales de búsqueda", visible: :all).size
     request = JSON.parse(evaluate_script("JSON.stringify(window.lastPinRequest)"))
     assert_equal "POST", request["method"]
     assert_includes request["body"], "kb_document_id"
@@ -112,6 +112,33 @@ class RagChatManualSuggestionTest < ApplicationSystemTestCase
     assert_not_includes html, "No encontré un manual claramente asociado"
   end
 
+  test "a case can reopen its search without resending or losing the draft" do
+    user = users(:one)
+    document = KbDocument.create!(account: user.account, display_name: "Codigos de Error BL6", s3_key: "replay/bl6.pdf")
+    kase = FieldCases::Create.call(account: user.account, user:, creation_key: SecureRandom.uuid).field_case
+    page.current_window.resize_to(390, 844)
+    visit root_path(caso: kase.id)
+    assert_selector "[data-rag-chat-target='input']:not([disabled])"
+
+    suggestion = card(document.display_name, "CITED", "tenant_private", "Tu biblioteca", id: document.id)
+      .merge(document_uid: document.document_uid, text: "Fuente citada en esta respuesta.")
+    render_assistant_answer(answer: "Er2 indica una apertura durante el viaje.", citations: [],
+      manual_suggestion: { cards: [ suggestion ], focus_action: "Buscar solo en este manual" })
+    draft = "¿Dónde aparece en el plano?"
+    find("[data-rag-chat-target='input']").set(draft)
+    click_button "Buscar solo en este manual"
+
+    assert_text "Buscando solo en Codigos de Error BL6"
+    assert_equal [ document.id ], kase.reload.document_focus.pluck("kb_document_id")
+    click_button "Volver a buscar en todos los manuales disponibles"
+
+    assert_no_text "Buscando solo en Codigos de Error BL6"
+    assert_button "Buscar solo en este manual"
+    assert_equal draft, find("[data-rag-chat-target='input']").value
+    assert_empty kase.reload.document_focus
+    assert_empty kase.field_turns
+  end
+
   private
 
   def two_card_payload
@@ -137,7 +164,7 @@ class RagChatManualSuggestionTest < ApplicationSystemTestCase
   end
 
   def install_pin_fetch(ok:, message:)
-    payload = ok ? { status: "focused", message: message } : { error: message }
+    payload = ok ? { status: "focused", message: message, focus_ids: [ 11 ] } : { error: message }
     execute_script(<<~JAVASCRIPT, payload.to_json, ok)
       (function (json, success) {
         const body = JSON.parse(json)

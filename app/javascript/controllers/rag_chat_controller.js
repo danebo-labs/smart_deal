@@ -10,7 +10,7 @@ import { hasSelectableEvidenceCards, renderEvidenceResolution } from "rag/eviden
 import ImageLightboxController from "controllers/image_lightbox_controller"
 
 export default class extends Controller {
-  static targets = ["input", "sendButton", "messages", "chatContainer", "fileInput", "filePreview", "imageThumb", "imageThumbButton", "docPreview", "docIcon", "fileName", "inputStack", "archivosTabBtn", "chatTabBtn", "archivosPanel", "chatPanel", "sourcesBadge", "caseHistoryMenu", "caseList", "caseMore", "caseTitle", "caseNotice", "voiceButton", "voiceRead", "voiceStatus", "voiceHighlights", "voiceTimer", "mobileCases", "caseWorkspace", "mobileCaseList", "voiceDraftSlot", "voiceDraftHome", "composerRow", "attachButton", "accountSheet", "citationSheet", "citationPassage", "citationFrom", "spokenVoice", "spokenVoicePreview", "spokenVoiceUse", "spokenVoiceStatus"]
+  static targets = ["input", "sendButton", "messages", "chatContainer", "fileInput", "filePreview", "imageThumb", "imageThumbButton", "docPreview", "docIcon", "fileName", "inputStack", "archivosTabBtn", "chatTabBtn", "archivosPanel", "chatPanel", "sourcesBadge", "caseFocusScope", "caseFocusSummary", "caseFocusClear", "caseHistoryMenu", "caseList", "caseMore", "caseTitle", "caseNotice", "voiceButton", "voiceRead", "voiceStatus", "voiceHighlights", "voiceTimer", "mobileCases", "caseWorkspace", "mobileCaseList", "voiceDraftSlot", "voiceDraftHome", "composerRow", "attachButton", "accountSheet", "citationSheet", "citationPassage", "citationFrom", "spokenVoice", "spokenVoicePreview", "spokenVoiceUse", "spokenVoiceStatus"]
   // locale: chat chrome's own language state (notices/invites/nudges/errors).
   // Deliberately NOT derived from document.documentElement.lang — that reflects
   // the Devise auth-time locale switcher (session[:locale]), which must never
@@ -720,6 +720,7 @@ export default class extends Controller {
       this.messagesTarget.replaceChildren()
       this.casePending = null
       for (const turn of turns) this.renderCaseTurn(turn, turn.id === speakTurnId)
+      this.paintCaseFocus()
       this.revealLatestAnswer()
       if (this.casePending) this.watchCaseTurn(id, this.casePending, view)
     } catch {
@@ -882,6 +883,7 @@ export default class extends Controller {
   updateCaseComposer() {
     if (this.casePending || this.caseSends.has(this.caseId)) this.disableForm()
     else this.enableForm()
+    this.paintCaseFocus()
   }
 
   async ask(question, file = null) {
@@ -1894,7 +1896,7 @@ export default class extends Controller {
       ? this.caseFocusIds.has(String(card.kb_document_id))
       : card.focused === true
     const action = actionable ? this.renderManualFocusButton(card, correlationId, focused, actionLabel, clearLabel, focusedStatus, episodeId) : ""
-    return `<article class="rounded-xl border border-[hsl(215,20%,88%)] bg-[hsl(215,20%,97%)] px-4 py-3" data-suggestion-label="${this.escapeAttribute(card.label || "")}" data-suggestion-scope="${this.escapeAttribute(card.knowledge_scope || "")}" data-focused="${focused ? "true" : "false"}">
+    return `<article class="rounded-xl border border-[hsl(215,20%,88%)] bg-[hsl(215,20%,97%)] px-4 py-3" data-focus-card-name="${this.escapeAttribute(card.display_name || "")}" data-suggestion-label="${this.escapeAttribute(card.label || "")}" data-suggestion-scope="${this.escapeAttribute(card.knowledge_scope || "")}" data-focused="${focused ? "true" : "false"}">
         <p class="text-sm font-medium leading-5 text-[hsl(215,25%,16%)]">${name}</p>
         <p class="mt-1 text-sm leading-5 text-[hsl(215,16%,32%)]">${text}</p>
         <p class="mt-1 text-xs leading-4 text-[hsl(215,12%,42%)]">${provenance}</p>
@@ -1996,7 +1998,63 @@ export default class extends Controller {
     this.paintFocusBadge()
   }
 
+  clearCaseFocus() {
+    const id = this.caseId
+    if (this.caseLoading || this.casePending || this.caseSends.has(id)) return
+    if (!id) {
+      this.applyServerFocus([])
+      return
+    }
+
+    this.caseFocusClearTarget.disabled = true
+    return this.enqueueFocusMutation(async () => {
+      try {
+        const data = await this.caseRequest(`/field_cases/${id}/clear_document_focus`, {})
+        if (this.caseId === id && !this.caseLoading) this.applyServerFocus(data.focus_ids)
+      } catch {
+        if (this.caseId === id) {
+          this.caseNoticeTarget.textContent = this.caseFocusClearTarget.dataset.error
+          this._focusSawFailure = true
+        }
+      }
+    }).finally(() => this.paintCaseFocus())
+  }
+
+  paintCaseFocus() {
+    if (!this.hasCaseFocusScopeTarget || !this.caseFocusIds) return
+
+    const cards = this.messagesTarget.querySelectorAll(".manual-focus-action")
+    const count = this.caseFocusIds.size
+    const { select, add } = this.caseFocusScopeTarget.dataset
+    let name
+    cards.forEach((button) => {
+      const selected = this.caseFocusIds.has(button.dataset.kbDocumentId)
+      const article = button.closest("article")
+      if (selected) name = article.dataset.focusCardName || name
+      if (selected !== (button.dataset.focused === "true")) {
+        this.setManualFocusState(button, article, button.closest("section"), selected)
+      }
+      if (!selected && button.dataset.replayOnly !== "true") {
+        button.textContent = count && button.dataset.focusMode === "add" ? add : select
+      }
+    })
+
+    this.caseFocusScopeTarget.hidden = count === 0
+    this.caseFocusClearTarget.disabled = this.caseLoading || Boolean(this.casePending) || this.caseSends.has(this.caseId)
+    if (!count) return
+
+    const { one, oneUnnamed, many } = this.caseFocusSummaryTarget.dataset
+    if (count === 1) {
+      const id = Array.from(this.caseFocusIds)[0]
+      name ||= this.element.querySelector(`[data-doc-id="${CSS.escape(id)}"]`)?.dataset.docName
+      this.caseFocusSummaryTarget.textContent = name ? one.replace("%{name}", () => name) : oneUnnamed
+    } else {
+      this.caseFocusSummaryTarget.textContent = many.replace("%{count}", count)
+    }
+  }
+
   paintFocusBadge() {
+    this.paintCaseFocus()
     if (!this.hasSourcesBadgeTarget) return
     const count = String(this._focusIds ? this._focusIds.size : 0)
     this.sourcesBadgeTargets.forEach((badge) => {

@@ -95,6 +95,15 @@ class FieldCasesController < ApplicationController
     render_result result, success: result.created? ? :created : :ok
   end
 
+  def clear_document_focus
+    result = FieldCases::Pins.call(
+      account: current_account, user: current_user, field_case_id: params[:id], pins: []
+    )
+    return render_result(result) unless result.ok?
+
+    render json: { focus_ids: result.field_case.document_focus.pluck("kb_document_id") }
+  end
+
   private
 
   def private_history

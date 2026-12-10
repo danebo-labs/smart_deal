@@ -155,6 +155,21 @@
                accept="image/png,image/jpeg,image/gif,image/webp,.txt,.md,.html,.csv,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
                class="hidden">
 
+        <% if FieldCaseHistoryFlag.enabled? %>
+          <div data-rag-chat-target="caseFocusScope" hidden class="mb-2 px-1 text-sm text-slate-700"
+               data-select="<%= t('rag.case_focus_select') %>" data-add="<%= t('rag.case_focus_add') %>">
+            <span data-rag-chat-target="caseFocusSummary" role="status"
+                  data-one="<%= t('rag.case_focus_one', name: '%{name}') %>"
+                  data-one-unnamed="<%= t('rag.case_focus_one_unnamed') %>"
+                  data-many="<%= t('rag.case_focus_many', count: '%{count}') %>"></span>
+            <button type="button" data-rag-chat-target="caseFocusClear" data-action="rag-chat#clearCaseFocus"
+                    data-error="<%= t('rag.case_focus_clear_failed') %>"
+                    class="ml-2 min-h-11 text-left font-medium text-blue-700 underline disabled:opacity-50">
+              <%= t('rag.case_focus_clear') %>
+            </button>
+          </div>
+        <% end %>
+
         <%# Textarea wrapper — attach + textarea + mic + send %>
         <div class="flex items-end gap-2 rounded-2xl border-2 border-[hsl(217,91%,50%)] md:rounded-xl md:border md:border-[hsl(215,20%,86%)] bg-[hsl(220,20%,98%)] px-3 py-2.5 md:py-2 ring-2 ring-[hsl(217,91%,50%,0.12)] md:ring-1 md:ring-[hsl(217,91%,50%,0.15)] md:ring-0 focus-within:border-[hsl(217,91%,50%)] focus-within:ring-[hsl(217,91%,50%,0.25)] md:focus-within:ring-1"
              data-rag-chat-target="composerRow">

@@ -97,6 +97,12 @@ module Rag
     private
 
     def action_label(action, focus_ids)
+      if @session.is_a?(FieldCases::TurnContext)
+        return I18n.t("rag.case_focus_add") if action == "add" && focus_ids.any?
+
+        return I18n.t("rag.case_focus_select")
+      end
+
       if action == "replace"
         I18n.t("rag.manual_focus_replace")
       elsif focus_ids.empty?

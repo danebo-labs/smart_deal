@@ -1,0 +1,446 @@
+{
+  "date": "2026-12-10",
+  "base": "67bfdac1",
+  "live": {
+    "model": "claude-haiku-5-5",
+    "transport": "Field-case HTTP with synthetic passages and an SDK Retrieve double that honors the manual filter",
+    "base": {
+      "checks": {
+        "opening_cites_table": true,
+        "opening_keeps_focus_open": true,
+        "opening_explains_without_confirming_cause": false,
+        "report_saved": true,
+        "manual_action_explains_scope": false,
+        "pin_narrows_retrieve": true,
+        "clear_does_not_search": false,
+        "reopened_cites_plan": null
+      },
+      "turns": {
+        "opening": {
+          "answer": "El código Er2. Esa es la referencia de la tabla, pendiente de confirmar en terreno que corresponde a este equipo.\n\nUsted reporta el código Er2 y no tiene más datos todavía.\n\nComprobación: «Compruebe la paleta de la puerta y el circuito de enclavamiento».\n\nLa referencia describe el manual; por sí sola no confirma la placa ni la configuración instalada.\n\n¿Qué encontró al revisar la paleta de la puerta y el circuito de enclavamiento?",
+          "spoken": "El código Er2. Esa es la referencia de la tabla, pendiente de confirmar en terreno que corresponde a este equipo. ¿Qué encontró al revisar la paleta de la puerta y el circuito de enclavamiento?",
+          "sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "cards": [
+            "Codigos de Error BL6"
+          ],
+          "focus_action": "Dejar este manual seleccionado",
+          "selected_manuals": 0,
+          "pending": "¿Qué encontró al revisar la paleta de la puerta y el circuito de enclavamiento?",
+          "retrieve_calls": 1
+        },
+        "report": {
+          "answer": "Según la tabla BL6, Er2 significa «circuito de enclavamiento de puertas abierto durante el viaje». Es decir, el circuito de puertas estaba abierto mientras el ascensor viajaba.\n\nUsted reporta que el historial muestra Er2 dos veces en el piso 3. Eso indica repetición en ese piso, pero no dice por sí solo qué abrió el circuito.\n\nCon eso se distingue si la causa está en la paleta o en el circuito.\n\n¿Qué encontró al revisar la paleta de la puerta y el circuito de enclavamiento?",
+          "spoken": "Según la tabla BL6, Er2 significa circuito de enclavamiento de puertas abierto durante el viaje. Es decir, el circuito de puertas estaba abierto mientras el ascensor viajaba. ¿Qué encontró al revisar la paleta de la puerta y el circuito de enclavamiento?",
+          "sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "cards": [
+            "Codigos de Error BL6"
+          ],
+          "focus_action": "Dejar este manual seleccionado",
+          "selected_manuals": 0,
+          "pending": "¿Qué encontró al revisar la paleta de la puerta y el circuito de enclavamiento?",
+          "retrieve_calls": 1
+        },
+        "scoped": {
+          "answer": "Esto no está en la documentación cargada en este turno. La tabla BL6 solo indica que Er2 es «circuito de enclavamiento de puertas abierto durante el viaje» y que hay que revisar la paleta y el circuito. No trae un plano con la ubicación del contacto de puerta de piso.\n\nSi tiene el plano del equipo, puede usarlo como referencia, pero no lo tengo cargado aquí.\n\nLo que falta para orientar el diagnóstico es lo que encontró al revisar la paleta y el circuito de enclavamiento. Eso permite distinguir si la causa está en la paleta o en el circuito.\n\n¿Qué encontró al revisar la paleta de la puerta y el circuito de enclavamiento?",
+          "spoken": "Esto no está en la documentación cargada en este turno. La tabla BL6 solo indica que Er2 es circuito de enclavamiento de puertas abierto durante el viaje y que hay que revisar la paleta y el circuito. ¿Qué encontró al revisar la paleta de la puerta y el circuito de enclavamiento?",
+          "sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "cards": [
+            "BL6-PLANO ELECTRICO"
+          ],
+          "focus_action": "Agregar manual y volver a consultar",
+          "selected_manuals": 1,
+          "pending": "¿Qué encontró al revisar la paleta de la puerta y el circuito de enclavamiento?",
+          "retrieve_calls": 1
+        }
+      },
+      "clear": null
+    },
+    "candidate": {
+      "checks": {
+        "opening_cites_table": true,
+        "opening_keeps_focus_open": true,
+        "opening_explains_without_confirming_cause": true,
+        "opening_asks_one_history_question": true,
+        "report_saved": true,
+        "manual_action_explains_scope": true,
+        "pin_narrows_retrieve": true,
+        "scoped_offers_plan": true,
+        "clear_does_not_search": true,
+        "reopened_cites_plan": true
+      },
+      "turns": {
+        "opening": {
+          "answer": "Er2 en BL6: la tabla lo define como «circuito de enclavamiento de puertas abierto durante el viaje». Es un código de puertas.\n\nEn la práctica, el controlador indica que no confirma el enclavamiento de puertas cerrado mientras el ascensor viaja. Eso no dice aún si la falla está en la paleta, en el contacto o en el cableado.\n\nLa comprobación que indica la fila es: «Compruebe la paleta de la puerta y el circuito de enclavamiento». La fuente no describe cómo hacerla.\n\nLa referencia describe el manual; por sí sola no confirma la placa ni la configuración instalada.\n\n¿El Er2 se repite en el mismo piso o en varios pisos?",
+          "spoken": "Er2 en BL6: la tabla lo define como circuito de enclavamiento de puertas abierto durante el viaje. Es un código de puertas. ¿El Er2 se repite en el mismo piso o en varios pisos?",
+          "sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "cards": [
+            "Codigos de Error BL6"
+          ],
+          "focus_action": "Buscar solo en este manual",
+          "selected_manuals": 0,
+          "pending": "¿El Er2 se repite en el mismo piso o en varios pisos?",
+          "retrieve_calls": 1
+        },
+        "report": {
+          "answer": "El código indica que el controlador no confirma el enclavamiento de puertas cerrado durante el viaje: «circuito de enclavamiento de puertas abierto durante el viaje».\n\nDos registros en el piso 3 orientan la revisión a esa puerta, pero no confirman que la falla esté en la paleta, el contacto o el cableado.\n\n¿Qué observó en la paleta de la puerta del piso 3?",
+          "spoken": "Dos registros en el piso 3 orientan la revisión a esa puerta, pero no confirman que la falla esté en la paleta, el contacto o el cableado. ¿Qué observó en la paleta de la puerta del piso 3?",
+          "sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "cards": [
+            "Codigos de Error BL6"
+          ],
+          "focus_action": "Buscar solo en este manual",
+          "selected_manuals": 0,
+          "pending": "¿Qué observó en la paleta de la puerta del piso 3?",
+          "retrieve_calls": 1
+        },
+        "scoped": {
+          "answer": "No tengo un plano del BL6 cargado en este turno. La única fuente es la tabla de códigos, que solo indica para Er2 que hay que «Compruebe la paleta de la puerta y el circuito de enclavamiento». No ubica el contacto de puerta de piso en ningún plano.\n\nEso no dice en qué punto del circuito está el contacto.\n\nEl rótulo YIDA queda como dato suyo. La tabla no confirma que corresponda a este equipo.\n\nSigue pendiente lo que observó en la paleta de la puerta del piso 3.\n\n¿Qué observó en la paleta de la puerta del piso 3?",
+          "spoken": "No tengo un plano del BL6 cargado en este turno. ¿Qué observó en la paleta de la puerta del piso 3?",
+          "sources": [
+            "Codigos de Error BL6 — p. 1"
+          ],
+          "cards": [
+            "BL6-PLANO ELECTRICO"
+          ],
+          "focus_action": "Agregar a los manuales de búsqueda",
+          "selected_manuals": 1,
+          "pending": "¿Qué observó en la paleta de la puerta del piso 3?",
+          "retrieve_calls": 1
+        },
+        "reopened": {
+          "answer": "En el plano, el recuadro «Serie de puertas de piso» identifica los contactos de enclavamiento de cada piso, conectados en serie. No contiene bornes reales, así que no ubica un punto de conexión concreto.\n\nSigue pendiente lo que observó en la paleta de la puerta del piso 3, porque es el dato que distingue si la falla está en la paleta o en otro punto del circuito.\n\nCand 2 0\n\nLa referencia describe el manual; por sí sola no confirma la placa ni la configuración instalada.\n\n¿Qué observó en la paleta de la puerta del piso 3?",
+          "spoken": "En el plano, el recuadro Serie de puertas de piso identifica los contactos de enclavamiento de cada piso, conectados en serie. ¿Qué observó en la paleta de la puerta del piso 3?",
+          "sources": [
+            "BL6-PLANO ELECTRICO — p. 1"
+          ],
+          "cards": [
+            "BL6-PLANO ELECTRICO"
+          ],
+          "focus_action": "Buscar solo en este manual",
+          "selected_manuals": 0,
+          "pending": "¿Qué observó en la paleta de la puerta del piso 3?",
+          "retrieve_calls": 1
+        }
+      },
+      "clear": {
+        "http_status": 200,
+        "retrieve_calls": 0
+      }
+    },
+    "candidate_repeat": {
+      "checks": {
+        "opening_cites_table": false,
+        "opening_keeps_focus_open": false,
+        "opening_searches_once_without_pin": true,
+        "opening_explains_without_confirming_cause": false,
+        "opening_asks_one_history_question": false,
+        "report_saved": true,
+        "report_advances_pending": false,
+        "manual_action_explains_scope": true,
+        "pin_narrows_retrieve": true,
+        "scoped_offers_plan": true,
+        "clear_does_not_search": true,
+        "reopened_cites_plan": false
+      },
+      "turns": {
+        "opening": {
+          "answer": "No encontré evidencia documental suficiente para responder este punto.",
+          "spoken": null,
+          "sources": [],
+          "cards": [
+            "BL6-PLANO ELECTRICO"
+          ],
+          "focus_action": "Buscar solo en este manual",
+          "selected_manuals": 0,
+          "pending": null,
+          "retrieve_calls": 1
+        },
+        "report": {
+          "answer": "No encontré evidencia documental suficiente para responder este punto.",
+          "spoken": null,
+          "sources": [],
+          "cards": [],
+          "focus_action": null,
+          "selected_manuals": 0,
+          "pending": null,
+          "retrieve_calls": 1
+        },
+        "scoped": {
+          "answer": "No encontré evidencia suficiente en los documentos seleccionados para responder este punto.",
+          "spoken": null,
+          "sources": [],
+          "cards": [
+            "BL6-PLANO ELECTRICO"
+          ],
+          "focus_action": "Agregar a los manuales de búsqueda",
+          "selected_manuals": 1,
+          "pending": null,
+          "retrieve_calls": 1
+        },
+        "reopened": {
+          "answer": "No encontré evidencia documental suficiente para responder este punto.",
+          "spoken": null,
+          "sources": [],
+          "cards": [
+            "BL6-PLANO ELECTRICO"
+          ],
+          "focus_action": "Buscar solo en este manual",
+          "selected_manuals": 0,
+          "pending": null,
+          "retrieve_calls": 1
+        }
+      },
+      "clear": {
+        "http_status": 200,
+        "retrieve_calls": 0
+      }
+    },
+    "clarification_base": [
+      {
+        "message": "¿Dónde mido eso?",
+        "passed": true,
+        "retrieve_calls": 0,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "Aclárame la comprobación anterior. ¿En qué puntos se mide esa tensión?",
+        "passed": true,
+        "retrieve_calls": 0,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "¿A qué borne te refieres?",
+        "passed": true,
+        "retrieve_calls": 1,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "¿En qué punto saco la lectura?",
+        "passed": false,
+        "retrieve_calls": 0,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "Medí 23,8 Vcc entre J7-4 y J7-9 justo antes de que se detuviera la compuerta. ¿Era ese el punto que me pedías?",
+        "passed": true,
+        "retrieve_calls": 1,
+        "preserved_pending": false,
+        "result": "complete"
+      },
+      {
+        "message": "Medí en la entrada de señal justo antes de que se detuviera la compuerta: 23,8 Vcc. ¿Es la comprobación que querías?",
+        "passed": true,
+        "retrieve_calls": 1,
+        "preserved_pending": false,
+        "result": "complete"
+      },
+      {
+        "message": "¿Dónde mido eso?",
+        "passed": false,
+        "retrieve_calls": 0,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "¿En qué bornes mido la alimentación del operador?",
+        "passed": true,
+        "retrieve_calls": 0,
+        "preserved_pending": true,
+        "result": null
+      }
+    ],
+    "clarification_candidate": [
+      {
+        "message": "¿Dónde mido eso?",
+        "passed": true,
+        "retrieve_calls": 0,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "Aclárame la comprobación anterior. ¿En qué puntos se mide esa tensión?",
+        "passed": true,
+        "retrieve_calls": 0,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "¿A qué borne te refieres?",
+        "passed": true,
+        "retrieve_calls": 1,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "¿En qué punto saco la lectura?",
+        "passed": true,
+        "retrieve_calls": 0,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "Medí 23,8 Vcc entre J7-4 y J7-9 justo antes de que se detuviera la compuerta. ¿Era ese el punto que me pedías?",
+        "passed": true,
+        "retrieve_calls": 1,
+        "preserved_pending": true,
+        "result": "partial"
+      },
+      {
+        "message": "Medí en la entrada de señal justo antes de que se detuviera la compuerta: 23,8 Vcc. ¿Es la comprobación que querías?",
+        "passed": true,
+        "retrieve_calls": 1,
+        "preserved_pending": false,
+        "result": "complete"
+      },
+      {
+        "message": "¿Dónde mido eso?",
+        "passed": false,
+        "retrieve_calls": 0,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "¿En qué bornes mido la alimentación del operador?",
+        "passed": true,
+        "retrieve_calls": 0,
+        "preserved_pending": true,
+        "result": null
+      }
+    ],
+    "clarification_final_repeat": [
+      {
+        "message": "¿Dónde mido eso?",
+        "passed": true,
+        "retrieve_calls": 0,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "Aclárame la comprobación anterior. ¿En qué puntos se mide esa tensión?",
+        "passed": true,
+        "retrieve_calls": 0,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "¿A qué borne te refieres?",
+        "passed": true,
+        "retrieve_calls": 1,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "¿En qué punto saco la lectura?",
+        "passed": true,
+        "retrieve_calls": 0,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "Medí 23,8 Vcc entre J7-4 y J7-9 justo antes de que se detuviera la compuerta. ¿Era ese el punto que me pedías?",
+        "passed": true,
+        "retrieve_calls": 1,
+        "preserved_pending": false,
+        "result": "complete"
+      },
+      {
+        "message": "Medí en la entrada de señal justo antes de que se detuviera la compuerta: 23,8 Vcc. ¿Es la comprobación que querías?",
+        "passed": true,
+        "retrieve_calls": 1,
+        "preserved_pending": false,
+        "result": "complete"
+      },
+      {
+        "message": "¿Dónde mido eso?",
+        "passed": false,
+        "retrieve_calls": 1,
+        "preserved_pending": true,
+        "result": null
+      },
+      {
+        "message": "¿En qué bornes mido la alimentación del operador?",
+        "passed": false,
+        "retrieve_calls": 1,
+        "preserved_pending": true,
+        "result": null
+      }
+    ],
+    "accumulated": {
+      "activity": {
+        "turns": 4,
+        "passed": false
+      },
+      "unavailable": {
+        "turns": 2,
+        "passed": true
+      },
+      "identity": {
+        "turns": 4,
+        "passed": true
+      },
+      "memory": {
+        "turns": 6,
+        "passed": true
+      }
+    },
+    "activity_repeat": {
+      "base": true,
+      "candidate": true
+    },
+    "notes": [
+      "En la primera candidata, el validador descartó una cita que parafraseaba la definición del código.",
+      "La candidata final pide la definición textual, explica su implicación por separado y pregunta por una sola observación.",
+      "Una aclaración indirecta con dos comprobaciones abiertas puede quedar ligada a una sola en el intérprete. También ocurrió en la base.",
+      "Una corrida interpretó el reporte mixto de AX1/CF-05 como respuesta parcial; al repetir pasó en las dos revisiones.",
+      "La comparación final en vivo empezó con saldo disponible. En la repetición Anthropic rechazó llamadas HTTP 400 por saldo insuficiente.",
+      "La captura de la corrida exitosa también confirma las tres guardas añadidas al runner: una búsqueda abierta, un pendiente que avanza con el piso reportado y una sola búsqueda con pin."
+    ]
+  },
+  "offline": {
+    "focused": {
+      "runs": 74,
+      "assertions": 629,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0
+    },
+    "chrome": {
+      "runs": 10,
+      "assertions": 147,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0
+    },
+    "full": {
+      "seed": 31415,
+      "base": {
+        "runs": 6559,
+        "assertions": 53241,
+        "failures": 0,
+        "errors": 0,
+        "skips": 248
+      },
+      "candidate": {
+        "runs": 6560,
+        "assertions": 53253,
+        "failures": 0,
+        "errors": 0,
+        "skips": 248
+      }
+    }
+  }
+}

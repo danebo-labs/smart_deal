@@ -82,6 +82,28 @@ class FieldCasesControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "clearing document focus is limited to the owner and leaves the case state intact" do
+    kase = open_case
+    other_user = users(:two)
+    foreign = open_case(account: other_user.account, user: other_user)
+    document = KbDocument.create!(account: @account, display_name: "Tabla", s3_key: "replay/tabla.pdf")
+    pins = [ { "kb_document_id" => document.id, "document_uid" => document.document_uid } ]
+    assert FieldCases::Pins.call(account: @account, user: @user, field_case_id: kase.id, pins:).ok?
+    before = kase.reload.attributes.slice("technical_state", "state_revision", "last_sequence")
+    saved_pins = kase.document_focus
+    sign_in @user
+
+    post clear_document_focus_field_case_path(foreign), as: :json
+    assert_response :not_found
+    assert_equal saved_pins, kase.reload.document_focus
+
+    post clear_document_focus_field_case_path(kase), as: :json
+    assert_response :success
+    assert_equal [], response.parsed_body.fetch("focus_ids")
+    assert_empty kase.reload.document_focus
+    assert_equal before, kase.attributes.slice("technical_state", "state_revision", "last_sequence")
+  end
+
   test "index labels each case with the Santiago activity time" do
     sign_in @user
     later = open_case

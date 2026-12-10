@@ -151,6 +151,24 @@ class FieldCompanionPhotoTest < ApplicationSystemTestCase
     assert_text "La guía se ve en la foto."
   end
 
+  test "closing an enlarged pending photo preserves the first message draft" do
+    message = "Estoy con un BL6 y veo Er2."
+    find("[data-rag-chat-target='input']").set(message)
+    photo = Rails.root.join("test/fixtures/files/field_companion/otis_case29/otis-t1-console.jpg")
+    find("[data-rag-chat-target='fileInput']", visible: :all).set(photo.to_s)
+    history_length = evaluate_script("history.length")
+
+    find("[data-rag-chat-target='imageThumbButton']").click
+    assert_selector "#image-lightbox-overlay:not(.hidden) [data-lightbox-img][data-loaded='true']"
+    find("#image-lightbox-overlay [data-lightbox-close]").click
+    assert_selector "#image-lightbox-overlay.hidden", visible: :all
+
+    assert_equal history_length, evaluate_script("history.length")
+    assert_equal message, find("[data-rag-chat-target='input']").value
+    assert_selector "[data-rag-chat-target='fileName']", text: "otis-t1-console.jpg"
+    assert_no_text message, exact: true
+  end
+
   test "a photo alone shows the reading in prose without metadata" do
     before = all(".chat-row-assistant", visible: :all).size
     invoke_chat_controller(

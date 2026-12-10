@@ -470,11 +470,13 @@ export default class extends Controller {
     event?.preventDefault?.()
     const full = this.pendingOriginalUrl || this.imageThumbTarget.src
     if (!full) return
+    // Closing via browser history can restore the page and discard the composer.
     ImageLightboxController.present({
       fullUrl: full,
       thumbUrl: this.imageThumbTarget.src || full,
       name: this.hasFileNameTarget ? this.fileNameTarget.textContent : "",
-      opener: event?.currentTarget
+      opener: event?.currentTarget,
+      useHistory: false
     })
   }
 

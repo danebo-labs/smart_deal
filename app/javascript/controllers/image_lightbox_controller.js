@@ -23,12 +23,13 @@ export default class extends Controller {
 
   // Same overlay the manual thumbnails use. fullUrl may be a file still on
   // the device (blob:) or the stored field photo (/field_photos/:id → S3).
-  static present({ fullUrl, thumbUrl, name, opener } = {}) {
+  static present({ fullUrl, thumbUrl, name, opener, useHistory = true } = {}) {
     if (!fullUrl && !thumbUrl) return
     const overlay = this.ensureOverlay()
 
     overlay._lastFocus = document.activeElement
     overlay._opener    = opener || null
+    overlay._usesHistory = useHistory
 
     const img = overlay.querySelector("[data-lightbox-img]")
     const cap = overlay.querySelector("[data-lightbox-caption]")
@@ -60,7 +61,7 @@ export default class extends Controller {
     overlay.setAttribute("aria-hidden", "false")
     document.body.style.overflow = "hidden"
 
-    if (!history.state || !history.state.imageLightbox) {
+    if (useHistory && !history.state?.imageLightbox) {
       history.pushState({ imageLightbox: true }, "")
     }
     overlay._closeBtn.focus()
@@ -137,7 +138,7 @@ export default class extends Controller {
     document.body.style.overflow = ""
     overlay._currentSrc = null
 
-    if (!skipHistory && history.state && history.state.imageLightbox) {
+    if (!skipHistory && overlay._usesHistory && history.state?.imageLightbox) {
       history.back()
     }
     overlay._lastFocus?.focus?.()

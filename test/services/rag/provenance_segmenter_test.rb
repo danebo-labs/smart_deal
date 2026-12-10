@@ -206,13 +206,13 @@ class Rag::ProvenanceSegmenterTest < ActiveSupport::TestCase
     end
   end
 
-  test "the web answer presenter displays server bands and does not read the payload key" do
+  test "the web answer presenter shows server segments as one answer and does not read the payload key" do
     source = Rails.root.join("app/javascript/rag/answer_presenter.js").read
 
-    assert_includes source, "MANUAL_FACT"
-    assert_includes source, "VISUAL_OBSERVATION"
-    assert_includes source, "DANEBO_GUIDANCE"
-    assert_includes source, "Guía Danebo"
+    assert_includes source, "segment.band"
+    %w[MANUAL_FACT VISUAL_OBSERVATION DANEBO_GUIDANCE Guía\ Danebo answer-provenance-label].each do |label|
+      assert_not_includes source, label
+    end
     assert_not_includes source, "provenance_segments"
   end
 

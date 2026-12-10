@@ -64,20 +64,6 @@ function markdownToHtml(text) {
   return out
 }
 
-// The server already decided `band`. These labels only display it.
-// A prompt prefix is removed when it repeats that label; it never selects the band.
-const PROVENANCE_LABELS = {
-  MANUAL_FACT: "Manual",
-  VISUAL_OBSERVATION: "Foto",
-  DANEBO_GUIDANCE: "Guía Danebo"
-}
-
-const PROVENANCE_PREFIX = {
-  MANUAL_FACT: "Según el manual:",
-  VISUAL_OBSERVATION: "En la foto:",
-  DANEBO_GUIDANCE: "Para revisar:"
-}
-
 function validSegment(segment) {
   if (!segment || typeof segment !== "object" || Array.isArray(segment)) return false
   if (typeof segment.band !== "string" || segment.band.length === 0) return false
@@ -107,17 +93,6 @@ function provenanceGroups(segments) {
   return groups
 }
 
-function textForBand(band, text) {
-  const prefix = PROVENANCE_PREFIX[band]
-  if (!prefix) return text
-
-  const body = text.trimStart()
-  if (!body.startsWith(prefix)) return text
-
-  const rest = body.slice(prefix.length).trimStart()
-  return rest ? rest : text
-}
-
 function joinProvenanceText(parts) {
   return parts.reduce((acc, part) => {
     if (acc === "") return part
@@ -126,19 +101,6 @@ function joinProvenanceText(parts) {
   }, "")
 }
 
-function renderProvenanceGroup(group, citations) {
-  const text = joinProvenanceText(group.texts.map((part) => textForBand(group.band, part)))
-  const html = renderMarkdownAnswer(text, citations)
-  const label = PROVENANCE_LABELS[group.band]
-  if (!label) return html
-
-  return (
-    `<div class="answer-provenance" data-provenance-band="${escapeHtml(group.band)}">` +
-      `<p class="answer-provenance-label">${escapeHtml(label)}</p>` +
-      `<div class="answer-provenance-text">${html}</div>` +
-    `</div>`
-  )
-}
 
 // Drop-in replacement for formatAnswer used by rag_chat_controller for web answers.
 // The backend already decides whether a [n] marker survives (RagController strips
@@ -150,13 +112,14 @@ function renderProvenanceGroup(group, citations) {
 //
 // `segments` is optional. Missing, null, empty, or malformed input keeps this
 // renderer. A usable list replaces the answer string and does not classify it.
+// The technician reads one answer in the server's order, without band labels.
+// A change of band starts a new paragraph; [n] still marks what the manual says.
 export function formatAnswerForWeb(answerText, citations = [], segments) {
   const groups = provenanceGroups(segments)
   if (!groups) return renderMarkdownAnswer(answerText, citations)
 
-  const parts = groups.map((group) => renderProvenanceGroup(group, citations))
-  if (!groups.some((group) => PROVENANCE_LABELS[group.band])) return parts.join("")
-  return `<div class="answer-provenance-list">${parts.join("")}</div>`
+  const text = groups.map((group) => joinProvenanceText(group.texts)).join("\n\n")
+  return renderMarkdownAnswer(text, citations)
 }
 
 function renderMarkdownAnswer(answerText, citations) {

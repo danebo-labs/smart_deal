@@ -180,6 +180,74 @@ class OpeningChatTest < ApplicationSystemTestCase
     page.current_window.resize_to(1400, 1400)
   end
 
+  test "a 502 after saving recovers the first and following answers without another post" do
+    sign_in_through_the_form
+    assert_field_ready
+    page.execute_script(<<~JS)
+      const actualFetch = window.fetch
+      window.turnPosts = 0
+      window.recoveryReads = 0
+      window.fetch = async (url, options) => {
+        if (url.startsWith("/field_cases/submission?") && ++window.recoveryReads === 1) {
+          return new Response(null, { status: 404 })
+        }
+
+        const response = await actualFetch(url, options)
+        if (url !== "/rag/ask") return response
+
+        window.turnPosts++
+        if (!response.ok) return response
+
+        return new Response("<h1>Bad Gateway</h1>", { status: 502 })
+      }
+    JS
+
+    [ "BL6 Er2", "Apareció en el piso 3" ].each do |message|
+      find("[data-rag-chat-target='input']").set(message)
+      find("[data-rag-chat-target='sendButton']").click
+      assert_selector ".chat-message-assistant", text: "Respuesta: #{message}", wait: 10
+      assert_field_ready
+    end
+    assert_no_text "No se pudo enviar"
+    assert_equal 2, page.evaluate_script("window.turnPosts")
+    assert_equal 3, page.evaluate_script("window.recoveryReads")
+    assert_equal 2, OpeningChatDouble.calls
+    assert_equal 1, FieldCase.count
+    assert_equal [ "BL6 Er2", "Apareció en el piso 3" ], FieldTurn.order(:sequence).pluck(:message)
+  end
+
+  test "an unconfirmed 502 keeps the draft and reuses the submission id on manual retry" do
+    sign_in_through_the_form
+    assert_field_ready
+    page.execute_script(<<~JS)
+      const actualFetch = window.fetch
+      window.submissionIds = []
+      window.fetch = (url, options) => {
+        if (url === "/rag/ask") {
+          window.submissionIds.push(JSON.parse(options.body).client_submission_id)
+          if (window.submissionIds.length === 1) {
+            return Promise.resolve(new Response(null, { status: 502 }))
+          }
+        }
+        return actualFetch(url, options)
+      }
+    JS
+
+    message = "BL6 Er2"
+    find("[data-rag-chat-target='input']").set(message)
+    find("[data-rag-chat-target='sendButton']").click
+    assert_text "No pudimos confirmar el envío.", wait: 10
+    assert_equal message, find("[data-rag-chat-target='input']").value
+    assert_equal 0, FieldTurn.count
+
+    find("[data-rag-chat-target='sendButton']").click
+    assert_selector ".chat-message-assistant", text: "Respuesta: #{message}"
+    ids = page.evaluate_script("window.submissionIds")
+    assert_equal 2, ids.size
+    assert_equal ids.first, ids.last
+    assert_equal 1, FieldTurn.count
+  end
+
   test "history rows use a report icon, the activity time, and alternating colors" do
     sign_in_through_the_form
     send_case_message("puerta del piso")

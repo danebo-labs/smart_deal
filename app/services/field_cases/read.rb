@@ -76,6 +76,25 @@ module FieldCases
       })
     end
 
+    def submission(field_case_id:, creation_key:, client_submission_id:)
+      refusal = Guard.gate(account: @account, user: @user)
+      return refusal if refusal
+      return Result.new(:invalid, error: :submission_id) unless Payload.key?(client_submission_id)
+
+      kase = if field_case_id.nil? && Payload.key?(creation_key)
+        FieldCase.find_by(account_id: @account.id, user_id: @user.id, creation_key:)
+      else
+        owned_case(field_case_id)
+      end
+      record = kase&.field_turns&.find_by(client_submission_id:)
+      return Result.new(:not_found) unless record
+
+      Result.new(:ok, field_case: kase, turn: record, payload: {
+        "field_case_id" => kase.id,
+        "field_turn" => { "id" => record.id }
+      })
+    end
+
     private
 
     def owned_case(field_case_id)

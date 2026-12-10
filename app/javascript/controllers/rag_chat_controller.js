@@ -601,16 +601,18 @@ export default class extends Controller {
     }
   }
 
-  async caseRequest(path, body) {
+  async caseRequest(path, body, { signal } = {}) {
     const response = await fetch(path, {
       method: body ? "POST" : "GET",
       headers: { ...this._jsonHeaders(), "Accept-Language": this.localeValue },
       credentials: "same-origin",
+      signal,
       body: body && JSON.stringify(body)
     })
     const data = await response.json().catch(() => ({}))
     if (!response.ok) {
       const error = new Error(data.message || data.error || String(response.status))
+      error.status = response.status
       error.payload = data
       throw error
     }
@@ -793,6 +795,25 @@ export default class extends Controller {
     }, 2000)
   }
 
+  async recoverCaseSubmission(submission, view) {
+    const keys = new URLSearchParams({ client_submission_id: submission.client_submission_id })
+    if (submission.field_case_id) keys.set("field_case_id", submission.field_case_id)
+    else keys.set("creation_key", submission.creation_key)
+
+    this.caseNoticeTarget.textContent = "Comprobando si Danebo recibió tu consulta…"
+    for (let attempt = 0; attempt < 3 && view === this.caseView; attempt++) {
+      try {
+        return await this.caseRequest(`/field_cases/submission?${keys}`, undefined, {
+          signal: AbortSignal.timeout?.(4000)
+        })
+      } catch (failure) {
+        if (failure.status && failure.status !== 404 && failure.status < 500) break
+        if (attempt < 2 && view === this.caseView) await new Promise((resolve) => setTimeout(resolve, 1500))
+      }
+    }
+    return null
+  }
+
   async sendCaseTurn(question, file = null) {
     if (this.caseLoading || this.casePending || this.openingSend) return
     if (this.caseId && this.caseSends.has(this.caseId)) return
@@ -845,7 +866,18 @@ export default class extends Controller {
     let openedId = null
     let speakTurnId
     try {
-      const data = await this.caseRequest("/rag/ask", submission)
+      let data
+      try {
+        data = await this.caseRequest("/rag/ask", submission)
+      } catch (failure) {
+        if (failure.status !== 502 || view !== this.caseView) throw failure
+
+        data = await this.recoverCaseSubmission(submission, view)
+        if (!data?.field_case_id) {
+          error = "No pudimos confirmar el envío. Puedes intentarlo de nuevo."
+          return
+        }
+      }
       if (view === this.caseView) speakTurnId = data.field_turn?.id
       if (data.field_case_id) openedId = String(data.field_case_id)
       else error = "No se pudo enviar. Puedes intentarlo de nuevo."

@@ -42,6 +42,7 @@ Rails.application.routes.draw do
   # A personal workspace stays open without FIELD_CASE_HISTORY_ENABLED.
   resources :field_cases, only: %i[index create show] do
     post :transcribe, on: :collection
+    get :submission, on: :collection
     member do
       get :report
       post :clear_document_focus

@@ -47,6 +47,13 @@ class FieldCasesController < ApplicationController
     )
   end
 
+  def submission
+    render_result FieldCases::Read.new(account: current_account, user: current_user).submission(
+      field_case_id: params[:field_case_id], creation_key: params[:creation_key],
+      client_submission_id: params[:client_submission_id]
+    )
+  end
+
   def transcribe
     result = FieldCases::Transcribe.call(
       account: current_account, user: current_user, field_case_id: params[:field_case_id],

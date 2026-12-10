@@ -82,6 +82,30 @@ class FieldCasesControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "submission recovers an owned turn by creation key or case id without writing" do
+    sign_in @user
+    kase = open_case(creation_key: SecureRandom.uuid)
+    turn = admit(kase, message: "Er2", client_submission_id: "gateway-recovery").turn
+
+    assert_no_changes -> { [ FieldCase.count, FieldTurn.count, turn.reload.updated_at ] } do
+      [ { creation_key: kase.creation_key }, { field_case_id: kase.id } ].each do |scope|
+        get submission_field_cases_path, params: scope.merge(client_submission_id: turn.client_submission_id)
+        assert_response :success
+        assert_equal "private, no-store", response.headers["Cache-Control"]
+        assert_equal({ "field_case_id" => kase.id, "field_turn" => { "id" => turn.id } }, response.parsed_body)
+      end
+    end
+
+    get submission_field_cases_path, params: { creation_key: kase.creation_key, client_submission_id: "unknown" }
+    assert_response :not_found
+
+    sign_in colleague
+    get submission_field_cases_path, params: { field_case_id: kase.id, client_submission_id: turn.client_submission_id }
+    assert_response :not_found
+    get submission_field_cases_path, params: { creation_key: kase.creation_key, client_submission_id: turn.client_submission_id }
+    assert_response :not_found
+  end
+
   test "clearing document focus is limited to the owner and leaves the case state intact" do
     kase = open_case
     other_user = users(:two)

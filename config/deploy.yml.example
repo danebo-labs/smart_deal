@@ -37,9 +37,6 @@ proxy:
   # termina 200 OK. 120s cubre la cascada completa con margen.
   response_timeout: 120
   hosts:
-    # Temporary: apex/www serve the app until the marketing landing is ready.
-    - danebo.ai
-    - www.danebo.ai
     - elevator.danebo.ai
     - ascensoresclimb.danebo.ai
     - piloto.danebo.ai

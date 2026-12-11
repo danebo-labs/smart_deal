@@ -4,16 +4,17 @@ require "test_helper"
 
 class AccountHostResolverTest < ActiveSupport::TestCase
   test "canonical host is the account production name" do
-    assert_equal "danebo.ai", AccountHosts.canonical_host("danebo-legacy")
+    assert_equal "elevator.danebo.ai", AccountHosts.canonical_host("danebo-legacy")
     assert_equal "ascensoresclimb.danebo.ai", AccountHosts.canonical_host("elevadores-climb")
     assert_equal "piloto.danebo.ai", AccountHosts.canonical_host("danebo-pilot-elevator")
-    assert_equal "danebo.ai", AccountHosts.canonical_host("missing")
+    assert_equal "elevator.danebo.ai", AccountHosts.canonical_host("missing")
   end
 
+  # The apex and www belong to the marketing landing, not to the app.
   test "resolves production hosts to account slugs" do
     assert_equal accounts(:legacy), AccountHostResolver.account_for("elevator.danebo.ai")
-    assert_equal accounts(:legacy), AccountHostResolver.account_for("danebo.ai")
-    assert_equal accounts(:legacy), AccountHostResolver.account_for("www.danebo.ai")
+    assert_nil AccountHostResolver.account_for("danebo.ai")
+    assert_nil AccountHostResolver.account_for("www.danebo.ai")
     assert_equal accounts(:climb), AccountHostResolver.account_for("ascensoresclimb.danebo.ai")
     assert_equal accounts(:pilot), AccountHostResolver.account_for("piloto.danebo.ai")
   end
@@ -59,8 +60,8 @@ class AccountHostResolverTest < ActiveSupport::TestCase
   end
 
   test "allowed_hosts matches active map keys" do
-    assert_includes AccountHostResolver.allowed_hosts, "danebo.ai"
-    assert_includes AccountHostResolver.allowed_hosts, "www.danebo.ai"
+    assert_not_includes AccountHostResolver.allowed_hosts, "danebo.ai"
+    assert_not_includes AccountHostResolver.allowed_hosts, "www.danebo.ai"
     assert_includes AccountHostResolver.allowed_hosts, "elevator.danebo.ai"
     assert_includes AccountHostResolver.allowed_hosts, "ascensoresclimb.danebo.ai"
     assert_includes AccountHostResolver.allowed_hosts, "localhost"

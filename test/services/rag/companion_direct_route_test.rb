@@ -105,7 +105,7 @@ class Rag::CompanionDirectRouteTest < ActiveSupport::TestCase
     sent = request_hash(@requests.sole)
     system = sent.fetch(:system)
 
-    assert_includes system, "Presenta el impedimento como observación del técnico"
+    assert_includes system, "No des por probado que el impedimento causa la falla."
     assert_includes system, "Cuando el técnico ya reportó el impedimento, orienta la comprobación del resultado después de corregirlo."
     assert_match(/enclavamiento[^.]+solo si[^.]+pertinente/i, system)
     assert_match(/si la falla persiste[^.]+siguiente comprobación respaldada/i, system)

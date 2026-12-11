@@ -142,7 +142,6 @@ module Rag
     end
 
     def self.keep!(episode)
-      ReferenceWarning.keep!(episode)
       return nil unless episode.respond_to?(:frame=)
 
       frame = take!(episode.episode_id)
@@ -216,22 +215,6 @@ module Rag
 
     def self.with_line_numbers(body)
       lines(body).each_with_index.map { |line, index| "#{index} #{collapse(line)}" }.join("\n")
-    end
-
-    def self.reference_notice(episode, chunks)
-      return nil unless episode.respond_to?(:frame)
-
-      entry = episode.frame.is_a?(Hash) ? episode.frame["entry"] : nil
-      return nil unless entry.is_a?(Hash) && entry["ref"] == true
-
-      chunk = find_chunk(chunks, entry)
-      name = chunk && canonical_name(chunk)
-      page = entry["page"]
-      head = [ name.presence, ("página #{page}" if page) ].compact.join(", ")
-      boundary = ReferenceWarning.notice(episode: episode, chunks: chunks)
-      return nil if boundary.nil?
-
-      [ head.presence, boundary ].compact.join(". ")
     end
 
     def self.stored_span(episode, sources, branch)

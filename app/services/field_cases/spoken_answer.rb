@@ -22,7 +22,7 @@ module FieldCases
     LABEL_QUALIFIER = /[ \t]+\([^()\r\n:]+\)/
     LABEL = /\A\s*(?:\*\*([^*:]+)(?::\*\*|\*\*:)|(#{PLAIN_LABELS.join('|')})(?:#{LABEL_QUALIFIER})?:)[ \t]*/i
     RECOMMENDATION = /\b(?:
-      recomiendo | mi\s+recomendación\s+es |
+      recomiendo | mi\s+recomendación\s+es | el\s+manual\s+recomienda | the\s+manual\s+recommends |
       la\s+(?:corrección|acción|opción)\s+(?:compatible|recomendada|indicada|que\s+encaja)
         (?:\s+(?:con|para)\s+[^.!?;:]+)?\s+(?:es|sería) |
       I\s+recommend | my\s+recommendation\s+is |
@@ -64,17 +64,39 @@ module FieldCases
 
     def call
       question = published_question
+      solutions = manual_solutions
+      return (solutions + [ question ]).compact.uniq.join(" ") if solutions.any?
+
       checks = if question
         statements.filter_map { |label, text| text if CHECK_LABELS.include?(label) }.first(recommendations.any? ? 3 : 1)
       end
       before_action, other_conditions = execution_conditions.partition { |text| text.match?(/\A(?:antes de|before)\b/i) }
-      verification_notes = published_unverified.presence || unverified
+      # With a question pending, the question is the next step; reading back
+      # what the technician left unanswered only delays it.
+      verification_notes = published_unverified.presence || (question ? [] : unverified)
       parts = (before_action + finding + other_conditions + deferred + verification_notes + Array(checks) + [ question ]).compact.uniq
       parts = without_passage_reading(parts, question) if question.present?
       parts.join(" ").presence
     end
 
     private
+
+    # A list quoted from the manual (its solutions for a code) is what the
+    # technician needs to hear: the line that introduces it and every item,
+    # then the question. Recognized by its shape, whatever the wording: this
+    # text no longer carries the [n] markers.
+    def manual_solutions
+      lines = @answer.lines.map(&:strip).reject(&:empty?)
+      lines.each_with_index do |line, at|
+        next unless line.delete("*").end_with?(":")
+
+        items = lines.drop(at + 1).map { |item| item.sub(BULLET, "") }.take_while { |item| item.start_with?("«", "“", "\"") }
+        next if items.empty?
+
+        return [ plain(line), *items.filter_map { |item| detail(item) } ]
+      end
+      []
+    end
 
     # The whole result is spoken: its first sentence often only states the
     # maneuver, and the outcome of the test comes after it.
@@ -298,6 +320,8 @@ module FieldCases
         .sub(Rag::PendingQuestion::PUBLICATION_LABEL, "").gsub(/\[([^\]]+)\]\([^)]+\)/, '\1')
         .gsub(/\b(?:según|according to)\s+#{MARKER}\s*[,;:]?\s*/i, "")
         .gsub(MARKER, "").gsub(PAGE, " ").squish.gsub(/ +([,.!?])/, '\1')
+        # A quote that ends its own sentence leaves two periods once unquoted.
+        .gsub(/(?<!\.)([.!?])\.(?!\.)/, '\1')
     end
   end
 end

@@ -86,7 +86,7 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
         assert_text "La hoja se detuvo", wait: 5
         assert_button "Escuchar"
         assert_no_text "Audio no disponible en este dispositivo."
-        automatic = { "text" => SPOKEN, "lang" => "es-CL", "activated" => false }
+        automatic = { "text" => SPOKEN, "lang" => "es-ES", "activated" => false }
         assert_equal [ automatic ], page.evaluate_script("window.spokenCalls")
         assert_equal [ 204 ], page.evaluate_async_script(<<~JS)
           const wait = () => window.playbackRequests.length
@@ -133,7 +133,7 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
         "No cambie aún ese, de, i, de, i, erre. Apareció un ese, cero, tres.",
         "¿Sigue ele, erre, de?"
       ], calls.pluck("text")
-      assert_equal [ "es-CL", "es-CL" ], calls.pluck("lang")
+      assert_equal [ "es-ES", "es-ES" ], calls.pluck("lang")
       marks = page.evaluate_script("window.spokenMarks")
       assert_operator marks[1] - marks[0], :>=, 300
       stored = admission.turn.reload.response.fetch("spoken")
@@ -193,7 +193,7 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
       assert_equal [ %w[manual started], %w[manual interrupted], %w[manual started], %w[manual ended] ],
         replaced.map { |event| event.values_at("playback_trigger", "playback_status") }
       assert_equal 2, replaced.pluck("playback_id").uniq.size
-      assert_equal "es-CL", page.evaluate_script("window.spokenCalls.at(-1).lang")
+      assert_equal "es-ES", page.evaluate_script("window.spokenCalls.at(-1).lang")
     end
   end
 
@@ -218,7 +218,7 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
       assert_text "Manual de la guía, p. 12"
     end
     calls = page.evaluate_script("window.spokenCalls").map { |call| call.values_at("text", "lang") }
-    assert_equal(spoken ? [ [ SPOKEN, "es-CL" ] ] : [], calls)
+    assert_equal(spoken ? [ [ SPOKEN, "es-ES" ] ] : [], calls)
   end
 
   def watch_speech(available: true, block_automatic: false)
@@ -243,6 +243,7 @@ class FieldCaseSpokenAnswerTest < ApplicationSystemTestCase
         Object.defineProperty(window, "speechSynthesis", { value: {
           addEventListener: () => {},
           removeEventListener: () => {},
+          // Mónica (a woman's voice) ranks above the Chilean accent.
           getVoices: () => [
             { voiceURI: "en-us", name: "Samantha", lang: "en-US", localService: true },
             { voiceURI: "es-es", name: "Mónica", lang: "es-ES", localService: true },

@@ -5,7 +5,7 @@ import { createConsumer } from "@rails/actioncable"
 import { FieldDictation } from "rag/field_dictation"
 import { matchesLanguage, playbackSegments, QUESTION_PAUSE_MS, readVoiceChoice, resolveVoice, SPOKEN_PREVIEW, voiceKey, voiceLanguageLabel, voicesForLanguage, writeVoiceChoice } from "rag/spoken_voice"
 import { renderSources } from "rag/sources_renderer"
-import { formatAnswerForWeb, renderVerificationNotice } from "rag/answer_presenter"
+import { formatAnswerForWeb } from "rag/answer_presenter"
 import { hasSelectableEvidenceCards, renderEvidenceResolution } from "rag/evidence_cards_renderer"
 import ImageLightboxController from "controllers/image_lightbox_controller"
 
@@ -1641,12 +1641,8 @@ export default class extends Controller {
       ? renderEvidenceResolution(data.resolution, this.resolutionCopyValue)
       : ""
     const sourcesHtml = showSources && sourcesCitations.length ? renderSources(sourcesCitations, lang) : ""
-    // Guardrail del piloto (decisión #8, Fase 3): construida aparte de
-    // `answerHtml` (que es lo único derivado de `data.answer`) — nunca se
-    // concatena al string `answer` del JSON, sólo al host del mensaje.
-    const noticeHtml = renderVerificationNotice(lang)
 
-    const answerRow = this.addMessageHtml(answerHtml + suggestionHtml + focusHtml + resolutionHtml + sourcesHtml + noticeHtml, "assistant")
+    const answerRow = this.addMessageHtml(answerHtml + suggestionHtml + focusHtml + resolutionHtml + sourcesHtml, "assistant")
     const listen = this.appendListenControl(answerRow, data.spoken, lang, data.playbackPath)
     if (autoSpeak) this.speakAnswer(data.spoken, lang, data.playbackPath, "automatic", listen)
     const cardsOwnSelection = this.evidenceCardsValue && hasSelectableEvidenceCards(data.resolution)
@@ -2383,7 +2379,6 @@ export default class extends Controller {
     }
     html += `<div style="line-height:1.55;">${formatAnswerForWeb(data.answer, citations, data.provenance_segments)}</div>`
     if (this.showSourcesValue && citations.length) html += renderSources(citations, lang)
-    html += renderVerificationNotice(lang)
     html += this._photoReuseRowHtml(data)
     this.addMessageHtml(html, "assistant")
   }

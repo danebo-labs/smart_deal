@@ -183,12 +183,16 @@ documents:
   display_name: Monarch nice 3000 fallas-1
   brands:
   - Monarch
-  designators: []
+  designators:
+  - value: NICE3000
+    type: controller
+  - value: NICE3000new
+    type: controller
   generic: false
   confirmed: true
   role: component
-  evidence_page: 1
-  evidence_text: Monarch
+  evidence_page: 3
+  evidence_text: El NICE3000new tiene casi 60 piezas de información de alarma
 - account_id: '1'
   document_id: 126cda62-64ad-4469-8674-a29f12e38d48
   s3_key: bulk_uploads/1/2026-08-31/VF5.pdf

@@ -534,6 +534,45 @@ class Rag::CompanionTurnPublicationTest < ActiveSupport::TestCase
     )
   end
 
+  # Field pilot 2026-12-11: the manual's solutions for a code, introduced in
+  # plain words and quoted item by item.
+  test "an introduction to a list of quoted solutions needs no citation of its own" do
+    solutions = "Compruebe si el CTB es normal. Compruebe si la señal de límite de apertura de puerta es normal."
+    text = <<~TEXT.strip
+      Las soluciones que recomienda el manual son:
+      - «Compruebe si el CTB es normal.» [1]
+      - «Compruebe si la señal de límite de apertura de puerta es normal.» [1]
+    TEXT
+    accepted = publish(text, [ source(solutions) ])
+
+    assert accepted.accepted?, accepted.reasons.inspect
+    assert Rag::CompanionTurnPublication.introduces_quoted_list?(text, "Las soluciones que recomienda el manual son:")
+    # A single solution often comes without a list marker or quote marks
+    # (MPX-90 E2 replay); unquoted, it must be the source's own words.
+    bare = "Las soluciones que recomienda el manual son:\nCompruebe si el CTB es normal [1]\n"
+    assert publish(bare, [ source(solutions) ]).accepted?
+    assert_not publish(bare.sub("Compruebe si el CTB es normal", "Revise el CTB"), [ source(solutions) ]).accepted?
+    single = "Las soluciones que recomienda el manual son:\n«Compruebe si el CTB es normal.» [1]\n\nEn la práctica, revise el CTB."
+    assert Rag::CompanionTurnPublication.introduces_quoted_list?(single, "Las soluciones que recomienda el manual son:")
+    assert_not Rag::CompanionTurnPublication.introduces_quoted_list?(text.sub("son:", "son, si la puerta abre:"),
+      "Las soluciones que recomienda el manual son, si la puerta abre:")
+    assert_not Rag::CompanionTurnPublication.introduces_quoted_list?(text.sub("«Compruebe si el CTB es normal.» [1]", "Revise el CTB."),
+      "Las soluciones que recomienda el manual son:")
+  end
+
+  test "guidance on how to look goes uncited but may not bring a value the sources lack" do
+    sources = [ source("Segurança na Casa de Máquina: 101 até P1.") ]
+    look = "Mire el contacto del dispositivo. Si el LED de seguridad está apagado, la cadena está abierta."
+    valued = "Mire el contacto del dispositivo. Si el LED de seguridad está apagado, mida 110 Vcc en el borne X7."
+
+    assert_equal [ "technical_without_citation" ], publish(look, sources).reasons.pluck("detail")
+    guided = Rag::CompanionTurnPublication.call(text: look, sources: sources, how_to_look: true)
+    assert guided.accepted?, guided.reasons.inspect
+    assert_nil Rag::CompanionTurnPublication.after_guards(look, guided.to_h)
+    assert_includes Rag::CompanionTurnPublication.call(text: valued, sources: sources, how_to_look: true).reasons.pluck("detail"),
+      "guidance_value_not_in_sources"
+  end
+
   private
 
   def publish(text, sources, stop_reason: "end_turn", guarded_text: nil, technician_texts: [])

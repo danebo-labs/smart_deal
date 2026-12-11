@@ -80,7 +80,9 @@ module Rag
       Move is report for a reported fact or finding, review_check for clarification of the active check, review_answer for review of the earlier recommendation, follow_up for another technical question or continuation of the same job, answer_pending for a reply to an open check, correct for an identity correction, new_work only for an explicit switch of job or equipment, meta for conversation alone, or unclear when readings that would change the case remain plausible. Use clarification_target only with unclear, and only as work_relation, referent or correction_target. The type of the pending question is not a clarification_target.
     GUIDANCE
     INDEXED_META_GUIDANCE = "Use meta for a greeting, thanks, a pause, or preparation to inspect, when that is all the message conveys. " \
-      "Naming the equipment or saying what a reported label is counts as technical content, never meta."
+      "Naming the equipment or saying what a reported label is counts as technical content, never meta. " \
+      "While a question is open, a short reply that gives its answer, such as active, inactive, yes or no, is answer_pending, " \
+      "even in words the question did not offer."
     # Equipment identity and fault-code focus. The interpreter reads the
     # technician's clues; Ruby only supplies the manufacturer names a turn
     # contains (config/manufacturer_aliases.yml) and validates the spans.
@@ -156,7 +158,7 @@ module Rag
     CHECK_REVIEW_GUIDANCE = <<~GUIDANCE.strip.freeze
       Read the whole message for a reported fact, action or result before classifying a question. A reading the technician says they took is a result even if the turn ends with a request to confirm where it was taken. Select its literal evidence and bind it to the open part when it answers that part. A question added to the report does not itself add a missing clause to the published check. If the actual measurement could be about a different point or condition, preserve the reading as an observation and bind only what is clear. In missing and next_question name only the unresolved point or condition. Do not ask for the reported reading again. A request with a reported result is answer_pending or report.
 
-      For a request without a technical report, resolve its referent. Use review_check for a detail needed to carry out or understand the active diagnostic check. A single active measurement can be the referent of an indirect request for its location even when the message names neither the measurement nor its point. Use unclear with referent when the technician could mean different checks or components. An unknown detail of a clearly identified check is the subject of the request. Use follow_up for a different technical question or for what to do next. Use review_answer for a broader review of a previous recommendation, including a contradiction. For a request alone keep replies, checks, observations and search empty. A message can also state something the technician saw, heard or read besides the request, such as "Se oye un golpe al cerrar. ¿Dónde mido eso?" or something shown in a history or display. Keep review_check for the request and also select those statement words in observations: leaving observations empty would lose that fact from the case. Never select the question itself.
+      For a request without a technical report, resolve its referent. Use review_check for a detail needed to carry out or understand the active diagnostic check. Asking how to tell or observe the state the active check asks about, as in "¿cómo sé si está abierto?", is review_check. A single active measurement can be the referent of an indirect request for its location even when the message names neither the measurement nor its point. Use unclear with referent when the technician could mean different checks or components. An unknown detail of a clearly identified check is the subject of the request. Use follow_up for a different technical question or for what to do next. Use review_answer for a broader review of a previous recommendation, including a contradiction. For a request alone keep replies, checks, observations and search empty. A message can also state something the technician saw, heard or read besides the request, such as "Se oye un golpe al cerrar. ¿Dónde mido eso?" or something shown in a history or display. Keep review_check for the request and also select those statement words in observations: leaving observations empty would lose that fact from the case. Never select the question itself.
     GUIDANCE
 
     def self.system_prompt(contextual: false, review_check: false)
@@ -480,6 +482,11 @@ module Rag
             (issue = indexed.field_drops.find { |drop| drop["reason"] == "answer_pending_without_reply" })
           perception = perception.with(pending_reply_unbound: true)
           errors = errors + [ issue ]
+        elsif raw.is_a?(Hash) && raw["move"] == "answer_pending" && raw["replies"] == [] && perception.observations.empty? &&
+            AnswerContract.open_parts(@episode).any? && indexed.field_drops.any? { |drop| drop["reason"] == "answer_pending_without_reply" }
+          # A bare «no» or «inactiva» read as the answer but bound to no part
+          # leaves the question open, and the same question is asked again.
+          errors = errors + [ { "field" => "replies", "reason" => "short_reply_unbound" } ]
         elsif raw.is_a?(Hash) && raw["move"].in?(%w[report follow_up answer_pending]) && perception.part_replies.empty? &&
             perception.diagnosis&.status == "undetermined" && @episode.pending_question&.dig("purpose") == "diagnostic" &&
             AnswerContract.open_parts(@episode).any? && perception.observations.size >= 2 &&
@@ -504,6 +511,11 @@ module Rag
                             "previous" => raw, "errors" => errors }
       if perception&.pending_reply_unbound
         payload["repair"]["instruction"] += " Reassess symptom, trial results and any explicitly unverified readings independently of open_checks. Bind what the technician actually answered. If a reported intervention and trial make the old pre-intervention question irrelevant, emit an obsolete reply with their spans and a reason. Put an ambiguous primary result in symptom.verification with its numbered span and one question, independent of whether you can bind the earlier part. In a reply use at most #{AnswerContract::MAX_REPLY_SPANS} spans. Put the intervention and trial in obsolete only if the old question no longer matters. Preserve literal outcomes in symptom.outcomes and classify symptom.trial_complete independently of binding the previous question. Do not preserve indices that point to the intervention instead of the trial or outcome. If the old part still matters and was not answered, keep replies empty and correct the move."
+      end
+      if errors.any? { |issue| issue["reason"] == "short_reply_unbound" }
+        payload["repair"]["instruction"] += " You read the turn as the answer to an open check but bound it to no part. Bind it to the open part whose published wording it answers, " \
+          "with the literal span: complete when it gives what the part asks, partial when it gives only some of it or does not say which offered option holds, " \
+          "unknown when the technician says they cannot tell. If it answers no open part, choose the move that fits."
       end
       if errors.any? { |issue| issue["reason"] == "review_reported_checks" }
         payload["repair"]["instruction"] += " Read the entire current turn again. Compare how the normal operation ended with the original problem in goal. If it previously failed to complete and now completes after an intervention, select cleared_in_test and the distinct numbered spans for normal trial and functional outcome, even if the cause remains uncertain or another check was open. Include each separate result the technician explicitly reported and set trial_complete if no primary result is missing. A separate protective-function check does not undo the outcome of the normal trial. If these are only pre-intervention findings, keep undetermined."

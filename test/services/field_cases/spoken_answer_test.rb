@@ -182,6 +182,34 @@ class FieldCases::SpokenAnswerTest < ActiveSupport::TestCase
     assert_includes spoken, question
   end
 
+  # Field pilot 2026-12-11: the voice gives the manual's solutions and the
+  # next question, nothing else; a quote ending in a period is read once.
+  test "speech reads the quoted solutions of the manual and then the question" do
+    kase = open_case
+    admission = admit(kase, locale: "es")
+    context = FieldCases::TurnContext.build(admission.field_case, focus: [])
+    cid = admission.turn.correlation_id
+    episode = Rag::ActiveEpisode.open(correlation_id: cid, now: Time.current)
+    question = "¿Qué encontró al comprobar la señal de límite de apertura?"
+    episode.pending_question = Rag::PendingQuestion.from_publication(question).merge("asked_cid" => cid, "purpose" => "diagnostic")
+    context.update!(active_episode: episode.to_h)
+    answer = <<~TEXT
+      Err48 es el fallo de apertura de puerta.
+
+      Las soluciones que recomienda el manual son:
+      - «Compruebe si el CTB es normal.»
+      - «Compruebe si la señal de límite de apertura de puerta es normal.»
+
+      En la práctica, el controlador cuenta los intentos.
+
+      #{question}
+    TEXT
+
+    assert_equal "Las soluciones que recomienda el manual son: Compruebe si el CTB es normal. " \
+                 "Compruebe si la señal de límite de apertura de puerta es normal. #{question}",
+                 FieldCases::SpokenAnswer.call(answer, session: context, correlation_id: cid, locale: :es)
+  end
+
   private
 
   def speak_reading(repeated:, question: "¿Qué lectura registraste antes del paro?",

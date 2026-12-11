@@ -154,7 +154,7 @@ class RagProvenancePresentationTest < ApplicationSystemTestCase
     assert_not_includes result["mixedHtml"], "Recomendación oficial"
   end
 
-  test "assistant answers keep sources, suggestions, and the verification notice" do
+  test "assistant answers keep sources and suggestions without the verification notice" do
     page.current_window.resize_to(390, 844)
     segments = [
       { "band" => "MANUAL_FACT", "text" => "Según el manual: el ajuste se realiza en ambos lados." },
@@ -185,7 +185,7 @@ class RagProvenancePresentationTest < ApplicationSystemTestCase
     assert_includes hidden, "Texto histórico sin bandas."
     assert_not_includes hidden, "answer-provenance"
     assert_not_includes hidden, "chat-sources"
-    assert_includes hidden, "answer-verification-notice"
+    assert_not_includes hidden, "answer-verification-notice"
 
     shown = render_assistant_answer(
       {
@@ -222,14 +222,14 @@ class RagProvenancePresentationTest < ApplicationSystemTestCase
     assert_includes banded, "Sources (1)"
     assert_includes banded, "manual-suggestion"
     assert_includes banded, "manual de la misma marca; compatibilidad con este equipo no confirmada"
-    assert_includes banded, "verify any action on safety devices"
+    assert_not_includes banded, "verify any action on safety devices"
     assert_not_includes banded, "Recomendación oficial"
     assert_not_includes banded, "<table"
 
     within(all(".chat-row-assistant", visible: :all).last) do
       assert_no_selector ".answer-provenance", visible: :all
       assert_selector ".chat-sources", visible: :all
-      assert_selector ".answer-verification-notice", visible: :all
+      assert_no_selector ".answer-verification-notice", visible: :all
     end
 
     hidden_bands = render_assistant_answer(
@@ -239,7 +239,7 @@ class RagProvenancePresentationTest < ApplicationSystemTestCase
     assert_includes hidden_bands, "Para revisar: verificá primero la carga."
     assert_not_includes hidden_bands, "Guía Danebo"
     assert_not_includes hidden_bands, "chat-sources"
-    assert_includes hidden_bands, "verifica cualquier acción sobre seguridades"
+    assert_not_includes hidden_bands, "verifica cualquier acción sobre seguridades"
   end
 
   test "photo answers use provenance and analysis events do not" do
@@ -262,7 +262,7 @@ class RagProvenancePresentationTest < ApplicationSystemTestCase
       assert_text "Por la foto, esto parece el conjunto."
       assert_no_selector ".answer-provenance", visible: :all
       assert_button "Preguntar sobre esta foto"
-      assert_selector ".answer-verification-notice", visible: :all
+      assert_no_selector ".answer-verification-notice", visible: :all
     end
 
     evaluate_script(<<~JAVASCRIPT)

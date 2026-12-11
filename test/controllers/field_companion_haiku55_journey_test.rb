@@ -1897,7 +1897,7 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
         system = generator.fetch(:system)
         assert_includes system, "Vincula la discrepancia con el tramo o la función que orienta revisar."
         assert_includes system, "distingue la función documentada de cada uno"
-        assert_includes system, "qué lectura, plano o procedimiento falta para ubicar la falla"
+        assert_includes system, "Solo si pide un punto, valor o ubicación concretos que las fuentes no traen, di en una oración qué plano lo tiene."
         messages = generator.fetch(:messages).flat_map { |message| message.fetch(:content).pluck(:text) }.join("\n")
         assert_includes messages, "No, marca 0 Vcc."
         assert_includes messages, "RA-53 / P28 = +110 Vcc"

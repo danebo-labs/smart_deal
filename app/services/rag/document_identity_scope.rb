@@ -314,7 +314,9 @@ module Rag
     # and instructions aimed at the technician, are removed. An identity
     # assertion still withholds the whole answer. A designator or value the
     # technician already stated is not taken from the manual.
-    def self.unconfirmed_reference_filter(answer, chunks, question, technician_texts: [], photo_labels: [])
+    # how_to_look: the technician asked how to observe a check. Uncited words
+    # about what to look at stay; measurements, actuations and values do not.
+    def self.unconfirmed_reference_filter(answer, chunks, question, technician_texts: [], photo_labels: [], how_to_look: false)
       text = answer.to_s
       patterns = identity_phrase_patterns(chunks)
       units = applicability_units(text)
@@ -323,7 +325,8 @@ module Rag
       end
 
       removed = units.select { |unit|
-        reference_unit_removed?(unit, units, patterns, chunks, question, technician_texts, photo_labels: photo_labels)
+        reference_unit_removed?(unit, units, patterns, chunks, question, technician_texts,
+                                photo_labels: photo_labels, how_to_look: how_to_look)
       }.map(&:text).uniq
       return ReferenceFilter.new(text: text, removed: [], identity: false) if removed.empty?
 
@@ -337,9 +340,10 @@ module Rag
       ReferenceFilter.new(text: lines.join("\n").gsub(/\n{3,}/, "\n\n").strip, removed: removed, identity: false)
     end
 
-    def self.reference_unit_removed?(unit, units, patterns, chunks, question, technician_texts = [], photo_labels: [])
+    def self.reference_unit_removed?(unit, units, patterns, chunks, question, technician_texts = [], photo_labels: [], how_to_look: false)
       normalized = applicability_normalize(unit.text)
       return true if directed_measurement?(normalized, unit.text) || control_actuation?(normalized, unit.text)
+      return false if how_to_look && !unit.text.match?(CompanionTurnPublication::CITATION_PATTERN) && !foreign_value_unit?(unit.text, chunks, question, technician_texts)
       return false if documentary_reference?(unit, chunks.size, patterns)
       return false if qualified_reference?(unit, units, patterns, chunks.size)
       return false if observational_question?(unit)
@@ -1229,8 +1233,13 @@ module Rag
     end
     private_class_method :phrases_from_identity_text
 
+    # «controlador» or «drive» names the kind of equipment, not which one it
+    # is. An alias such as «Monarch controlador» identifies by «monarch»;
+    # taking the noun too withheld any sentence about «el controlador».
+    GENERIC_EQUIPMENT_WORD = /\A(?:#{ES_IDENTITY_EQUIPMENT}|#{EN_IDENTITY_EQUIPMENT})(?:es|s)?\z/
+
     def self.specific_identity_token?(token)
-      token.length >= 3 && !token.match?(/\A\d+\z/)
+      token.length >= 3 && !token.match?(/\A\d+\z/) && !token.match?(GENERIC_EQUIPMENT_WORD)
     end
     private_class_method :specific_identity_token?
 

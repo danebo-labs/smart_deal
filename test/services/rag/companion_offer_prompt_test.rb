@@ -165,7 +165,7 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
 
   test "the contextual guide keeps a technician reading apart from the manual value" do
     contextual = Rag::CompanionDirectAnswer.system_prompt(contextual: true)
-    sentence = "La lectura que reporta el técnico va en su propia oración, atribuida a él y sin [n]"
+    sentence = "la lectura va en su propia oración, atribuida a él y sin [n]"
     assert_includes contextual, sentence
     assert_not_includes Rag::CompanionDirectAnswer::BASE_PROMPT, sentence
     assert_not_includes Rag::CompanionDirectAnswer.system_prompt, sentence
@@ -175,7 +175,7 @@ class Rag::CompanionOfferPromptTest < ActiveSupport::TestCase
     text = Rag::CompanionDirectAnswer.system_prompt
     assert_includes text, Rag::CompanionDirectAnswer::FOLLOWUP_CONTRACT
     assert_not_equal Rag::CompanionDirectAnswer::SYSTEM_PROMPT, text
-    assert_equal "7313965b57032993c7c8bd2a89de1faa4754fde3d20c8b27f36ddc043fd5c9e5",
+    assert_equal "abb730d221982ed17a567cf6cd24c3755d3ec674fd2289f13d3b3c30bd0247f4",
       Digest::SHA256.hexdigest(Rag::CompanionDirectAnswer::SYSTEM_PROMPT)
   end
 

@@ -1322,12 +1322,14 @@ class BedrockRagService
   # The applicability layer (Rag::ReferenceWarning) decided that these
   # documents are the reported equipment's own: the generator cites them as
   # such instead of hedging that they might not apply.
-  REFERENCE_OWN_EQUIPMENT = "La documentación %<documents>s corresponde al equipo que informó el técnico. Cítala como documentación de ese equipo, " \
-    "sin advertir que podría no corresponderle. La configuración de la instalación sigue siendo condicional solo cuando la respuesta depende de ella."
+  REFERENCE_OWN_EQUIPMENT = "La documentación %<documents>s es el manual del equipo que informó el técnico. Respóndele con ella como su manual, " \
+    "sin calificarla como referencia ni advertir que podría no corresponderle. Los pasajes de otros equipos no se aplican ni se mencionan."
 
-  # The same applicability rule as the notice: every retrieved document is
-  # the reported equipment's own, whichever slot (model, controller,
-  # identifier) the technician's designator landed in.
+  REFERENCE_HOW_TO = "En este turno el técnico pregunta cómo hacer la comprobación pendiente. Respóndele eso: qué mirar y qué se ve cuando " \
+    "está bien y cuando no, con tus palabras y sin [n]. Mirar no es una maniobra ni una medición. No agregues bornes ni valores."
+
+  # Every retrieved document is the reported equipment's own, whichever slot
+  # (model, controller, identifier) the technician's designator landed in.
   def reference_own_equipment?(active, chunks)
     chunks.any? && chunks.all? { |chunk| Rag::ReferenceWarning.confirmed_equipment?(active, chunk) }
   end
@@ -1338,7 +1340,11 @@ class BedrockRagService
   end
 
   def reference_context_text(declaration, active, documented_question:, raw_question:, correlation_id:, session: nil, chunks: [])
-    [ declaration, REFERENCE_CONTEXT, REFERENCE_FOLLOWUP, reference_own_equipment_note(active, chunks), reference_progress_note(
+    own = reference_own_equipment_note(active, chunks)
+    guidance = own ? [ own ] : [ REFERENCE_CONTEXT, REFERENCE_FOLLOWUP ]
+    asks_how = active&.episode_id.present? &&
+      Rag::CheckOutcome.current(episode: active, session: session, correlation_id: correlation_id).perception_move == "review_check"
+    [ declaration, *guidance, (REFERENCE_HOW_TO if asks_how), reference_progress_note(
       active, documented_question: documented_question, raw_question: raw_question, correlation_id: correlation_id, session: session
     ) ].compact.join(" ")
   end
@@ -1490,6 +1496,7 @@ class BedrockRagService
         scope_uris: evidence_scope, viewer_account: @account
       )
       raw = companion_direct_answer(prepared, attribution.merge(correlation_id: correlation_id, user_query: raw_question))
+      confirmed ||= rests_on_own_equipment?(episode, raw, prepared.chunks)
       result = finish_companion_turn_generation(
         question: raw_question.presence || question, raw_answer: raw, chunks: prepared.chunks,
         response_locale: response_locale, retrieval: retrieval, stop_reason: @companion_direct_stop_reason,
@@ -2737,6 +2744,7 @@ class BedrockRagService
     photo_episode = Rag::PhotoProvenance.episode_for(conv_session, diagnostic_episode || episode)
     admitted_observation = conv_session.admitted_photo_context&.accepted_observation if photo_episode
     structured_followup = next_step.present? || field.present? || outcome&.followup_parts.present?
+    how_to_look = outcome&.perception_move == "review_check"
     @companion_followup = nil
     if field
       extracted = field.body
@@ -2831,7 +2839,8 @@ class BedrockRagService
       extracted,
       evidence: citations,
       require_cited_evidence: true,
-      admitted: [ question, *Array(technician_texts) ]
+      admitted: [ question, *Array(technician_texts) ],
+      omit_rejected: @companion_direct_turn
     )
     attribution = Rag::CitationAttributionGuard.new(question: question, citations: citations).call(safety)
     @last_citation_attribution = attribution
@@ -2848,7 +2857,8 @@ class BedrockRagService
         { "name" => "answer_safety", "before" => extracted, "after" => safety },
         { "name" => "citation_attribution", "before" => safety, "after" => guarded }
       ],
-      locale: locale
+      locale: locale,
+      how_to_look: how_to_look
     )
     record_companion_publication(publication, stop_reason)
     accepted = publication.accepted?
@@ -2896,39 +2906,31 @@ class BedrockRagService
       unless reference_confirmed
         filter_unconfirmed_reference!(result, citations: citations, passages: passages, chunks: chunks,
           question: question, locale: locale, technician_texts: technician_texts,
-          photo_labels: Array(visual_observation&.dig("visible_text")))
+          photo_labels: Array(visual_observation&.dig("visible_text")), how_to_look: how_to_look)
       end
       if result[:applicability_violation]
         result[:route_outcome] = :abstained
       elsif next_step
-        notice = reference_boundary(episode, chunks, locale)
-        result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n") if notice
-      elsif result[:citations].empty? && !@companion_followup&.valid?
+        # The decided next step publishes below.
+      elsif result[:citations].empty? && !@companion_followup&.valid? && !how_to_look
         unless published_photo_observation?(result[:answer], visual_observation, episode: photo_episode, admitted_observation:)
           result[:route_outcome] = :abstained
         end
+      elsif parameter_review
+        # The parameter review already carries its own question.
+      elsif structured_followup
+        publish_followup!(result, sources: sources, locale: locale, citations: citations, question: question, passages: passages)
+      elsif result[:answer].to_s.include?("?")
+        # The publication writer reads this final text and stores the pending.
+        result[:pending_question] = if @companion_direct_turn
+          Rag::PendingQuestion.from_publication(result[:answer], sources: @companion_direct_sources, locale: locale)
+        end
       else
-        notice = reference_boundary(episode, chunks, locale)
-        if parameter_review
-          result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n") if notice
-        elsif structured_followup
-          publish_followup!(result, sources: sources, locale: locale, citations: citations, question: question, passages: passages)
-          result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n") if notice
-        elsif result[:answer].to_s.include?("?")
-          result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n") if notice
-          # The publication writer reads this final text and stores the pending.
-          result[:pending_question] = if @companion_direct_turn
-            Rag::PendingQuestion.from_publication(result[:answer], sources: @companion_direct_sources, locale: locale)
-          end
-        else
-          followup = Rag::PendingQuestion.followup_line(result[:answer], locale: locale)
-          plate = reference_pending&.dig("question")
-          if followup.present? && plate.present? && followup != plate
-            result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n") if notice
-          else
-            result[:answer] = [ result[:answer], notice, plate ].compact.join("\n\n")
-            result[:pending_question] = reference_pending
-          end
+        followup = Rag::PendingQuestion.followup_line(result[:answer], locale: locale)
+        plate = reference_pending&.dig("question")
+        unless followup.present? && plate.present? && followup != plate
+          result[:answer] = [ result[:answer], plate ].compact.join("\n\n")
+          result[:pending_question] = reference_pending
         end
       end
     end
@@ -2959,8 +2961,6 @@ class BedrockRagService
       end
       publish_next_step!(result, selected, citations: citations, question: question, passages: passages, locale: locale, sources: sources,
                          episode: diagnostic_episode, correlation_id: correlation_id)
-      notice = Rag::DiagnosticFrame.reference_notice(diagnostic_episode, chunks) if diagnostic_episode
-      result[:answer] = [ result[:answer], notice ].compact_blank.join("\n\n") if notice
       if field_replacement && !result[:applicability_violation]
         result[:companion_publication] = { "field_text" => result.fetch(:answer).dup.freeze }
       end
@@ -3103,13 +3103,20 @@ class BedrockRagService
     Rag::ValidationCapture.record("diagnostic_result_restored", "spans" => missing)
   end
 
+  # Retrieval often brings other manuals along. What decides applicability is
+  # what the answer rests on: every passage it cites is from the reported
+  # equipment's own documentation.
+  def rests_on_own_equipment?(episode, answer, chunks)
+    cited = answer.to_s.scan(Rag::CompanionTurnPublication::CITATION_PATTERN).flatten.map(&:to_i).uniq
+    cited.any? && cited.all? do |number|
+      chunk = chunks[number - 1] if number.positive?
+      chunk && Rag::ReferenceWarning.confirmed_equipment?(episode, chunk)
+    end
+  end
+
   # The decided follow-up is appended to the published text and the pending is
   # read from that same line. A field Ruby dropped leaves the turn without a
   # question and without a pending.
-  def reference_boundary(episode, chunks, locale)
-    Rag::ReferenceWarning.notice(episode: episode, chunks: chunks, locale: locale)
-  end
-
   def publish_followup!(result, sources:, locale:, citations:, question:, passages:)
     decision = @companion_followup
     published = Rag::FollowupQuestion.publish(result[:answer], decision)
@@ -3232,16 +3239,17 @@ class BedrockRagService
     result
   end
 
-  def filter_unconfirmed_reference!(result, citations:, passages:, chunks:, question:, locale:, technician_texts: [], photo_labels: [])
+  def filter_unconfirmed_reference!(result, citations:, passages:, chunks:, question:, locale:, technician_texts: [], photo_labels: [],
+                                    how_to_look: false)
     filtered = Rag::DocumentIdentityScope.unconfirmed_reference_filter(
-      result[:answer], chunks, question, technician_texts: technician_texts, photo_labels: photo_labels
+      result[:answer], chunks, question, technician_texts: technician_texts, photo_labels: photo_labels, how_to_look: how_to_look
     )
     kind = :identity_assertion if filtered.identity
     if filtered.removed.any?
       Rag::ValidationCapture.record("companion_reference_filter", "removed" => filtered.removed, "text" => filtered.text)
       result[:answer] = filtered.text
       result[:citations] = @citation_processor.build_numbered_references(citations, filtered.text, question: question, passages: passages)
-      kind = :procedure_application if result[:citations].empty?
+      kind = :procedure_application if result[:citations].empty? && !(how_to_look && filtered.text.present?)
     end
     # Live 20261121T174338Z. The filter dropped the sentence that held the
     # quote. after_guards then abstained the question that was still there.

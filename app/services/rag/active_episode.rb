@@ -32,7 +32,7 @@ module Rag
     attr_accessor :episode_id, :status, :opened_at, :updated_at, :opened_by,
                   :goal, :facts, :identifiers, :pending_fact, :pending_question, :active_photo, :conflicts,
                   :observations, :checks, :rejected, :excerpts, :qc, :id_seq, :replies, :answer_report,
-                  :next_check_note, :frame, :reference_warnings, :prior_faults
+                  :next_check_note, :frame, :prior_faults
     attr_reader :reason
 
     def initialize
@@ -45,7 +45,6 @@ module Rag
       @rejected = []
       @excerpts = []
       @replies = []
-      @reference_warnings = []
       @id_seq = { "q" => 0, "p" => 0, "r" => 0 }
       @qc = nil
       @status = "active"
@@ -91,7 +90,6 @@ module Rag
       episode.id_seq = sanitize_id_seq(data["id_seq"])
       episode.replies = episode.qc == AnswerContract::VERSION ? sanitize_replies(data["replies"]) : []
       episode.frame = DiagnosticFrame.coerce(data["frame"])
-      episode.reference_warnings = sanitize_reference_warnings(data["ref_warned"])
       episode
     end
 
@@ -143,7 +141,6 @@ module Rag
       copy.id_seq = id_seq.deep_dup
       copy.replies = replies.deep_dup
       copy.frame = frame.deep_dup
-      copy.reference_warnings = reference_warnings.dup
       copy
     end
 
@@ -402,8 +399,7 @@ module Rag
         "rejected" => rejected.presence,
         "qc" => (qc == AnswerContract::VERSION ? AnswerContract::VERSION : nil),
         "id_seq" => (qc == AnswerContract::VERSION ? id_seq : nil),
-        "replies" => (qc == AnswerContract::VERSION ? replies.presence : nil),
-        "ref_warned" => reference_warnings.presence
+        "replies" => (qc == AnswerContract::VERSION ? replies.presence : nil)
       }.tap { |payload|
         payload["frame"] = frame if frame.present?
       }
@@ -609,19 +605,6 @@ module Rag
         "filename" => data["filename"].to_s.first(180),
         "page" => data["page"].to_s.first(12)
       }
-    end
-
-    def self.sanitize_reference_warnings(raw)
-      Array(raw).filter_map { |token|
-        text = token.to_s
-        text if warning_token?(text)
-      }.uniq.last(4)
-    end
-
-    def self.warning_token?(text)
-      return false unless text.length == 8
-
-      text.each_char.all? { |char| (char >= "0" && char <= "9") || (char >= "a" && char <= "f") }
     end
 
     def self.sanitize_id_seq(raw)

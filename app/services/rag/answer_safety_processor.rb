@@ -139,8 +139,11 @@ module Rag
       requires_evidence?(answer)
     end
 
-    def call(answer, evidence:, require_cited_evidence: false, companion_guidance: false, admitted: nil)
+    # omit_rejected: a rejected claim leaves without a sentence in its place.
+    # The companion conversation reads as filler the note that explains it.
+    def call(answer, evidence:, require_cited_evidence: false, companion_guidance: false, admitted: nil, omit_rejected: false)
       @admitted = Array(admitted).join("\n")
+      @omit_rejected = omit_rejected
       return "" if answer.blank?
 
       source = evidence_text(evidence)
@@ -458,6 +461,8 @@ module Rag
         next line unless replacement
 
         kept = admitted_sentences(line)
+        next kept.any? ? "#{kept.join(' ')}\n" : "" if @omit_rejected
+
         "#{[ *kept, "#{replacement}#{citation_suffix(line)}" ].join(' ')}\n"
       end.join
     end

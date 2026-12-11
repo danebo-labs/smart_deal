@@ -5,11 +5,19 @@
 // two to five capitals, a leading zero, or letters mixed with digits.
 // A hyphen, slash, or underscore does not make a token technical. Inside a
 // token that already matched, those marks only separate the characters and
-// are not spoken as their own word. The device does not report voice gender.
+// are not spoken as their own word. The device does not report voice gender,
+// so the default voice is ranked by the names platforms give their voices.
 
 export const QUESTION_PAUSE_MS = 450
 export const VOICE_STORAGE_KEY = "danebo.spokenVoice"
 export const SPOKEN_PREVIEW = "Danebo lee un código como LRD con esta voz. ¿Se entiende la pregunta?"
+
+// Pilot feedback: the voice picked by default sounded robotic. Technicians
+// get a woman's voice, a natural one when the device has it.
+const NATURAL_VOICE = /natural|neural|online|premium|enhanced|mejorad|^google/i
+const WOMAN_VOICE = /(?<!\p{L})(?:google español|paulina|m[oó]nica|marisol|ang[eé]lica|francisca|catalina|helena|laura|sabina|elvira|dalia|paloma|camila|lupe|isabela|salom[eé]|elena|ximena|andrea|samantha|google us english|aria|jenny)(?!\p{L})/iu
+// Apple's Eloquence and novelty voices: synthetic by design.
+const ROBOTIC_VOICE = /^(?:eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|albert|zarvox|trinoids|fred|organ)(?!\p{L})/iu
 
 const TOKEN = /(?<![\p{L}\p{N}])(?:[A-Za-z]+\d+(?:\.\d+)?|\d+[A-Za-z]+|0\d+|[A-Z]{2,5})(?![\p{L}\p{N}])/gu
 const CONTINUATION = /^[-_/][A-Za-z]{2,5}(?![\p{L}\p{N}])/u
@@ -114,9 +122,8 @@ export function voicesForLanguage(voices, language) {
     .sort((a, b) => rank(b, wanted) - rank(a, wanted) || String(a.name || "").localeCompare(String(b.name || ""), wanted))
 }
 
-// The saved voice wins when it is still installed. Otherwise a voice in the
-// answer's language is the backup, with Chilean Spanish first when the
-// answer is Spanish. Nothing in the voice list is treated as gender.
+// The saved voice wins when it is still installed. Otherwise the best ranked
+// voice in the answer's language is the backup.
 export function resolveVoice(voices, language, choice) {
   const wanted = primary(language)
   const pool = (voices || []).filter((voice) => primary(voice.lang) === wanted)
@@ -198,9 +205,15 @@ function preferVoice(pool, language) {
   return [ ...pool ].sort((a, b) => rank(b, language) - rank(a, language))[0] || null
 }
 
+// Sounding like a person matters more than the accent, and the accent more
+// than playing without network.
 function rank(voice, language) {
-  const chile = language === "es" && region(voice.lang) === "CL" ? 2 : 0
-  return chile * 2 + (voice.localService ? 1 : 0)
+  const name = String(voice.name || "")
+  const robotic = ROBOTIC_VOICE.test(name) ? -32 : 0
+  const woman = WOMAN_VOICE.test(name) ? 16 : 0
+  const natural = NATURAL_VOICE.test(name) ? 8 : 0
+  const chile = language === "es" && region(voice.lang) === "CL" ? 4 : 0
+  return robotic + woman + natural + chile + (voice.localService ? 1 : 0)
 }
 
 function primary(lang) {

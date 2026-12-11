@@ -78,6 +78,33 @@ class Rag::Case59LiveReplayTest < ActiveSupport::TestCase
     assert outcome.perception.diagnosis.trial_complete?
   end
 
+  # Field pilot 2026-12-11: «no» was read as the answer but bound to no part,
+  # so the same question came back. The interpreter gets one review.
+  test "a bare reply read as the answer but bound to no part gets one internal review" do
+    turn = TURNS.fetch(3)
+    unbound = turn.fetch("interpreter_raw").merge(
+      "move" => "answer_pending", "replies" => [], "observations" => [], "checks" => [],
+      "symptom" => { "status" => "undetermined", "symptom_span" => -1, "test_span" => -1 }
+    )
+    replies = [ unbound, unbound ]
+    requests = []
+    client = Object.new
+    client.define_singleton_method(:converse) do |params|
+      requests << JSON.parse(params.dig(:messages, 0, :content, 0, :text))
+      block = { "tool_use" => { "name" => "turn_perception", "input" => replies.fetch(requests.length - 1) } }
+      message = Struct.new(:content).new([ block ])
+      Struct.new(:output, :usage, :stop_reason).new(Struct.new(:message).new(message), {}, "tool_use")
+    end
+    episode = episode_from(turn.fetch("episode_before"))
+    session = FieldCases::TurnContext.new(active_episode: episode.to_h, conversation_history: history_rows(TURNS.first(3)))
+    Rag::TurnInterpreter.call(turn: "no", episode: episode, viewer_account: nil,
+      correlation_id: turn.fetch("correlation_id"), client: client, session: session)
+
+    assert_equal 2, requests.size
+    assert_equal "short_reply_unbound", requests.last.dig("repair", "errors", 0, "reason")
+    assert_includes requests.last.dig("repair", "instruction"), "bound it to no part"
+  end
+
   test "the same trial cannot satisfy an outstanding safety question" do
     turn = TURNS.fetch(3).deep_dup
     turn.fetch("episode_before").fetch("pending_question")["purpose"] = "safety"

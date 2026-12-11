@@ -19,6 +19,8 @@ module Rag
       "restriction" => %w[solo sólo only]
     }.freeze
     CLAIM_VERBS = /\b(?:según|indica|dice|establece|pide|exige|recomienda|says|states|requires)\b/i.freeze
+    MAX_LIST_INTRO_WORDS = 12
+    CONDITIONAL_WORD = /\b(?:si|cuando|salvo|siempre\s+que|if|when|unless)\b/i.freeze
     QUOTE_PATTERN = /«([^»]*)»|“([^”]*)”|"([^"]*)"/.freeze
     CITATION_PATTERN = /\[(\d+)\]/.freeze
     LIST_MARKER = /(?:\A|[[:space:]])(?:[-*•]|\d+[.)])(?=[[:space:]])/.freeze
@@ -30,7 +32,7 @@ module Rag
     BOLD_PATTERN = /\*\*[^*]+\*\*/.freeze
     MIN_CONDITION_WORDS = 3
 
-    Result = Struct.new(:accepted, :reasons, :signals, :quotes, keyword_init: true) do
+    Result = Struct.new(:accepted, :reasons, :signals, :quotes, :how_to_look, keyword_init: true) do
       def accepted?
         accepted == true
       end
@@ -40,14 +42,16 @@ module Rag
           "accepted" => accepted?,
           "reasons" => reasons,
           "signals" => signals,
-          "quotes" => quotes
-        }
+          "quotes" => quotes,
+          # Read again by after_guards.
+          "how_to_look" => how_to_look.presence
+        }.compact
       end
     end
 
     class << self
       def call(text:, sources:, stop_reason: nil, technician_texts: [], manufacturer: nil,
-               guarded_text: nil, guards: [], locale: :es, photo_provenance: nil)
+               guarded_text: nil, guards: [], locale: :es, photo_provenance: nil, how_to_look: false)
         body = text.to_s
         published = guarded_text.nil? ? body : guarded_text.to_s
         reasons = []
@@ -59,15 +63,16 @@ module Rag
         quotes.concat(quote_findings(body, delivered, technician_texts, reasons, photo_provenance))
         reasons.concat(attribution_reasons(body, manufacturer, comparison: {
           quotes: quotes.pluck("text"), technician_texts: technician_texts, sources: delivered.select { |source| citable_source?(source) }
-        }))
+        }, sources: delivered))
         reasons << reason("R4", "max_tokens") if stop_reason.to_s == "max_tokens"
         signals.concat(guard_signals(guards))
         quotes, quote_reasons = reconcile_guarded_quotes(published, quotes, guards)
         reasons.concat(quote_reasons)
-        reasons.concat(guard_reasons(published, quotes, locale))
+        reasons.concat(guard_reasons(published, quotes, locale, how_to_look: how_to_look))
+        reasons << reason("R5", "guidance_value_not_in_sources") if how_to_look && guidance_foreign_value?(published, delivered, technician_texts)
         signals.concat(content_signals(body, delivered))
 
-        Result.new(accepted: reasons.empty?, reasons: reasons, signals: signals, quotes: quotes)
+        Result.new(accepted: reasons.empty?, reasons: reasons, signals: signals, quotes: quotes, how_to_look: how_to_look)
       end
 
       def claim_fragments(text)
@@ -90,7 +95,8 @@ module Rag
         end
 
         quotes = Array(publication.is_a?(Hash) ? publication["quotes"] : publication&.quotes)
-        reasons = guard_reasons(text.to_s, quotes, locale)
+        how_to_look = publication.is_a?(Hash) ? publication["how_to_look"] : publication&.how_to_look
+        reasons = guard_reasons(text.to_s, quotes, locale, how_to_look: how_to_look)
         reasons.empty? ? nil : reasons
       end
 
@@ -127,6 +133,42 @@ module Rag
         return false if text.match?(QUOTE_PATTERN)
 
         tokens(text).all? { |token| Array(technician_texts).any? { |body| body.to_s.include?(token) } }
+      end
+
+      # «Las soluciones que recomienda el manual son:» asserts nothing by
+      # itself: every claim is in the lines below, each the manual's own words
+      # with its citation. A quote counts; so does an unquoted line found
+      # literally in the source it cites. A paraphrase would put words in the
+      # manual's mouth. An introduction that states a condition, a value or
+      # its own quote does assert, and stays under the attribution rule.
+      def introduces_quoted_list?(text, intro, sources: nil)
+        line = intro.to_s.strip
+        plain = line.delete("*")
+        return false unless plain.end_with?(":") && plain.split.size <= MAX_LIST_INTRO_WORDS
+        return false if plain.match?(QUOTE_PATTERN) || plain.match?(CITATION_PATTERN) || plain.match?(CONDITIONAL_WORD)
+        return false if AnswerSafetyProcessor.requires_evidence?(plain)
+
+        index = text.to_s.index(line)
+        return false if index.nil?
+
+        items = quoted_block(text.to_s[(index + line.length)..])
+        items.any? && items.all? { |item| item.match?(CITATION_PATTERN) && (item.match?(QUOTE_PATTERN) || literal_item?(item, sources)) }
+      end
+
+      def literal_item?(item, sources)
+        words = item.gsub(CITATION_PATTERN, "").strip.sub(/[.;:]\z/, "").squish.downcase
+        return false if words.split.size < 2
+
+        item.scan(CITATION_PATTERN).flatten.all? do |number|
+          source_content(Array(sources)[number.to_i - 1]).squish.downcase.include?(words)
+        end
+      end
+
+      # The lines right under an introduction, up to the blank line, with or
+      # without list markers: a single solution often comes without one.
+      def quoted_block(text)
+        block = text.to_s.sub(/\A[ \t]*\n/, "").split(/\n[ \t]*\n/, 2).first.to_s
+        block.lines.map { |item| item.strip.sub(/\A(?:[-*•]|\d+[.)])\s+/, "") }.reject(&:empty?)
       end
 
       def question_sentence?(fragment)
@@ -342,7 +384,7 @@ module Rag
         text.to_s.match?(/(?<![[:alnum:]])#{Regexp.escape(marker)}(?![[:alnum:]])/i)
       end
 
-      def attribution_reasons(text, manufacturer, comparison: nil)
+      def attribution_reasons(text, manufacturer, comparison: nil, sources: nil)
         name = manufacturer.to_s.strip
         companion_fragments(text).filter_map do |fragment|
           next if fragment.match?(CITATION_PATTERN)
@@ -350,6 +392,7 @@ module Rag
           next if question_only?(fragment)
           next if not_loaded_notice?(fragment)
           next if label_with_cited_list?(text, fragment)
+          next if introduces_quoted_list?(text, fragment, sources: sources)
           # Live 20261121T194133Z. The prompt asks for a conditional boundary.
           # That sentence names the manual and cites nothing, so R3 replaced
           # a cited fault and its door question with the plate fallback.
@@ -411,17 +454,30 @@ module Rag
         end
       end
 
-      def guard_reasons(text, quotes, locale)
+      # how_to_look: the technician asked how to observe something. The answer
+      # is field practice in Danebo's words, so it has no passage to cite.
+      def guard_reasons(text, quotes, locale, how_to_look: false)
         reasons = []
         body = text.to_s.strip
         if body.empty? || unavailable_marker?(body, locale)
           reasons << reason("R5", "empty_or_marker")
-        elsif technical_without_citation?(body)
+        elsif !how_to_look && technical_without_citation?(body)
           reasons << reason("R5", "technical_without_citation")
         end
         missing = Array(quotes).reject { |quote| text.to_s.include?(quote_text(quote)) }
         reasons << reason("R5", "quote_removed") if missing.any?
         reasons
+      end
+
+      # Guidance on how to observe goes uncited, so it may not bring a value,
+      # terminal or identifier that neither the sources nor the technician gave.
+      def guidance_foreign_value?(text, sources, technician_texts)
+        known = [ *Array(sources).map { |source| source_content(source) }, *Array(technician_texts).map(&:to_s) ].join("\n")
+        companion_fragments(text).any? do |fragment|
+          next false if fragment.match?(CITATION_PATTERN)
+
+          tokens(fragment).any? { |token| known.exclude?(token) }
+        end
       end
 
       def unavailable_marker?(text, locale)

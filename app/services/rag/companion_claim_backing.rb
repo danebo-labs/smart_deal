@@ -219,6 +219,7 @@ module Rag
       lines.each_with_index.reject do |line, index|
         next false unless label?(line) && line.match?(CompanionTurnPublication::CLAIM_VERBS)
         next false if line.match?(CITATION_PATTERN)
+        next false if CompanionTurnPublication.introduces_quoted_list?(lines[index..].join("\n"), line, sources: @sources)
 
         following = lines[(index + 1)..].find(&:present?)
         next false unless following&.match?(LIST_PREFIX) && following.match?(CITATION_PATTERN)

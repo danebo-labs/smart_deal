@@ -3,15 +3,7 @@
 require "test_helper"
 
 class Rag::ReferenceWarningTest < ActiveSupport::TestCase
-  setup do
-    Thread.current[:reference_warnings] = nil
-  end
-
-  teardown do
-    Thread.current[:reference_warnings] = nil
-  end
-
-  test "a matching document is never warned and another document is warned once" do
+  test "only a document whose designator and brand match the reported equipment is its own" do
     episode = named_episode
     own = chunk("manuals/zx9.pdf")
     foreign = chunk("manuals/other.pdf")
@@ -19,28 +11,25 @@ class Rag::ReferenceWarningTest < ActiveSupport::TestCase
       row("doc-own", "manuals/zx9.pdf", "Nadir", [ "ZX9" ]),
       row("doc-other", "manuals/other.pdf", "Pylon", [ "QQ1" ])
     ] })
-    sentence = I18n.t("rag.controller_reference_boundary", locale: :es)
 
     Rag::DocumentIdentityCatalog.with_catalog(catalog) do
-      assert_nil Rag::ReferenceWarning.notice(episode: episode, chunks: [ own ], locale: :es)
-      assert_empty episode.reference_warnings
-      assert_equal sentence, Rag::ReferenceWarning.notice(episode: episode, chunks: [ foreign ], locale: :es)
-      assert_nil Rag::ReferenceWarning.notice(episode: episode, chunks: [ foreign ], locale: :es)
+      assert Rag::ReferenceWarning.confirmed_equipment?(episode, own)
+      assert_not Rag::ReferenceWarning.confirmed_equipment?(episode, foreign)
+      assert_equal [ "Nadir" ], Rag::ReferenceWarning.own_document_names(episode, [ own, foreign ])
     end
   end
 
-  test "the episode remembers the warned document" do
-    now = Time.current
-    episode = Rag::ActiveEpisode.open(correlation_id: "turn:1", now: now)
-    state = episode.to_h
-    foreign = chunk("manuals/other.pdf")
-    sentence = I18n.t("rag.controller_reference_boundary", locale: :es)
+  # Field pilot 2026-12-11: «Monarch Nice3000New» arrived as one identifier.
+  # The word that carries the digits is the model the catalog lists.
+  test "a reported name with the brand in front still matches the designator" do
+    episode = Rag::ActiveEpisode.open(correlation_id: "turn:1", now: Time.current)
+    episode.identifiers = [ { "value" => "Monarch Nice3000New" } ]
+    doc = chunk("manuals/nice.pdf")
+    catalog = Rag::DocumentIdentityCatalog.new({ "documents" => [ row("doc-nice", "manuals/nice.pdf", "Monarch", [ "NICE3000new" ]) ] })
 
-    assert_equal sentence, Rag::ReferenceWarning.notice(episode: state, chunks: [ foreign ], locale: :es)
-    saved = Rag::ActiveEpisodeTurn.apply_assistant(
-      state: state, text: "sigue", now: now, correlation_id: "turn:2"
-    )
-    assert_nil Rag::ReferenceWarning.notice(episode: saved.state, chunks: [ foreign ], locale: :es)
+    Rag::DocumentIdentityCatalog.with_catalog(catalog) do
+      assert Rag::ReferenceWarning.confirmed_equipment?(episode, doc)
+    end
   end
 
   # The pilot's BL6 code list has no brand, and the technician named only
@@ -52,20 +41,18 @@ class Rag::ReferenceWarningTest < ActiveSupport::TestCase
     catalog = Rag::DocumentIdentityCatalog.new({ "documents" => [ row("doc-bl6", "manuals/bl6.pdf", nil, [ "BL6" ]) ] })
 
     Rag::DocumentIdentityCatalog.with_catalog(catalog) do
-      assert_nil Rag::ReferenceWarning.notice(episode: episode, chunks: [ own ], locale: :es)
+      assert Rag::ReferenceWarning.confirmed_equipment?(episode, own)
       assert_equal [ "Codes" ], Rag::ReferenceWarning.own_document_names(episode, [ own ])
     end
   end
 
-  test "a reported manufacturer matches the document brand by alias and a different one keeps the notice" do
-    sentence = I18n.t("rag.controller_reference_boundary", locale: :es)
+  test "a reported manufacturer matches the document brand by alias and a different one does not" do
     doc = chunk("manuals/mcp7.pdf")
     catalog = Rag::DocumentIdentityCatalog.new({ "documents" => [ row("doc-mcp7", "manuals/mcp7.pdf", "Thyssen", [ "MCP7" ]) ] })
 
     Rag::DocumentIdentityCatalog.with_catalog(catalog) do
-      assert_nil Rag::ReferenceWarning.notice(episode: designated("TKE", "MCP7"), chunks: [ doc ], locale: :es)
-      Thread.current[:reference_warnings] = nil
-      assert_equal sentence, Rag::ReferenceWarning.notice(episode: designated("Schindler", "MCP7"), chunks: [ doc ], locale: :es)
+      assert Rag::ReferenceWarning.confirmed_equipment?(designated("TKE", "MCP7"), doc)
+      assert_not Rag::ReferenceWarning.confirmed_equipment?(designated("Schindler", "MCP7"), doc)
     end
   end
 
@@ -83,8 +70,8 @@ class Rag::ReferenceWarningTest < ActiveSupport::TestCase
     end
 
     Rag::DocumentIdentityCatalog.with_catalog(catalog) do
-      assert_includes context.call([ own, foreign ]), "La documentación «Codes» corresponde al equipo que informó el técnico."
-      assert_not_includes context.call([ foreign ]), "corresponde al equipo que informó el técnico"
+      assert_includes context.call([ own, foreign ]), "La documentación «Codes» es el manual del equipo que informó el técnico."
+      assert_not_includes context.call([ foreign ]), "es el manual del equipo que informó el técnico"
     end
   end
 
@@ -108,13 +95,22 @@ class Rag::ReferenceWarningTest < ActiveSupport::TestCase
     end
   end
 
-  test "the notice is published at most once per turn even past the remembered documents" do
+  # Retrieval brings other manuals along; what decides applicability is what
+  # the answer cites (field pilot 2026-12-11, Monarch Err48).
+  test "an answer that cites only the reported equipment's manual rests on it" do
     episode = Rag::ActiveEpisode.open(correlation_id: "turn:1", now: Time.current)
-    foreign = (1..6).map { |index| chunk("manuals/other-#{index}.pdf") }
-    sentence = I18n.t("rag.controller_reference_boundary", locale: :es)
+    episode.identifiers = [ { "value" => "BL6" } ]
+    chunks = [ chunk("manuals/other.pdf"), chunk("manuals/bl6.pdf") ]
+    catalog = Rag::DocumentIdentityCatalog.new({ "documents" => [
+      row("doc-bl6", "manuals/bl6.pdf", nil, [ "BL6" ]), row("doc-other", "manuals/other.pdf", "Pylon", [ "QQ1" ])
+    ] })
+    service = BedrockRagService.allocate
 
-    assert_equal sentence, Rag::ReferenceWarning.notice(episode: episode, chunks: foreign, locale: :es)
-    assert_nil Rag::ReferenceWarning.notice(episode: episode, chunks: foreign, locale: :es)
+    Rag::DocumentIdentityCatalog.with_catalog(catalog) do
+      assert service.send(:rests_on_own_equipment?, episode, "El manual recomienda «revisar» [2].", chunks)
+      assert_not service.send(:rests_on_own_equipment?, episode, "Según [1] y [2].", chunks)
+      assert_not service.send(:rests_on_own_equipment?, episode, "Sin cita.", chunks)
+    end
   end
 
   private

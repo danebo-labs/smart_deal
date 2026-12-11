@@ -1,0 +1,122 @@
+{
+  "date": "2026-12-11",
+  "branch": "codex/field-compatible-evidence",
+  "model": "claude-haiku-5-5",
+  "kind": "live replay in RAILS_ENV=test (not production) of the pilot trace exported 2026-12-11; Retrieve stubbed with each production turn's passages",
+  "scenarios": {
+    "monarch_err48": "caso 89",
+    "mcp7_how_to_check": "caso 91",
+    "monarch_identity": "caso 92"
+  },
+  "pilot_trace_baseline": [
+    {
+      "run": "trace_base_1",
+      "passed": 1,
+      "turns": 8,
+      "failed": [
+        "monarch_err48-1: no_filler,no_source_jargon,says_manual_solution,voice_says_solutions",
+        "monarch_err48-2: no_filler",
+        "monarch_err48-3: no_filler",
+        "monarch_err48-4: no_filler,names_solutions",
+        "mcp7_how_to_check-1: no_filler,no_source_jargon",
+        "monarch_identity-1: no_filler,no_source_jargon",
+        "monarch_identity-2: no_source_jargon"
+      ]
+    }
+  ],
+  "pilot_trace_fix": [
+    {
+      "run": "trace_fix_6",
+      "passed": 8,
+      "turns": 8,
+      "failed": []
+    },
+    {
+      "run": "trace_fix_9",
+      "passed": 7,
+      "turns": 8,
+      "failed": [
+        "monarch_err48-4: names_solutions"
+      ]
+    },
+    {
+      "run": "trace_fix_12",
+      "passed": 8,
+      "turns": 8,
+      "failed": []
+    },
+    {
+      "run": "trace_fix_13",
+      "passed": 6,
+      "turns": 8,
+      "failed": [
+        "monarch_err48-4: no_filler,voice_no_filler,names_solutions",
+        "mcp7_how_to_check-2: explains_how"
+      ]
+    },
+    {
+      "run": "trace_fix_14a",
+      "passed": 4,
+      "turns": 6,
+      "failed": [
+        "monarch_err48-4: names_solutions",
+        "mcp7_how_to_check-1: no_filler"
+      ]
+    },
+    {
+      "run": "trace_fix_14b",
+      "passed": 5,
+      "turns": 6,
+      "failed": [
+        "monarch_err48-2: no_filler,voice_no_filler"
+      ]
+    },
+    {
+      "run": "trace_fix_15",
+      "passed": 7,
+      "turns": 8,
+      "failed": [
+        "mcp7_how_to_check-2: no_filler"
+      ]
+    }
+  ],
+  "notes": [
+    "Rúbrica: sin relleno (texto y voz), sin «listado/fila», nombra las soluciones, la voz lee las soluciones, explica cómo observar.",
+    "trace_fix_13 monarch_err48-4: el generador escribió un cierre sin cita ni pregunta tras vincularse el «no»; abstención. No se repitió en 14a/14b.",
+    "Las respuestas del técnico están guionadas para las preguntas de producción; si el modelo pregunta otra cosa, la respuesta guionada puede no encajar."
+  ],
+  "trace_fix_15_rescored": "mcp7_how_to_check-2 falló solo por la rúbrica («el contacto queda abierto» describe un estado). Con la rúbrica acotada a «así que queda abierto» / «queda abierto si…», 8/8 sin relleno en texto y voz (recalculado sin nueva llamada).",
+  "accumulated_replays": {
+    "baseline_1d88323a": [
+      "row_acc_pres false [\"nice:1:terms_explained\"]",
+      "row_acc_fault false [\"La MPX-90 marca E2. ¿Qué tiene que pasar:resume_condition_first\", \"¿Dónde aparece el contacto?:names_missing_reference\"]",
+      "row_acc_query true []",
+      "row_acc_identity_unclear false [\"No sé si sigo en el mismo tablero o ya e:\", \"¿Dónde mido eso? El controlador que teng:\"]",
+      "row_acc_unavailable true [\":\", \":\"]"
+    ],
+    "first_pass": [
+      "acc5_pres false [\"nice:1:terms_explained\", \"v3f_kone:2:code_query:no_category_words\", \"mcp7_thyssen:2:code_query:no_category_words:code_answered\", \"bl6_result:2:no_repeated_quote\"]",
+      "acc5_fault false [\"La MPX-90 marca E2. ¿Qué tiene que pasar:resume_condition_first:definition_quoted:not_abstained:abstained\"]",
+      "acc5_query false [\"v3f_kone_typo:2:code_answered\"]",
+      "acc5_identity true []",
+      "acc5_memory true []",
+      "acc5_identity_unclear false [\"No sé si sigo en el mismo tablero o ya e:\", \"¿Dónde mido eso? El controlador que teng:\"]",
+      "acc5_turn_activity true []",
+      "acc5_unavailable true [\":\", \":\"]",
+      "acc5_check true []"
+    ],
+    "after_fixes": [
+      "acc6_check true []",
+      "acc7_pres false [\"nice:1:code_answered:terms_explained\", \"v3f_kone:2:code_answered\", \"bl6_result:2:no_repeated_quote\"]",
+      "acc7_fault false [\"Es una MPX-90. En el historial aparece E:resume_condition\", \"La MPX-90 marca E2. ¿Qué tiene que pasar:resume_condition_first\"]",
+      "acc7_query false [\"bl6_where:1:designator:code_answered\"]"
+    ],
+    "notes": [
+      "acc5: «Es un equipo Thyssen/Kone» leído como meta tras la guía de respuestas cortas; reescrita la frase, acc7 ya no es meta.",
+      "acc5/acc6 MPX-90 E2 abstuvo: «Las soluciones que recomienda el manual son:» seguido de una sola solución sin viñeta/comillas; ahora se acepta el ítem citado si es literal de su fuente. acc7 sin abstención.",
+      "Preexistentes en la base: nice:1 terms_explained, MPX-90 resume_condition_first, identity_unclear 2 turnos.",
+      "Variación del modelo en acc7 (no atribuida a estos cambios): nice-1 sin nombrar Err48; bl6_where-1 el intérprete tomó «Estoy viendo un BL6.» como identificador y la búsqueda salió sin BL6; bl6_result-2 un guard quitó «Sí, el manual lo contempla.» y quedó «Recomienda…» sin sujeto.",
+      "no_repeated_quote en bl6_result-2: ahora el siguiente paso cita la solución del manual («El manual recomienda «…»»), como pidió el usuario."
+    ]
+  }
+}

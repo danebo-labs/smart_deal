@@ -2834,6 +2834,32 @@ class Rag::DocumentIdentityScopeTest < ActiveSupport::TestCase
     end
   end
 
+  # Field pilot 2026-12-11, case 92: the alias «Monarch controlador» made
+  # «controlador» an identity phrase, and the whole Err48 answer was withheld.
+  test "a word that only names the kind of equipment is not an identity phrase" do
+    monarch = chunk("monarch", "Err48 Fallo de apertura de puerta.", canonical_name: "Monarch nice 3000 fallas",
+      aliases: [ "Monarch controlador", "NICE3000" ])
+
+    assert_not Rag::DocumentIdentityScope.unconfirmed_identity_assertion?(
+      "Es decir, el controlador cuenta los intentos de apertura.", [ monarch ]
+    )
+    assert Rag::DocumentIdentityScope.unconfirmed_identity_assertion?("Este equipo es un NICE3000.", [ monarch ])
+  end
+
+  # A technician who asks how to tell whether a device is open gets field
+  # practice in Danebo's words; a measurement or a value is still removed.
+  test "an unconfirmed reference keeps uncited guidance on how to look and drops a directed measurement" do
+    doc = chunk("mcp7", "Segurança na Casa de Máquina: 101 até P1.", canonical_name: "Capacitacion MCP7")
+    look = "Si el cable está suelto o fuera de su borne, el dispositivo está desconectado."
+    measure = "Mida 110 Vcc entre 101 y P1."
+    question = "¿Cómo sé si un dispositivo de seguridad está abierto?"
+
+    filtered = Rag::DocumentIdentityScope.unconfirmed_reference_filter("#{look}\n\n#{measure}", [ doc ], question, how_to_look: true)
+    assert_includes filtered.text, look
+    assert_not_includes filtered.text, measure
+    assert_includes Rag::DocumentIdentityScope.unconfirmed_reference_filter(look, [ doc ], question).removed, look
+  end
+
   private
 
   def assert_applicability_contract(prompt)

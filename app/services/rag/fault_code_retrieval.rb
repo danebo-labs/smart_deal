@@ -16,7 +16,9 @@ module Rag
   class FaultCodeRetrieval
     SOURCES = CaseRetrievalAnchors::SOURCES
     IDENTITY_KEYS = %w[manufacturer model controller].freeze
-    Result = Data.define(:query, :trigger) do
+    # code, equipment and observations are the case state the query came
+    # from; FaultCodePageLocator reads them to choose the code's pages.
+    Result = Data.define(:query, :trigger, :code, :equipment, :observations) do
       def to_trace
         { "query" => query, "trigger" => trigger }
       end
@@ -45,7 +47,8 @@ module Rag
       parts = designators.reject { |value| contains?(value, code_label) || contains?(code, label(value)) }
       parts += [ "error", code ]
       parts += observations.reject { |text| contains?(text, code_label) }
-      Result.new(query: fit(distinct_words(parts), limit), trigger: trigger)
+      Result.new(query: fit(distinct_words(parts), limit), trigger: trigger, code: code,
+        equipment: designators.uniq, observations: observations)
     end
 
     private

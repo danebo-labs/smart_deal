@@ -1,0 +1,562 @@
+{
+ "date": "2026-12-11",
+ "branch": "fix/field-fault-code-semantic-evidence",
+ "base_commit": "e4c9c332",
+ "models": {
+  "interpreter": "claude-haiku-5-5",
+  "generation": "claude-haiku-5-5",
+  "fault_code_pages": "claude-haiku-5-5 (Anthropic direct, tracked as claude-haiku-5-5-direct, source semantic_analysis, route fault_code_pages)"
+ },
+ "source_production_trace": {
+  "legacy": "bin/pilot_metrics --account danebo-legacy 2026-12-11, cases 99-102 (field_turns 481-487)",
+  "pilot": "bin/pilot_metrics --account danebo-pilot-elevator 2026-12-11, case 103 (field_turns 488-489)",
+  "exports_in_git": false
+ },
+ "ground_truth": "Original PDFs, rows M1-M5 and K1 of docs/GUION_DEMO_CODIGOS_FALLA_2026-12-11.md: Err41/Err42 Monarch nice 3000 fallas-1 p16, Err02 p5-p6, KONE V3F16L 109/1012 codigos de falla v3f p2.",
+ "production_observation": {
+  "99 «error 42»": "Retrieve did not return 211 p16; answer said «Esto no está en la documentación cargada en este turno».",
+  "100 «Err42»": "211 p16 cited; no 208 page.",
+  "101 «Err41»": "p16 missing; answer from the p21 note and 208 p67, no definition or solutions.",
+  "102 «Err02»": "p5 missing; false absence.",
+  "103 KONE V3F16L 109/1012": "v3f p2 retrieved at rank 1 but marked reference_only: its name does not carry V3F16L; no_compatible -> abstention."
+ },
+ "first_divergence": {
+  "103": "validation (DocumentIdentityScope.chunk_applicability): outside a focus a confirmed catalog entry never proved the chunk.",
+  "99, 101, 102": "evidence (retrieval): vector search ranks a multi-code row page poorly, even pinned to the document (production_index_probe, read-only, same day).",
+  "99, 102 wording": "generation wrote the prompt's absence sentence because the row was not in the evidence; fixed at the evidence layer, prompt unchanged."
+ },
+ "design": [
+  "Identity: catalog_proves_job? accepts a chunk outside a focus when its document's confirmed, authorized catalog entry names a designator the technician reported, with no brand conflict in the chunk (same proof a pinned title already needed).",
+  "DocumentIdentityScope.catalog_documents: the job's documents the catalog proves and the viewer may read, also from the model/controller the catalog resolved for the technician.",
+  "FaultCodePageIndex: one line per page from the header ingestion writes in every chunk (title + [SEARCH_ALIASES]); ranged reads of 1,200 bytes, 8 readers, Rails.cache 7 days, at most 500 chunks.",
+  "FaultCodePageLocator: one Haiku call with the per-page index of up to 3 documents (retrieved non-reference first, then catalog-proven) asks for the pages that name the reported code, in any spelling. Index as cached prompt prefix; equal share of 240,000 chars per document set (below the 100k-token price step). Chosen pages are read and kept only if their own sidecar names the same document, account and page; they pass DocumentIdentityScope.apply again and go first in the evidence.",
+  "No Retrieve added, no S3 writes, no regex for code spellings; the code equivalence is the model's reading of the manual's own index."
+ ],
+ "harness_fidelity_fixes": [
+  "s3_key stored without the bucket, as production stores it (catalog visibility)",
+  "KNOWLEDGE_BASE_S3_BUCKET=multimodal-source-destination (test .env used another bucket, so catalog rows never bound)",
+  "BEDROCK_INFERENCE=blocked and SHOW_RAG_SOURCES=true as production",
+  "sidecar account remapped to the local account that plays it"
+ ],
+ "live_replay": {
+  "runner": "script/field_companion/run_fault_code_evidence_replay.rb",
+  "baseline_e4c9c332": {
+   "passed": false,
+   "turns": [
+    {
+     "scenario": "monarch_error_42",
+     "turn": 1,
+     "passed": false,
+     "checks": {
+      "no_false_absence": false,
+      "cites_code_row": false,
+      "cites_equipment_manual": true,
+      "says_row": false
+     },
+     "cited": [
+      "Manual_monarch_Español_3000+ p85"
+     ],
+     "seconds": 17.3
+    },
+    {
+     "scenario": "monarch_error_42",
+     "turn": 2,
+     "passed": true,
+     "checks": {
+      "no_false_absence": true,
+      "case_open": true
+     },
+     "cited": [
+      "Manual_monarch_Español_3000+ p85",
+      "Monarch nice 3000 fallas-1 p21"
+     ],
+     "seconds": 16.4
+    },
+    {
+     "scenario": "monarch_err42",
+     "turn": 1,
+     "passed": true,
+     "checks": {
+      "no_false_absence": true,
+      "cites_code_row": true,
+      "cites_equipment_manual": false,
+      "says_row": true
+     },
+     "cited": [
+      "Monarch nice 3000 fallas-1 p16",
+      "Monarch nice 3000 fallas-1 p4"
+     ],
+     "seconds": 14.3
+    },
+    {
+     "scenario": "monarch_err42",
+     "turn": 2,
+     "passed": true,
+     "checks": {
+      "no_false_absence": true,
+      "says_row": true,
+      "case_open": true
+     },
+     "cited": [
+      "Monarch nice 3000 fallas-1 p16"
+     ],
+     "seconds": 20.6
+    },
+    {
+     "scenario": "monarch_err42",
+     "turn": 3,
+     "passed": true,
+     "checks": {
+      "no_false_absence": true,
+      "says_row": true
+     },
+     "cited": [],
+     "seconds": 16.4
+    },
+    {
+     "scenario": "monarch_err41",
+     "turn": 1,
+     "passed": false,
+     "checks": {
+      "no_false_absence": true,
+      "cites_code_row": false,
+      "cites_equipment_manual": false,
+      "says_row": false
+     },
+     "cited": [
+      "Monarch nice 3000 fallas-1 p21"
+     ],
+     "seconds": 13.8
+    },
+    {
+     "scenario": "monarch_err02",
+     "turn": 1,
+     "passed": false,
+     "checks": {
+      "no_false_absence": false,
+      "cites_code_row": false,
+      "says_row": false
+     },
+     "cited": [],
+     "seconds": 8.5
+    },
+    {
+     "scenario": "kone_109_1012",
+     "turn": 1,
+     "passed": false,
+     "checks": {
+      "no_false_absence": true,
+      "cites_code_row": false,
+      "says_row": false
+     },
+     "cited": [],
+     "seconds": 3.0
+    },
+    {
+     "scenario": "kone_109_1012",
+     "turn": 2,
+     "passed": false,
+     "checks": {
+      "no_false_absence": true,
+      "cites_code_row": false,
+      "says_row": false
+     },
+     "cited": [],
+     "seconds": 2.5
+    }
+   ]
+  },
+  "fix_final_code": {
+   "passed": false,
+   "turns": [
+    {
+     "scenario": "monarch_error_42",
+     "turn": 1,
+     "passed": true,
+     "checks": {
+      "no_false_absence": true,
+      "cites_code_row": true,
+      "cites_equipment_manual": false,
+      "says_row": true
+     },
+     "cited": [
+      "Monarch nice 3000 fallas-1 p16"
+     ],
+     "seconds": 13.7,
+     "row_pages": [
+      "D2 p16",
+      "D2 p21"
+     ],
+     "locator_ms": 1286,
+     "locator_tokens": {
+      "input": 113,
+      "cache_read": 0,
+      "cache_creation": 29754
+     }
+    },
+    {
+     "scenario": "monarch_error_42",
+     "turn": 2,
+     "passed": true,
+     "checks": {
+      "no_false_absence": true,
+      "case_open": true
+     },
+     "cited": [],
+     "seconds": 4.8
+    },
+    {
+     "scenario": "monarch_err42",
+     "turn": 1,
+     "passed": true,
+     "checks": {
+      "no_false_absence": true,
+      "cites_code_row": true,
+      "cites_equipment_manual": false,
+      "says_row": true
+     },
+     "cited": [
+      "Monarch nice 3000 fallas-1 p16"
+     ],
+     "seconds": 15.5,
+     "row_pages": [
+      "D1 p16",
+      "D1 p18"
+     ],
+     "locator_ms": 1263,
+     "locator_tokens": {
+      "input": 133,
+      "cache_read": 0,
+      "cache_creation": 29754
+     }
+    },
+    {
+     "scenario": "monarch_err42",
+     "turn": 2,
+     "passed": true,
+     "checks": {
+      "no_false_absence": true,
+      "says_row": true,
+      "case_open": true
+     },
+     "cited": [
+      "Monarch nice 3000 fallas-1 p16"
+     ],
+     "seconds": 13.1
+    },
+    {
+     "scenario": "monarch_err42",
+     "turn": 3,
+     "passed": true,
+     "checks": {
+      "no_false_absence": true,
+      "says_row": true
+     },
+     "cited": [],
+     "seconds": 17.0
+    },
+    {
+     "scenario": "monarch_err41",
+     "turn": 1,
+     "passed": true,
+     "checks": {
+      "no_false_absence": true,
+      "cites_code_row": true,
+      "cites_equipment_manual": false,
+      "says_row": true
+     },
+     "cited": [
+      "Monarch nice 3000 fallas-1 p16"
+     ],
+     "seconds": 14.1,
+     "row_pages": [
+      "D2 p16"
+     ],
+     "locator_ms": 1370,
+     "locator_tokens": {
+      "input": 143,
+      "cache_read": 29754,
+      "cache_creation": 0
+     }
+    },
+    {
+     "scenario": "monarch_err02",
+     "turn": 1,
+     "passed": false,
+     "checks": {
+      "no_false_absence": true,
+      "cites_code_row": false,
+      "says_row": false
+     },
+     "cited": [],
+     "seconds": 28.8,
+     "row_pages": [
+      "D1 p5",
+      "D1 p6"
+     ],
+     "locator_ms": 1137,
+     "locator_tokens": {
+      "input": 135,
+      "cache_read": 29754,
+      "cache_creation": 0
+     }
+    },
+    {
+     "scenario": "kone_109_1012",
+     "turn": 1,
+     "passed": true,
+     "checks": {
+      "no_false_absence": true,
+      "cites_code_row": true,
+      "says_row": true
+     },
+     "cited": [
+      "codigos de falla v3f p2"
+     ],
+     "seconds": 15.8,
+     "row_pages": [
+      "D1 p2"
+     ],
+     "locator_ms": 1129,
+     "locator_tokens": {
+      "input": 140,
+      "cache_read": 0,
+      "cache_creation": 1098
+     }
+    },
+    {
+     "scenario": "kone_109_1012",
+     "turn": 2,
+     "passed": true,
+     "checks": {
+      "no_false_absence": true,
+      "cites_code_row": true,
+      "says_row": true
+     },
+     "cited": [
+      "codigos de falla v3f p2"
+     ],
+     "seconds": 13.5,
+     "row_pages": [
+      "D1 p2"
+     ],
+     "locator_ms": 1280,
+     "locator_tokens": {
+      "input": 55,
+      "cache_read": 1098,
+      "cache_creation": 0
+     }
+    }
+   ]
+  },
+  "err02_repeats_final_code": [
+   {
+    "scenario": "monarch_err02",
+    "turn": 1,
+    "passed": true,
+    "checks": {
+     "no_false_absence": true,
+     "cites_code_row": true,
+     "says_row": true
+    },
+    "cited": [
+     "Monarch nice 3000 fallas-1 p5",
+     "Monarch nice 3000 fallas-1 p6"
+    ],
+    "seconds": 21.0,
+    "row_pages": [
+     "D1 p5",
+     "D1 p6"
+    ],
+    "locator_ms": 1283,
+    "locator_tokens": {
+     "input": 135,
+     "cache_read": 29754,
+     "cache_creation": 0
+    }
+   },
+   {
+    "scenario": "monarch_err02",
+    "turn": 1,
+    "passed": true,
+    "checks": {
+     "no_false_absence": true,
+     "cites_code_row": true,
+     "says_row": true
+    },
+    "cited": [
+     "Monarch nice 3000 fallas-1 p5",
+     "Monarch nice 3000 fallas-1 p6"
+    ],
+    "seconds": 22.6,
+    "row_pages": [
+     "D1 p5",
+     "D1 p6"
+    ],
+    "locator_ms": 1304,
+    "locator_tokens": {
+     "input": 135,
+     "cache_read": 29754,
+     "cache_creation": 0
+    }
+   },
+   {
+    "scenario": "monarch_err02",
+    "turn": 1,
+    "passed": true,
+    "checks": {
+     "no_false_absence": true,
+     "cites_code_row": true,
+     "says_row": true
+    },
+    "cited": [
+     "Monarch nice 3000 fallas-1 p5",
+     "Monarch nice 3000 fallas-1 p6"
+    ],
+    "seconds": 23.2,
+    "row_pages": [
+     "D1 p5",
+     "D1 p6"
+    ],
+    "locator_ms": 1238,
+    "locator_tokens": {
+     "input": 135,
+     "cache_read": 29754,
+     "cache_creation": 0
+    }
+   }
+  ],
+  "summary": {
+   "baseline_e4c9c332": "4/9 turns pass; fails 99 T1, 101 T1, 102 T1, 103 T1, 103 T2 as in production",
+   "fix_final_code": "8/9 turns pass; 102 T1 stopped at the generator's max_tokens (safe failure). The 3 Err02 repeats pass.",
+   "informational": "cites_equipment_manual is observed, not required (see residual)."
+  }
+ },
+ "discarded": {
+  "detail_pages_step": "A second cached Haiku step chose pages of the equipment manual (208) for what the row asks to check. Choices varied (p155/p156, p17/p18, p40/p38, none) and the generator never cited them: the index terms do not say what a terminal does (208 p35 «CN2 X25 X27 XCM»). Removed; it needs richer page terms at ingestion."
+ },
+ "accumulated_replays": {
+  "fix": {
+   "check_clarification": {
+    "passed": true,
+    "failing": []
+   },
+   "fault_code": {
+    "passed": false,
+    "failing": [
+     "::Es una MPX-90. En el historial aparece E:in_practice",
+     "::La MPX-90 marca E2. ¿Qué tiene que pasar:resume_condition_first",
+     "::¿Dónde aparece el contacto?:names_missing_reference"
+    ]
+   },
+   "fault_code_presentation": {
+    "passed": false,
+    "failing": [
+     "nice:1:Tengo un NICE3000New que marca el error :terms_explained",
+     "mcp7_thyssen:2:es un equipo Thyssen:code_query,no_category_words"
+    ]
+   },
+   "fault_code_query": {
+    "passed": true,
+    "failing": []
+   },
+   "identity": {
+    "passed": true,
+    "failing": []
+   },
+   "identity_unclear": {
+    "passed": false,
+    "failing": [
+     "::No sé si sigo en el mismo tablero o ya e:",
+     "::¿Dónde mido eso? El controlador que teng:"
+    ]
+   },
+   "memory": {
+    "passed": true,
+    "failing": []
+   },
+   "pilot_trace": {
+    "passed": false,
+    "failing": [
+     "monarch_err48:1:Estoy revisando un equipo NICE3000New qu:names_solutions,says_manual_solution,voice_says_solutions",
+     "monarch_err48:4:no:names_solutions,no_filler,voice_no_filler",
+     "mcp7_how_to_check:2:como se si un dispositivo de segurida es:explains_how",
+     "monarch_identity:1:Estoy viendo un equipo Monarch Nice3000N:names_solutions",
+     "monarch_yes_reply:3:Con la puerta abierta el C no se enciend:new_question",
+     "monarch_yes_reply:4:si:new_question",
+     "monarch_yes_reply:5:si:new_question",
+     "monarch_follow_ups:1:Estoy viendo un equipo Monarch Nice3000N:names_solutions",
+     "monarch_follow_ups:2:La señal de límite de puerta no es norma:remembers_answers",
+     "monarch_follow_ups:3:inactiva?:remembers_answers",
+     "monarch_follow_ups:4:Se queda antes.:remembers_answers",
+     "mcp7_blocked:3:Sí, sí, yo bloqueo.:asks"
+    ]
+   },
+   "turn_activity": {
+    "passed": true,
+    "failing": []
+   },
+   "unavailable": {
+    "passed": true,
+    "failing": []
+   }
+  },
+  "baseline_e4c9c332": {
+   "fault_code": {
+    "passed": false,
+    "failing": [
+     "::La MPX-90 marca E2. ¿Qué tiene que pasar:resume_condition_first"
+    ]
+   },
+   "fault_code_presentation": {
+    "passed": false,
+    "failing": [
+     "nice:1:Tengo un NICE3000New que marca el error :terms_explained",
+     "bl6_result:2:Revisé la paleta de la puerta del piso 3:no_repeated_quote"
+    ]
+   },
+   "pilot_trace": {
+    "passed": false,
+    "failing": [
+     "monarch_err48:1:Estoy revisando un equipo NICE3000New qu:names_solutions,says_manual_solution,voice_says_solutions",
+     "monarch_err48:4:no:names_solutions",
+     "mcp7_how_to_check:2:como se si un dispositivo de segurida es:explains_how",
+     "monarch_identity:1:Estoy viendo un equipo Monarch Nice3000N:names_solutions",
+     "monarch_identity:2:Estoy viendo el controlador. Me parece q:no_filler,voice_no_filler",
+     "monarch_yes_reply:3:Con la puerta abierta el C no se enciend:new_question",
+     "monarch_yes_reply:4:si:new_question",
+     "monarch_yes_reply:5:si:new_question",
+     "monarch_follow_ups:1:Estoy viendo un equipo Monarch Nice3000N:names_solutions",
+     "monarch_follow_ups:2:La señal de límite de puerta no es norma:remembers_answers",
+     "monarch_follow_ups:3:inactiva?:remembers_answers",
+     "monarch_follow_ups:4:Se queda antes.:remembers_answers",
+     "mcp7_blocked:3:Sí, sí, yo bloqueo.:asks,no_filler,voice_no_filler"
+    ]
+   }
+  },
+  "notes": [
+   "Evidence (pages and route) of every fault_code and fault_code_presentation turn is identical between fix and baseline; differing checks are generator variance already seen alternating in earlier evidence (acc5/acc7, baseline_1d88323a).",
+   "pilot_trace cannot reproduce cases 89-97 with the current export: validation_capture_index status partial, 2 captures (case 103 only). Baseline fails the same turns.",
+   "identity_unclear: same 2 pre-existing failures recorded in field_companion_fault_code_query_2026-12-11.",
+   "check_clarification and other exit=1: the runner's exit inside rails runner raises in ActiveSupport::ErrorReporter after printing passed: true."
+  ]
+ },
+ "offline": {
+  "new_tests": [
+   "test/services/rag/fault_code_page_locator_test.rb",
+   "test/services/rag/document_identity_catalog_proof_test.rb",
+   "test/services/bedrock_rag_service_fault_code_pages_test.rb"
+  ],
+  "without_fix": "17 runs, 1 failure, 5 errors (the 11 others test the new classes)",
+  "new_tests_with_fix": "17 runs, 0 failures",
+  "focused": "131 runs, 0 failures (identity scope, fault code retrieval, definition source and new tests)",
+  "full_suite": "6638 runs, 54928 assertions, 0 failures, 0 errors, 190 skips"
+ },
+ "residual": [
+  "Equipment-manual pages (208 p35/p155/p166: X25-X27, input functions 04/05, F5-37..39) are not located; the user's observation «faltó referencia al Manual_monarch_Español_3000+» stays open. Fix belongs to ingestion: page terms that state each terminal's function.",
+  "Long rows (Err02, 11 solutions) bring the direct generator near its 6,000-token thinking budget: 1 of 4 final-code runs stopped at max_tokens and published the safe failure; 3 repeats used 3,965-4,658 tokens.",
+  "99 T2 «me refería a err42» after «error 42»: state layer asks «¿Confirmas «error 42» o «err42»?» (confirmed_fact_conflict). Not closed, not false; a respelling is still read as a different code.",
+  "WorkContextReducer drops an identifier the interpreter hinted as manufacturer/model when the same sentence is stored as an observation and the catalog does not resolve it (seen with the replay's catalog unbound). Not changed here.",
+  "Latency: +1.0-1.9 s per code turn; cost about USD 0.004 cache write (Monarch, 30k tokens) or 0.0004 cache read; KONE with two MonoSpace manuals 72k tokens."
+ ]
+}

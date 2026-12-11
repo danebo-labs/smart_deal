@@ -205,6 +205,17 @@ class S3DocumentsService
   # Downloads an object from S3 and returns its raw binary.
   # @param key [String] S3 object key
   # @return [String, nil] raw bytes on success, nil on failure
+  # The first bytes of an object, for a reader that needs only its header.
+  # nil when the object cannot be read.
+  def download_head(key, bytes:)
+    return nil unless @bucket_name
+
+    @s3.get_object(bucket: @bucket_name, key: key, range: "bytes=0-#{bytes.to_i - 1}").body.read.force_encoding(Encoding::BINARY)
+  rescue StandardError => e
+    Rails.logger.error("S3DocumentsService#download_head failed for #{key}: #{e.message}")
+    nil
+  end
+
   def download(key)
     return nil unless @bucket_name
 

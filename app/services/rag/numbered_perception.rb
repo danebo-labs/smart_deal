@@ -65,7 +65,7 @@ module Rag
       target = nil unless move == "unclear"
       target ||= "referent" if move == "unclear" && @raw["move"].in?(%w[review_answer review_check])
       if move.in?(%w[review_answer review_check]) && @diagnosis && @diagnosis.status != "undetermined"
-        @diagnosis = DiagnosticTurn.new("undetermined", nil, nil, nil, @diagnosis.search, indexed: true)
+        @diagnosis = DiagnosticTurn.new("undetermined", nil, nil, nil, @diagnosis.search, indexed: true, code_focus: @diagnosis.code_focus?)
       end
       @payload = {
         "move" => move,
@@ -87,7 +87,8 @@ module Rag
         prior.status, prior.symptom, prior.test, prior.objective,
         diagnosis&.search || prior.search, indexed: true, prior_test: diagnosis&.prior_test,
         verification_question: prior.verification_question, verification_span: prior.verification_span,
-        trial_outcomes: prior.trial_outcomes, trial_complete: prior.trial_complete?
+        trial_outcomes: prior.trial_outcomes, trial_complete: prior.trial_complete?,
+        code_focus: diagnosis ? diagnosis.code_focus? : prior.code_focus?
       )
     end
 
@@ -168,7 +169,10 @@ module Rag
 
         identity_evidence = identities.any? { |item| item["act"] != "mention" }
         symptom_evidence = @diagnosis && @diagnosis.status != "undetermined"
-        if observations.empty? && checks.empty? && replies.empty? && @settled_checks.empty? && !identity_evidence && !symptom_evidence
+        # code_focus says the turn is about the reported code: technical content.
+        code_evidence = @diagnosis&.code_focus? && @episode&.fact("fault_code")&.dig("status") == "known"
+        if observations.empty? && checks.empty? && replies.empty? && @settled_checks.empty? && !identity_evidence && !symptom_evidence &&
+            !code_evidence
           return move
         end
 
@@ -324,10 +328,13 @@ module Rag
     def read_diagnosis
       search = read_list("search").map(&:squish).reject(&:empty?).join(" ").first(DiagnosticTurn::MAX_OBJECTIVE).presence
       prior_test = read_prior_test if @raw.key?("prior_test")
+      code_focus = @raw["code_focus"] == true
       raw = @raw["symptom"]
       unless shape?(raw, @properties.fetch("symptom"))
         reject("symptom", "invalid_shape")
-        return DiagnosticTurn.new("undetermined", nil, nil, nil, search, indexed: true, prior_test: prior_test) if search || prior_test
+        if search || prior_test || code_focus
+          return DiagnosticTurn.new("undetermined", nil, nil, nil, search, indexed: true, prior_test: prior_test, code_focus: code_focus)
+        end
         return
       end
 
@@ -375,7 +382,8 @@ module Rag
       end
       DiagnosticTurn.new(status, (symptom&.text unless status == "undetermined"),
         (test&.text unless status == "undetermined"), nil, search, indexed: true, prior_test: prior_test,
-        verification_question: question, verification_span: ambiguous&.text, trial_outcomes: trial_outcomes, trial_complete: raw["trial_complete"] == true)
+        verification_question: question, verification_span: ambiguous&.text, trial_outcomes: trial_outcomes, trial_complete: raw["trial_complete"] == true,
+        code_focus: code_focus)
     end
 
     # A complete report can put the trial and its result in the same
@@ -475,9 +483,17 @@ module Rag
 
     # A fault the technician reported, which the interpreter marked only as a
     # mention. The carrying clause is a statement, so the written code is the
-    # fault. A question or a hedge stays a mention.
+    # fault. A question or a hedge stays a mention. Replacing a different
+    # stored code takes an assertion with fault evidence, never a mention.
     def promote_reported_fault?(item, match)
       return false unless item["act"] == "mention" && item["slot_hint"] == "fault_code"
+
+      stored = @episode&.fact("fault_code")
+      literal = @turn[match.start...match.finish].to_s
+      if stored&.dig("status") == "known" &&
+          FollowupQueryRewriter.normalize_label(stored["value"]) != FollowupQueryRewriter.normalize_label(literal)
+        return false
+      end
 
       text = carrying_span(match)&.text.to_s
       return false if text.blank? || text.include?("?") || text.include?("¿")

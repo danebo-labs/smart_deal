@@ -537,7 +537,7 @@ class BedrockRagService
     diagnosis = conv_session.diagnostic_turn_for(correlation_id) if focused_case
     photo_labels = current_photo_table_labels(conv_session.admitted_photo_context, diagnosis) if case_photo
     retrieve_question = if focused_case
-      terms = companion_text_retrieve_question(question, diagnosis: diagnosis, episode: episode)
+      terms = companion_text_retrieve_question(question, diagnosis: diagnosis, episode: episode, correlation_id: correlation_id)
       [ photo_labels&.join(" ").presence, terms ].compact.join(" ").first(Rag::FollowupQueryRewriter::MAX_COMPOSED_CHARS)
     else
       direct_case_retrieve_question(
@@ -915,7 +915,7 @@ class BedrockRagService
     diagnosis = conv_session.diagnostic_turn_for(correlation_id) if conv_session.respond_to?(:diagnostic_turn_for)
     case_text = direct && companion_text_turn?(conv_session, correlation_id)
     retrieve_question = if case_text
-      companion_text_retrieve_question(question, diagnosis: diagnosis, episode: episode)
+      companion_text_retrieve_question(question, diagnosis: diagnosis, episode: episode, correlation_id: query_correlation_id)
     else
       diagnosis ? diagnosis.focus_query(question) : question
     end
@@ -1949,10 +1949,20 @@ class BedrockRagService
   # The interpreter's search plus the designators the case already holds.
   # The open check's wording is only a fallback when there is no search:
   # appended to a search that names a reported code, it displaced that
-  # code's row from the results.
-  def companion_text_retrieve_question(question, diagnosis:, episode:)
+  # code's row from the results. A turn that reports a code, or names the
+  # equipment of a code already reported, searches for that code's row.
+  def companion_text_retrieve_question(question, diagnosis:, episode:, correlation_id: nil)
     parsed = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
     limit = Rag::FollowupQueryRewriter::MAX_COMPOSED_CHARS
+    if parsed
+      focus = diagnosis.respond_to?(:code_focus?) && diagnosis.code_focus?
+      code_search = Rag::FaultCodeRetrieval.call(parsed, correlation_id: correlation_id, limit: limit, focus: focus)
+    end
+    if code_search
+      Rag::ValidationCapture.record("fault_code_retrieval", code_search.to_trace) if Rag::ValidationCapture.active?
+      return code_search.query
+    end
+
     if (search = diagnosis&.search.presence)
       return [ search, *Rag::CaseRetrievalAnchors.call(parsed, search: search, limit: limit) ].join(" ")
     end

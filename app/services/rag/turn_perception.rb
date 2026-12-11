@@ -253,6 +253,11 @@ module Rag
         type: "array", maxItems: ActiveEpisode::MAX_STORED_OBSERVATIONS,
         items: indexed_object(span: { type: "integer" }, prior: { type: "integer" })
       }
+      schema[:properties][:code_focus] = {
+        type: "boolean",
+        description: "True when this turn is about the reported fault code itself: reporting it, naming its equipment, or saying what the label is."
+      }
+      schema[:required] << "code_focus"
       schema[:properties][:prior_test] = PriorDiagnosticTest.schema
       schema[:properties][:settled_checks] = {
         type: "array", maxItems: ActiveEpisode::MAX_CHECKS,

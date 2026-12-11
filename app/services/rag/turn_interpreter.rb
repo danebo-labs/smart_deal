@@ -79,7 +79,15 @@ module Rag
     CHECK_REVIEW_MOVE_GUIDANCE = <<~GUIDANCE.strip.freeze
       Move is report for a reported fact or finding, review_check for clarification of the active check, review_answer for review of the earlier recommendation, follow_up for another technical question or continuation of the same job, answer_pending for a reply to an open check, correct for an identity correction, new_work only for an explicit switch of job or equipment, meta for conversation alone, or unclear when readings that would change the case remain plausible. Use clarification_target only with unclear, and only as work_relation, referent or correction_target. The type of the pending question is not a clarification_target.
     GUIDANCE
-    INDEXED_META_GUIDANCE = "Use meta for a greeting, thanks, a pause, or preparation to inspect, when that is all the message conveys."
+    INDEXED_META_GUIDANCE = "Use meta for a greeting, thanks, a pause, or preparation to inspect, when that is all the message conveys. " \
+      "Naming the equipment or saying what a reported label is counts as technical content, never meta."
+    # Equipment identity and fault-code focus. The interpreter reads the
+    # technician's clues; Ruby only supplies the manufacturer names a turn
+    # contains (config/manufacturer_aliases.yml) and validates the spans.
+    IDENTITY_GROUNDING_GUIDANCE = <<~GUIDANCE.strip.freeze
+      Identify the equipment from the technician's clues: manufacturer, model, controller or board. work_context.manufacturer_names lists words of this turn that name a known manufacturer and the manufacturer they name, for example TKE and Thyssen both name ThyssenKrupp. Assert that written word with slot_hint manufacturer. A short message that only names the equipment, even misspelled as in "es un equiop AX", is a report with that assertion.
+      code_focus says whether this turn is about the reported fault code itself. It is true when the turn reports the code, names the equipment the code belongs to, or says what the reported label is, as in "es un error" or "es la alarma", also when misspelled as in "es un errro"; right after a reported code, that last kind of message is a follow_up whose search names the stored code, never meta. It is false when the turn asks about a component, a location, a wiring point, a procedure or a reading beyond the code's own listing.
+    GUIDANCE
     CHECK_REVIEW_META_GUIDANCE = "#{INDEXED_META_GUIDANCE} " \
       "A request for a technical detail of an open check is review_check even if the technician contributes no data."
     MULTIPLE_REVIEW_CHECKS = <<~GUIDANCE.strip.freeze
@@ -131,6 +139,7 @@ module Rag
       A different symptom of the same equipment stays in this case. For new_work, new_work_evidence selects a numbered technician fragment that explicitly declares the change. Select the new symptom independently. Use -1 for absent new_work_evidence.
       For an identity correction such as "No es AX1, es BX2", emit both the literal negate AX1 and the literal assert BX2, with the appropriate slot_hint when known. A correction of a reported observation without an identity slot is a report with the corrected observation and its stated contrast. If the correction target is ambiguous, use unclear with correction_target.
       A different identity by itself is a report. In "Anoté AX1 como controlador", assert AX1 even if facts currently hold BX2. Assign assert or negate from the words around the label in this message. Never emit a label copied only from work_context. For an explicit correction, each identity span is just the equipment label, and clarification_target is null. When the pending names two identity values, a direct choice is a report with the chosen literal label as an assert in that slot.
+      #{IDENTITY_GROUNDING_GUIDANCE}
       #{INDEXED_META_GUIDANCE} Arriving at the equipment or getting ready to look can mention a component and still leave the check unanswered. A pause keeps the pending open. For meta use empty replies, observations, checks, identities and search. In a mixed message, set the move from the technical content. Bind a reported result or an explicit statement that the requested datum is unavailable to its open part, and record any separate symptom, reading or code. A short answer that actually supplies the requested result counts as evidence.
 
       Observations and checks select numbered fragments of the current technician message. Ruby copies the fragment text. Select any reported state, a measured reading with its unit, and separate findings before and after an intervention. Select facts you want stored as observations even when their fragments also support a reply or the symptom status. A clause that says a source, record, display, or manual could not be read or reached is its own observation. It is not a cause and it does not replace a code or a result stated in another clause. Select at most #{TurnPerception::MAX_TURN_OBSERVATIONS} observations, the facts this message states, never every fragment; a longer list is rejected and costs a second call. A photo reading is not a technician observation. For checks, select the subject span and the result_span, both up to #{ActiveEpisode::MAX_CHECK_CHARS} characters, with status done or not_done. Use -1 for a missing result. In "No verifiqué AX1, BX2 quedó cerrado.", use a different fragment for each check so the negation stays with AX1.
@@ -277,7 +286,8 @@ module Rag
         "rejected" => @episode.rejected.presence,
         "pending" => pending_payload,
         "active_photo_context" => @active_photo_context&.to_prompt,
-        "recent_turns" => recent_turns
+        "recent_turns" => recent_turns,
+        "manufacturer_names" => ManufacturerAliases.mentions(@turn).presence
       }.compact
       if contextual?
         if context.key?("observations")

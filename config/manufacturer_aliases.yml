@@ -1,0 +1,52 @@
+# Elevator manufacturers and the names technicians and manuals use for them.
+# Each key is the canonical name Danebo stores; the list holds abbreviations,
+# former names and common misspellings that mean that same manufacturer.
+# Matching ignores case and accents. Add a name only when it cannot mean
+# another manufacturer: "Fuji" alone is left out (Fujitec and Fuji Yida are
+# different companies).
+manufacturers:
+  ThyssenKrupp:
+    - Thyssen
+    - Thyssen Krupp
+    - ThyssenKrupp Elevator
+    - Thyssenkrupp Elevadores
+    - TK Elevator
+    - TK Elevadores
+    - TKE
+    - Tyssen
+    - Thysen
+    - Thyseen
+    - Tyssenkrupp
+  OTIS:
+    - Otis
+    - Otis Elevator
+    - LG-OTIS
+    - LG Otis
+  KONE:
+    - Kone
+    - Kone Elevator
+    - Kone Elevadores
+  Schindler:
+    - Schindler Elevator
+    - Schinler
+    - Shindler
+  Mitsubishi:
+    - Mitsubishi Electric
+    - MELCO
+  Hitachi:
+    - Hitachi Elevator
+  Toshiba:
+    - Toshiba Elevator
+  Fujitec:
+    - Fujitec Elevator
+  Fuji Yida:
+    - Yida
+    - Fujiyida
+  Hyundai:
+    - Hyundai Elevator
+  Monarch:
+    - Inovance
+    - Inovance Monarch
+  Orona:
+    - Orona Elevadores
+  Fermator: []

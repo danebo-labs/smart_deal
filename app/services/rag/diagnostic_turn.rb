@@ -48,7 +48,8 @@ module Rag
 
     attr_reader :status, :symptom, :test, :objective, :search, :prior_test, :verification_question, :verification_span, :trial_outcomes
 
-    def initialize(status, symptom, test, objective, search, indexed: false, prior_test: nil, verification_question: nil, verification_span: nil, trial_outcomes: [], trial_complete: false)
+    def initialize(status, symptom, test, objective, search, indexed: false, prior_test: nil, verification_question: nil, verification_span: nil, trial_outcomes: [], trial_complete: false, code_focus: false)
+      @code_focus = code_focus == true
       @trial_complete = trial_complete
       @trial_outcomes = trial_outcomes
       @verification_question = verification_question
@@ -66,13 +67,19 @@ module Rag
         (symptom != test || (@trial_complete && trial_outcomes.include?(symptom)))
     end
 
+    # The interpreter judged this turn to be about the reported fault code
+    # itself, so Retrieve looks for that code's row.
+    def code_focus?
+      @code_focus
+    end
+
     def trial_complete?
       @trial_complete && cleared_in_test? && trial_outcomes.any? && verification_question.blank?
     end
 
     def to_trace
       { "status" => status, "symptom" => symptom, "test" => test, "objective" => objective, "search" => search,
-        "prior_test" => prior_test&.to_trace }.compact
+        "prior_test" => prior_test&.to_trace, "code_focus" => (true if code_focus?) }.compact
     end
 
     def focus_query(text)

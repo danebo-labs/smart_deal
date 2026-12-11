@@ -1,0 +1,564 @@
+{
+  "date": "2026-12-11",
+  "source_production_trace": "tmp/pilot_exports/2026-12-10_2026-12-10_danebo-pilot-elevator (image 04531e7a, cases 84-87)",
+  "production_observation": "Retrieve queries built from the interpreter search (\"V3F16L 102 variador código 102\", \"E043 MCP7 TKE\", \"Kone V3F16L 102 código de falla\", \"Thyssen TKE MCP7 E043\") did not bring the indexed code row; the answers said the code was not in the documents. \"es un equiop Kone\" and \"es un errro\" were classified meta and answered \"Puedes seguir con lo que ya me contaste.\"",
+  "design": {
+    "interpreter": "New required boolean code_focus (turn about the reported code itself). work_context.manufacturer_names lists the manufacturer names found in the turn (grounding from config/manufacturer_aliases.yml). Guidance: naming the equipment or saying what a reported label is is technical content.",
+    "validation": "meta with code_focus on a stored code is technical (report). A fault-code mention no longer replaces a different stored code (that needs an assertion with fault evidence).",
+    "retrieval": "Rag::FaultCodeRetrieval composes equipment designators + error + code + observations of the reporting turn, when the code is reported this turn or the interpreter sets code_focus. Records fault_code_retrieval {query, trigger} in the validation capture.",
+    "data": "config/manufacturer_aliases.yml groups manufacturer names (TKE/Thyssen/ThyssenKrupp, LG-OTIS/OTIS, Inovance/Monarch...). DocumentIdentityCatalog compares brands by manufacturer; catalog spelling is kept."
+  },
+  "live_replay": {
+    "runner": "script/field_companion/run_fault_code_query_replay.rb",
+    "model": "Haiku (TurnInterpreter::MODEL_ID) live, synthetic Retrieve",
+    "baseline": [
+      {
+        "run": "fq_base1",
+        "passed": false,
+        "turns": [
+          {
+            "scenario": "bl6-1",
+            "message": "Estoy viendo un BL6. El Er2",
+            "raw_move": "report",
+            "code_focus": null,
+            "retrieval_trigger": null,
+            "query": "BL6 Er2",
+            "passed": false,
+            "failed_checks": [
+              "code_query"
+            ]
+          },
+          {
+            "scenario": "nice-1",
+            "message": "Tengo un NICE3000New que marca el error 48. La puerta intenta abrir.",
+            "raw_move": "report",
+            "code_focus": null,
+            "retrieval_trigger": null,
+            "query": "NICE3000New error 48 NICE3000New puerta intenta abrir",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "v3f_kone-1",
+            "message": "El variador V3F16L muestra 102",
+            "raw_move": "report",
+            "code_focus": null,
+            "retrieval_trigger": null,
+            "query": "V3F16L 102",
+            "passed": false,
+            "failed_checks": [
+              "code_query"
+            ]
+          },
+          {
+            "scenario": "v3f_kone-2",
+            "message": "Es un equipo Kone.",
+            "raw_move": "follow_up",
+            "code_focus": null,
+            "retrieval_trigger": null,
+            "query": "Kone variador V3F16L 102 fallo",
+            "passed": false,
+            "failed_checks": [
+              "code_query",
+              "no_category_words"
+            ]
+          },
+          {
+            "scenario": "mcp7-1",
+            "message": "Estyo con un TKE y veo el codigo  E043 en una MCP7",
+            "raw_move": "report",
+            "code_focus": null,
+            "retrieval_trigger": null,
+            "query": "E043 MCP7 TKE",
+            "passed": false,
+            "failed_checks": [
+              "code_query"
+            ]
+          },
+          {
+            "scenario": "bl6_where-1",
+            "message": "Estoy viendo un BL6. El Er2",
+            "raw_move": "report",
+            "code_focus": null,
+            "retrieval_trigger": null,
+            "query": "BL6 Er2",
+            "passed": false,
+            "failed_checks": [
+              "code_query"
+            ]
+          },
+          {
+            "scenario": "bl6_where-2",
+            "message": "¿Dónde se identifica El contacto de la puerta de piso del BL6. ?",
+            "raw_move": "review_check",
+            "code_focus": null,
+            "retrieval_trigger": null,
+            "query": "BL6 contacto de la puerta de piso BL6 Er2 puerta de piso",
+            "passed": true,
+            "failed_checks": []
+          }
+        ]
+      },
+      {
+        "run": "fq_clar_base",
+        "passed": false,
+        "turns": [
+          {
+            "scenario": "v3f_kone-1",
+            "message": "El variador V3F16L muestra 102",
+            "raw_move": "report",
+            "code_focus": null,
+            "retrieval_trigger": null,
+            "query": "V3F16L error 102",
+            "passed": false,
+            "failed_checks": [
+              "code_answered"
+            ]
+          },
+          {
+            "scenario": "v3f_kone-2",
+            "message": "Es un equipo Kone.",
+            "raw_move": "meta",
+            "code_focus": null,
+            "retrieval_trigger": null,
+            "query": "Es un equipo Kone. código 102 V3F16L El variador V3F16L muestra 102\n¿Qué subcódigo, 2001 o 2002, aparece en el registro de fallas del variador?",
+            "passed": false,
+            "failed_checks": [
+              "code_query",
+              "no_category_words",
+              "code_answered"
+            ]
+          },
+          {
+            "scenario": "v3f_kone_typo-1",
+            "message": "El variador V3F16L muestra 102",
+            "raw_move": "report",
+            "code_focus": null,
+            "retrieval_trigger": null,
+            "query": "V3F16L error 102",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "v3f_kone_typo-2",
+            "message": "es un equiop Kone",
+            "raw_move": "unclear",
+            "code_focus": null,
+            "retrieval_trigger": null,
+            "query": "Kone V3F16L 102",
+            "passed": false,
+            "failed_checks": [
+              "code_query"
+            ]
+          },
+          {
+            "scenario": "mcp7_error-1",
+            "message": "Estyo con un TKE y veo el codigo  E043 en una MCP7",
+            "raw_move": "report",
+            "code_focus": null,
+            "retrieval_trigger": null,
+            "query": "MCP7 error E043",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "mcp7_error-2",
+            "message": "es un errro",
+            "raw_move": "unclear",
+            "code_focus": null,
+            "retrieval_trigger": null,
+            "query": null,
+            "passed": false,
+            "failed_checks": [
+              "searched_code",
+              "searched"
+            ]
+          }
+        ]
+      }
+    ],
+    "final": [
+      {
+        "run": "fq_final_1",
+        "passed": false,
+        "turns": [
+          {
+            "scenario": "bl6-1",
+            "message": "Estoy viendo un BL6. El Er2",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "BL6 error Er2",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "nice-1",
+            "message": "Tengo un NICE3000New que marca el error 48. La puerta intenta abrir.",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "NICE3000New error 48 La puerta intenta abrir.",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "v3f_kone-1",
+            "message": "El variador V3F16L muestra 102",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "V3F16L error 102",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "v3f_kone-2",
+            "message": "Es un equipo Kone.",
+            "raw_move": "follow_up",
+            "code_focus": true,
+            "retrieval_trigger": "interpreter_code_focus",
+            "query": "KONE V3F16L error 102",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "v3f_kone_typo-1",
+            "message": "El variador V3F16L muestra 102",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "V3F16L error 102",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "v3f_kone_typo-2",
+            "message": "es un equiop Kone",
+            "raw_move": "meta",
+            "code_focus": false,
+            "retrieval_trigger": null,
+            "query": "es un equiop Kone código 102 V3F16L El variador V3F16L muestra 102\n¿Qué estaba haciendo el equipo cuando apareció el 102: arrancando, en marcha estable o acelerando?",
+            "passed": false,
+            "failed_checks": [
+              "code_query",
+              "no_category_words"
+            ]
+          },
+          {
+            "scenario": "mcp7-1",
+            "message": "Estyo con un TKE y veo el codigo  E043 en una MCP7",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "MCP7 error E043",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "mcp7_thyssen-1",
+            "message": "Estyo con un TKE y veo el codigo  E043 en una MCP7",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "MCP7 error E043",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "mcp7_thyssen-2",
+            "message": "es un equipo Thyssen",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "interpreter_code_focus",
+            "query": "Thyssen MCP7 error E043",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "mcp7_error-1",
+            "message": "Estyo con un TKE y veo el codigo  E043 en una MCP7",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "MCP7 error E043",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "mcp7_error-2",
+            "message": "es un errro",
+            "raw_move": "follow_up",
+            "code_focus": true,
+            "retrieval_trigger": "interpreter_code_focus",
+            "query": "MCP7 error E043",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "bl6_where-1",
+            "message": "Estoy viendo un BL6. El Er2",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "BL6 error Er2",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "bl6_where-2",
+            "message": "¿Dónde se identifica El contacto de la puerta de piso del BL6. ?",
+            "raw_move": "review_check",
+            "code_focus": false,
+            "retrieval_trigger": null,
+            "query": "Er2 BL6 contacto de la puerta de piso enclavamiento de puerta Er2",
+            "passed": true,
+            "failed_checks": []
+          }
+        ]
+      },
+      {
+        "run": "fq_final_2",
+        "passed": true,
+        "turns": [
+          {
+            "scenario": "bl6-1",
+            "message": "Estoy viendo un BL6. El Er2",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "BL6 error Er2",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "nice-1",
+            "message": "Tengo un NICE3000New que marca el error 48. La puerta intenta abrir.",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "NICE3000New error 48 La puerta intenta abrir.",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "v3f_kone-1",
+            "message": "El variador V3F16L muestra 102",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "V3F16L error 102",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "v3f_kone-2",
+            "message": "Es un equipo Kone.",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "interpreter_code_focus",
+            "query": "KONE V3F16L error 102",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "v3f_kone_typo-1",
+            "message": "El variador V3F16L muestra 102",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "V3F16L error 102",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "v3f_kone_typo-2",
+            "message": "es un equiop Kone",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "interpreter_code_focus",
+            "query": "KONE V3F16L error 102",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "mcp7-1",
+            "message": "Estyo con un TKE y veo el codigo  E043 en una MCP7",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "MCP7 error E043",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "mcp7_thyssen-1",
+            "message": "Estyo con un TKE y veo el codigo  E043 en una MCP7",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "MCP7 error E043",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "mcp7_thyssen-2",
+            "message": "es un equipo Thyssen",
+            "raw_move": "follow_up",
+            "code_focus": true,
+            "retrieval_trigger": "interpreter_code_focus",
+            "query": "Thyssen MCP7 error E043",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "mcp7_error-1",
+            "message": "Estyo con un TKE y veo el codigo  E043 en una MCP7",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "MCP7 error E043",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "mcp7_error-2",
+            "message": "es un errro",
+            "raw_move": "follow_up",
+            "code_focus": true,
+            "retrieval_trigger": "interpreter_code_focus",
+            "query": "MCP7 error E043",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "bl6_where-1",
+            "message": "Estoy viendo un BL6. El Er2",
+            "raw_move": "report",
+            "code_focus": true,
+            "retrieval_trigger": "code_reported_this_turn",
+            "query": "BL6 error Er2",
+            "passed": true,
+            "failed_checks": []
+          },
+          {
+            "scenario": "bl6_where-2",
+            "message": "¿Dónde se identifica El contacto de la puerta de piso del BL6. ?",
+            "raw_move": "review_check",
+            "code_focus": false,
+            "retrieval_trigger": null,
+            "query": "Er2 BL6 contacto de la puerta de piso",
+            "passed": true,
+            "failed_checks": []
+          }
+        ]
+      }
+    ]
+  },
+  "production_index_probe": {
+    "knowledge_base": "Y7RZWMFJSR (read-only Retrieve, HYBRID, 8 results, production account filter)",
+    "results": [
+      {
+        "query": "BL6 Er2",
+        "code_row_rank_top8": 3
+      },
+      {
+        "query": "BL6 error Er2",
+        "code_row_rank_top8": 2
+      },
+      {
+        "query": "NICE3000New error 48 NICE3000New puerta intenta abrir",
+        "code_row_rank_top8": 1
+      },
+      {
+        "query": "NICE3000New error 48 La puerta intenta abrir.",
+        "code_row_rank_top8": 2
+      },
+      {
+        "query": "V3F16L 102 variador código 102",
+        "code_row_rank_top8": null
+      },
+      {
+        "query": "V3F16L error 102",
+        "code_row_rank_top8": 1
+      },
+      {
+        "query": "Kone V3F16L 102 código de falla",
+        "code_row_rank_top8": null
+      },
+      {
+        "query": "KONE V3F16L error 102",
+        "code_row_rank_top8": 1
+      },
+      {
+        "query": "E043 MCP7 TKE",
+        "code_row_rank_top8": null
+      },
+      {
+        "query": "MCP7 error E043",
+        "code_row_rank_top8": 1
+      },
+      {
+        "query": "Thyssen TKE MCP7 E043",
+        "code_row_rank_top8": null
+      },
+      {
+        "query": "Thyssen MCP7 error E043",
+        "code_row_rank_top8": 3
+      }
+    ]
+  },
+  "accumulated_replays": {
+    "identity": true,
+    "memory": true,
+    "turn_activity": true,
+    "unavailable": true,
+    "check_clarification": true,
+    "fault_code": true,
+    "identity_unclear": {
+      "passed": false,
+      "current_3_runs": [
+        [
+          false,
+          false
+        ],
+        [
+          false,
+          false
+        ],
+        [
+          false,
+          false
+        ]
+      ],
+      "baseline_04531e7a_3_runs": [
+        [
+          false,
+          false
+        ],
+        [
+          false,
+          false
+        ],
+        [
+          false,
+          false
+        ]
+      ],
+      "note": "Same two scenarios fail identically on the baseline: pre-existing."
+    }
+  },
+  "offline": {
+    "new_tests": [
+      "test/services/rag/fault_code_retrieval_test.rb",
+      "test/services/rag/manufacturer_identity_grounding_test.rb"
+    ],
+    "without_fix": "14 runs, 4 failures, 2 errors",
+    "focused": "328 runs, 0 failures",
+    "full_suite": "6579 runs, 54739 assertions, 0 failures, 0 errors, 190 skips"
+  },
+  "residual": [
+    "Clarification turns: 1 of 26 in the two final runs (\"es un equiop Kone\") was still meta without a manufacturer; the interpreter decides it, no text rule overrides it.",
+    "Answer wording (labels, repeated notice, one solution only) is unchanged: points 2 and 3."
+  ]
+}

@@ -120,7 +120,7 @@ module Rag
         designator_rows.select { |row| row[:norm] == norm && row[:entry].confirmed },
         viewer_account
       )
-      brands = rows.flat_map { |row| Array(row[:entry].brands) }.compact_blank.uniq { |brand| brand.downcase }
+      brands = rows.flat_map { |row| Array(row[:entry].brands) }.compact_blank.uniq { |brand| ManufacturerAliases.label(brand) }
       return nil unless brands.one?
 
       brands.first
@@ -128,12 +128,13 @@ module Rag
 
     # Exact brand only. No prefix and no fuzzy match. One canonical brand
     # (downcase) is one manufacturer. Two canonical strings are ambiguous.
+    # A known alias ("TKE", "Thyssen") matches its manufacturer under any spelling.
     def resolve_brand(token, viewer_account: nil)
-      norm = FollowupQueryRewriter.normalize_label(token)
+      norm = ManufacturerAliases.label(token)
       return unresolved if norm.blank?
 
       matches = entries.filter_map { |entry|
-        brand = Array(entry.brands).find { |item| FollowupQueryRewriter.normalize_label(item) == norm }
+        brand = Array(entry.brands).find { |item| ManufacturerAliases.label(item) == norm }
         next if brand.blank?
 
         { entry: entry, brand: brand }
@@ -141,7 +142,7 @@ module Rag
       matches = visible_entry_matches(matches, viewer_account)
       return unresolved if matches.empty?
 
-      canonicals = matches.map { |row| row[:brand] }.uniq { |brand| brand.downcase }
+      canonicals = matches.map { |row| row[:brand] }.uniq { |brand| ManufacturerAliases.label(brand) }
       if canonicals.size > 1
         return Resolution.new(
           status: :ambiguous, value: nil, type: nil, manufacturer: nil, candidates: canonicals
@@ -203,7 +204,7 @@ module Rag
       return { "ambiguous" => true } if foreign || identities.size > 1
       return nil unless identities.one?
 
-      brand_names = brands.map(&:to_s).compact_blank.uniq { |item| item.downcase }
+      brand_names = brands.map(&:to_s).compact_blank.uniq { |item| ManufacturerAliases.label(item) }
       { "model" => identities.first, "manufacturer" => (brand_names.one? ? brand_names.first : nil) }
     end
 
@@ -323,28 +324,28 @@ module Rag
     end
 
     def in_memory_compound?(tokens)
-      brand_norm = FollowupQueryRewriter.normalize_label(tokens.first)
+      brand_norm = ManufacturerAliases.label(tokens.first)
       rest_norm = designator_label(tokens.drop(1).join(" "))
       return false if brand_norm.blank? || rest_norm.blank?
 
       compound_designators(rest_norm).any? { |row|
-        Array(row[:entry].brands).any? { |item| FollowupQueryRewriter.normalize_label(item) == brand_norm }
+        Array(row[:entry].brands).any? { |item| ManufacturerAliases.label(item) == brand_norm }
       }
     end
 
     def compound_brand_window(tokens, viewer_account)
-      brand_norm = FollowupQueryRewriter.normalize_label(tokens.first)
+      brand_norm = ManufacturerAliases.label(tokens.first)
       rest_norm = designator_label(tokens.drop(1).join(" "))
       return nil if brand_norm.blank? || rest_norm.blank?
 
       brand_matches = entries.filter_map { |entry|
-        brand = Array(entry.brands).find { |item| FollowupQueryRewriter.normalize_label(item) == brand_norm }
+        brand = Array(entry.brands).find { |item| ManufacturerAliases.label(item) == brand_norm }
         next if brand.blank? || !entry.confirmed
 
         { entry: entry, brand: brand }
       }
       brand_matches = visible_entry_matches(brand_matches, viewer_account)
-      return nil unless brand_matches.map { |row| row[:brand].downcase }.uniq.one?
+      return nil unless brand_matches.map { |row| ManufacturerAliases.label(row[:brand]) }.uniq.one?
 
       hits = visible_rows(compound_designators(rest_norm), viewer_account)
       brand_keys = brand_matches.map { |row| entry_key(row[:entry]) }
@@ -356,7 +357,7 @@ module Rag
 
       designator = shared.first
       entry = designator[:entry]
-      brand = Array(entry.brands).find { |item| FollowupQueryRewriter.normalize_label(item) == brand_norm }
+      brand = Array(entry.brands).find { |item| ManufacturerAliases.label(item) == brand_norm }
       return nil if brand.blank?
 
       CompoundBrand.new(brand: brand, designator: designator[:value], text: tokens.join(" "), type: designator[:type])
@@ -428,7 +429,7 @@ module Rag
 
       types = rows.filter_map { |row| row[:type] }.uniq
       type = types.one? ? types.first : nil
-      brands = rows.flat_map { |row| Array(row[:entry].brands) }.compact_blank.uniq { |brand| brand.downcase }
+      brands = rows.flat_map { |row| Array(row[:entry].brands) }.compact_blank.uniq { |brand| ManufacturerAliases.label(brand) }
       confirmed = rows.all? { |row| row[:entry].confirmed }
       manufacturer = confirmed && type && brands.one? ? brands.first : nil
       type = nil unless confirmed && manufacturer

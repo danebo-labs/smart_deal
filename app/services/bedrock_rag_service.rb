@@ -503,6 +503,7 @@ class BedrockRagService
     @companion_case_retrieve_question = nil
     @companion_case_retrieval_trace = nil
     @companion_blocked_skip = nil
+    @companion_code_search = nil
     identity = resolved_equipment_identity(episode, equipment_identity)
     return nil unless identity == :malformed || (identity.respond_to?(:known?) && identity.known?)
     if identity == :malformed || !Rag::DocumentIdentityScopeFlag.enabled?
@@ -659,6 +660,12 @@ class BedrockRagService
         companion_turn: companion_turn,
         profile_count: profile_count,
         question: rerank_question
+      )
+    end
+    if companion_turn && !review_sources && companion_generation_direct? && @companion_code_search
+      evidence_chunks = with_fault_code_pages(
+        evidence_chunks, identity: identity, episode: episode, correlation_id: correlation_id,
+        attribution: { account_id: account_id, user_id: user_id, conversation_session_id: conversation_session_id }
       )
     end
     companion_chunks = if companion_turn && !review_sources
@@ -1985,6 +1992,7 @@ class BedrockRagService
       focus = diagnosis.respond_to?(:code_focus?) && diagnosis.code_focus?
       code_search = Rag::FaultCodeRetrieval.call(parsed, correlation_id: correlation_id, limit: limit, focus: focus)
     end
+    @companion_code_search = code_search
     if code_search
       Rag::ValidationCapture.record("fault_code_retrieval", code_search.to_trace) if Rag::ValidationCapture.active?
       return code_search.query
@@ -2267,6 +2275,53 @@ class BedrockRagService
   rescue BedrockServiceError
     Rag::ValidationCapture.record("companion_section_search", "result" => "unavailable")
     nil
+  end
+
+  # A turn about a fault code: the pages of this job's manuals that hold the
+  # code's row, chosen from each document's page index (FaultCodePageLocator)
+  # among the documents retrieved and those the identity catalog proves. They
+  # pass the same identity scope as the retrieved chunks and go first; a
+  # retrieved copy of the same chunk is dropped. Without pages, the evidence
+  # stays as it was.
+  def with_fault_code_pages(chunks, identity:, episode:, correlation_id:, attribution:)
+    search = @companion_code_search
+    catalog = Rag::DocumentIdentityScope.catalog_documents(
+      identity, viewer_account: @account, limit: Rag::FaultCodePageLocator::MAX_DOCUMENTS,
+      designators: reported_designators(episode)
+    )
+    result = fault_code_page_locator(attribution, correlation_id).call(
+      code: search.code, equipment: search.equipment, observations: search.observations,
+      chunks: chunks, catalog_documents: catalog
+    )
+    located = result.chunks
+    if located.any?
+      scoped = Rag::DocumentIdentityScope.apply(located, identity, viewer_account: @account)
+      located = scoped.chunks.select { |chunk| %w[compatible neutral].include?(chunk[:identity_applicability].to_s) }
+    end
+    if Rag::ValidationCapture.active?
+      Rag::ValidationCapture.record("fault_code_pages",
+        result.trace.merge("catalog" => catalog.map(&:display_name), "kept" => located.pluck(:location_uri)))
+    end
+    return chunks if located.empty?
+
+    uris = located.pluck(:location_uri).to_set
+    located + Array(chunks).reject { |chunk| uris.include?(chunk[:location_uri]) }
+  end
+
+  def fault_code_page_locator(attribution, correlation_id)
+    Rag::FaultCodePageLocator.new(attribution: attribution, correlation_id: correlation_id)
+  end
+
+  # The model or controller the technician named, also when the catalog
+  # resolved the spelling (source "catalog").
+  def reported_designators(episode)
+    parsed = episode.is_a?(Rag::ActiveEpisode) ? episode : Rag::ActiveEpisode.parse(episode)
+    return [] unless parsed
+
+    %w[model controller].filter_map do |slot|
+      fact = parsed.fact(slot)
+      fact["value"] if fact&.dig("status") == "known" && %w[user photo catalog].include?(fact["source"].to_s)
+    end
   end
 
   def companion_assembled_chunks(chunks, episode: nil, table_labels: nil)

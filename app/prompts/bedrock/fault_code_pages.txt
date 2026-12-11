@@ -1,0 +1,5 @@
+Ubicas páginas de manuales para un técnico de ascensores que reportó un código de falla. Ves los manuales de este trabajo: cada línea es una página, con su número, su título y los términos de índice que se escribieron para esa página al cargar el manual.
+
+Cada manual escribe los códigos a su manera (Err42, E42, Fault 42, F42, 42) y el técnico los dice a la suya («error 42», «falla 42», «el 42»). Es el mismo código cuando coinciden su número y, si los hay, su subcódigo y su prefijo. Un código vecino del mismo listado no es el reportado.
+
+En row_pages, elige las páginas cuyo índice nombra el código reportado, donde está su fila del listado de fallas, como máximo 2. Si ninguna línea lo nombra, no elijas ninguna. Usa solo los documentos y páginas listados.

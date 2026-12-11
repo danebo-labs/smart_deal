@@ -1350,10 +1350,68 @@ module Rag
       return :compatible if needles.any? && identity_matches?(chunk, needles)
       return conflicting_or_neutral(chunk, identity, resolution, viewer_account, proven) if membership == :in
       return nil if needles.empty?
+      return :compatible if catalog_proves_job?(chunk, resolution, viewer_account, proven)
 
       :reference_only
     end
     private_class_method :chunk_applicability
+
+    # The documents of this job that the catalog proves, whether or not a
+    # search returned them: each confirmed entry naming a designator the
+    # technician reported, without a maker conflict for a whole lift, that the
+    # viewer may read. The same proof catalog_proves_job? asks of a chunk.
+    # designators adds the model or controller the technician named as the
+    # catalog resolved it («Nice 3000» stored as NICE3000), which is not a
+    # retrieval needle. Returns at most limit KbDocument rows, in catalog order.
+    def self.catalog_documents(identity_or_episode, viewer_account:, limit:, designators: [])
+      return [] if viewer_account.nil? || limit.to_i <= 0
+
+      identity = coerce_identity(identity_or_episode)
+      return [] unless identity.is_a?(EquipmentIdentity)
+
+      resolution = resolve_needles(identity)
+      return [] if resolution.conflict
+
+      extra = Array(designators).map { |value| value.to_s.strip }.compact_blank
+      resolution = resolution.with(values: (resolution.values + extra).uniq) if extra.any?
+      return [] if resolution.values.empty?
+
+      found = []
+      DocumentIdentityCatalog.current.entries.each do |entry|
+        next unless DocumentIdentityCatalog.effectively_confirmed?(entry)
+        next unless job_matches_catalog_designator?(resolution, entry)
+        next if entry.role.to_s != "component" && catalog_brand_conflict?(entry, resolution)
+
+        document = authorized_catalog_document(entry, viewer_account)
+        found << document if document && found.exclude?(document)
+        break if found.size >= limit
+      end
+      found
+    end
+
+    def self.authorized_catalog_document(entry, viewer_account)
+      wanted = KbDocument.object_key_for_match(entry.s3_key).to_s.unicode_normalize(:nfc)
+      rows = KbDocument.where(document_uid: entry.document_id).select { |row|
+        KbDocument.object_key_for_match(row.s3_key).to_s.unicode_normalize(:nfc) == wanted
+      }
+      return nil unless rows.one?
+      return nil unless KnowledgeScopePolicy.authorized?(rows.first, viewer_account: viewer_account)
+
+      rows.first
+    end
+    private_class_method :authorized_catalog_document
+
+    # Outside a focus, a document whose own fields do not name the job's
+    # equipment is still this job's when its confirmed catalog entry names a
+    # designator the technician reported: a drive's fault listing titled
+    # "codigos de falla v3f" whose entry reads KONE V3F16L. The same proof a
+    # pinned title needs, with no conflicting brand in the chunk.
+    def self.catalog_proves_job?(chunk, resolution, viewer_account, proven)
+      return false if conflicting_brand?(chunk, resolution)
+
+      proven_title_applicability(chunk, resolution, viewer_account, proven) == :compatible
+    end
+    private_class_method :catalog_proves_job?
 
     def self.conflicting_or_neutral(chunk, identity, resolution, viewer_account, proven)
       return :neutral unless identity&.known?

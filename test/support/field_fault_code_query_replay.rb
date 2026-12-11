@@ -47,18 +47,22 @@ module FieldFaultCodeQueryReplay
   # The shape of the published answer for the same pilot turns, plus the two
   # follow-ups the pilot sent on 2026-12-10 (a question about the history and
   # a mixed turn with a real finding). Every document matches the designator
-  # the technician reported.
+  # the technician reported. row: the parts of the code row the first answer
+  # names; terms: the row abbreviations it explains, with words a valid
+  # explanation uses.
+  BL6_ROW = { row: [ /paleta/i, /enclavamiento/i ] }.freeze
   PRESENTATION_SCENARIOS = {
-    "bl6" => SCENARIOS.fetch("bl6"),
-    "nice" => SCENARIOS.fetch("nice"),
-    "v3f_kone" => SCENARIOS.fetch("v3f_kone"),
+    "bl6" => SCENARIOS.fetch("bl6").merge(BL6_ROW),
+    "nice" => SCENARIOS.fetch("nice").merge(row: [ /m[aá]quina de puerta/i, /CTB/, /l[ií]mite de apertura/i ],
+                                             terms: { "CTB" => /tarjeta|placa|cabina/i }),
+    "v3f_kone" => SCENARIOS.fetch("v3f_kone").merge(row: [ /2001/, /2002/ ]),
     "mcp7_thyssen" => SCENARIOS.fetch("mcp7_thyssen"),
     "bl6_history" => { turns: [ "Estoy viendo un BL6. El Er2",
                                 "El historial muestra Er2 dos veces en el piso 3. ¿Qué significa que el circuito esté abierto?" ],
-                       code: "Er2", designator: "BL6", followup: true },
+                       code: "Er2", designator: "BL6", followup: true, **BL6_ROW },
     "bl6_result" => { turns: [ "Estoy viendo un BL6. El Er2",
                                "Revisé la paleta de la puerta del piso 3 y está bien. ¿El Er2 puede venir del enclavamiento?" ],
-                      code: "Er2", designator: "BL6", followup: true }
+                      code: "Er2", designator: "BL6", followup: true, **BL6_ROW }
   }.freeze
   NOTICE = I18n.t("rag.controller_reference_boundary", locale: :es)
   # A line that opens with a section label, or a sentence announcing theory.
@@ -186,6 +190,7 @@ module FieldFaultCodeQueryReplay
     end
     checks["searched"] = searched.any?
     checks.merge!(presentation_checks(answer, earlier)) if @presentation
+    checks.merge!(row_checks(answer, scenario)) if @presentation && index == 1
     {
       "scenario" => name, "turn" => index, "message" => message, "http_status" => browser.response.status,
       "turn_status" => turn.status, "raw_move" => raw&.dig("move"), "interpreter_search" => raw&.dig("search"),
@@ -194,6 +199,17 @@ module FieldFaultCodeQueryReplay
       "queries" => searched, "published" => answer, "checks" => checks,
       "passed" => browser.response.status == 200 && turn.status == "completed" && checks.values.all?
     }
+  end
+
+  # The first answer to a code names every part of its row and explains the
+  # row's abbreviations in the sentence that names them or the next one.
+  def row_checks(answer, scenario)
+    sentences = answer.split(/(?<=[.!?])\s+/)
+    explained = Array(scenario[:terms]).all? do |term, words|
+      at = sentences.index { |sentence| sentence.include?(term) }
+      at && sentences[at, 2].join(" ").match?(words)
+    end
+    { "whole_row" => Array(scenario[:row]).all? { |part| answer.match?(part) }, "terms_explained" => explained }
   end
 
   # One answer in plain prose: no section labels, no applicability footer for

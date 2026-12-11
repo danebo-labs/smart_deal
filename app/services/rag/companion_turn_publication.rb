@@ -25,6 +25,7 @@ module Rag
     IDENTIFIER_TOKEN = /#\d+/.freeze
     ATTRIBUTION_PATTERN = /\bmanual\b|\bdocument|\bfabricante\b|\bpasajes?\b/i.freeze
     ABSENCE_PATTERN = /(?<![[:alnum:]])\b(?:no|ni)\b(?![[:alnum:]])/i.freeze
+    MISSING_REFERENCE_PATTERN = /\b(?:hace\s+falta|faltan?|se\s+necesitan?)\s+(?:(?:el|la|los|las|un|una)\s+)?(?:plano|esquema|diagrama|secci[oó]n|manual|documentaci[oó]n|documento|tabla|hoja|p[aá]gina)s?\b/i.freeze
     LIST_PATTERN = /^\s*(?:[-*•]|\d+[.)])\s+/m.freeze
     BOLD_PATTERN = /\*\*[^*]+\*\*/.freeze
     MIN_CONDITION_WORDS = 3
@@ -115,6 +116,17 @@ module Rag
       def source_absence?(fragment)
         clause = attribution_clause(fragment)
         !clause.nil? && clause.match?(ABSENCE_PATTERN)
+      end
+
+      # «Hace falta el plano de cableado del manual» names the reference the
+      # case still lacks. It attributes no content to that source as long as
+      # it quotes nothing and carries no identifier or value of its own.
+      def missing_reference?(fragment, technician_texts)
+        text = fragment.to_s
+        return false unless text.match?(MISSING_REFERENCE_PATTERN)
+        return false if text.match?(QUOTE_PATTERN)
+
+        tokens(text).all? { |token| Array(technician_texts).any? { |body| body.to_s.include?(token) } }
       end
 
       def question_sentence?(fragment)
@@ -342,6 +354,7 @@ module Rag
           # That sentence names the manual and cites nothing, so R3 replaced
           # a cited fault and its door question with the plate fallback.
           next if conditional_boundary?(fragment)
+          next if comparison && missing_reference?(fragment, comparison[:technician_texts])
           next unless attributes_source?(fragment, name)
           next if comparison && BoundComparison.call(sentence: fragment, **comparison)
 

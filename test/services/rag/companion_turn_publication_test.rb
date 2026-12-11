@@ -56,6 +56,18 @@ class Rag::CompanionTurnPublicationTest < ActiveSupport::TestCase
     assert_includes rules(alone), "R3"
   end
 
+  test "naming the missing reference is not an attribution to the manual" do
+    technician = [ "Es una MPX-90. En el historial aparece E2 dos veces en el piso 3." ]
+    listing = [ source("| E2 | Cerradura de puerta dañada | Cerrar Cerradura |") ]
+    missing = publish("E2 es «Cerradura de puerta dañada» [1]. Para ubicarlo hace falta el plano de cableado del manual del MPX-90.",
+      listing, technician_texts: technician)
+    claim = publish("E2 es «Cerradura de puerta dañada» [1]. Según el manual hace falta el plano del borne X3-13.",
+      listing, technician_texts: technician)
+
+    assert missing.accepted?, missing.reasons.inspect
+    assert_includes rules(claim), "R3"
+  end
+
   test "a quote that drops the opening si is rejected" do
     result = publish("La página dice «#{LOST_IF}» [1].", [ source(OBSTRUCTION) ])
 

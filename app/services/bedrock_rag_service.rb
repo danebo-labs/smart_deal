@@ -1325,6 +1325,13 @@ class BedrockRagService
   REFERENCE_OWN_EQUIPMENT = "La documentación %<documents>s corresponde al equipo que informó el técnico. Cítala como documentación de ese equipo, " \
     "sin advertir que podría no corresponderle. La configuración de la instalación sigue siendo condicional solo cuando la respuesta depende de ella."
 
+  # The same applicability rule as the notice: every retrieved document is
+  # the reported equipment's own, whichever slot (model, controller,
+  # identifier) the technician's designator landed in.
+  def reference_own_equipment?(active, chunks)
+    chunks.any? && chunks.all? { |chunk| Rag::ReferenceWarning.confirmed_equipment?(active, chunk) }
+  end
+
   def reference_own_equipment_note(active, chunks)
     names = Rag::ReferenceWarning.own_document_names(active, chunks)
     format(REFERENCE_OWN_EQUIPMENT, documents: names.map { |name| "«#{name}»" }.join(", ")) if names.any?
@@ -1448,6 +1455,8 @@ class BedrockRagService
     evidence_scope = location_scope || scope_uris
     chunks = [] if location_scope == []
     chunks, mismatched, confirmed = direct_reference_chunks(chunks, evidence_scope, controller)
+    own_equipment = reference_own_equipment?(active, chunks)
+    confirmed ||= own_equipment
     plate = { reported: controller["value"], documented: mismatched } if chunks.empty? && mismatched.any?
     documented_question = active&.pending_question&.dig("question") if active&.pending_question&.dig("type") == "documented_context"
     pending = controller_label_pending(
@@ -1458,7 +1467,7 @@ class BedrockRagService
       "direct_reference",
       "correlation_id" => correlation_id,
       "controller_status" => resolved, "controller_source" => controller&.dig("source"),
-      "focus_uris" => Array(scope_uris), "evidence_count" => chunks.size,
+      "focus_uris" => Array(scope_uris), "evidence_count" => chunks.size, "own_equipment" => own_equipment,
       "location_evidence_uris" => location_scope,
       "condition" => incompatible ? "incompatible" : plate ? "plate_mismatch" : chunks.empty? ? "empty" : "reference"
     )

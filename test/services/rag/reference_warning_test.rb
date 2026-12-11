@@ -88,6 +88,26 @@ class Rag::ReferenceWarningTest < ActiveSupport::TestCase
     end
   end
 
+  # NICE3000New read as a model, not a controller (live replay 2026-12-11):
+  # the reference route still treats its own manual as confirmed, so the
+  # unconfirmed-reference filter keeps the guidance and the follow-up.
+  test "the reference route confirms a turn whose documents are all the reported equipment's own" do
+    episode = Rag::ActiveEpisode.open(correlation_id: "turn:1", now: Time.current)
+    episode.write_fact!("model", status: "known", value: "BL6", source: "user", correlation_id: "turn:1", at: Time.current.iso8601)
+    own = chunk("manuals/bl6.pdf")
+    foreign = chunk("manuals/other.pdf")
+    catalog = Rag::DocumentIdentityCatalog.new({ "documents" => [
+      row("doc-bl6", "manuals/bl6.pdf", nil, [ "BL6" ]), row("doc-other", "manuals/other.pdf", "Pylon", [ "QQ1" ])
+    ] })
+    service = BedrockRagService.allocate
+
+    Rag::DocumentIdentityCatalog.with_catalog(catalog) do
+      assert service.send(:reference_own_equipment?, episode, [ own ])
+      assert_not service.send(:reference_own_equipment?, episode, [ own, foreign ])
+      assert_not service.send(:reference_own_equipment?, episode, [])
+    end
+  end
+
   test "the notice is published at most once per turn even past the remembered documents" do
     episode = Rag::ActiveEpisode.open(correlation_id: "turn:1", now: Time.current)
     foreign = (1..6).map { |index| chunk("manuals/other-#{index}.pdf") }

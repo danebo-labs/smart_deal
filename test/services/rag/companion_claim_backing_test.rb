@@ -598,4 +598,29 @@ class Rag::CompanionClaimBackingTest < ActiveSupport::TestCase
 
     [ other, unnamed ].each { |result| assert_equal [ "unbacked_citation" ], result.removed.pluck("reason") }
   end
+
+  # Live replay 2026-12-11, where_contact_unindexed: both sentences named the
+  # missing plan and were dropped as attributions to the manual.
+  MPX_LISTING = "| E2 | Cerradura de puerta dañada | Cerrar Cerradura |"
+  MPX_REPORT = [ "Es una MPX-90. En el historial aparece E2 dos veces en el piso 3.", "¿Dónde aparece el contacto?" ].freeze
+
+  test "a sentence naming the missing reference attributes nothing to the manual" do
+    [
+      "Para ubicarlo hace falta el plano o la sección de cerraduras de puerta de piso del manual, que no está en este caso.",
+      "Para ubicarlo faltan el plano o la sección de cableado de puertas del piso 3 del MPX-90, que deberías consultar en la documentación de la empresa."
+    ].each do |sentence|
+      result = call("No lo indica el listado de fallas. #{sentence}", MPX_LISTING, technician: MPX_REPORT)
+
+      assert_empty result.removed, sentence
+      assert_includes result.text, sentence
+    end
+  end
+
+  test "a missing reference still needs a citation for what it adds" do
+    terminal = call("Según el manual hace falta el plano del borne X3-13.", MPX_LISTING, technician: MPX_REPORT)
+    quoted = call("Hace falta la sección del manual que dice «Cerrar Cerradura».", MPX_LISTING, technician: MPX_REPORT)
+
+    assert_equal [ "uncited_attribution" ], terminal.removed.pluck("reason")
+    assert_not_empty quoted.removed
+  end
 end

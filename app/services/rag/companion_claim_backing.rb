@@ -572,6 +572,7 @@ module Rag
       end
       return nil unless CompanionTurnPublication.source_attribution?(sentence, @manufacturer)
       return nil if CompanionTurnPublication.source_absence?(sentence)
+      return nil if CompanionTurnPublication.missing_reference?(sentence, @technician_texts)
       return nil if CompanionTurnPublication.question_sentence?(sentence)
       return "uncited_attribution" if @list_intros.include?(sentence)
       return nil if sentence.strip.end_with?(":")

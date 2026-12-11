@@ -1,0 +1,184 @@
+{
+  "date": "2026-12-11",
+  "branch": "codex/field-compatible-evidence",
+  "model": "claude-haiku-5-5",
+  "kind": "live replay in RAILS_ENV=test (not production)",
+  "point": "3: fila completa del código, siglas explicadas, comprobación que mejor encaja",
+  "nice_first_turn": {
+    "nice_row_baseline": [
+      {
+        "run": "row_base_1",
+        "whole_row": false,
+        "terms_explained": false
+      },
+      {
+        "run": "row_base_2",
+        "whole_row": false,
+        "terms_explained": false
+      }
+    ],
+    "nice_row_fix": [
+      {
+        "run": "row_fix_1",
+        "whole_row": true,
+        "terms_explained": true
+      },
+      {
+        "run": "row_fix_2",
+        "whole_row": true,
+        "terms_explained": true
+      },
+      {
+        "run": "row_fix_3",
+        "whole_row": false,
+        "terms_explained": false
+      },
+      {
+        "run": "row_fix_4",
+        "whole_row": true,
+        "terms_explained": false
+      },
+      {
+        "run": "row_fix_5",
+        "whole_row": true,
+        "terms_explained": true
+      },
+      {
+        "run": "row_fix_6",
+        "whole_row": true,
+        "terms_explained": false
+      },
+      {
+        "run": "row_fix_7",
+        "whole_row": true,
+        "terms_explained": true
+      },
+      {
+        "run": "row_fix_8",
+        "whole_row": false,
+        "terms_explained": false
+      },
+      {
+        "run": "row_fix_9",
+        "whole_row": true,
+        "terms_explained": true
+      },
+      {
+        "run": "row_acc_pres",
+        "whole_row": true,
+        "terms_explained": false
+      },
+      {
+        "run": "mref_pres",
+        "whole_row": true,
+        "terms_explained": false
+      }
+    ]
+  },
+  "missing_reference_validation": {
+    "before_fix": {
+      "row_acc_fault": [
+        "La MPX-90 marca E2. ¿Qué tiene que pasar::resume_condition_first",
+        "¿Dónde aparece el contacto?::names_missing_reference"
+      ],
+      "row_fault_rep1": [],
+      "row_fault_rep2": [
+        "La MPX-90 marca E2. ¿Qué tiene que pasar::resume_condition_first",
+        "¿Dónde aparece el contacto?::names_missing_reference"
+      ],
+      "row_fault_rep3": [
+        "Es una MPX-90. En el historial aparece E::resume_condition",
+        "La MPX-90 marca E2. ¿Qué tiene que pasar::resume_condition_first",
+        "¿Dónde aparece el contacto?::schematic_terminals"
+      ]
+    },
+    "after_fix": {
+      "mref_fault_1": [
+        "Es una MPX-90. En el historial aparece E::resume_condition"
+      ],
+      "mref_fault_2": [
+        "Es una MPX-90. En el historial aparece E::resume_condition",
+        "La MPX-90 marca E2. ¿Qué tiene que pasar::resume_condition_first"
+      ],
+      "mref_fault_3": []
+    },
+    "first_divergence": "validation: companion_claim_backing removed «hace falta el plano … del manual» as uncited_attribution"
+  },
+  "resume_condition_residual_head_baseline": {
+    "headbase_fault_1": [
+      "Es una MPX-90. En el historial aparece E::resume_condition"
+    ],
+    "headbase_fault_2": [
+      "Es una MPX-90. En el historial aparece E::resume_condition",
+      "La MPX-90 marca E2. ¿Qué tiene que pasar::resume_condition_first"
+    ],
+    "headbase_fault_3": [
+      "Es una MPX-90. En el historial aparece E::in_practice"
+    ]
+  },
+  "rejected_variant_literal_cells": {
+    "lit_fault_1": [
+      "Es una MPX-90. En el historial aparece E::resume_condition",
+      "Es una MPX-90. En el historial aparece E::in_practice"
+    ],
+    "lit_fault_2": [
+      "Es una MPX-90. En el historial aparece E::in_practice"
+    ],
+    "lit_fault_3": [
+      "Es una MPX-90. En el historial aparece E::resume_condition"
+    ],
+    "lit_fault_4": [
+      "Es una MPX-90. En el historial aparece E::in_practice"
+    ],
+    "lit_pres_1": [
+      "nice:1:terms_explained",
+      "bl6_history:2:no_repeated_quote",
+      "bl6_result:2:no_repeated_quote"
+    ],
+    "lit_pres_2": [
+      "nice:1:terms_explained",
+      "mcp7_thyssen:2:code_query",
+      "mcp7_thyssen:2:no_category_words",
+      "bl6_history:1:no_labels"
+    ]
+  },
+  "accumulated": {
+    "row_acc_query": {
+      "passed": true,
+      "fails": []
+    },
+    "row_acc_identity": {
+      "passed": true,
+      "fails": []
+    },
+    "row_acc_memory": {
+      "passed": true,
+      "fails": []
+    },
+    "row_acc_identity_unclear": {
+      "passed": false,
+      "fails": []
+    },
+    "row_acc_turn_activity": {
+      "passed": true,
+      "fails": []
+    },
+    "row_acc_unavailable": {
+      "passed": true,
+      "fails": []
+    },
+    "row_acc_check": {
+      "passed": true,
+      "fails": []
+    },
+    "mref_check": {
+      "passed": true,
+      "fails": []
+    }
+  },
+  "offline": {
+    "full_suite": "6605 runs, 54805 assertions, 0 failures, 0 errors, 190 skips (base 6601)",
+    "rubocop": "426 files, no offenses",
+    "new_tests_fail_without_fix": "claim backing + publication missing-reference tests: 2 failures on HEAD app code"
+  }
+}

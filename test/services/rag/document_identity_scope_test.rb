@@ -2422,6 +2422,16 @@ class Rag::DocumentIdentityScopeTest < ActiveSupport::TestCase
     )
   end
 
+  # Field pilot 2026-12-11: Bedrock returns page_number as 1.0.
+  test "unconfirmed reference withheld names a whole page without decimals" do
+    chunks = [ chunk("a", "cuerpo", canonical_name: "MCP7 Lista de Erros", page: 1.0) ]
+
+    text = Rag::DocumentIdentityScope.unconfirmed_reference_withheld(chunks, locale: :es)
+
+    assert_includes text, "MCP7 Lista de Erros, p. 1."
+    assert_not_includes text, "p. 1.0"
+  end
+
   test "unconfirmed reference withheld names manuals and drops the foreign procedure" do
     body = "Reenviar al piso extremo inferior. Terminal X9. Código E18."
     chunks = [

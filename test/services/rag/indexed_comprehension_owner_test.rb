@@ -348,6 +348,10 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
     assert_includes prompt, "BX2 was checking"
     assert_includes prompt, "work_relation, referent or correction_target"
     assert_includes prompt, "Select at most #{Rag::TurnPerception::MAX_TURN_OBSERVATIONS} observations"
+    # Field pilot 2026-12-11: «si» without its accent to a yes/no check was
+    # left unbound twice, and the same question was asked again.
+    assert_includes prompt, "A bare yes or no to a yes/no part is its complete answer"
+    assert_includes prompt, "«si» alone after «¿Se enciende…?» is «sí»"
     prompt = Rag::TurnInterpreter.system_prompt(contextual: true)
     assert_not_equal Rag::TurnInterpreter::PROMPT, prompt
     assert_includes prompt, "Select at most #{Rag::TurnPerception::MAX_TURN_OBSERVATIONS} observations"

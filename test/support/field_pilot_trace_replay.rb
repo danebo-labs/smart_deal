@@ -36,8 +36,30 @@ module FieldPilotTraceReplay
     } },
     "monarch_identity" => { case_id: 92, turns: {
       1 => { names: [ /CTB/, /l[ií]mite de apertura/i ] }
+    } },
+    # Afternoon of 2026-12-11, f0b292c9. A bare «si» to a yes/no question
+    # was asked again twice.
+    "monarch_yes_reply" => { case_id: 95, turns: {
+      3 => { new_question: true }, 4 => { new_question: true }, 5 => { new_question: true }
+    } },
+    # The fault table belongs to the shared corpus. Each follow-up listed
+    # the definition and the solutions again.
+    "monarch_follow_ups" => { case_id: 96, turns: {
+      1 => { names: [ /m[aá]quina de puerta/i, /CTB/, /l[ií]mite de apertura/i ] },
+      2 => { no_restate: true }, 3 => { no_restate: true }, 4 => { no_restate: true }
+    } },
+    # «Sí, sí, yo bloqueo» answered the open question and the turn became
+    # the unconfirmed-identity notice.
+    "mcp7_blocked" => { case_id: 97, turns: {
+      3 => { asks: true }
     } }
   }.freeze
+  # Production account ids in the trace and the local accounts that play them.
+  TRACE_ACCOUNTS = { "1" => "danebo-legacy", "3" => "danebo-pilot-elevator" }.freeze
+  # The account the technician works from. Validation runs from Legacy;
+  # PILOT_TRACE_TECHNICIAN=danebo-pilot-elevator replays the pilot account.
+  TECHNICIAN_HOSTS = { "danebo-legacy" => "elevator.localhost", "danebo-pilot-elevator" => "piloto.localhost" }.freeze
+  TECHNICIAN = ENV.fetch("PILOT_TRACE_TECHNICIAN", "danebo-legacy")
 
   extend Warden::Test::Helpers
   module_function
@@ -54,7 +76,11 @@ module FieldPilotTraceReplay
     chosen = scenarios.select { |name, _| selected.nil? || selected.include?(name) }
     rows = nil
     ActiveRecord::Base.transaction do
-      account = Account.find_or_create_by!(slug: "danebo-legacy")
+      # Each manual keeps the account that owns it in production, so a
+      # shared-corpus manual reaches the pilot technician as it does there.
+      @accounts = TRACE_ACCOUNTS.transform_values { |slug| Account.find_or_create_by!(slug: slug) }
+      Rag::SharedManualCorpus.reset_account_ids!
+      account = @accounts.values.find { |item| item.slug == TECHNICIAN }
       user = User.create!(account: account, email: "replay-#{SecureRandom.hex(8)}@example.test", password: SecureRandom.hex(20))
       create_documents(account, captures.values)
       @current = []
@@ -91,7 +117,9 @@ module FieldPilotTraceReplay
     # The chunk's own sidecar, saved next to the export: what Retrieve
     # returns as metadata in production.
     sidecar = sidecars.join("#{uri.split('/').last(2).join('_')}.metadata.json")
-    metadata = sidecar.exist? ? JSON.parse(sidecar.read).fetch("metadataAttributes") : {}
+    # Without the sidecar, the owner account is the chunk's folder, as the
+    # bucket lays it out (bulk_chunks/<account>/...).
+    metadata = sidecar.exist? ? JSON.parse(sidecar.read).fetch("metadataAttributes") : { "account_id" => uri[%r{/bulk_chunks/(\d+)/}, 1] }.compact
     original = metadata["original_source_uri"] || text[/\[SOURCE_URI: ([^\]]+)\]/, 1] || uri
     {
       text: text, uri: uri, original: original, score: row["score"] || 0.5, document: row["document"], page: row["page"],
@@ -103,17 +131,22 @@ module FieldPilotTraceReplay
     passages_by_turn.flatten.uniq { |passage| passage[:original] }.each do |passage|
       key = passage[:original].delete_prefix("s3://#{KbDocument::KB_BUCKET}/")
       KbDocument.find_or_create_by!(s3_key: key) do |document|
-        document.account = account
+        document.account = owner_of(passage[:metadata]["account_id"], account)
         document.display_name = passage[:document]
         document.document_uid = SecureRandom.uuid
       end
     end
   end
 
-  # The application's catalog, re-owned by the replay account.
+  def owner_of(trace_account_id, fallback)
+    @accounts.fetch(trace_account_id.to_s, fallback)
+  end
+
+  # The application's catalog, each entry owned by the local account that
+  # plays its production owner.
   def catalog(account)
     data = YAML.safe_load(Rails.root.join("config/document_identities.yml").read, permitted_classes: [ Date, Time ])
-    documents = data.fetch("documents").map { |entry| entry.merge("account_id" => account.id.to_s) }
+    documents = data.fetch("documents").map { |entry| entry.merge("account_id" => owner_of(entry["account_id"], account).id.to_s) }
     Rag::DocumentIdentityCatalog.new(data.merge("documents" => documents))
   end
 
@@ -124,7 +157,8 @@ module FieldPilotTraceReplay
           { content: { text: passage[:text] }, location: { type: "S3", s3_location: { uri: passage[:uri] } },
             metadata: { "canonical_name" => passage[:document], "original_filename" => File.basename(passage[:original]),
                         "original_source_uri" => passage[:original], "page_number" => passage[:page] }
-              .merge(passage[:metadata]).merge("account_id" => @account_id), score: passage[:score] }
+              .merge(passage[:metadata]).merge("account_id" => owner_of(passage[:metadata]["account_id"], @account).id.to_s),
+            score: passage[:score] }
         end
         { retrieval_results: results }
       } }
@@ -132,23 +166,27 @@ module FieldPilotTraceReplay
   end
 
   def run_case(directory, name, scenario, report, captures, user, account)
-    @account_id = account.id.to_s
+    @account = account
     thread = report.fetch("field_case_threads").find { |item| item["field_case_id"] == scenario[:case_id] }
     raise "Case #{scenario[:case_id]} is not in the trace" unless thread
 
     created = FieldCases::Create.call(account:, user:, creation_key: SecureRandom.uuid)
     raise "Case creation failed: #{created.inspect}" unless created.created?
 
+    previous = nil
     thread.fetch("turns").map.with_index(1) do |recorded, index|
       @current = captures.fetch(recorded.fetch("field_turn_id"), [])
-      run_turn(directory.join("#{name}-#{index}"), user, created.field_case, name, recorded.fetch("message"), index,
-               scenario.fetch(:turns).fetch(index, {}))
+      row = run_turn(directory.join("#{name}-#{index}"), user, created.field_case, name, recorded.fetch("message"), index,
+                     scenario.fetch(:turns).fetch(index, {}), previous)
+      previous = row["published"]
+      row
     end
   end
 
-  def run_turn(folder, user, kase, name, message, index, expected)
+  def run_turn(folder, user, kase, name, message, index, expected, previous = nil)
     login_as(user, scope: :user)
     browser = ActionDispatch::Integration::Session.new(Rails.application)
+    browser.host = TECHNICIAN_HOSTS.fetch(TECHNICIAN)
     text = message.is_a?(Hash) ? message["text"] : message.to_s
     events = Rag::ValidationCapture.capture do
       browser.post("/rag/ask", params: { field_case_id: kase.id, client_submission_id: SecureRandom.uuid, question: text }, as: :json)
@@ -157,14 +195,23 @@ module FieldPilotTraceReplay
     FieldIdentityReplay.write_json(folder, "capture", Rag::ValidationCapture.export_capture(events, folder, run_id: turn.correlation_id))
     answer = turn.response.to_h["published_text"].to_s
     spoken = turn.response.to_h["spoken"].to_s
-    checks = turn_checks(answer, spoken, expected)
+    checks = turn_checks(answer, spoken, expected, previous)
+    # The generator reads its own earlier answers of the case.
+    if expected[:no_restate]
+      converse = events.reverse.find { |event| event["kind"] == "converse" }
+      checks["remembers_answers"] = Array(converse&.dig("messages")).any? { |message| (message["role"] || message[:role]).to_s == "assistant" }
+    end
     {
       "scenario" => name, "turn" => index, "message" => text, "published" => answer, "spoken" => spoken,
       "checks" => checks, "passed" => browser.response.status == 200 && turn.status == "completed" && checks.values.all?
     }
   end
 
-  def turn_checks(answer, spoken, expected)
+  def closing_question(text)
+    text.to_s.scan(/¿[^?]*\?/).last&.squish
+  end
+
+  def turn_checks(answer, spoken, expected, previous = nil)
     checks = {
       "no_filler" => !answer.match?(FILLER),
       "voice_no_filler" => !spoken.match?(FILLER),
@@ -178,6 +225,11 @@ module FieldPilotTraceReplay
     # The technician asked how to do the check: the answer says how, beyond
     # asking the same question again.
     checks["explains_how"] = answer.sub(/¿[^?]*\?/, "").split.size >= 20 if expected[:explains]
+    # The technician answered the question: the next one asks something else.
+    checks["new_question"] = closing_question(answer) != closing_question(previous) if expected[:new_question]
+    # The definition and the list of solutions were already published.
+    checks["no_restate"] = !answer.match?(/soluciones que recomienda el manual son/i) if expected[:no_restate]
+    checks["asks"] = closing_question(answer).present? if expected[:asks]
     checks
   end
 end

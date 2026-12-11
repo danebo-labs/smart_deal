@@ -1264,7 +1264,8 @@ module Rag
         name = document_name(chunk)
         next if name.blank? || name == "DATA_NOT_AVAILABLE"
 
-        page = metadata_of(chunk)["page_number"].presence
+        # Bedrock returns pages as floats; a page is read as a whole number.
+        page = metadata_of(chunk)["page_number"].to_s.delete_suffix(".0").presence
         page.present? ? "#{name}, p. #{page}" : name
       }.uniq.first(3)
     end
@@ -1480,8 +1481,15 @@ module Rag
       catalog = catalog_designator_labels(entry)
       return false if catalog.empty?
 
-      Array(resolution.values).flat_map { |value| revision_designators(value) }.any? { |token|
+      return true if Array(resolution.values).flat_map { |value| revision_designators(value) }.any? { |token|
         catalog.include?(DocumentIdentityCatalog.designator_label(token))
+      }
+
+      # The job can name the same designator split by spaces, as in «Nice
+      # 3000 New» for NICE3000new.
+      joined = catalog.map { |label| label.delete(" ") }
+      Array(resolution.values).any? { |value|
+        DocumentIdentityCatalog.joined_windows(value).intersect?(joined)
       }
     end
     private_class_method :job_matches_catalog_designator?

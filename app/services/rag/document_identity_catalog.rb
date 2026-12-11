@@ -76,6 +76,15 @@ module Rag
 
       exact = visible_rows(designator_rows.select { |row| row[:norm] == norm }, viewer_account)
       return designator_resolution(exact, :exact) if exact.any?
+
+      # A designator is one label: dictation or typing can split it, as in
+      # «Nice 3000 New» for NICE3000new. The same characters without the
+      # spaces name the same entry.
+      joined = norm.delete(" ")
+      if joined != norm
+        spaced = visible_rows(designator_rows.select { |row| row[:norm].delete(" ") == joined }, viewer_account)
+        return designator_resolution(spaced, :exact) if spaced.any?
+      end
       return unresolved if norm.length < 6 || !norm.match?(/\d/)
 
       prefixed = designator_rows.select { |row|
@@ -239,6 +248,16 @@ module Rag
            .downcase
            .gsub(/[^\p{L}\d+]+/, " ")
            .squish
+    end
+
+    # Each run of up to four consecutive words of the label, written without
+    # the spaces between them: the forms a designator split by dictation or
+    # typing can take inside a longer phrase.
+    def self.joined_windows(value, max_words: 4)
+      words = designator_label(value).split
+      words.each_index.flat_map { |start_at|
+        (start_at...[ words.size, start_at + max_words ].min).map { |end_at| words[start_at..end_at].join }
+      }.uniq
     end
 
     def activatable?

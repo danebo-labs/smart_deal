@@ -32,6 +32,24 @@ class Rag::ReferenceWarningTest < ActiveSupport::TestCase
     end
   end
 
+  # Field pilot 2026-12-11, afternoon: «Nice 3000 New» typed with spaces made
+  # the equipment's own manual read as another variant's reference.
+  test "a designator split by spaces is the same designator" do
+    doc = chunk("manuals/nice.pdf")
+    catalog = Rag::DocumentIdentityCatalog.new({ "documents" => [ row("doc-nice", "manuals/nice.pdf", "Monarch", [ "NICE3000new" ]) ] })
+
+    Rag::DocumentIdentityCatalog.with_catalog(catalog) do
+      [ "Nice 3000 New", "Monarch Nice 3000 New" ].each do |value|
+        episode = Rag::ActiveEpisode.open(correlation_id: "turn:1", now: Time.current)
+        episode.identifiers = [ { "value" => value } ]
+        assert Rag::ReferenceWarning.confirmed_equipment?(episode, doc), value
+      end
+      other = Rag::ActiveEpisode.open(correlation_id: "turn:1", now: Time.current)
+      other.identifiers = [ { "value" => "Nice 5000" } ]
+      assert_not Rag::ReferenceWarning.confirmed_equipment?(other, doc)
+    end
+  end
+
   # The pilot's BL6 code list has no brand, and the technician named only
   # the controller (2026-12-10).
   test "a document naming the reported designator matches without a manufacturer" do

@@ -150,5 +150,34 @@
     },
     "versus_baseline_1d88323a": "Solo quedan los fallos preexistentes de la base (nice:1 terms_explained, MPX-90 resume_condition_first, identity_unclear 2 turnos); fault ya no falla names_missing_reference.",
     "offline": "Suite completa 6618 runs, 1 fallo (tope de costo por el prompt, actualizado 0.006742→0.006754 y en verde); sistema 36/36; rubocop limpio."
+  },
+  "production_validation_f0b292c9": {
+    "source": "export 2026-12-11 tarde, imagen f0b292c9; casos 95 (si repetido), 96 (re-explicación), 97 (MCP7 abstención); texto del técnico fuera de git",
+    "findings": {
+      "si_sin_tilde": "intérprete dejó la parte sí/no sin responder dos veces; misma pregunta repetida (capa intérprete)",
+      "nice_3000_new": "designador con espacios no coincide con NICE3000new; manual propio tratado como otra variante con avisos (capa catálogo/aplicabilidad)",
+      "re_explicacion": "manual Monarch de la cuenta legacy visto desde piloto: el registro de fuentes lo descarta y el generador no ve sus respuestas; se resuelve por cuentas/biblioteca compartida, sin cambio de código (decisión del usuario)",
+      "mcp7_abstencion": "manuales MCP7 con rol component en el catálogo; pendiente de decisión del usuario",
+      "pagina_float": "«p. 1.0» en el aviso de referencia"
+    },
+    "changes": [
+      "Intérprete: un sí o no sin más, con o sin tilde, responde completa una parte sí/no.",
+      "Catálogo: un designador separado por espacios resuelve al valor del catálogo («Nice 3000 New» → NICE3000new).",
+      "Aplicabilidad: ReferenceWarning y DocumentIdentityScope comparan el designador del caso sin los espacios internos (ventanas de hasta cuatro palabras).",
+      "Aviso de referencia: página entera sin decimales.",
+      "Runner de traza: cada manual en su cuenta de producción, técnico en legacy por defecto (PILOT_TRACE_TECHNICIAN), cuenta desde la ruta del chunk sin sidecar; escenarios monarch_yes_reply, monarch_follow_ups, mcp7_blocked."
+    ],
+    "runs": {
+      "trace_base_19": "piloto, sin cambios: yes_reply-4/5 new_question; follow_ups sin historial de respuestas; mcp7_blocked-5 aviso de identidad",
+      "trace_fix_20": "inválida: saldo de Anthropic agotado a mitad",
+      "trace_fix_24": "piloto: caso 95 own_equipment true desde el turno 2, sin avisos «no es la instrucción»",
+      "trace_fix_26": "legacy, cambios finales: 19/22; fallos: yes_reply-5 aclara un «si» ambiguo, follow_ups-2 R5 technical_without_citation (previo), mcp7_blocked-4 muletilla «no dice si» (generador)",
+      "acc11": "acumulados: pres nice:1 terms_explained e identity_unclear 2 turnos (iguales a la base); fault pasa"
+    },
+    "offline": "suite completa 6621 runs, 0 failures, 190 skips; rubocop limpio",
+    "open": [
+      "R5 rechaza el turno entero si la explicación parafrasea el manual sin [n] aunque haya pregunta válida (No pude preparar…)",
+      "catálogo MCP7 rol component y nombre «Capacitacion Quadro Comando FDN FDG»"
+    ]
   }
 }

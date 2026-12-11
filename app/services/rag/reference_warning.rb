@@ -33,9 +33,9 @@ module Rag
 
       labels = Array(entry.designators).filter_map { |item|
         value = item.is_a?(Hash) ? item["value"] : item
-        DocumentIdentityCatalog.designator_label(value).presence
+        DocumentIdentityCatalog.designator_label(value).delete(" ").presence
       }
-      return false unless labels.any? { |label| designator_needles(episode).include?(label) }
+      return false unless labels.intersect?(designator_needles(episode))
 
       !brand_conflict?(episode, entry)
     end
@@ -57,10 +57,10 @@ module Rag
       Array(episode.identifiers).each do |row|
         values << (row.is_a?(Hash) ? row["value"] : row)
       end
-      # «Monarch Nice3000New» arrives as one name: its model is the word that
-      # carries the digits.
-      values += values.flat_map { |value| value.to_s.split.grep(/\d/) }
-      values.filter_map { |value| DocumentIdentityCatalog.designator_label(value).presence }.uniq
+      # «Monarch Nice3000New» arrives as one name, and «Nice 3000 New» splits
+      # one designator: each run of words, written without its spaces, can be
+      # the model.
+      values.flat_map { |value| DocumentIdentityCatalog.joined_windows(value) }.compact_blank.uniq
     end
 
     def self.catalog_entry(chunk)

@@ -111,6 +111,15 @@ class Rag::DocumentIdentityCatalogTenantTest < ActiveSupport::TestCase
     assert_equal "MONARCH", resolution.manufacturer
   end
 
+  # Field pilot 2026-12-11: «Nice 3000 New» typed with spaces.
+  test "a designator split by spaces resolves to the catalog value" do
+    resolution = Rag::DocumentIdentityCatalog.current.resolve_designator("Nice 3000 New")
+
+    assert_equal :exact, resolution.status
+    assert_equal "NICE3000new", resolution.value
+    assert_equal :none, Rag::DocumentIdentityCatalog.current.resolve_designator("Nice 3000 Old").status
+  end
+
   private
 
   def entry(account, uid, key, brand, designator, type)

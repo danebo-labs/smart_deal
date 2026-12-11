@@ -339,6 +339,22 @@ class Rag::RoutePolicyTest < ActiveSupport::TestCase
     assert_equal "meta", decision.decision
   end
 
+  # Pilot trace 2026-12-11: a remark while a check was open got a generic
+  # «Puedes seguir…» and the question dropped out of view.
+  test "meta while a question is open repeats that question" do
+    question = "Cuando la puerta intenta abrir, ¿llega hasta el final de su recorrido?"
+    episode = open_episode
+    episode.pending_question = { "type" => "documented_context", "question" => question, "purpose" => "diagnostic" }
+    decision = Rag::RoutePolicy.call(previous: episode, perception: perception("meta"), focus_count: 0)
+
+    assert_equal "meta", decision.decision
+    assert_equal question, decision.clarification
+    assert_not decision.performs_retrieval?
+
+    idle = Rag::RoutePolicy.call(previous: open_episode, perception: perception("meta"), focus_count: 0)
+    assert_equal I18n.t("rag.meta_continue", locale: :es), idle.clarification
+  end
+
   private
 
   def open_episode

@@ -64,13 +64,14 @@ module FieldCases
 
     def call
       question = published_question
+      before_action, other_conditions = execution_conditions.partition { |text| text.match?(/\A(?:antes de|before)\b/i) }
       solutions = manual_solutions
-      return (solutions + [ question ]).compact.uniq.join(" ") if solutions.any?
+      # The safety condition for carrying out a solution is part of the step.
+      return (before_action + solutions + other_conditions + [ question ]).compact.uniq.join(" ") if solutions.any?
 
       checks = if question
         statements.filter_map { |label, text| text if CHECK_LABELS.include?(label) }.first(recommendations.any? ? 3 : 1)
       end
-      before_action, other_conditions = execution_conditions.partition { |text| text.match?(/\A(?:antes de|before)\b/i) }
       # With a question pending, the question is the next step; reading back
       # what the technician left unanswered only delays it.
       verification_notes = published_unverified.presence || (question ? [] : unverified)

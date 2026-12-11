@@ -118,5 +118,37 @@
       "Variación del modelo en acc7 (no atribuida a estos cambios): nice-1 sin nombrar Err48; bl6_where-1 el intérprete tomó «Estoy viendo un BL6.» como identificador y la búsqueda salió sin BL6; bl6_result-2 un guard quitó «Sí, el manual lo contempla.» y quedó «Recomienda…» sin sujeto.",
       "no_repeated_quote en bl6_result-2: ahora el siguiente paso cita la solución del manual («El manual recomienda «…»»), como pidió el usuario."
     ]
+  },
+  "review_pass_2": {
+    "changes": [
+      "Percepción: un span de identidad que es una oración y que el intérprete tipificó como equipo o código se recorta al único token de placa (letras con dígitos); «SW4 está en OFF» sin tipo no se recorta.",
+      "Percepción: un código de falla sin dígito ni código corto («es un errro») queda como mención y no reemplaza el código guardado.",
+      "Ruta: meta con una pregunta abierta repite esa pregunta en vez de «Puedes seguir con lo que ya me contaste.».",
+      "Seguridad: si omitir las afirmaciones rechazadas deja la respuesta vacía, se conserva la nota y el turno no se abstiene.",
+      "Intérprete: decir a qué parte de la instalación se refiere un nombre informado no es meta; nombrar solo el equipo mantiene code_focus con una pregunta abierta.",
+      "Generador: no anunciar la respuesta («Sí, el manual lo contempla»), cada oración con sujeto, pedir el dato una sola vez y no re-explicar lo que no cambió.",
+      "Voz: con soluciones del manual también lee la condición de seguridad (antes de / procedimiento autorizado).",
+      "Rúbrica de replay: code_answered cuenta las respuestas anteriores del caso (no recapitular)."
+    ],
+    "runs": {
+      "trace_fix_16": "7/8; monarch_identity-2 meta → «Puedes seguir…»",
+      "acc8": "pres v3f_kone:2 code_answered (rúbrica de recap); query mcp7_thyssen:2 code_focus falso, mcp7_error:2 «es un errro» como código → aclaración",
+      "trace_fix_17": "6/8; monarch_identity-2 meta otra vez; monarch_err48-4 names_solutions (variación del generador, 4/9 corridas)",
+      "acc9": "query pasa; fault where_contact_unindexed abstuvo (todo rechazado y omitido); pres v3f_kone:2 code_focus falso",
+      "trace_fix_18": "8/8",
+      "acc10": [
+        "acc10_pres false [nice:1:terms_explained]",
+        "acc10_fault false [resume_condition_first]",
+        "acc10_query true",
+        "acc10_check true",
+        "acc10_identity true",
+        "acc10_memory true",
+        "acc10_identity_unclear false [2 turnos, preexistentes]",
+        "acc10_turn_activity true",
+        "acc10_unavailable true"
+      ]
+    },
+    "versus_baseline_1d88323a": "Solo quedan los fallos preexistentes de la base (nice:1 terms_explained, MPX-90 resume_condition_first, identity_unclear 2 turnos); fault ya no falla names_missing_reference.",
+    "offline": "Suite completa 6618 runs, 1 fallo (tope de costo por el prompt, actualizado 0.006742→0.006754 y en verde); sistema 36/36; rubocop limpio."
   }
 }

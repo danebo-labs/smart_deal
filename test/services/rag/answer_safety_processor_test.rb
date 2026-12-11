@@ -135,6 +135,16 @@ class Rag::AnswerSafetyProcessorTest < ActiveSupport::TestCase
     assert_not_includes rendered, t("unsupported_connection")
   end
 
+  # Replay 2026-12-11: omitting every rejected claim left nothing and the turn
+  # abstained with «No pude preparar…». The note keeps the turn.
+  test "a companion turn keeps the note when every claim is rejected" do
+    evidence = [ { content: "Los contactos de cerradura CP1 a CP6 van en serie entre los bornes X3-13 y X3-14 de la placa." } ]
+    answer = "CP7 está conectado al borne X3-13.\n"
+
+    rendered = processor.call(answer, evidence: evidence, omit_rejected: true)
+    assert_includes rendered, t("unsupported_connection")
+  end
+
   test "the joined absence sentinels are not treated as connector components" do
     answer = "El conector documentado es XQ22 — DATA_NOT_AVAILABLE REQUIRES_FIELD_VERIFICATION."
     evidence = [ { content: "El conector documentado es XQ22." } ]

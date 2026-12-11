@@ -210,6 +210,30 @@ class FieldCases::SpokenAnswerTest < ActiveSupport::TestCase
                  FieldCases::SpokenAnswer.call(answer, session: context, correlation_id: cid, locale: :es)
   end
 
+  test "speech keeps the safety condition that goes with the manual's solutions" do
+    kase = open_case
+    admission = admit(kase, locale: "es")
+    context = FieldCases::TurnContext.build(admission.field_case, focus: [])
+    cid = admission.turn.correlation_id
+    episode = Rag::ActiveEpisode.open(correlation_id: cid, now: Time.current)
+    question = "¿Qué encontró en el circuito de enclavamiento?"
+    episode.pending_question = Rag::PendingQuestion.from_publication(question).merge("asked_cid" => cid, "purpose" => "diagnostic")
+    context.update!(active_episode: episode.to_h)
+    answer = <<~TEXT
+      Las soluciones que recomienda el manual son:
+      - «Verifique el circuito de enclavamiento de la puerta.»
+
+      Revise el circuito según el procedimiento autorizado de la empresa.
+
+      #{question}
+    TEXT
+
+    spoken = FieldCases::SpokenAnswer.call(answer, session: context, correlation_id: cid, locale: :es)
+    assert_includes spoken, "Verifique el circuito de enclavamiento de la puerta."
+    assert_includes spoken, "según el procedimiento autorizado de la empresa"
+    assert spoken.end_with?(question)
+  end
+
   private
 
   def speak_reading(repeated:, question: "¿Qué lectura registraste antes del paro?",

@@ -154,6 +154,19 @@ module Rag
         return I18n.t("rag.uncited_technical_answer", locale: @locale)
       end
 
+      validated = validate(answer, source)
+      # With every claim rejected, omitting them leaves no answer and the
+      # turn abstains. The note says what happened and keeps the turn.
+      if @omit_rejected && validated.strip.empty?
+        @omit_rejected = false
+        validated = validate(answer, source)
+      end
+      validated
+    end
+
+    private
+
+    def validate(answer, source)
       validated = reject_unsupported_connection_claims(answer.to_s, source)
       validated = reject_unsupported_led_logic(validated, source)
       validated = reject_unsupported_device_functions(validated, source)
@@ -161,8 +174,6 @@ module Rag
       validated = prune_orphan_headers(validated)
       render_internal_markers(validated)
     end
-
-    private
 
     # Companion answers may name an identifier present in the accepted
     # visual observation. That presence does not authorize a fault-code

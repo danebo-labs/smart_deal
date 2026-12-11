@@ -174,19 +174,22 @@ module FieldFaultCodeQueryReplay
     raw = events.reverse.find { |event| event["kind"] == "interpreter_raw" }&.dig("tool_input")
     last = index == scenario[:turns].size
     # A follow-up answers what is new; it need not name the code again.
+    # The code counts as answered once an answer of this case explained it:
+    # the pilot asked not to recap what the technician can reread.
+    answered_code = [ answer, *earlier ].any? { |text| text.include?(scenario[:code]) || text.include?(scenario[:code].upcase) }
     checks = if scenario[:followup] && index > 1
       { "answered" => answer.present? && !answer.start_with?("No pude preparar") }
     elsif scenario[:component] && last
       { "searched_component" => query.match?(scenario[:component]) }
     elsif scenario[:clarifies] && last
       { "searched_code" => query.include?(scenario[:code]), "not_meta" => raw&.dig("move") != "meta",
-        "code_answered" => answer.include?(scenario[:code]) }
+        "code_answered" => answered_code }
     else
       code_query = /(?<![[:alnum:]])error #{Regexp.escape(scenario[:code])}(?![[:alnum:]])/i
       { "code_query" => query.match?(code_query), "designator" => query.include?(scenario[:designator]),
         "no_category_words" => !query.match?(NOISE),
         "observed" => scenario[:observed].nil? || index > 1 || query.include?(scenario[:observed]),
-        "code_answered" => answer.include?(scenario[:code]) || answer.include?(scenario[:code].upcase) }
+        "code_answered" => answered_code }
     end
     checks["searched"] = searched.any?
     checks.merge!(presentation_checks(answer, earlier)) if @presentation

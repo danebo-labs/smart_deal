@@ -65,6 +65,18 @@ class Rag::ManufacturerIdentityGroundingTest < ActiveSupport::TestCase
     assert_empty indexed.payload["assertions"].select { |item| item["act"] == "assert" }
   end
 
+  test "a phrase asserted as the fault code is a mention, not a new code" do
+    stored_code
+    message = "es un errro"
+    indexed = perceive(message, "move" => "follow_up", "code_focus" => true,
+      "identities" => [ { "span" => message, "act" => "assert", "slot_hint" => "fault_code" } ])
+    perception = Rag::TurnPerception.build(indexed.payload, turn: message, episode: @episode, catalog: nil,
+      viewer_account: nil, indexed: indexed)
+
+    assert_empty perception.facts.select { |item| item.slot == "fault_code" }
+    assert_includes perception.adjustments.pluck("rule"), "fault_code_not_a_label"
+  end
+
   test "a mention of the reported code with no stored code is still the fault" do
     indexed = perceive("En el historial quedó E043.", "move" => "report", "code_focus" => true,
       "identities" => [ { "span" => "E043", "act" => "mention", "slot_hint" => "fault_code" } ])

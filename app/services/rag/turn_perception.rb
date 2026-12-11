@@ -22,6 +22,9 @@ module Rag
     MAX_TURN_OBSERVATIONS = 6
     MAX_TOOL_BYTES = 4096
     MIN_OBSERVATION_CHARS = 13
+    # A label is a few words ("Thyssen MC2 TCM"); a longer span is a clause.
+    LABEL_MAX_WORDS = 3
+    LABEL_TOKEN = /[\p{L}\d][\p{L}\d\-]*/
     FAULT_RE = /\A[a-z]?\d{1,4}[a-z]?\z/
     OTHER_EQUIPMENT = /
       \b(?:otr[oa]s?|nuev[oa]s?|distint[oa]s?)\s+(?:ascensor(?:es)?|elevador(?:es)?|equipos?|edificios?|obras?)\b|
@@ -1444,6 +1447,7 @@ module Rag
     end
 
     def resolve_assertions(assertions, observations)
+      assertions = assertions.map { |item| narrowed_label(item) }
       draft = assertions.map { |item| catalog_identity(item) }
       context = fault_context?(draft.compact, observations) unless @indexed
       identities = []
@@ -1573,6 +1577,27 @@ module Rag
       rows
     end
 
+    # An identity is a label, not the clause that states it. When the span is
+    # a whole clause ("Estoy viendo un BL6."), the equipment is the one
+    # plate token in it, letters with digits; the rest is the technician's
+    # phrasing. Stored as the clause, the case drops it as a symptom sentence
+    # and loses the equipment. A clause that names a brand keeps its own
+    # path; a floor number or an indicator word is not a plate. Only a span
+    # the interpreter typed as the equipment or the fault: "SW4 está en OFF"
+    # is a component's state, a reading, not the equipment.
+    def narrowed_label(item)
+      span = item["span"].to_s
+      return item unless item["act"] == "assert" && FACT_SLOTS.include?(item["slot_hint"])
+      return item unless span.squish.split.size > LABEL_MAX_WORDS
+      return item if lookup_designator(span)&.status.in?(%i[exact prefix ambiguous]) || asserted_brand(span)
+
+      tokens = span.scan(LABEL_TOKEN).select { |token| token.match?(/\p{L}/) && token.match?(/\d/) }.uniq
+      return item unless tokens.one?
+
+      note_rule("identity_label_narrowed", span, "clause_span", { "label" => tokens.first })
+      item.merge("span" => tokens.first)
+    end
+
     def exact_designator_assert?(tokens, assertions, item)
       tokens.any? { |token| lookup_designator(token)&.status == :exact } ||
         assertions.any? { |other|
@@ -1681,10 +1706,26 @@ module Rag
     def indexed_identity(item)
       span = item.fetch("span")
       return mention(span) if item["act"] == "mention"
-      return fact(span, "assert", "fault_code", span, "user", nil) if item["slot_hint"] == "fault_code"
+      if item["slot_hint"] == "fault_code"
+        return fact(span, "assert", "fault_code", span, "user", nil) if code_label?(span)
+
+        # «es un errro» says what the stored label is; it is not a new code.
+        note_rule("fault_code_not_a_label", span, "mention")
+        return mention(span)
+      end
 
       disagree(span, item["slot_hint"], nil) if IDENTITY_HINTS.include?(item["slot_hint"])
       identifier(span, item.fetch("act"))
+    end
+
+    # A fault code is a short label with a digit ("Err48", "Fault 102") or a
+    # short letter code on its own ("LV"). A phrase without either is the
+    # technician talking about a code, not reporting one.
+    def code_label?(span)
+      words = span.to_s.squish.split
+      return false if words.empty? || words.size > LABEL_MAX_WORDS
+
+      words.any? { |word| word.match?(/\d/) } || (words.one? && alphabetic_code?(words.first))
     end
 
     def negate_identity(item)

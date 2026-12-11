@@ -1678,7 +1678,7 @@ module Rag
     # the observation names that equipment.
     def durable_identifier?(value)
       words = value.to_s.squish.split
-      return false if words.size >= 4
+      return false if words.size > TurnPerception::LABEL_MAX_WORDS
 
       label = FollowupQueryRewriter.normalize_label(value)
       return false if label.blank?

@@ -657,7 +657,7 @@ class Rag::CompanionCaseRecordTest < ActiveSupport::TestCase
     assert_not_includes live, "Si el técnico confirma el funcionamiento"
     assert_includes Rag::CompanionDirectAnswer::SYSTEM_PROMPT, NEW_PARAGRAPH
     assert_includes Rag::CompanionDirectAnswer::SYSTEM_PROMPT, "Si el técnico confirma el funcionamiento"
-    assert_equal "abb730d221982ed17a567cf6cd24c3755d3ec674fd2289f13d3b3c30bd0247f4",
+    assert_equal "b8c2a46510d911b75ab4fff25194d7946fc355022f1acb970416e169ddb6218b",
       Digest::SHA256.hexdigest(Rag::CompanionDirectAnswer::SYSTEM_PROMPT)
     %w[VF5 Fermator fotocélula autoajuste YS-K01].each do |token|
       assert_not_includes product, token

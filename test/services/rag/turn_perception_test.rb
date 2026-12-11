@@ -86,6 +86,28 @@ class Rag::TurnPerceptionTest < ActiveSupport::TestCase
     assert_empty result.field_rejections
   end
 
+  test "a clause sent as the identity span keeps only its plate token" do
+    turn = "Estoy viendo un ZQ7. El Er2"
+    result = perceive(report([ assert_span("Estoy viendo un ZQ7.", "model"), assert_span("Er2", "fault_code") ]), turn)
+
+    assert result.valid
+    assert_includes result.identities.map(&:span), "ZQ7"
+    assert_not_includes result.identities.map(&:span), "Estoy viendo un ZQ7."
+    assert_includes result.adjustments.pluck("rule"), "identity_label_narrowed"
+  end
+
+  test "a clause without one plate token, or not typed as the equipment, is not narrowed" do
+    floor = "la puerta del piso 1 no cierra"
+    two = "cambié ZQ7 por ZQ8 ayer"
+    reading = "SW4 está en OFF"
+    result = perceive(report([ assert_span(floor, "model"), assert_span(two, "model"), assert_span(reading) ]),
+                      "#{floor}. #{two}. #{reading}")
+
+    assert_not_includes result.identities.map(&:span), "1"
+    assert_not_includes result.identities.map(&:span), "SW4"
+    assert_not_includes result.adjustments.pluck("rule"), "identity_label_narrowed"
+  end
+
   test "an extra tool key invalidates the perception" do
     result = perceive({ "move" => "report", "assertions" => [], "observations" => [], "pending_resolution" => nil, "route" => "ready" }, "hola")
 

@@ -81,6 +81,7 @@ module Rag
     GUIDANCE
     INDEXED_META_GUIDANCE = "Use meta for a greeting, thanks, a pause, or preparation to inspect, when that is all the message conveys. " \
       "Naming the equipment or saying what a reported label is counts as technical content, never meta. " \
+      "So does saying which part of the installation a reported name refers to, as in \"es el controlador, no el equipo\". " \
       "While a question is open, a short reply that gives its answer, such as active, inactive, yes or no, is answer_pending, " \
       "even in words the question did not offer."
     # Equipment identity and fault-code focus. The interpreter reads the
@@ -88,7 +89,7 @@ module Rag
     # contains (config/manufacturer_aliases.yml) and validates the spans.
     IDENTITY_GROUNDING_GUIDANCE = <<~GUIDANCE.strip.freeze
       Identify the equipment from the technician's clues: manufacturer, model, controller or board. work_context.manufacturer_names lists words of this turn that name a known manufacturer and the manufacturer they name, for example TKE and Thyssen both name ThyssenKrupp. Assert that written word with slot_hint manufacturer. A short message that only names the equipment, even misspelled as in "es un equiop AX", is a report with that assertion.
-      code_focus says whether this turn is about the reported fault code itself. It is true when the turn reports the code, names the equipment the code belongs to, or says what the reported label is, as in "es un error" or "es la alarma", also when misspelled as in "es un errro"; right after a reported code, that last kind of message is a follow_up whose search names the stored code, never meta. It is false when the turn asks about a component, a location, a wiring point, a procedure or a reading beyond the code's own listing.
+      code_focus says whether this turn is about the reported fault code itself. It is true when the turn reports the code, names the equipment the code belongs to, or says what the reported label is, as in "es un error" or "es la alarma", also when misspelled as in "es un errro"; right after a reported code, that last kind of message is a follow_up whose search names the stored code, never meta. A message that only names the equipment, as in "es un equipo" and a brand, keeps code_focus true even while a question about that code is open. It is false when the turn asks about a component, a location, a wiring point, a procedure or a reading beyond the code's own listing.
     GUIDANCE
     CHECK_REVIEW_META_GUIDANCE = "#{INDEXED_META_GUIDANCE} " \
       "A request for a technical detail of an open check is review_check even if the technician contributes no data."

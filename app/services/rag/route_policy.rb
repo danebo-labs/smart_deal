@@ -64,7 +64,7 @@ module Rag
         return finish("ready", outside_discovery: true, owns_query: true, capture: true, condition: condition)
       end
       if @perception.move == "meta"
-        return finish("meta", outside_discovery: false, owns_query: false, clarification: I18n.t("rag.meta_continue", locale: @locale), capture: true, condition: "move_meta")
+        return finish("meta", outside_discovery: false, owns_query: false, clarification: meta_reply, capture: true, condition: "move_meta")
       end
       if (identity_clarification = clarify_identity_conflict(previous))
         return identity_clarification
@@ -261,6 +261,15 @@ module Rag
 
     # An open documented question is what this turn is about. The generic
     # clarification does not replace it.
+    # A pause, a greeting or a remark while a question is open leaves that
+    # question as the next step: it is repeated, unchanged, instead of a
+    # generic invitation to continue.
+    def meta_reply
+      pending = @previous.pending_question
+      text = pending["question"].to_s.squish if pending.is_a?(Hash)
+      text.presence || I18n.t("rag.meta_continue", locale: @locale)
+    end
+
     def open_pending_line(target)
       pending = @previous.pending_question
       return nil unless pending.is_a?(Hash)

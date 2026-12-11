@@ -367,7 +367,10 @@ class FieldCompanionStage1PhotoJobTest < ActionDispatch::IntegrationTest
     stored = comparable(text[:pending])
     assert_equal stored, comparable(photo[:pending]), photo[:pending].inspect
     assert_equal "¿El trinco engancha con la puerta cerrada?", stored["question"]
-    assert_equal [], stored["targets"]
+    # The manual is the reported MCINV4's own, so no applicability notice sits
+    # between the cited paragraph and the question: the question stands on
+    # the page that paragraph cites.
+    assert_equal [ [ MANUAL_NAME, "9" ] ], stored["targets"].map { |target| target.values_at("item", "page") }
   end
 
   test "a photo without a question publishes and retains the open check without generator calls" do

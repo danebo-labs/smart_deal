@@ -864,7 +864,9 @@ class FieldCompanionHaiku55JourneyTest < ActionDispatch::IntegrationTest
       assert_response :ok
       published, = ask_text_case(case_a, first, manual, "t1")
       assert_includes published.fetch("answer"), noise
-      assert_includes published.fetch("answer"), I18n.t("rag.controller_reference_boundary", locale: :es)
+      # The catalog confirms MCINV4 for this manual and the technician reported
+      # MCINV4: the manual is that equipment's own, so no applicability notice.
+      assert_not_includes published.fetch("answer"), I18n.t("rag.controller_reference_boundary", locale: :es)
       assert_not_includes published.fetch("answer"), I18n.t("rag.controller_label_question", locale: :es)
       saved = read_text_case(case_a)
       state = saved.dig("case", "technical_state")

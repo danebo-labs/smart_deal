@@ -1319,8 +1319,19 @@ class BedrockRagService
   # the episode shows it still lacks: the event when the case opened with a
   # symptom only, or that its own published question is still open, which the
   # case block never states.
-  def reference_context_text(declaration, active, documented_question:, raw_question:, correlation_id:, session: nil)
-    [ declaration, REFERENCE_CONTEXT, REFERENCE_FOLLOWUP, reference_progress_note(
+  # The applicability layer (Rag::ReferenceWarning) decided that these
+  # documents are the reported equipment's own: the generator cites them as
+  # such instead of hedging that they might not apply.
+  REFERENCE_OWN_EQUIPMENT = "La documentación %<documents>s corresponde al equipo que informó el técnico. Cítala como documentación de ese equipo, " \
+    "sin advertir que podría no corresponderle. La configuración de la instalación sigue siendo condicional solo cuando la respuesta depende de ella."
+
+  def reference_own_equipment_note(active, chunks)
+    names = Rag::ReferenceWarning.own_document_names(active, chunks)
+    format(REFERENCE_OWN_EQUIPMENT, documents: names.map { |name| "«#{name}»" }.join(", ")) if names.any?
+  end
+
+  def reference_context_text(declaration, active, documented_question:, raw_question:, correlation_id:, session: nil, chunks: [])
+    [ declaration, REFERENCE_CONTEXT, REFERENCE_FOLLOWUP, reference_own_equipment_note(active, chunks), reference_progress_note(
       active, documented_question: documented_question, raw_question: raw_question, correlation_id: correlation_id, session: session
     ) ].compact.join(" ")
   end
@@ -1462,7 +1473,7 @@ class BedrockRagService
       end
       context = reference_context_text(
         declaration, active, documented_question: documented_question,
-        raw_question: raw_question, correlation_id: correlation_id, session: conv_session
+        raw_question: raw_question, correlation_id: correlation_id, session: conv_session, chunks: chunks
       )
       prepared = Rag::CompanionDirectAnswer.prepare(
         raw_question: raw_question, chunks: chunks, episode: episode, session: conv_session,

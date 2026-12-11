@@ -623,9 +623,11 @@ module Rag
     CODE_TOKEN = /[[:alnum:]]+(?:[-.][[:alnum:]]+)*/
 
     # A short quote is still the row's statement when it is literal in the
-    # source line that opens with the code this sentence names, as «Cerrar
-    # Cerradura» in «| E2 | … | Cerrar Cerradura |». Pipe tables and plain
-    # rows alike. The code needs a digit, so a common word never opens a row.
+    # source line keyed by the code this sentence names, after that code, as
+    # «Cerrar Cerradura» in «| E2 | … | Cerrar Cerradura |» or «Drive
+    # Overcurrent» in «### Fault 102 — Drive Overcurrent». The line's key is
+    # its first token with a digit, so a heading word before it, or a common
+    # word, never keys a row.
     def code_row_cell?(quoted, source, sentence)
       cell = CompanionDefinitionCatalog.normalize_cell(quoted)
       return false if cell.empty?
@@ -634,8 +636,9 @@ module Rag
       named = words.scan(CODE_TOKEN).map { |word| CompanionDefinitionCatalog.normalize_cell(word) }
       within = /(?<![[:alnum:]])#{Regexp.escape(cell)}(?![[:alnum:]])/
       CompanionTurnPublication.content_of(source).each_line.any? do |line|
-        code, rest = CompanionDefinitionCatalog.normalize_cell(line.tr("|", " ")).split(" ", 2)
-        code&.match?(/\d/) && named.include?(code) && rest.to_s.match?(within)
+        tokens = CompanionDefinitionCatalog.normalize_cell(line.tr("|", " ")).split(" ")
+        key = tokens.index { |token| token.match?(/\d/) }
+        key && named.include?(tokens[key]) && tokens.drop(key + 1).join(" ").match?(within)
       end
     end
 

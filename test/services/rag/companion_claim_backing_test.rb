@@ -578,4 +578,24 @@ class Rag::CompanionClaimBackingTest < ActiveSupport::TestCase
     [ unnamed, other_row, other_cell ].each { |result| assert_equal [ "unbacked_citation" ], result.removed.pluck("reason") }
     assert_equal [ "La acción es «Cerrar Cerradura» [1]." ], other_lead.removed.pluck("sentence")
   end
+
+  # The pilot's V3F16L list (2026-12-10) titles each code in a heading before
+  # its subcode rows.
+  HEADED_CODES = "### Fault 102 — Drive Overcurrent\n" \
+                 "| 2001 | Peak value over limit | Overcurrent | By hw | Stops immediately |\n" \
+                 "### Fault 103 — Drive Overvoltage\n| 3001 | DC link over limit | Overvoltage | By hw | Stops immediately |"
+
+  test "a heading keyed by the named code backs its short title" do
+    result = call("El código 102 corresponde a sobrecorriente del variador: «Drive Overcurrent» [1].", HEADED_CODES)
+
+    assert_empty result.removed
+    assert_includes result.text, "«Drive Overcurrent»"
+  end
+
+  test "a heading backs its title only under its own code" do
+    other = call("El código 103 corresponde a «Drive Overcurrent» [1].", HEADED_CODES)
+    unnamed = call("El variador muestra una sobrecorriente: «Drive Overcurrent» [1].", HEADED_CODES)
+
+    [ other, unnamed ].each { |result| assert_equal [ "unbacked_citation" ], result.removed.pluck("reason") }
+  end
 end

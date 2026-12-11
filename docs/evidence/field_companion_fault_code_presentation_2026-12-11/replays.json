@@ -1,0 +1,55 @@
+{
+  "date": "2026-12-11",
+  "branch": "codex/field-compatible-evidence",
+  "base_commit": "074b2e32",
+  "scope": "Punto 2 de la traza piloto 2026-12-10: forma de la respuesta a un código de falla (rótulos, aviso de aplicabilidad duplicado, definición repetida, frase huérfana tras el respaldo de afirmaciones).",
+  "production_observations": {
+    "source": "tmp/pilot_exports/2026-12-10_2026-12-10_danebo-pilot-elevator/interactions.csv",
+    "notice": "«La referencia describe el manual; por sí sola no confirma la placa ni la configuración instalada.» en 9 de 15 respuestas con texto; dos veces en 3 (BL6 Er2 ×2, V3F16L 102), la segunda con prefijo «<documento>, página 1.» desde DiagnosticFrame.reference_notice.",
+    "labels": "«Comprobación:» en 3 respuestas BL6, «Como teoría general» en 2.",
+    "repeated_definition": "Seguimientos MCP7 E043 y BL6 Er2 vuelven a citar la definición ya publicada.",
+    "orphan_sentence": "«Eso sirve para saber si E043 es un error…» tras borrarse su antecedente."
+  },
+  "design": {
+    "applicability_layer": "Rag::ReferenceWarning: un documento confirmado cuyo designador nombra el equipo informado (modelo, controlador o identificador) es del equipo; el fabricante informado solo puede contradecirlo, comparado por ManufacturerAliases.label. El aviso se publica a lo sumo una vez por turno. own_document_names entrega esos documentos al generador.",
+    "generator_context": "BedrockRagService#reference_own_equipment_note dice al generador qué documentos son del equipo informado (en vez de pedir cautela genérica). CompanionDirectAnswer#published_quotes_note lista las citas que el caso ya publicó.",
+    "generator_guidance": "DIAGNOSTIC_FOLLOWUP: respuesta a un código en prosa continua sin rótulos; explicación general como condicional sin anunciar teoría; lo ya publicado no se repite como introducción, y si la respuesta se apoya en ello se cita solo el fragmento literal; una paráfrasis nunca lleva [n]. «Comprobación:» deja de pedirse como rótulo (se conserva «Recomendación:»).",
+    "validation_layer": "CompanionClaimBacking#code_row_cell?: la clave de una fila o encabezado es su primer token con dígito, así «### Fault 102 — Drive Overcurrent» respalda «Drive Overcurrent» para el 102.",
+    "no_regex_for_language": true,
+    "no_single_manual_rule": true
+  },
+  "live_runner": "script/field_companion/run_fault_code_presentation_replay.rb (FieldFaultCodeQueryReplay::PRESENTATION_SCENARIOS; mensajes reales del piloto; Retrieve sintético; catálogo con la evidencia de portada que tiene producción)",
+  "live_results": {
+    "metrics_per_run": "turns, avisos, rótulos, seguimientos que repiten una cita ya publicada, abstenciones",
+    "baseline_074b2e32": [
+      { "run": "pres_base_1", "turns": 10, "notice": 6, "labels": 2, "repeated": "3/4", "abstained": 0, "note": "catálogo del replay sin evidencia de portada" },
+      { "run": "pres_base_2", "turns": 10, "notice": 6, "labels": 0, "repeated": "2/4", "abstained": 0, "note": "catálogo corregido como producción" }
+    ],
+    "final": [
+      { "run": "pres_fix_9", "turns": 10, "notice": 0, "labels": 0, "repeated": "0/4", "abstained": 0 },
+      { "run": "pres_fix_10", "turns": 10, "notice": 0, "labels": 0, "repeated": "1/4", "abstained": 0 }
+    ],
+    "intermediate_finding": "La primera redacción («no lo cites ni lo parafrasees») hizo que el turno mixto del replay check parafraseara con [1]; el respaldo lo borró y abstuvo (1/3 contra 0/3 en la base). Con la redacción final: 3/3 sin abstención."
+  },
+  "accumulated_replays": {
+    "identity": true, "memory": true, "turn_activity": true, "unavailable": true,
+    "check_clarification": "3/3 con la redacción final; base 074b2e32 3/3",
+    "fault_code": "1 de 2 corridas completas; las fallas (in_practice, resume_condition) aparecen cuando el modelo discute las dos filas de E2: residual conocido de 04531e7a",
+    "fault_code_query": "fallas solo en aclaraciones de marca sin code_focus (residual del intérprete de 074b2e32)",
+    "identity_unclear": "falla igual que en la base (preexistente)"
+  },
+  "offline": {
+    "new_tests_without_fix": "59 runs, 4 failures, 3 errors",
+    "new_tests_with_fix": "59 runs, 0 failures",
+    "updated_expectations": [
+      "field_companion_haiku55_journey_test: el manual Thyssen MCINV4 es del MCINV4 informado → sin aviso",
+      "field_companion_stage1_photo_job_test: sin aviso intermedio la pregunta se apoya en la página 9 que cita el párrafo anterior (regla de PendingQuestion#preceding_targets)"
+    ],
+    "full_suite": "6601 runs, 54790 assertions, 0 failures, 0 errors, 190 skips"
+  },
+  "residuals": [
+    "Un seguimiento de cada ~8 todavía repite parte de una cita como justificación (mcp7_thyssen-2).",
+    "Una corrida intermedia del V3F16L escribió «Comprobación:» con una revisión que la fuente no trae; no se repitió con la redacción final (2 corridas).",
+    "Punto 3 (listar todas las soluciones de la fila y explicar términos como CTB) sigue abierto."
+  ]
+}

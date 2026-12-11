@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 
 module Rag
-  # The applicability sentence is published once per document in the episode.
-  # A document whose confirmed identity matches the equipment never gets it.
-  # The episode stores the document token. The sentence itself is not compared.
+  # The applicability sentence is published once per document in the episode,
+  # and at most once per turn. A document whose confirmed identity matches the
+  # equipment never gets it. The episode stores the document token. The
+  # sentence itself is not compared.
   class ReferenceWarning
     def self.confirmed_equipment?(episode, chunk)
       active = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
@@ -13,9 +14,23 @@ module Rag
       entry.present? && equipment_matches?(active, entry)
     end
 
+    # Display names of the retrieved documents that are the reported
+    # equipment's own, in retrieval order.
+    def self.own_document_names(episode, chunks)
+      active = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
+      return [] if active.nil? || active.blank?
+
+      Array(chunks).filter_map { |chunk|
+        entry = catalog_entry(chunk)
+        entry.display_name.presence if entry && equipment_matches?(active, entry)
+      }.uniq
+    end
+
     def self.notice(episode:, chunks:, locale: I18n.locale)
       active = episode.is_a?(ActiveEpisode) ? episode : ActiveEpisode.parse(episode)
       return nil if active.nil? || active.blank?
+
+      return nil if published_this_turn?(active)
 
       remembered = remembered_tokens(active)
       fresh = conditional_tokens(active, chunks).reject { |token| remembered.include?(token) }
@@ -23,8 +38,15 @@ module Rag
 
       tokens = (remembered + fresh).uniq.last(4)
       active.reference_warnings = tokens
-      Thread.current[:reference_warnings] = { "episode_id" => active.episode_id.to_s, "tokens" => tokens }
+      Thread.current[:reference_warnings] = { "episode_id" => active.episode_id.to_s, "tokens" => tokens, "published" => true }
       I18n.t("rag.controller_reference_boundary", locale: locale)
+    end
+
+    # More documents than the episode remembers could otherwise each look new
+    # to a second caller in the same turn.
+    def self.published_this_turn?(episode)
+      payload = Thread.current[:reference_warnings]
+      payload.is_a?(Hash) && payload["published"] == true && payload["episode_id"] == episode.episode_id.to_s
     end
 
     def self.keep!(episode)
@@ -54,22 +76,29 @@ module Rag
       }.uniq
     end
 
+    # The document's confirmed designator names the equipment the technician
+    # reported. A reported manufacturer can only contradict it: a document
+    # without brands, or a case without a manufacturer, still matches.
     def self.equipment_matches?(episode, entry)
       return false unless DocumentIdentityCatalog.effectively_confirmed?(entry)
-
-      manufacturer = episode.fact("manufacturer")
-      return false unless manufacturer.is_a?(Hash) && manufacturer["status"] == "known"
-      return false unless %w[user photo].include?(manufacturer["source"].to_s)
-
-      brand = FollowupQueryRewriter.normalize_label(manufacturer["value"])
-      brands = Array(entry.brands).map { |item| FollowupQueryRewriter.normalize_label(item) }
-      return false unless brands.include?(brand)
+      return false if entry.generic
 
       labels = Array(entry.designators).filter_map { |item|
         value = item.is_a?(Hash) ? item["value"] : item
         DocumentIdentityCatalog.designator_label(value).presence
       }
-      labels.any? { |label| designator_needles(episode).include?(label) }
+      return false unless labels.any? { |label| designator_needles(episode).include?(label) }
+
+      !brand_conflict?(episode, entry)
+    end
+
+    def self.brand_conflict?(episode, entry)
+      manufacturer = episode.fact("manufacturer")
+      return false unless manufacturer.is_a?(Hash) && manufacturer["status"] == "known"
+      return false unless %w[user photo].include?(manufacturer["source"].to_s)
+
+      brands = Array(entry.brands).map { |item| ManufacturerAliases.label(item) }
+      brands.any? && brands.exclude?(ManufacturerAliases.label(manufacturer["value"]))
     end
 
     def self.designator_needles(episode)
@@ -112,7 +141,7 @@ module Rag
       raw.to_h.stringify_keys
     end
 
-    private_class_method :remembered_tokens, :conditional_tokens, :equipment_matches?,
+    private_class_method :published_this_turn?, :remembered_tokens, :conditional_tokens, :equipment_matches?, :brand_conflict?,
       :designator_needles, :catalog_entry, :document_token, :source_key, :chunk_metadata
   end
 end

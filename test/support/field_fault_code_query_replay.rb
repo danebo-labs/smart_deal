@@ -44,11 +44,35 @@ module FieldFaultCodeQueryReplay
                      code: "Er2", designator: "BL6", component: /contacto/i }
   }.freeze
   NOISE = /\b(?:variador|c[oó]digo|falla)\b/i
+  # The shape of the published answer for the same pilot turns, plus the two
+  # follow-ups the pilot sent on 2026-12-10 (a question about the history and
+  # a mixed turn with a real finding). Every document matches the designator
+  # the technician reported.
+  PRESENTATION_SCENARIOS = {
+    "bl6" => SCENARIOS.fetch("bl6"),
+    "nice" => SCENARIOS.fetch("nice"),
+    "v3f_kone" => SCENARIOS.fetch("v3f_kone"),
+    "mcp7_thyssen" => SCENARIOS.fetch("mcp7_thyssen"),
+    "bl6_history" => { turns: [ "Estoy viendo un BL6. El Er2",
+                                "El historial muestra Er2 dos veces en el piso 3. ¿Qué significa que el circuito esté abierto?" ],
+                       code: "Er2", designator: "BL6", followup: true },
+    "bl6_result" => { turns: [ "Estoy viendo un BL6. El Er2",
+                               "Revisé la paleta de la puerta del piso 3 y está bien. ¿El Er2 puede venir del enclavamiento?" ],
+                      code: "Er2", designator: "BL6", followup: true }
+  }.freeze
+  NOTICE = I18n.t("rag.controller_reference_boundary", locale: :es)
+  # A line that opens with a section label, or a sentence announcing theory.
+  LABEL_LINE = /^\s*(?:\*\*)?(?:Comprobaci[oó]n|Recomendaci[oó]n|Teor[ií]a general)(?:\*\*)?\s*:/i
+  THEORY_LABEL = /teor[ií]a general/i
+  # A quote already published in the case is not quoted again.
+  QUOTE = /«([^»]{25,})»/
 
   extend Warden::Test::Helpers
   module_function
 
-  def run(directory)
+  def run(directory, scenarios: SCENARIOS, presentation: false)
+    @presentation = presentation
+    @scenarios = scenarios
     FileUtils.mkdir_p(directory.parent)
     Dir.mkdir(directory)
     rows = nil
@@ -66,10 +90,13 @@ module FieldFaultCodeQueryReplay
       Warden.test_mode!
       selected = ENV["FAULT_CODE_QUERY_SCENARIOS"].to_s.split(",").map(&:strip).presence
       rows = Rag::DocumentIdentityCatalog.with_catalog(catalog(account, documents)) do
-        SCENARIOS.select { |name, _| selected.nil? || selected.include?(name) }.flat_map do |name, scenario|
+        @scenarios.select { |name, _| selected.nil? || selected.include?(name) }.flat_map do |name, scenario|
           kase = open_case(user, account)
+          published = []
           scenario[:turns].map.with_index(1) do |message, index|
-            run_turn(directory.join("#{name}-#{index}"), user, kase, name, scenario, message, index)
+            run_turn(directory.join("#{name}-#{index}"), user, kase, name, scenario, message, index, published).tap do |row|
+              published << row.fetch("published")
+            end
           end
         end
       end
@@ -90,13 +117,14 @@ module FieldFaultCodeQueryReplay
   end
 
   # Each designator untyped, with a brand the production catalog gives that
-  # designator (config/document_identities.yml).
+  # designator and its title-page evidence (config/document_identities.yml).
   def catalog(account, documents)
     Rag::DocumentIdentityCatalog.new({ "documents" => documents.map do |designator, document|
       { "account_id" => account.id.to_s, "document_id" => document.document_uid, "s3_key" => document.s3_key,
         "display_name" => document.display_name, "brands" => EQUIPMENT.fetch(designator)[:brands],
         "designators" => [ designator ], "generic" => false,
-        "confirmed" => true, "role" => "component" }
+        "confirmed" => true, "evidence_page" => 1, "evidence_text" => EQUIPMENT.fetch(designator)[:title].upcase,
+        "role" => "component" }
     end })
   end
 
@@ -126,7 +154,7 @@ module FieldFaultCodeQueryReplay
     created.field_case
   end
 
-  def run_turn(folder, user, kase, name, scenario, message, index)
+  def run_turn(folder, user, kase, name, scenario, message, index, earlier = [])
     before = @queries.size
     login_as(user, scope: :user)
     browser = ActionDispatch::Integration::Session.new(Rails.application)
@@ -141,7 +169,10 @@ module FieldFaultCodeQueryReplay
     answer = turn.response.to_h["published_text"].to_s
     raw = events.reverse.find { |event| event["kind"] == "interpreter_raw" }&.dig("tool_input")
     last = index == scenario[:turns].size
-    checks = if scenario[:component] && last
+    # A follow-up answers what is new; it need not name the code again.
+    checks = if scenario[:followup] && index > 1
+      { "answered" => answer.present? && !answer.start_with?("No pude preparar") }
+    elsif scenario[:component] && last
       { "searched_component" => query.match?(scenario[:component]) }
     elsif scenario[:clarifies] && last
       { "searched_code" => query.include?(scenario[:code]), "not_meta" => raw&.dig("move") != "meta",
@@ -154,6 +185,7 @@ module FieldFaultCodeQueryReplay
         "code_answered" => answer.include?(scenario[:code]) || answer.include?(scenario[:code].upcase) }
     end
     checks["searched"] = searched.any?
+    checks.merge!(presentation_checks(answer, earlier)) if @presentation
     {
       "scenario" => name, "turn" => index, "message" => message, "http_status" => browser.response.status,
       "turn_status" => turn.status, "raw_move" => raw&.dig("move"), "interpreter_search" => raw&.dig("search"),
@@ -162,5 +194,16 @@ module FieldFaultCodeQueryReplay
       "queries" => searched, "published" => answer, "checks" => checks,
       "passed" => browser.response.status == 200 && turn.status == "completed" && checks.values.all?
     }
+  end
+
+  # One answer in plain prose: no section labels, no applicability footer for
+  # the manual of the equipment the technician named, and no quote the case
+  # already published.
+  def presentation_checks(answer, earlier)
+    quoted = earlier.flat_map { |text| text.scan(QUOTE).flatten.map(&:squish) }
+    repeated = answer.scan(QUOTE).flatten.map(&:squish) & quoted
+    { "no_labels" => !answer.match?(LABEL_LINE) && !answer.match?(THEORY_LABEL),
+      "no_notice" => answer.exclude?(NOTICE),
+      "no_repeated_quote" => repeated.empty? }
   end
 end

@@ -43,7 +43,69 @@ class Rag::ReferenceWarningTest < ActiveSupport::TestCase
     assert_nil Rag::ReferenceWarning.notice(episode: saved.state, chunks: [ foreign ], locale: :es)
   end
 
+  # The pilot's BL6 code list has no brand, and the technician named only
+  # the controller (2026-12-10).
+  test "a document naming the reported designator matches without a manufacturer" do
+    episode = Rag::ActiveEpisode.open(correlation_id: "turn:1", now: Time.current)
+    episode.identifiers = [ { "value" => "BL6" } ]
+    own = chunk("manuals/bl6.pdf")
+    catalog = Rag::DocumentIdentityCatalog.new({ "documents" => [ row("doc-bl6", "manuals/bl6.pdf", nil, [ "BL6" ]) ] })
+
+    Rag::DocumentIdentityCatalog.with_catalog(catalog) do
+      assert_nil Rag::ReferenceWarning.notice(episode: episode, chunks: [ own ], locale: :es)
+      assert_equal [ "Codes" ], Rag::ReferenceWarning.own_document_names(episode, [ own ])
+    end
+  end
+
+  test "a reported manufacturer matches the document brand by alias and a different one keeps the notice" do
+    sentence = I18n.t("rag.controller_reference_boundary", locale: :es)
+    doc = chunk("manuals/mcp7.pdf")
+    catalog = Rag::DocumentIdentityCatalog.new({ "documents" => [ row("doc-mcp7", "manuals/mcp7.pdf", "Thyssen", [ "MCP7" ]) ] })
+
+    Rag::DocumentIdentityCatalog.with_catalog(catalog) do
+      assert_nil Rag::ReferenceWarning.notice(episode: designated("TKE", "MCP7"), chunks: [ doc ], locale: :es)
+      Thread.current[:reference_warnings] = nil
+      assert_equal sentence, Rag::ReferenceWarning.notice(episode: designated("Schindler", "MCP7"), chunks: [ doc ], locale: :es)
+    end
+  end
+
+  test "the reference context tells the generator which documents are the reported equipment's own" do
+    episode = Rag::ActiveEpisode.open(correlation_id: "turn:1", now: Time.current)
+    episode.identifiers = [ { "value" => "BL6" } ]
+    own = chunk("manuals/bl6.pdf")
+    foreign = chunk("manuals/other.pdf")
+    catalog = Rag::DocumentIdentityCatalog.new({ "documents" => [
+      row("doc-bl6", "manuals/bl6.pdf", nil, [ "BL6" ]), row("doc-other", "manuals/other.pdf", "Pylon", [ "QQ1" ])
+    ] })
+    context = lambda do |chunks|
+      BedrockRagService.allocate.send(:reference_context_text, nil, episode, documented_question: nil,
+        raw_question: "Estoy viendo un BL6. El Er2", correlation_id: "turn:1", chunks: chunks)
+    end
+
+    Rag::DocumentIdentityCatalog.with_catalog(catalog) do
+      assert_includes context.call([ own, foreign ]), "La documentación «Codes» corresponde al equipo que informó el técnico."
+      assert_not_includes context.call([ foreign ]), "corresponde al equipo que informó el técnico"
+    end
+  end
+
+  test "the notice is published at most once per turn even past the remembered documents" do
+    episode = Rag::ActiveEpisode.open(correlation_id: "turn:1", now: Time.current)
+    foreign = (1..6).map { |index| chunk("manuals/other-#{index}.pdf") }
+    sentence = I18n.t("rag.controller_reference_boundary", locale: :es)
+
+    assert_equal sentence, Rag::ReferenceWarning.notice(episode: episode, chunks: foreign, locale: :es)
+    assert_nil Rag::ReferenceWarning.notice(episode: episode, chunks: foreign, locale: :es)
+  end
+
   private
+
+  def designated(manufacturer, designator)
+    now = Time.current
+    episode = Rag::ActiveEpisode.open(correlation_id: "turn:1", now: now)
+    episode.write_fact!("manufacturer", status: "known", value: manufacturer, source: "user", correlation_id: "turn:1", at: now.iso8601)
+    episode.identifiers = [ { "value" => designator } ]
+    episode
+  end
 
   def named_episode
     now = Time.current
@@ -66,8 +128,8 @@ class Rag::ReferenceWarningTest < ActiveSupport::TestCase
       "account_id" => "1",
       "document_id" => document_id,
       "s3_key" => key,
-      "display_name" => brand,
-      "brands" => [ brand ],
+      "display_name" => brand || "Codes",
+      "brands" => [ brand ].compact,
       "designators" => designators,
       "confirmed" => true,
       "evidence_page" => 1,

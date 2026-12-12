@@ -11,6 +11,7 @@ evidence and are not descriptions of the active product.
 | Product stage, MVP boundaries, and next stage | [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md) |
 | Knowledge model and unpinned retrieval | Catalog and pin vocabulary: [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md#knowledge-model-29-sep-2026). Unpinned filter: [SESSION_AND_RETRIEVAL.md](SESSION_AND_RETRIEVAL.md#shared-corpus-current-contract). The discovery cycle F0–F8 is closed in [PLAN_FIELD_COMPANION_DISCOVERY_2026-09-29.md](PLAN_FIELD_COMPANION_DISCOVERY_2026-09-29.md). Recovery after the failed product smoke is [PLAN_FIELD_COMPANION_RECOVERY_2026-09-30.md](PLAN_FIELD_COMPANION_RECOVERY_2026-09-30.md). Current companion queue: [PLAN_FIELD_COMPANION_CONVERSACION_2026-10-07.md](PLAN_FIELD_COMPANION_CONVERSACION_2026-10-07.md#estado-actual-2026-10-19). The 9 Oct isolated pass stays `ETAPA_2_BLOQUEADA` and is not that queue. |
 | Active architecture and engineering priorities | [ACTIVE_ARCHITECTURE.md](ACTIVE_ARCHITECTURE.md) |
+| Field companion turn pipeline: layers, owners, capture events, where traces diverged | [field_companion/TURN_PIPELINE.md](field_companion/TURN_PIPELINE.md) |
 | Behavior flags, Companion dependencies, and proposed retirement | [INVENTARIO_FLAGS_DE_COMPORTAMIENTO.md](INVENTARIO_FLAGS_DE_COMPORTAMIENTO.md) |
 | Local setup and configuration | [README.md](../README.md) |
 | Production deployment and AWS operations | [PRODUCTION.md](PRODUCTION.md) |
@@ -111,19 +112,22 @@ investigating the corresponding dated run:
 - [RAG_QUALITY_BENCHMARK_EVIDENCE_2026-06-10.md](RAG_QUALITY_BENCHMARK_EVIDENCE_2026-06-10.md)
 - [RESUMEN_CAMBIOS_COMPRESION.md](RESUMEN_CAMBIOS_COMPRESION.md)
 - [INGESTION_COST_V2.md](INGESTION_COST_V2.md) — retained ADR; current routing wins when behavior differs
-- [PLAN_AGOSTO_2026-08-06.md](PLAN_AGOSTO_2026-08-06.md) — superseded by the 08-07 August plan
 - [PLAN_QUIRURGICO_JESUS_GRATEROL_2026-09-16.md](PLAN_QUIRURGICO_JESUS_GRATEROL_2026-09-16.md) — 16-sep incident (Elemont pin vs CEA15); P0/P1 shipped, do not reopen
 
 ## Engineering instructions
 
 - [AGENTS.md](../AGENTS.md) is the canonical repository-wide engineering
   contract.
-- Scoped `AGENTS.md` files under `app/` and `test/` add directory-specific
-  rules.
+- Scoped `AGENTS.md` files under `app/`, `script/` and `test/` add
+  directory-specific rules.
 - [CLAUDE.md](../CLAUDE.md) is only a compatibility pointer to those canonical
   instructions.
 - [ARCHITECTURE.md](../ARCHITECTURE.md) is a legacy WhatsApp-centric snapshot;
   do not use it as current architecture.
+- The other `.cursor/rules/*.mdc` files only point to the `AGENTS.md` files
+  (2026-12-12); rules are added to `AGENTS.md`, never to them.
+- The per-trace working method for the field companion is in
+  [AGENTS.md](../AGENTS.md) («Working Method: Production Trace → Fix»).
 - `.cursor/rules/rag-precision-methodology.mdc` is the installed, agent-requestable
   RAG precision-closure methodology (design/execute a retrieval+generation accuracy
   plan). [RAG_PRECISION_METHODOLOGY_TEMPLATE_2026-08-04.mdc](RAG_PRECISION_METHODOLOGY_TEMPLATE_2026-08-04.mdc)

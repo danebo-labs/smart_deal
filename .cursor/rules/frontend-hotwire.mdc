@@ -1,39 +1,17 @@
 ---
-alwaysApply: true
+description: Hotwire, frontend and voice: pointer to AGENTS.md
+globs: app/views/**/*.erb,app/javascript/**/*.js
+alwaysApply: false
 ---
 
----
+# Hotwire, frontend and voice
 
-description: Hotwire and frontend rules
-globs:
+The engineering rules for this repository live in `AGENTS.md` files, the single
+source for every AI tool. This rule only points there; do not add rules here.
 
-* app/views/**/*.erb
-* app/javascript/**/*.js
+Read before editing:
 
----
+* `app/views/AGENTS.md`: Hotwire, Tailwind, technician UX
+* `app/javascript/AGENTS.md`: Stimulus, Importmap, voice playback
 
-# Frontend Rules
-
-* Optimize for mobile-first responsive UX
-* Prioritize fast perceived responsiveness
-* Minimize frontend complexity
-* Prefer Turbo/Stimulus over custom JS
-* Avoid SPA-like patterns
-* Avoid unnecessary frontend state
-
-# UX Context
-
-Primary users are field elevator technicians:
-
-* low light
-* gloves
-* unreliable connectivity
-* small mobile screens
-
-# UI Priorities
-
-* minimal typing
-* high clarity
-* low interaction friction
-* large tap targets
-* concise UI
+Also read the nearest scoped `AGENTS.md` of every directory you touch.

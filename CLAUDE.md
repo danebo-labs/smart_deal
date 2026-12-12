@@ -9,6 +9,9 @@ diverge across AI tools.
 2. Read the nearest scoped `AGENTS.md` for every directory you touch.
 3. Use [docs/README.md](docs/README.md) to select only the product or technical
    references required for the task.
+4. For a field companion change or a production trace, follow the Working
+   Method in [AGENTS.md](AGENTS.md) and the layer map in
+   [docs/field_companion/TURN_PIPELINE.md](docs/field_companion/TURN_PIPELINE.md).
 
 Do not treat the legacy [ARCHITECTURE.md](ARCHITECTURE.md), completed plans, or
 dated benchmark reports as the current application contract.

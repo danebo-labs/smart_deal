@@ -1,7 +1,7 @@
 # Danebo — Plan de Agosto (2026-08-07)
 
 **Estado: CERRADO (3 de septiembre de 2026).** Ventana ejecutada. La operación viva pasa a [PLAN_SEPTIEMBRE_2026.md](PLAN_SEPTIEMBRE_2026.md). Este documento queda como evidencia de la ventana del viaje; no se reabre ni se planifica trabajo nuevo aquí.
-**Reemplaza:** [PLAN_AGOSTO_2026-08-06.md](PLAN_AGOSTO_2026-08-06.md).
+**Reemplaza:** `PLAN_AGOSTO_2026-08-06.md` (retirado del repositorio; consultar el historial de git).
 **Ventana de este documento:** viernes 7 de agosto → viernes 4 de septiembre de 2026 (regreso del viaje y reentrada).
 **Convención:** solo días hábiles. Los fines de semana no se planifican.
 

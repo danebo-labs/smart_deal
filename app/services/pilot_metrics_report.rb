@@ -486,7 +486,7 @@ class PilotMetricsReport
 
   # Internal Retrieve calls (Rag::AmbiguousModelResponder / Rag::DeterministicRenderer
   # / WarmBedrockKbJob) are traced via PilotUsageLog, not bedrock_queries rows — see
-  # AGENTS.md "Cost First (Bedrock)". Derived from the already-parsed pilot events, so
+  # AGENTS.md "Cost (Anthropic API and Bedrock)". Derived from the already-parsed pilot events, so
   # this never touches query_row?/visual_row? or the totals they feed.
   def internal_calls(pilot_events)
     {

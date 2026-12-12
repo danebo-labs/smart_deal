@@ -46,6 +46,7 @@ en:
     companion_contract_invalid: "I could not prepare a reliable orientation for this turn; the case is kept."
     next_step_missing: "The open check still needs an answer."
     diagnostic_reported_result: "In this test, you reported %{result}."
+    diagnostic_reported_result_record: "Reported result: %{result}."
     reported_trial_pending: "The full result of this test still needs clarification before closing the diagnosis."
     reported_trial_deferral: "The technician reported a later test."
     reported_trial_closed: "The diagnosis is closed for the conditions of the reported test."

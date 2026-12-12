@@ -22,7 +22,7 @@ class Rag::CompanionVerticalLadderTest < ActiveSupport::TestCase
     canonical = JSON.parse(Rails.root.join("tmp/field_companion/vf5_direct_prompt_compare/turn-1/request.json").read)
     assert_equal canonical["messages"].last["content"][0]["text"], first["messages"].last["text"]
     assert_equal Rag::CompanionDirectCaptureReplay::PROMPT_SHA, Digest::SHA256.file(Rag::CompanionDirectCaptureReplay::CAPTURED_PROMPT_PATH).hexdigest
-    assert_equal "b8c2a46510d911b75ab4fff25194d7946fc355022f1acb970416e169ddb6218b",
+    assert_equal "606977e40ca87075d8498edbec7720368bb032072a99f5d1a08331a113607579",
       Digest::SHA256.hexdigest(Rag::CompanionDirectAnswer::SYSTEM_PROMPT)
     historical = Rails.root.join("test/fixtures/vf5_vertical_r2/companion_direct_a6b486fc.txt").read
     assert_equal Rag::CompanionVerticalLadder::CITATION_PROMPT_SHA, Digest::SHA256.hexdigest(historical)
@@ -400,7 +400,7 @@ class Rag::CompanionVerticalLadderTest < ActiveSupport::TestCase
     assert_equal 24, summary["calls"]
     assert_equal 0, summary["medium_generations"]
     assert_equal BigDecimal(ceiling["ceiling_usd"]) <= BigDecimal("1"), true
-    assert_equal "b8c2a46510d911b75ab4fff25194d7946fc355022f1acb970416e169ddb6218b",
+    assert_equal "606977e40ca87075d8498edbec7720368bb032072a99f5d1a08331a113607579",
       Digest::SHA256.hexdigest(Rag::CompanionDirectAnswer::SYSTEM_PROMPT)
     control = JSON.parse(File.read(File.join(dir, "A/guion2-high/turn-1/request.json")))
     variant = JSON.parse(File.read(File.join(dir, "B1/guion2-high/turn-1/request.json")))

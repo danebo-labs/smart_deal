@@ -89,6 +89,17 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
     assert_equal "GECB", episode.fact("controller").fetch("value")
   end
 
+  # Production case 105 (2026-12-11): «V3-F16L» stayed an untyped identifier,
+  # so the drive's fault listing was never searched and the turn abstained.
+  test "a drive written with a hyphen is the catalog controller the technician named" do
+    episode, = interpret("Estoy con un equipo Kone Monospace con V3-F16L.") do
+      numbered(identities: [ { "span" => "V3-F16L", "act" => "assert", "slot_hint" => "controller" } ])
+    end
+
+    assert_equal "V3F16L", episode.fact("controller").fetch("value")
+    assert_equal "user", episode.fact("controller").fetch("source")
+  end
+
   test "a mixed report preserves the answered check and the separately reported literal code" do
     result = "AX1 quedó apagado."
     event = "El historial registró la alarma CF-05."

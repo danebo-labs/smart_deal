@@ -1,0 +1,201 @@
+[DOCUMENT: codigos de falla v3f.pdf]
+[SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/codigos de falla v3f.pdf]
+[SEARCH_ALIASES: fault 109, fault 110, fault 118, fault 120, position lost, heatsink temperature, shaft setup, start sequence]
+
+S10 — TROUBLESHOOTING: V3F16L Fault Codes (Page 2 of 2)
+
+This page continues the fault code reference table for the KONE V3F16L drive. It covers four fault groups: Position (109), Drive Temperature (110), Shaft Setup (118), and Start Sequence (120). Each entry lists fault code, subcode, description, reason, detection method, operation effect, recovery, and testing method.
+
+---
+
+**Fault 109 — Position**
+
+| Subcode | Description | Reason | Detection | Operation | Recovery | Testing |
+|---|---|---|---|---|---|---|
+| 3005 | Position lost | Too big position update; position not in sync with shaft signals | By comparing shaft image to the input signals | Slow down | After position is found again | Cause big position update |
+| 1012 | 77U/N active at same time | Both 77U/N active at same time | — | Locks elevator | Inspection mode or fault disappears | Set both on at same time |
+
+---
+
+**Fault 110 — Drive Temperature**
+
+| Subcode | Description | Reason | Detection | Operation | Recovery | Testing |
+|---|---|---|---|---|---|---|
+| 2014 | Heatsink temperature limit exceeded | Ambient temperature too high; air flow blocked; high ED value | Heatsink temperature is monitored | Prevents start | After few minutes (5..10min) | Heat sensor with blower |
+
+---
+
+**Fault 118 — Shaft Setup**
+
+| Subcode | Description | Reason | Detection | Operation | Recovery | Testing |
+|---|---|---|---|---|---|---|
+| 2021 | Setup started at wrong position | Car is not well below 61:n edge before start | 61:n is on when entering the speed reference phase 1 | Stops immediately | Retry setup | Start setup very near of 61:n edge |
+| 2023 | Setup stopped because 77U/N active at same time | 77U/N sequence is not correct | 77:U/N/S sequence is verified | Stops immediately | Check shaft switches in inspection mode and retry setup | Cause wrong 77U/N signal during setup (simulator) |
+| 6010 | Reports minimum 61U/N overlap | Diagnostic information to avoid too small overlap | Overlap is measured during setup run | Value is shown after setup | Not needed | Cause very short and very long overlaps |
+| 6011 | Reports maximum 61U/N overlap | Diagnostic information to avoid too high overlaps | Overlap is measured during setup run | Value is shown after setup | Not needed | Cause very short and very long overlaps |
+
+Data 1 for 6010 and 6011: floor. Data 2 for 6010 and 6011: overlap mm.
+
+---
+
+**Fault 120 — Start Sequence**
+
+| Subcode | Description | Reason | Detection | Operation | Recovery | Testing |
+|---|---|---|---|---|---|---|
+| 1 | RollBack warning (Hidden with LCE 5.1.x or newer) | Previous stop was abnormal; next start is Special start | Motor is started with very high start torque, rollback is possible | At normal stop | — | Cause quick stop; next start is 'special start' |
+| 2025 | No Motor Current | Could occur when start is aborted at very late phase, or motor contactor is not energized or motor cable is not connected | There is no motor current at the moment when brake open should start | Stops immediately | At next start | Disconnect motor cable or keep motor contactor open |
+| 2026 | Tacho signal active at wrong time | Tachometer has very high noise level or lift moves too early at start | Speed is over 2cm/sec while brake control is still in inactive | Stops immediately | At next start | Open brake just at start or keep brake relay closed |
+
+Copyright © 1999 Kone Corporation. All rights reserved.
+
+# FIELD-SAFETY EVIDENCE RECORDS
+
+FIELD_RECORD:
+RECORD_ID: FR-C5233B781E061F44
+SOURCE_SECTION_OR_PAGE: Fault 109 — Position
+RECORD_TYPE: FAULT_CONDITION
+ACTION: Observe fault 109 subcode 3005: Position lost — too big position update; position not in sync with shaft signals
+EXPECTED_RESULT: Drive slows down; recovers after position is found again
+DETAILS: scope=CONTROLLER_LOGIC; detection=comparing shaft image to input signals
+EVIDENCE: Too big position update of position is not in sync with shaft signals
+END_FIELD_RECORD
+
+FIELD_RECORD:
+RECORD_ID: FR-FA5BF175D6AA4470
+SOURCE_SECTION_OR_PAGE: Fault 109 — Position
+RECORD_TYPE: FAULT_CONDITION
+ACTION: Observe fault 109 subcode 1012: 77U/N active at same time
+EXPECTED_RESULT: Elevator is locked; recovery in inspection mode or when fault disappears
+DETAILS: scope=SAFETY_CHAIN
+EVIDENCE: Both 77U/N active at same time
+END_FIELD_RECORD
+
+FIELD_RECORD:
+RECORD_ID: FR-52A7B469BB2A6518
+SOURCE_SECTION_OR_PAGE: 110 Drive Temperature
+RECORD_TYPE: FAULT_CONDITION
+ACTION: Observe fault 110 subcode 2014: Heatsink temperature limit exceeded — check ambient temperature, air flow, and ED value
+EXPECTED_RESULT: Drive prevents start; recovers after few minutes (5..10min)
+DETAILS: scope=MOTOR_DRIVE; detection=heatsink temperature monitored
+EVIDENCE: Ambient temperature too high. Air flow blocked. High ED value.
+END_FIELD_RECORD
+
+FIELD_RECORD:
+RECORD_ID: FR-19227BE3B9BD5BE7
+SOURCE_SECTION_OR_PAGE: 110 Drive Temperature
+RECORD_TYPE: TROUBLESHOOTING_STEP
+ACTION: When fault 110/2014 occurs, check for blocked air flow, excessive ambient temperature, or high ED value; use heat sensor with blower for testing
+EXPECTED_RESULT: Start is prevented until heatsink cools; normal operation resumes after few minutes (5..10min)
+DETAILS: scope=MOTOR_DRIVE
+EVIDENCE: After few minutes (5..10min)
+END_FIELD_RECORD
+
+FIELD_RECORD:
+RECORD_ID: FR-9F975D104AC2C7FA
+SOURCE_SECTION_OR_PAGE: 118 Shaft Setup
+RECORD_TYPE: FAULT_CONDITION
+ACTION: Observe fault 118 subcode 2021: Setup started at wrong position — car is not well below 61:n edge before start
+EXPECTED_RESULT: Stops immediately; retry setup
+DETAILS: scope=CONTROLLER_LOGIC; detection=61:n is on when entering speedreference phase 1
+EVIDENCE: Car is not well below 61:n edge before start
+END_FIELD_RECORD
+
+FIELD_RECORD:
+RECORD_ID: FR-279F155325FA092F
+SOURCE_SECTION_OR_PAGE: 118 Shaft Setup
+RECORD_TYPE: TROUBLESHOOTING_STEP
+ACTION: When fault 118/2021 occurs, retry setup ensuring car starts very near the 61:n edge
+EXPECTED_RESULT: Setup completes without fault 2021
+DETAILS: scope=CONTROLLER_LOGIC
+EVIDENCE: Start setup very near of 61:n edge
+END_FIELD_RECORD
+
+FIELD_RECORD:
+RECORD_ID: FR-F2CA005B7E9AEF5C
+SOURCE_SECTION_OR_PAGE: 118 Shaft Setup
+RECORD_TYPE: FAULT_CONDITION
+ACTION: Observe fault 118 subcode 2023: Setup stopped because 77U/N active at same time — 77U/N sequence is not correct
+EXPECTED_RESULT: Stops immediately; check shaft switches in inspection mode and retry setup
+DETAILS: scope=SAFETY_CHAIN; detection=77:U/N/S sequence is verified
+EVIDENCE: 77U/N sequence is not correct
+END_FIELD_RECORD
+
+FIELD_RECORD:
+RECORD_ID: FR-816D011716C93D86
+SOURCE_SECTION_OR_PAGE: 118 Shaft Setup
+RECORD_TYPE: TROUBLESHOOTING_STEP
+ACTION: When fault 118/2023 occurs, check shaft switches in inspection mode and retry setup
+EXPECTED_RESULT: 77U/N sequence verified correct; setup completes
+DETAILS: scope=SAFETY_CHAIN
+EVIDENCE: Check shaft switches in inspection mode and retry setup
+END_FIELD_RECORD
+
+FIELD_RECORD:
+RECORD_ID: FR-A7808C6A1874E950
+SOURCE_SECTION_OR_PAGE: 118 Shaft Setup
+RECORD_TYPE: FAULT_CONDITION
+ACTION: Read fault 118 subcode 6010: Reports minimum 61U/N overlap — diagnostic value in floor and overlap mm
+EXPECTED_RESULT: Value is shown after setup; used to avoid too small overlap
+DETAILS: scope=CONTROLLER_LOGIC; output=overlap mm
+EVIDENCE: Diagnostic information to avoid too small overlap
+END_FIELD_RECORD
+
+FIELD_RECORD:
+RECORD_ID: FR-7BC35319D7874780
+SOURCE_SECTION_OR_PAGE: 118 Shaft Setup
+RECORD_TYPE: FAULT_CONDITION
+ACTION: Read fault 118 subcode 6011: Reports maximum 61U/N overlap — diagnostic value in floor and overlap mm
+EXPECTED_RESULT: Value is shown after setup; used to avoid too high overlaps
+DETAILS: scope=CONTROLLER_LOGIC; output=overlap mm
+EVIDENCE: Diagnostic information to avoid too high overlaps
+END_FIELD_RECORD
+
+FIELD_RECORD:
+RECORD_ID: FR-ABA651EF556B8A90
+SOURCE_SECTION_OR_PAGE: 120 Start sequence
+RECORD_TYPE: FAULT_CONDITION
+ACTION: Observe fault 120 subcode 1: RollBack warning (Hidden with LCE 5.1.x or newer) — previous stop was abnormal; next start is Special start
+EXPECTED_RESULT: Motor is started with very high start torque; rollback is possible
+DETAILS: scope=MOTOR_DRIVE; note=hidden with LCE 5.1.x or newer
+EVIDENCE: Motor is started with very high start torque, rollback is possible
+END_FIELD_RECORD
+
+FIELD_RECORD:
+RECORD_ID: FR-1E0311C73676FF0E
+SOURCE_SECTION_OR_PAGE: 120 Start sequence
+RECORD_TYPE: FAULT_CONDITION
+ACTION: Observe fault 120 subcode 2025: No Motor Current — start aborted at very late phase, or motor contactor not energized, or motor cable not connected
+EXPECTED_RESULT: Stops immediately; recovery at next start
+DETAILS: scope=MOTOR_DRIVE; detection=no motor current when brake open should start
+EVIDENCE: There is no motor current at the moment when brake open should start
+END_FIELD_RECORD
+
+FIELD_RECORD:
+RECORD_ID: FR-2379F2138E82746B
+SOURCE_SECTION_OR_PAGE: 120 Start sequence
+RECORD_TYPE: TROUBLESHOOTING_STEP
+ACTION: When fault 120/2025 occurs, check motor cable connection and motor contactor energization
+EXPECTED_RESULT: Motor current present at next start; fault clears
+DETAILS: scope=MOTOR_DRIVE
+EVIDENCE: motor contactor is not energized or motor cable is not connected
+END_FIELD_RECORD
+
+FIELD_RECORD:
+RECORD_ID: FR-F818584EC0F20E7B
+SOURCE_SECTION_OR_PAGE: 120 Start sequence
+RECORD_TYPE: FAULT_CONDITION
+ACTION: Observe fault 120 subcode 2026: Tacho signal active at wrong time — tachometer has very high noise level or lift moves too early at start
+EXPECTED_RESULT: Stops immediately; recovery at next start
+DETAILS: scope=MOTOR_DRIVE; detection=speed over 2cm/sec while brake control inactive
+EVIDENCE: speed is over 2cm/sec while brake control is still in inactive
+END_FIELD_RECORD
+
+FIELD_RECORD:
+RECORD_ID: FR-0BE4C4A46CFF27ED
+SOURCE_SECTION_OR_PAGE: 120 Start sequence
+RECORD_TYPE: TROUBLESHOOTING_STEP
+ACTION: When fault 120/2026 occurs, check tachometer noise level; ensure brake opens only at start and brake relay is not held closed
+EXPECTED_RESULT: Tacho signal timing correct; fault clears at next start
+DETAILS: scope=MOTOR_DRIVE; subsystem=BRAKE_SYSTEM
+EVIDENCE: Open brake just at start or keep brake relay closed
+END_FIELD_RECORD

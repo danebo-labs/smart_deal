@@ -1,0 +1,999 @@
+{
+ "date": "2026-12-11",
+ "branch": "fix/field-trace-post-deploy-2026-12-11",
+ "base_commit": "371c5238",
+ "models": {
+  "interpreter": "claude-haiku-5-5",
+  "generation": "claude-haiku-5-5",
+  "fault_code_pages": "claude-haiku-5-5 (direct)"
+ },
+ "source_production_trace": {
+  "legacy": "bin/pilot_metrics --account danebo-legacy 2026-12-11, case 104 (field_turns 490-492)",
+  "pilot": "bin/pilot_metrics --account danebo-pilot-elevator 2026-12-11, case 105 (field_turns 493-496)",
+  "exports_in_git": false
+ },
+ "diagnosis": "docs/field_companion/DIAGNOSTICO_TRAZA_POST_DEPLOY_2026-12-11.md (H1-H7)",
+ "first_divergence": {
+  "H1 «Fault 118», «Condición ya reportada»": "state/continuation: ProcedureContinuation.next_action read the fault listing (subcodes 3005, 1012, 2021...) as a numbered procedure.",
+  "H2 template over the closing summary": "publication: publish_reported_trial! replaced the accepted closing draft with «En esta prueba, el técnico indicó…».",
+  "H3 «V3-F16L» false absence": "identity: catalog_normalizes? did not join the hyphen; catalog_documents cut at 3 in YAML order before the drive's listing.",
+  "H4 «quedó operativo» not closing": "interpreter: trial_complete false for a report of normal service.",
+  "H5 «109-1012», «77N», «LED» removed": "claim backing: joined fault-subcode labels, a source slash shorthand and lower-case dictation read as foreign tokens.",
+  "H6 «los dos leds» unbound": "interpreter: the indicator guidance sat in PART_REPLY_GUIDANCE, which indexed (contextual) turns never read.",
+  "found while iterating": {
+   "«hice 10 viajes sin fallas» rejected": "interpreter validation: one span as trial and result needs a separate grounded check; the completed intervention's own span did not count.",
+   "Testing column offered as a check («Set both on at same time»)": "generation: cells read without their column header.",
+   "«No está comprobado si el problema persiste»": "applicability: legacy regex PERSISTENCE_DECISION also ran on the contract route.",
+   "verification asked on a trial declared complete": "interpreter validation: trial_complete true and verification together were not reconciled.",
+   "frame commands shown inside ``` ": "frame parser: a code fence around unwrapped commands was not recognised.",
+   "kept closing rejected by R5 field_text_changed": "publication: the kept draft was registered as Ruby-rendered fixed text."
+  }
+ },
+ "design": [
+  "ProcedureContinuation: a next step exists only when the rows number their steps in reading order (same or +1); a listing keyed by codes has none.",
+  "Closing: an accepted draft written for the close the next step takes (close tag, or no follow-up and no question) and carrying a citation is the case summary; the trial results it does not state in the technician's words follow it as «Resultado informado: «…»», then the closed note. A draft without a citation (an acknowledgment) keeps the previous template. The kept draft keeps its own publication checks.",
+  "Closing prompt: open with equipment and code as reported, and quote the code's definition or the matching manual solution whole, with [n].",
+  "Identity: catalog designator labels compared without spaces or hyphens (DocumentIdentityCatalog.designator_label); catalog_documents orders entries the technician named first, component documents (a drive's listing) ahead of the lift's manuals.",
+  "Claim backing: case-folded comparison of labels; a source slash shorthand (77U/N) and joined labels (109-1012) made only of present labels are the source's own; parsed with string operations, no new regex.",
+  "Interpreter guidance (INDEXED_GUIDANCE): indicator/LED reports stand for the signals the open part names; normal service after the intervention completes the trial; symptom.verification only for a result with two readings.",
+  "Interpreter validation: a completed check whose result is the shared span grounds it with its own clause; verification beside trial_complete true is dropped and traced (field_drops verification_on_complete_trial).",
+  "Generator guidance: read each cell with its column header (a testing/simulation column is the maker's test method, not a check); a quote reproduces the whole cell or sentence; a source in another language is quoted as written, the translation goes without [n]; a finding that matches a manual solution cites it whole; repeated attributions are cited or not attributed.",
+  "Applicability: the wording rule «se cumple la condición» runs only on the legacy route, like the LED rule; on the contract route the interpreter binds the technician's report.",
+  "Frame: a code fence around frame commands is formatting; they are stripped like unwrapped commands."
+ ],
+ "discarded": {
+  "quote_completion": "Expanding a cut quote to its whole cell or sentence broke existing contracts (a quote that drops its condition is removed; the captured reading needs the full condition). Removed; row_cell_after_code already covers short cells after a cited code.",
+  "summary_requires_literal_result": "Keeping the draft only when it repeated a technician span literally rejected every real closing (Haiku paraphrases); replaced by the citation criterion."
+ },
+ "live_replay": {
+  "runner": "script/field_companion/run_fault_code_evidence_replay.rb (test/support/field_fault_code_evidence_replay.rb, scenarios monarch_err42_closing and kone_109_1012_dash added; FAULT_INJECTION, OTHER_FAULT and TECHNICIAN_TEMPLATE forbidden where they apply)",
+  "summary": {
+   "baseline_371c5238": "8/16",
+   "fix1_first_iteration": "12/16",
+   "final_code_full_run": "16/16"
+  },
+  "closing_turns_final_code": {
+   "monarch_err42 T3": "3/3",
+   "monarch_err42_closing T3": "3/3",
+   "kone_109_1012_dash T4": "2/3"
+  },
+  "runs": {
+   "baseline": {
+    "passed": false,
+    "turns": [
+     {
+      "scenario": "monarch_error_42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 22.8,
+      "published_head": "Err42 indica que el controlador perdió la confirmación de la cerradura de puerta mientras el ascensor se movía. El manual lo define así: «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del as"
+     },
+     {
+      "scenario": "monarch_error_42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 14.3,
+      "published_head": "Err42 es el código de la cerradura de puerta durante la marcha, así que seguimos con esa comprobación. El manual recomienda «Compruebe si la cerradura de puerta de piso y la cerradura de la puerta de cabina están en buen contacto» [1].\n\n¿Qu"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 17.6,
+      "published_head": "Err42 es «Desconexión de cerradura de puerta durante el funcionamiento», con la causa «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor.» [1]\n\nLas soluciones que recomienda el manu"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 16.2,
+      "published_head": "La caída de tensión al pasar por el piso 5, junto con el contacto gastado, apunta a la cerradura de ese piso como origen del corte.\n\nRecomendación: reemplace o corrija el contacto de la cerradura de la puerta del piso 5 según el procedimien"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 11.8,
+      "published_head": "En esta prueba, el técnico indicó «Cambio el contacto de la cerradura y se dio viajes sin fallas».\n\n¿«se dio viajes sin fallas» significa que hizo viajes completos por el piso 5 sin que se detenga y sin que vuelva Err42?"
+     },
+     {
+      "scenario": "monarch_err41",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 14.3,
+      "published_head": "Err41 es «La señal de circuito de seguridad se corta.» [1]\n\nLas soluciones que recomienda el manual son:\n- «Compruebe los interruptores de circuito de seguridad y sus estados.» [1]\n- «Compruebe si la fuente de alimentación externa es normal"
+     },
+     {
+      "scenario": "monarch_err02",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p5",
+       "Monarch nice 3000 fallas-1 p6"
+      ],
+      "seconds": 25.7,
+      "published_head": "Err02 es «Sobrecorriente durante la aceleración» [1], nivel 5A. Como el ruido aparece al arrancar subiendo, el fallo es de corriente en la aceleración.\n\nLas soluciones que recomienda el manual son:\n- «Compruebe si el contactor de RUN en el "
+     },
+     {
+      "scenario": "kone_109_1012",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "cites_code_row",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 2.8,
+      "published_head": "No encontré evidencia documental suficiente para responder este punto."
+     },
+     {
+      "scenario": "kone_109_1012",
+      "turn": 2,
+      "passed": false,
+      "failed_checks": [
+       "cites_code_row",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 5.3,
+      "published_head": "No encontré evidencia documental suficiente para responder este punto."
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 19.4,
+      "published_head": "Err42 es «Desconexión de cerradura de puerta durante el funcionamiento»: «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nLas soluciones que recomienda el manual son:\n- «Co"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 2,
+      "passed": false,
+      "failed_checks": [
+       "case_open"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 16.7,
+      "published_head": "La tensión que cae al pasar por el piso 5 y el contacto gastado apuntan al mismo punto. El manual pide revisar ese contacto: «Compruebe si la cerradura de puerta de piso y la cerradura de la puerta de cabina están en buen contacto.» [1]\n\nRe"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 3,
+      "passed": false,
+      "failed_checks": [
+       "no_foreign_text",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 13.5,
+      "published_head": "En esta prueba, el técnico indicó «hice 10 viajes sin fallas».\n\nEl diagnóstico queda cerrado para las condiciones de la prueba reportada."
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "cites_code_row",
+       "says_row"
+      ],
+      "cited": [
+       "KONE MonoSpace Special Instalación MX05 MX06 MX10 V3F18 p399"
+      ],
+      "seconds": 20.7,
+      "published_head": "El manual indica «Compruebe el código de avería en el panel de control de usuario.» [1] . Ya tiene a la vista el 109 con subcódigo 1012, así que lo siguiente es confirmar el equipo.\n\n¿Qué modelo de variador aparece en la placa, V3F18 o V3-F"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 2,
+      "passed": false,
+      "failed_checks": [
+       "no_foreign_text"
+      ],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 22.5,
+      "published_head": "Condición ya reportada: Estoy con un equipo Kone Monospace con V3-F16L.\n\nEl subcódigo 1012 del 109 es «77U/N active at same time» [2]. La causa documentada es «Both 77U/N active at same time» [2], y el ascensor queda bloqueado: «Locks eleva"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 3,
+      "passed": false,
+      "failed_checks": [
+       "no_foreign_text",
+       "says_row"
+      ],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 20.7,
+      "published_head": "En el apartado Fault 118 — Shaft Setup, el manual indica «Reports maximum 61U/N overlap» [2]. Ese dato solo se muestra después de un recorrido de setup.\n\nEn su equipo Kone Monospace con V3-F16L, los dos LEDs están encendidos y la cabina est"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 4,
+      "passed": false,
+      "failed_checks": [
+       "closes",
+       "no_foreign_text",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 18.1,
+      "published_head": "En esta prueba, el técnico indicó «lo cambié en inspección», «se normalizó» y «quedó operativo».\n\n¿Confirma que 'quedó operativo' significa que el ascensor funciona en servicio normal sin volver a mostrar el 109 subcódigo 1012, o solo que q"
+     }
+    ]
+   },
+   "fix1": {
+    "passed": false,
+    "turns": [
+     {
+      "scenario": "monarch_error_42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 17.1,
+      "published_head": "Err42 significa «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1]. Que se haya parado en el piso 5 con las puertas abiertas encaja con ese corte durante el viaje.\n\nLas solucio"
+     },
+     {
+      "scenario": "monarch_error_42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 13.6,
+      "published_head": "Con Err42, lo que decide el siguiente paso es el contacto de las cerraduras. Si la del piso 5 o la de la cabina falla, el circuito deja de confirmar el cierre durante el viaje, y eso encaja con el corte que tuvo el equipo. Revísalas antes q"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 16.4,
+      "published_head": "Err42 es «Desconexión de cerradura de puerta durante el funcionamiento», y el manual lo define así: «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor.» [1] Es nivel 5A.\n\nLas soluci"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 12.9,
+      "published_head": "El contacto de cerradura del piso 5 está gastado y la tensión cae al pasar por ese piso. Con el piso 5 ya observado, falta revisar el lado de la cabina.\n\n«Compruebe si la cerradura de puerta de piso y la cerradura de la puerta de cabina est"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 3,
+      "passed": false,
+      "failed_checks": [
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 17.9,
+      "published_head": "En esta prueba, el técnico indicó «se dio viajes sin fallas».\n\n¿Se refiere a que se realizaron viajes completos sin que volviera a aparecer Err42 o solo a que el ascensor viajó?"
+     },
+     {
+      "scenario": "monarch_err41",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 14.4,
+      "published_head": "Err41 significa «La señal de circuito de seguridad se corta.» [1]\n\nLas soluciones que recomienda el manual son:\n- «Compruebe los interruptores de circuito de seguridad y sus estados.» [1]\n- «Compruebe si la fuente de alimentación externa es"
+     },
+     {
+      "scenario": "monarch_err02",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p5",
+       "Monarch nice 3000 fallas-1 p6"
+      ],
+      "seconds": 22.9,
+      "published_head": "Err02 es «Sobrecorriente durante la aceleración», de nivel 5A [1]. Es decir, la corriente del motor supera el límite mientras el equipo acelera.\n\nLas soluciones que recomienda el manual son:\n\n1. «Compruebe si el contactor de RUN en el lado "
+     },
+     {
+      "scenario": "kone_109_1012",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 17.5,
+      "published_head": "El código 109 subcódigo 1012 corresponde a «77U/N active at same time» [1]. Eso significa que las dos señales 77U y 77N quedan activas a la vez.\n\nLas soluciones que recomienda el manual son:\n- «Set both on at same time» [1]\n- «Inspection mo"
+     },
+     {
+      "scenario": "kone_109_1012",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.9,
+      "published_head": "El dato que falta sigue siendo el estado de 77U y 77N con el ascensor bloqueado. Si ambas están activas a la vez, coincide con «Both 77U/N active at same time» [1]. Si solo una está activa, el bloqueo tiene otra causa y cambiamos de camino."
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 18.6,
+      "published_head": "Err42 indica que «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1]. Un paro en marcha con las puertas abiertas en el piso 5 encaja con esa condición.\n\nLas soluciones que recom"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 14.3,
+      "published_head": "Ese hallazgo apunta al contacto de la cerradura de piso en el 5. El manual pide comprobar «si la cerradura de puerta de piso y la cerradura de la puerta de cabina están en buen contacto» [1]. Un contacto gastado que deja caer la tensión al "
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 3,
+      "passed": false,
+      "failed_checks": [
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 12.9,
+      "published_head": "No pude preparar una orientación fiable para este turno; el caso se conserva."
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 20.2,
+      "published_head": "Falla 109, subcódigo 1012: el manual lo define como «77U/N active at same time» [1]. Es decir, 77U y 77N quedaron activas al mismo tiempo. Su efecto es «Locks elevator» [1], que coincide con el bloqueo que usted ve.\n\nPara reanudar, el manua"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 2,
+      "passed": false,
+      "failed_checks": [
+       "cites_code_row"
+      ],
+      "cited": [],
+      "seconds": 11.6,
+      "published_head": "Para avanzar necesito ese dato.\n\n¿Cuando aparece el bloqueo, están activas 77U y 77N a la vez, o solo una de ellas?"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 12.6,
+      "published_head": "No pude preparar una orientación fiable para este turno; el caso se conserva.\n\n¿En qué posición del hueco queda el sensor 77U cuando se encienden los dos LED en el piso 3?"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 4,
+      "passed": false,
+      "failed_checks": [
+       "no_foreign_text",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 13.4,
+      "published_head": "En esta prueba, el técnico indicó «lo cambié en inspección, se normalizó y quedó operativo».\n\nEl diagnóstico queda cerrado para las condiciones de la prueba reportada."
+     }
+    ]
+   },
+   "fix15": {
+    "passed": false,
+    "turns": [
+     {
+      "scenario": "monarch_err42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 16.7,
+      "published_head": "Err42, desconexión de cerradura de puerta durante el funcionamiento, indica que «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1]. Es nivel 5A [1].\n\nLas soluciones que recomie"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 18.9,
+      "published_head": "El contacto gastado de la cerradura del piso 5 coincide con la primera comprobación del manual: «Compruebe si la cerradura de puerta de piso y la cerradura de la puerta de cabina están en buen contacto.» [1]\n\nRecomendación: corrija el conta"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 13.2,
+      "published_head": "Err42, desconexión de cerradura de puerta durante el funcionamiento, indica que «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nAntes de la intervención: usted midió en el"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 14.8,
+      "published_head": "**Err42** es «Desconexión de cerradura de puerta durante el funcionamiento», y la define como «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1]. Eso encaja con lo que describe"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 16.6,
+      "published_head": "Una caída de tensión en el borne de cerradura al pasar por el piso 5 indica que la retroalimentación de cerradura no es válida en ese punto, lo que coincide con lo que describe el código.\n\nLa condición del manual es «Compruebe si la cerradu"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 12.5,
+      "published_head": "**Err42 – Desconexión de cerradura de puerta durante el funcionamiento** en el Monarch Nice 3000. El manual define el código como «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor."
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 24.4,
+      "published_head": "El código 109 subcódigo 1012 es «77U/N active at same time» [1]. El manual lo define por la condición «Both 77U/N active at same time» [1].\n\nPara reanudar, el manual indica «Inspection mode or fault disappears» [1]. Es decir, pasar a inspec"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 2,
+      "passed": false,
+      "failed_checks": [
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 12.3,
+      "published_head": "No pude preparar una orientación fiable para este turno; el caso se conserva.\n\n¿Al bloquearse, el ascensor estaba en modo normal o en inspección?"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 3,
+      "passed": false,
+      "failed_checks": [
+       "says_row"
+      ],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 12.8,
+      "published_head": "Con los dos LEDs encendidos y la cabina en el piso 3, falta el modo en que estaba el ascensor cuando se bloqueó. Ese dato decide si aplica la condición para reanudar que indica el manual: «Inspection mode or fault disappears» [1]. Si estaba"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.1,
+      "published_head": "Kone Monospace, V3F16L, falla 109 subcódigo 1012: «77U/N active at same time» [1].\n\nAntes de la intervención, encontró el 77U trabado. Lo intervino con el ascensor en inspección. No especificó qué hizo exactamente sobre el 77U.\n\nResultado: "
+     }
+    ]
+   },
+   "fix16": {
+    "passed": false,
+    "turns": [
+     {
+      "scenario": "monarch_err42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 16.8,
+      "published_head": "Err42: el manual lo define como «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nLas soluciones que recomienda el manual son:\n- «Compruebe si la cerradura de puerta de piso"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 13.2,
+      "published_head": "Ya tiene el hallazgo del punto 1: la tensión cae en el borne de cerradura al pasar por el piso 5 y ese contacto está gastado. Eso acota la comprobación a ese piso. Para saber si el problema está solo en la cerradura del piso o también en la"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 14.9,
+      "published_head": "Caso cerrado: Monarch Nice 3000, Err42 con paro en el piso 5. \n\nAntes de la intervención, usted midió en el borne de cerradura y la tensión cae al pasar por el piso 5, con el contacto de esa cerradura gastado. El manual define Err42 como «L"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 14.2,
+      "published_head": "**Err42** es «Desconexión de cerradura de puerta durante el funcionamiento», y su condición es «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nLas soluciones que recomiend"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 13.6,
+      "published_head": "El descenso de tensión al pasar por el piso 5 coincide con lo que describe el código: el circuito de cerradura deja de confirmar el cierre con el ascensor en marcha. Todavía no sabemos si el contacto gastado es el único punto que falla, por"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 16.2,
+      "published_head": "Monarch Nice 3000, Err42: «Desconexión de cerradura de puerta durante el funcionamiento», con la condición «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nAntes de la inte"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 19.9,
+      "published_head": "El código 109 con subcódigo 1012 indica «Both 77U/N active at same time» [1]: los contactos 77U y 77N están activos al mismo tiempo.\n\nEl ascensor queda «Locks elevator» [1], es decir, bloqueado.\n\nPara 109 subcódigo 1012, el manual indica «I"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 12.4,
+      "published_head": "Falta un dato: qué contacto está activo en el momento del bloqueo. Con eso se distingue si 77U y 77N quedan activos a la vez o si solo uno aparece activo.\n\n¿En el momento del bloqueo, cuál está activo: 77U, 77N, o ambos?"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.3,
+      "published_head": "Los dos LEDs encendidos al bloqueo coinciden con lo que describe el manual: «Both 77U/N active at same time» [1]. Es decir, 77U y 77N están activos a la vez.\n\nEn la práctica, eso indica que la superposición está en esa posición de la cabina"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 4,
+      "passed": false,
+      "failed_checks": [
+       "no_foreign_text",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 13.2,
+      "published_head": "En esta prueba, el técnico indicó «El 77U estaba trabado, lo cambié en inspección, se normalizó y quedó operativo».\n\nQueda por aclarar el resultado completo de esta prueba antes de cerrar el diagnóstico."
+     }
+    ]
+   },
+   "fix17": {
+    "passed": true,
+    "turns": [
+     {
+      "scenario": "monarch_error_42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 16.3,
+      "published_head": "Err42 indica «Desconexión de cerradura de puerta durante el funcionamiento»: «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nLas soluciones que recomienda el manual son:\n-"
+     },
+     {
+      "scenario": "monarch_error_42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 2.2,
+      "published_head": "¿Confirmas «error 42», que ya estaba registrado, o «err42»?"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 16.5,
+      "published_head": "Err42 significa «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1]. Es de nivel 5A [1].\n\nLas soluciones que recomienda el manual son:\n- «Compruebe si la cerradura de puerta de "
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 18.9,
+      "published_head": "Ya tenemos un hallazgo en la cerradura de piso del piso 5. La caída de tensión en el borne al pasar por el 5 coincide con ese contacto gastado, porque el controlador deja de recibir la retroalimentación durante el viaje.\n\nRecomendación: ree"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 15.4,
+      "published_head": "**Cierre: Monarch Nice 3000, Err42 al detenerse en el piso 5 con las puertas abiertas. ** El código indica «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nHallazgo (antes "
+     },
+     {
+      "scenario": "monarch_err41",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 13.0,
+      "published_head": "Err41 es **desconexión de circuito de seguridad** (nivel 5A). El manual define el código como «La señal de circuito de seguridad se corta.» [1]\n\nLas soluciones que recomienda el manual son:\n- «Compruebe los interruptores de circuito de segu"
+     },
+     {
+      "scenario": "monarch_err02",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p5",
+       "Monarch nice 3000 fallas-1 p6"
+      ],
+      "seconds": 22.0,
+      "published_head": "Err02 es «Sobrecorriente durante la aceleración» [1]. Es decir, el controlador detecta corriente excesiva mientras el ascensor acelera.\n\nLas soluciones que recomienda el manual son:\n- «Compruebe si el contactor de RUN en el lado de salida d"
+     },
+     {
+      "scenario": "kone_109_1012",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.9,
+      "published_head": "El código 109 subcódigo 1012 indica que las dos señales 77U y 77N están activas al mismo tiempo: el manual lo define como «Both 77U/N active at same time» [1]. En ese caso el ascensor queda bloqueado.\n\nPara 109-1012, el manual indica «Inspe"
+     },
+     {
+      "scenario": "kone_109_1012",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 12.5,
+      "published_head": "Su mensaje repite los datos del caso, pero no dice si 77U y 77N están activas al mismo tiempo. Ese dato decide si el bloqueo corresponde a la condición 1012 o viene de otro origen.\n\n¿Con la cabina detenida, 77U y 77N están activas las dos a"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 16.1,
+      "published_head": "Err42: el manual lo define como «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nLas soluciones que recomienda el manual son:\n- «Compruebe si la cerradura de puerta de piso"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 11.9,
+      "published_head": "El hallazgo confirma la primera comprobación del manual: «Compruebe si la cerradura de puerta de piso y la cerradura de la puerta de cabina están en buen contacto.» [1]\n\nLa caída de tensión al pasar por el piso 5 indica que ese contacto no "
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 13.3,
+      "published_head": "Cierre: Monarch Nice 3000, err42, detenido en el piso 5 con puertas abiertas. \n\nAntes de la intervención, usted midió en el borne de cerradura y la tensión cae al pasar por el piso 5. El contacto de la cerradura del piso 5 estaba gastado. E"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 18.3,
+      "published_head": "El código 109 subcódigo 1012 indica «Both 77U/N active at same time» [1]. Es decir, las señales 77U y 77N están activas a la vez, y el ascensor queda bloqueado.\n\nPara este subcódigo, el manual indica «Inspection mode or fault disappears» co"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 11.9,
+      "published_head": "Sigo sin el dato de 77U y 77N, y es lo que decide el siguiente paso.\n\n¿Qué estado tienen 77U y 77N ahora mismo: las dos activas, solo una o ninguna?"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 12.3,
+      "published_head": "Con los dos leds encendidos, 77U y 77N están activas a la vez, que es lo que bloquea el ascensor. Eso no dice todavía por qué se activaron juntas.\n\nPara salir del bloqueo, el manual indica «Inspection mode or fault disappears» [1]. No convi"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 17.0,
+      "published_head": "Equipo: KONE Monospace, V3F16L. **Falla:** 109 subcódigo 1012.\n\nEl manual define este subcódigo como «Both 77U/N active at same time» [1]. Como recuperación indica «Inspection mode or fault disappears» [1].\n\nAntes de la intervención, usted "
+     }
+    ]
+   }
+  },
+  "note": "baseline and fix1 ran with the first version of the new scenarios (T2 of the repeated KONE opening still required a row citation, which on the base came from the Fault 118 excerpt of H1); fix15-fix17 use the final expectations."
+ },
+ "accumulated_replays": {
+  "fix_final_code": {
+   "check_clarification": {
+    "passed": false,
+    "failing": [
+     "::Medí en la entrada de señal justo antes :"
+    ]
+   },
+   "fault_code": {
+    "passed": false,
+    "failing": [
+     "::La MPX-90 marca E2. ¿Qué tiene que pasar:resume_condition_first"
+    ]
+   },
+   "fault_code_presentation": {
+    "passed": false,
+    "failing": [
+     "nice:1:Tengo un NICE3000New que marca el error :terms_explained",
+     "v3f_kone:2:Es un equipo Kone.:code_query,no_category_words"
+    ]
+   },
+   "fault_code_query": {
+    "passed": true,
+    "failing": []
+   },
+   "identity": {
+    "passed": true,
+    "failing": []
+   },
+   "identity_unclear": {
+    "passed": false,
+    "failing": [
+     "::No sé si sigo en el mismo tablero o ya e:",
+     "::¿Dónde mido eso? El controlador que teng:"
+    ]
+   },
+   "memory": {
+    "passed": true,
+    "failing": []
+   },
+   "pilot_trace": {
+    "passed": false,
+    "failing": [
+     "monarch_err48:1:Estoy revisando un equipo NICE3000New qu:names_solutions,says_manual_solution,voice_says_solutions",
+     "monarch_err48:4:no:names_solutions",
+     "mcp7_how_to_check:2:como se si un dispositivo de segurida es:explains_how",
+     "monarch_identity:1:Estoy viendo un equipo Monarch Nice3000N:names_solutions",
+     "monarch_yes_reply:3:Con la puerta abierta el C no se enciend:new_question",
+     "monarch_yes_reply:4:si:new_question",
+     "monarch_yes_reply:5:si:new_question",
+     "monarch_follow_ups:1:Estoy viendo un equipo Monarch Nice3000N:names_solutions",
+     "monarch_follow_ups:2:La señal de límite de puerta no es norma:remembers_answers",
+     "monarch_follow_ups:3:inactiva?:remembers_answers",
+     "monarch_follow_ups:4:Se queda antes.:remembers_answers",
+     "mcp7_blocked:3:Sí, sí, yo bloqueo.:asks"
+    ]
+   },
+   "turn_activity": {
+    "passed": true,
+    "failing": []
+   },
+   "unavailable": {
+    "passed": true,
+    "failing": []
+   }
+  },
+  "repeats_on_fix": {
+   "fix_r2": {
+    "check_clarification": {
+     "passed": true,
+     "failing": []
+    },
+    "fault_code_presentation": {
+     "passed": false,
+     "failing": [
+      "nice:1:Tengo un NICE3000New que marca el error :terms_explained",
+      "v3f_kone:2:Es un equipo Kone.:no_repeated_quote"
+     ]
+    }
+   },
+   "fix_r3": {
+    "check_clarification": {
+     "passed": false,
+     "failing": [
+      "::Medí en la entrada de señal justo antes :"
+     ]
+    },
+    "fault_code_presentation": {
+     "passed": false,
+     "failing": [
+      "nice:1:Tengo un NICE3000New que marca el error :terms_explained",
+      "v3f_kone:2:Es un equipo Kone.:no_repeated_quote"
+     ]
+    }
+   }
+  },
+  "base_371c5238": {
+   "check_clarification": {
+    "passed": false,
+    "failing": [
+     "::¿A qué borne te refieres?:"
+    ]
+   },
+   "fault_code_presentation": {
+    "passed": false,
+    "failing": [
+     "nice:1:Tengo un NICE3000New que marca el error :terms_explained",
+     "bl6_result:2:Revisé la paleta de la puerta del piso 3:no_repeated_quote"
+    ]
+   }
+  },
+  "reference_main": "docs/evidence/field_companion_fault_code_evidence_2026-12-11/replays.json accumulated_replays.fix (same code as 371c5238)",
+  "notes": [
+   "fault_code: 1 failure (resume_condition_first), already failing on the base; main recorded 3.",
+   "identity, memory, turn_activity, unavailable, fault_code_query pass; identity_unclear and pilot_trace keep the same pre-existing failures as main.",
+   "check_clarification mixed_matched: 2 of 3 fix runs fail; the interpreter binds the reading complete in all three, and the stored reply loses «23,8 Vcc» when the same span is also a check result (AnswerContract, unchanged here). The base run also fails this replay, on another scenario.",
+   "fault_code_presentation v3f_kone:2 no_repeated_quote and nice:1 terms_explained: generator variance; the base fails no_repeated_quote on bl6_result:2."
+  ]
+ },
+ "offline": {
+  "new_tests": [
+   "procedure_continuation_test (fault listing)",
+   "document_identity_catalog_proof_test (drive listing first)",
+   "indexed_comprehension_owner_test (V3-F16L)",
+   "companion_claim_backing_test (109-1012; LED and 77U/N)",
+   "turn_spans_test (grounded shared span; verification on complete trial)",
+   "companion_applicability_test (contract route)",
+   "case56_trace_replay_test (closing summary + literal record)",
+   "diagnostic_frame_test (fenced commands)"
+  ],
+  "without_fix": "all 10 new tests on the base code: 9 failures, 1 error (checked by stashing app/ and config/)",
+  "focused": "214 runs, 0 failures (claim backing, spans, frame, applicability, continuation, catalog, comprehension, case5x/6x replays)",
+  "full_suite": "6647 runs, 0 failures, 0 errors, 190 skips after updating the generator prompt checksum and price pins (606977e4…, generation 0.006791), as in 0becfd74; before that update: 6 failures, all those pins"
+ },
+ "residual": [
+  "KONE T4 «lo cambié en inspección… quedó operativo»: the interpreter sometimes asks whether normal service was verified (1 of 3 final runs). Grounded: the listing says 1012 clears in inspection mode. For the demo, say «quedó operativo en servicio normal».",
+  "A repeated opening turn can still abstain when the generator attributes the manual without a citation (R5 keeps that rule).",
+  "Equipment-manual pages (208 p35/p155/p166, 110) are not located; level 5A and noise sources (H7) unchanged.",
+  "The closing keeps «Resultado informado» even when the summary paraphrases the same result; it is the literal record."
+ ]
+}

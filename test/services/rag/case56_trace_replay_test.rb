@@ -133,6 +133,12 @@ class Rag::Case56TraceReplayTest < ActiveSupport::TestCase
       assert_includes text, "dos viajes controlados"
       assert_includes text, "no apareció ningún S03 nuevo"
     end
+    # The closing draft is the case summary: its title and citation stay,
+    # and the results it does not state in the technician's words follow it.
+    assert result.answer.start_with?("**Cierre: prueba de cableado de canales A y B**"), result.answer
+    assert_not_includes result.answer, "el técnico indicó"
+    assert_includes result.answer, "Resultado informado: «Hice dos viajes controlados, uno en subida y otro en bajada»"
+    assert_includes result.answer, "El diagnóstico queda cerrado para las condiciones de la prueba reportada."
   end
 
   private

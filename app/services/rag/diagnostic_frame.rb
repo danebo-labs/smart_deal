@@ -300,7 +300,8 @@ module Rag
 
     def self.strip_unwrapped_commands(text)
       text.split("\n\n").reject do |paragraph|
-        rows = paragraph.lines.map(&:strip).compact_blank - %w[marco Marco: /marco]
+        # A code fence around the commands is only their formatting.
+        rows = paragraph.lines.map(&:strip).compact_blank.reject { |row| row.start_with?("```") } - %w[marco Marco: /marco]
         rows.any? && rows.all? do |row|
           case (words = row.split).first
           when "cand"

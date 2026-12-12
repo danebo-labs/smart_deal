@@ -46,6 +46,7 @@ es:
     companion_contract_invalid: "No pude preparar una orientación fiable para este turno; el caso se conserva."
     next_step_missing: "Sigue faltando el dato de la comprobación abierta."
     diagnostic_reported_result: "En esta prueba, el técnico indicó %{result}."
+    diagnostic_reported_result_record: "Resultado informado: %{result}."
     reported_trial_pending: "Queda por aclarar el resultado completo de esta prueba antes de cerrar el diagnóstico."
     reported_trial_deferral: "El técnico informó una prueba posterior."
     reported_trial_closed: "El diagnóstico queda cerrado para las condiciones de la prueba reportada."

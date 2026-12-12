@@ -22,6 +22,14 @@ module FieldFaultCodeEvidenceReplay
   MONARCH_MANUAL = /Manual_monarch_Espa/i
   KONE_FAULTS = /codigos de falla v3f/i
   FALSE_ABSENCE = /no\s+est[aá]\s+en\s+la\s+documentaci[oó]n/i
+  # Another fault's row read as a procedure step, or a prior turn's excerpt
+  # put ahead of the answer (trace of 2026-12-11, turns 494 and 495).
+  OTHER_FAULT = /Fault\s*118|61\s*U\/N|Shaft Setup|Condici[oó]n ya reportada/i
+  # The listing's Testing column: how the maker provokes the fault to test
+  # its detection, never an action for the technician on this case.
+  FAULT_INJECTION = /Set both on at same time/i
+  # The closing template that speaks of the technician in third person.
+  TECHNICIAN_TEMPLATE = /el t[eé]cnico indic[oó]/i
   # Observed, not required: the equipment manual's pages that explain what
   # the row asks to check (M6-M8) are not located yet; its index terms do not
   # say what each terminal does.
@@ -52,8 +60,29 @@ module FieldFaultCodeEvidenceReplay
     } },
     # The fault listing names the drive (V3F16L), not the lift (MonoSpace).
     "kone_109_1012" => { trace: :pilot, case_id: 103, turns: {
-      1 => { row: [ KONE_FAULTS, 2 ], says: [ /77\s*:?\s*U/i, /77\s*:?\s*N/i ] },
-      2 => { row: [ KONE_FAULTS, 2 ], says: [ /77\s*:?\s*U/i ] }
+      1 => { row: [ KONE_FAULTS, 2 ], says: [ /77\s*:?\s*U/i, /77\s*:?\s*N/i ], forbids: [ OTHER_FAULT, FAULT_INJECTION ] },
+      # The same opening again: the row is already on record, so the turn
+      # answers only what is new and keeps the pending check (the earlier
+      # citation here came from another fault's row read as the next step).
+      2 => { says: [ /77\s*:?\s*U/i ], open: true, forbids: [ OTHER_FAULT ] }
+    } },
+    # Case 104 (after 371c5238): the three turns of script 1. The closing
+    # turn is the case summary the technician leaves on record.
+    "monarch_err42_closing" => { trace: :legacy, case_id: 104, turns: {
+      1 => { row: [ MONARCH_FAULTS, 16 ], says: [ /cerradura/i ], open: true },
+      # A mixed turn: a measurement and the worn contact it found.
+      2 => { says: [ /contacto/i ], open: true },
+      3 => { says: [ /Err\s*42/i, /piso 5/i, /contacto/i ], closes: true, forbids: [ TECHNICIAN_TEMPLATE ] }
+    } },
+    # Case 105 (after 371c5238): the drive written «V3-F16L», then «V3F16L»,
+    # the LED reading, and the repair. A fault listing's next row is another
+    # fault, never the step that follows.
+    "kone_109_1012_dash" => { trace: :pilot, case_id: 105, turns: {
+      1 => { row: [ KONE_FAULTS, 2 ], says: [ /77\s*:?\s*U/i ], forbids: [ OTHER_FAULT, FAULT_INJECTION ] },
+      2 => { says: [ /77\s*:?\s*U/i ], open: true, forbids: [ OTHER_FAULT ] },
+      # «Los dos leds» answers «which of the two, or both».
+      3 => { says: [ /77\s*:?\s*U/i ], forbids: [ OTHER_FAULT ] },
+      4 => { says: [ /77\s*:?\s*U/i, /109/ ], closes: true, forbids: [ OTHER_FAULT, TECHNICIAN_TEMPLATE ] }
     } }
   }.freeze
   TECHNICIAN = { legacy: "danebo-legacy", pilot: "danebo-pilot-elevator" }.freeze
@@ -239,6 +268,10 @@ module FieldFaultCodeEvidenceReplay
     checks["says_row"] = expected[:says].all? { |part| answer.match?(part) } if expected[:says]
     # The case stays open: the answer still asks for the next observation.
     checks["case_open"] = answer.match?(/¿[^?]+\?/) if expected[:open]
+    # The technician reported the repair and normal operation: the answer
+    # closes with a summary and asks nothing more.
+    checks["closes"] = answer.exclude?("¿") if expected[:closes]
+    checks["no_foreign_text"] = expected[:forbids].none? { |pattern| answer.match?(pattern) } if expected[:forbids]
     checks
   end
 end

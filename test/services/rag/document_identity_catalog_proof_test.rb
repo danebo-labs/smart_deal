@@ -67,6 +67,27 @@ class Rag::DocumentIdentityCatalogProofTest < ActiveSupport::TestCase
     assert_equal [ @document ], found
   end
 
+  # Production case 105 (2026-12-11): three MonoSpace manuals come earlier in
+  # the catalog and filled the limit, so the V3F16L fault listing the
+  # technician's drive prints was never offered.
+  test "the reported drive's listing comes before the lift's manuals under the limit" do
+    manuals = Array.new(3) do |index|
+      uid = SecureRandom.uuid
+      key = "bulk_uploads/3/monospace-#{index}.pdf"
+      KbDocument.create!(account: @account, s3_key: key, display_name: "MonoSpace #{index}", document_uid: uid, aliases: [])
+      entry(uid, key, account_id: @account.id.to_s).merge("designators" => [ "MonoSpace" ], "role" => "equipment")
+    end
+    episode = job(controller: "V3F16L")
+    episode["facts"]["model"] = { "status" => "known", "source" => "user", "value" => "MonoSpace", "correlation_id" => "query:t1" }
+
+    found = with_listing_catalog(extra: manuals, listing_last: true) do
+      Rag::DocumentIdentityScope.catalog_documents(episode, viewer_account: @account, limit: 3, designators: [ "V3F16L" ])
+    end
+
+    assert_equal 3, found.size
+    assert_equal @document, found.first
+  end
+
   private
 
   def apply(episode)
@@ -103,8 +124,9 @@ class Rag::DocumentIdentityCatalogProofTest < ActiveSupport::TestCase
     }
   end
 
-  def with_listing_catalog(confirmed: true, extra: [], &block)
-    documents = [ entry(@uid, KEY, account_id: @account.id.to_s, confirmed: confirmed), *extra ]
+  def with_listing_catalog(confirmed: true, extra: [], listing_last: false, &block)
+    listing = entry(@uid, KEY, account_id: @account.id.to_s, confirmed: confirmed)
+    documents = listing_last ? [ *extra, listing ] : [ listing, *extra ]
     Rag::DocumentIdentityCatalog.with_catalog(Rag::DocumentIdentityCatalog.new({ "documents" => documents }), &block)
   end
 end

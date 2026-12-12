@@ -1858,11 +1858,18 @@ module Rag
       }.to_s
     end
 
+    def catalog_label(value)
+      DocumentIdentityCatalog.designator_label(value).delete(" ")
+    end
+
     def catalog_normalizes?(span, value)
       left = normalize_span(span)
       right = normalize_span(value)
       return false if left.blank? || right.blank?
       return true if left == right
+      # The catalog's own label rule: a designator split by dictation or
+      # typing («V3-F16L», «Nice 3000») names the same entry.
+      return true if catalog_label(span) == catalog_label(value)
       return false if right.match?(/\d/)
 
       left.match?(/(?<![[:alnum:]])#{Regexp.escape(right)}(?![[:alnum:]])/)

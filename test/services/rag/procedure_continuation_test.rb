@@ -232,6 +232,26 @@ class Rag::ProcedureContinuationTest < ActiveSupport::TestCase
     assert_equal true, published.accepted?, published.reasons.inspect
   end
 
+  # Production case 105 (2026-12-11): a fault listing keyed by subcodes is not
+  # a numbered procedure. Its next row is another fault (118 Shaft Setup).
+  test "a fault code listing has no next step and adds no reported condition" do
+    listing = Rails.root.join("test/fixtures/field_companion/trace_20261211/kone_v3f16l_fault_codes_p2.txt").read
+    sources = [ { "content" => listing, "applicability" => "compatible" } ]
+    episode = Rag::ActiveEpisode.open(correlation_id: "query:t1", now: Time.current)
+    episode.excerpts = [ { "text" => "Estoy con un equipo Kone Monospace con V3-F16L" } ]
+    answer = "El subcódigo 1012 corresponde a «77U/N active at same time» [1]. ¿Cuál de las dos señales está activa?"
+
+    carried = Rag::ProcedureContinuation.carry(answer, episode: episode,
+      question: "Veo la falla 109 subcódigo 1012.", sources: sources)
+    prompt = Rag::ProcedureContinuation.prompt(
+      history: [ { role: "assistant", text: answer } ], chunks: sources.map { |row| { content: row["content"] } },
+      question: "Los dos leds están encendidos, la cabina está en el piso 3 de 6 pisos.", episode: episode
+    )
+
+    assert_equal answer, carried
+    assert_nil prompt
+  end
+
   test "the same quote in two sources does not choose one" do
     quoted = "Si marca 0 => el cable no está puesto o la separación es grande"
     history = [ { role: "assistant", text: "«#{quoted}»." } ]

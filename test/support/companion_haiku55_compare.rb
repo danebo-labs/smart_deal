@@ -825,7 +825,7 @@ module Rag
       captured = File.read(CompanionDirectCaptureReplay::CAPTURED_PROMPT_PATH)
       mismatches << "captured:system_sha" unless Digest::SHA256.hexdigest(captured) == CompanionDirectCaptureReplay::PROMPT_SHA
       mismatches << "live:system_loaded" unless Digest::SHA256.hexdigest(CompanionDirectAnswer::SYSTEM_PROMPT) ==
-        "b8c2a46510d911b75ab4fff25194d7946fc355022f1acb970416e169ddb6218b"
+        "606977e40ca87075d8498edbec7720368bb032072a99f5d1a08331a113607579"
       mismatches << "turn-#{number}:roles" unless messages.pluck("role") == resolved.pluck("role")
       mismatches << "turn-#{number}:texts" unless messages.each_with_index.all? { |message, index|
         message["text"] == resolved[index].to_h["text"]

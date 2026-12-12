@@ -361,7 +361,12 @@ module Rag
       verification = raw["verification"]
       complete_reply = raw["trial_complete"] == true && @episode.pending_question&.dig("purpose") == "diagnostic" &&
         @replies.any? { |reply| reply["state"] == "complete" && reply["source"] != "photo" }
-      if status == "cleared_in_test" && verification && !complete_reply
+      # trial_complete states that no primary result is unclear; a
+      # verification beside it contradicts that reading and does not reopen
+      # the trial. The dropped question stays in the trace.
+      if status == "cleared_in_test" && verification && raw["trial_complete"] == true && !complete_reply
+        drop("symptom.verification", "verification_on_complete_trial")
+      elsif status == "cleared_in_test" && verification && !complete_reply
         ambiguous = technician_span(verification["span"], "symptom.verification.span", max_chars: ActiveEpisode::MAX_CHECK_CHARS)
         question = verification["question"].squish.presence if ambiguous
       end
@@ -391,9 +396,14 @@ module Rag
     # that one span as both, rather than inferring a trial from one result.
     def shared_trial_evidence?(raw, symptom)
       outcomes = Array(raw["outcomes"]).filter_map { |index| @spans[index] }
-      results = Array(@raw["checks"]).filter_map do |row|
-        @spans[row["result_span"]] if row.is_a?(Hash) && row["status"] == "done"
-      end
+      # A completed check whose result is that span is grounded by its own
+      # clause: «cambié el contacto y hice 10 viajes sin fallas» reports the
+      # intervention apart from the trial that verified it.
+      results = Array(@raw["checks"]).flat_map do |row|
+        next [] unless row.is_a?(Hash) && row["status"] == "done"
+        result = @spans[row["result_span"]]
+        [ result, (@spans[row["span"]] if result && result == symptom) ]
+      end.compact
       selected = (outcomes | results).select { |span| span.source == "technician" }
       selected.include?(symptom) && selected.any? { |span| span.finish <= symptom.start || symptom.finish <= span.start }
     end

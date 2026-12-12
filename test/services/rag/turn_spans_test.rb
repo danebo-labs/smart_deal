@@ -241,6 +241,47 @@ class Rag::TurnSpansTest < ActiveSupport::TestCase
     { "span" => span, "act" => "assert", "slot_hint" => "fault_code" }
   end
 
+  test "a trial that states its own result is grounded by the completed intervention reported apart" do
+    message = "Cambié el contacto de la cerradura del piso 5 y hice 10 viajes sin fallas."
+    spans = Rag::TurnSpans.new(message)
+    rows = spans.to_prompt
+    change = rows.find { |row| row["text"].start_with?("Cambié") && row["text"].exclude?("viajes") }.fetch("index")
+    trial = rows.find { |row| row["text"].start_with?("hice 10 viajes") }.fetch("index")
+    symptom = { "status" => "cleared_in_test", "symptom_span" => trial, "test_span" => trial, "outcomes" => [ trial ], "trial_complete" => true }
+    episode = open_episode("¿Cambió el contacto de la cerradura del piso 5?")
+
+    grounded = validate(numbered(symptom: symptom, observations: [ change ],
+      checks: [ { "span" => change, "status" => "done", "result_span" => trial } ]), spans, episode, message)
+    assert_empty grounded.errors
+    assert_equal "cleared_in_test", grounded.diagnosis.status
+    assert grounded.diagnosis.trial_complete?
+    assert_equal [ spans[trial].text ], grounded.diagnosis.trial_outcomes
+
+    alone = validate(numbered(symptom: symptom, observations: [ change ]), spans, episode, message)
+    assert_equal %w[distinct_technician_spans_required], alone.errors.pluck("reason")
+    assert_equal "undetermined", alone.diagnosis.status
+  end
+
+  test "a verification beside a trial the interpreter declares complete is dropped and traced" do
+    message = "Cambié el contacto de la cerradura del piso 5 y hice 10 viajes sin fallas."
+    spans = Rag::TurnSpans.new(message)
+    rows = spans.to_prompt
+    change = rows.find { |row| row["text"].start_with?("Cambié") && row["text"].exclude?("viajes") }.fetch("index")
+    trial = rows.find { |row| row["text"].start_with?("hice 10 viajes") }.fetch("index")
+    symptom = { "status" => "cleared_in_test", "symptom_span" => trial, "test_span" => trial, "outcomes" => [ trial ],
+                "verification" => { "span" => trial, "question" => "¿Los 10 viajes pasaron por el piso 5?" } }
+    episode = open_episode("¿Cambió el contacto de la cerradura del piso 5?")
+    checks = [ { "span" => change, "status" => "done", "result_span" => trial } ]
+
+    complete = validate(numbered(symptom: symptom.merge("trial_complete" => true), checks: checks), spans, episode, message)
+    assert_nil complete.diagnosis.verification_question
+    assert complete.diagnosis.trial_complete?
+    assert_includes complete.field_drops, { "field" => "symptom.verification", "reason" => "verification_on_complete_trial" }
+
+    held = validate(numbered(symptom: symptom.merge("test_span" => change, "trial_complete" => false), checks: checks), spans, episode, message)
+    assert_equal "¿Los 10 viajes pasaron por el piso 5?", held.diagnosis.verification_question
+  end
+
   def open_episode(question)
     episode = Rag::ActiveEpisode.open(correlation_id: "query:initial", now: Time.current)
     episode.pending_question = { "type" => "documented_context", "question" => question, "targets" => [], "purpose" => "diagnostic" }

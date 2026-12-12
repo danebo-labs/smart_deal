@@ -555,9 +555,37 @@ module Rag
       bodies.map! { |body| CitedParaphrase.normalize_units(body) }
       labels = residue.scan(CompanionPlanEvidence::LABEL_TOKEN).select { |token| token.length >= CompanionPlanEvidence::MIN_LABEL_CHARS }
       tokens = CompanionTurnPublication.claim_tokens(CitedParaphrase.normalize_units(residue))
+      folded = bodies.map(&:downcase)
       (tokens + labels).uniq.any? do |token|
-        bodies.none? { |body| body.include?(token) }
+        folded.none? { |body| body.include?(token.downcase) } && !joined_labels?(token, bodies) &&
+          !shorthand_label?(token, bodies)
       end
+    end
+
+    # «77U/N» writes 77U and 77N with one stem: the alternative after the
+    # slash takes the place of the stem's last characters. Either expansion
+    # is the source's own label.
+    def shorthand_label?(token, bodies)
+      wanted = token.downcase
+      bodies.any? do |body|
+        body.split.any? do |word|
+          word = word.downcase
+          word = word.chop while word[-1] && TurnSpans::TRAILING_DELIMITER.include?(word[-1])
+          left, right, extra = word.split("/")
+          next false if extra || right.blank? || left.to_s.length <= right.length
+
+          stem = left[0, left.length - right.length]
+          stem.count("0-9").positive? && "#{stem}#{right}" == wanted
+        end
+      end
+    end
+
+    # «109-1012» joins a fault and its subcode, which the listing and the
+    # technician write apart. A label made only of labels already present is
+    # theirs; any part that is not present keeps it foreign.
+    def joined_labels?(token, bodies)
+      parts = token.tr("-", "/").split("/").compact_blank
+      parts.size > 1 && parts.all? { |part| part.count("0-9").positive? && bodies.any? { |body| body.include?(part) } }
     end
 
     def visual_claim?(sentence)

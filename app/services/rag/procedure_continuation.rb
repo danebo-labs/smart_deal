@@ -222,6 +222,8 @@ module Rag
       stop = lines[(heading_index + 1)..].index { |line| line.match?(HEADING) }
       finish = stop.nil? ? lines.length - 1 : heading_index + stop
       rows = lines[heading_index..finish].filter_map { |line| row_cells(line) }
+      return nil unless numbered_steps?(rows)
+
       current = rows.find { |cells| cells.any? { |cell| cell.include?(quoted) } }
       return nil unless current&.first.to_s.match?(/\A\d+\z/)
 
@@ -235,6 +237,20 @@ module Rag
       }
       heading = lines[heading_index][HEADING, 1].to_s.strip.sub(/:\z/, "").strip
       [ heading, action ]
+    end
+
+    # A procedure numbers its steps in reading order: each row keeps the
+    # step it continues or moves to the next one. A listing keyed by codes
+    # (a fault table's subcodes 3005, 1012 or 2021, 2023, 6010) does not, so
+    # a later row there is another entry, not the step that follows.
+    def numbered_steps?(rows)
+      numbers = rows.filter_map do |cells|
+        lead = cells.first.to_s.strip
+        lead.to_i if lead.present? && lead.count("0-9") == lead.length
+      end
+      return false if numbers.empty?
+
+      numbers.each_cons(2).all? { |previous, following| following == previous || following == previous + 1 }
     end
 
     def row_cells(line)

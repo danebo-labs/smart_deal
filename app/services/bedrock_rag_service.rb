@@ -3000,9 +3000,18 @@ class BedrockRagService
       field_trial = selected.reason.in?(%w[unbound_reported_trial reported_trial_gap reported_trial_complete retired_after_test]) ||
         (selected.closes? && !selected.prior_test && diagnosis&.trial_outcomes.present?)
       field_replacement = selected.intervention_blocked || selected.prior_test
+      # An accepted draft written for the close the next step takes (its own
+      # close tag, or no follow-up and no question) is the case summary: it
+      # stays, with its citations, and the trial results it does not quote
+      # literally follow it. Without such a draft the technician's spans are
+      # the record (case 57: a held trial keeps them too).
+      closing_draft = usable_field ? usable_field.action == "cerrar" : field.nil? && result[:answer].to_s.exclude?("?")
+      summary = result[:answer] if accepted && closing_draft && selected.closes? && result[:answer].present?
       if field_trial && !result[:applicability_violation]
-        publish_reported_trial!(result, diagnosis, locale, diagnostic_episode, correlation_id, question)
-        field_replacement = true
+        kept = publish_reported_trial!(result, diagnosis, locale, diagnostic_episode, correlation_id, question, summary: summary)
+        # A kept summary is the accepted draft: its own publication still
+        # checks its quotes. Only a body Ruby rendered is fixed text.
+        field_replacement = kept.nil?
 
         note = I18n.t("rag.reported_trial_pending", locale: locale) if selected.action == :hold
         note = I18n.t("rag.reported_trial_closed", locale: locale) if selected.closes?
@@ -3054,7 +3063,7 @@ class BedrockRagService
 
   # The wording is taken only from the technician's validated spans and
   # recorded checks. A discarded draft can otherwise reinterpret a dictation.
-  def publish_reported_trial!(result, diagnosis, locale, episode, correlation_id, question)
+  def publish_reported_trial!(result, diagnosis, locale, episode, correlation_id, question, summary: nil)
     trial_cid, ambiguity = episode.pending_question.to_h.values_at("trial_cid", "trial_ambiguity")
     correlations = [ correlation_id, trial_cid ].compact
     checks = episode.checks.select { |row| correlations.include?(row["correlation_id"]) }
@@ -3078,15 +3087,27 @@ class BedrockRagService
       spans.any? { |other| other.length > span.length && Rag::TurnPerception.locate(span, other)["status"] == "located" }
     end
     kept = ordered_trial_spans(kept, question.to_s.squish) unless trial_cid
-    quotes = kept.map { |span| "«#{span.chomp('.').chomp(',').rstrip}»" }
+    literal = kept.map { |span| span.chomp(".").chomp(",").rstrip }
+    # The case record anchors the finding to its source: a draft without a
+    # citation is an acknowledgment («Confirmaste el resultado»), not the
+    # summary. The summary keeps the results it already states in the
+    # technician's words; the others follow it literally.
+    summary = nil unless summary.to_s.match?(Rag::CompanionTurnPublication::CITATION_PATTERN)
+    if summary
+      stated, literal = literal.partition { |span| Rag::TurnPerception.locate(span, summary)["status"] == "located" }
+      Rag::ValidationCapture.record("closing_draft_kept", "stated" => stated.size, "added" => literal.size)
+    end
+    quotes = literal.map { |span| "«#{span}»" }
     if quotes.any?
       join = locale.to_s.start_with?("es") ? { two_words_connector: " y ", last_word_connector: " y " } : {}
-      text = I18n.t("rag.diagnostic_reported_result", locale: locale, result: quotes.to_sentence(locale: locale, **join))
+      key = summary ? "rag.diagnostic_reported_result_record" : "rag.diagnostic_reported_result"
+      text = I18n.t(key, locale: locale, result: quotes.to_sentence(locale: locale, **join))
     end
     details = checks.select { |row| row["status"] == "not_done" }.pluck("subject").uniq.join(" ")
     note = I18n.t("rag.diagnostic_unverified", locale: locale, details: details) if details.present?
-    result[:answer] = [ text, note ].compact_blank.join("\n\n")
-    result[:citations] = []
+    result[:answer] = [ summary, text, note ].compact_blank.join("\n\n")
+    result[:citations] = [] unless summary
+    summary
   end
 
   # The same turn can select a whole sentence and a partially overlapping

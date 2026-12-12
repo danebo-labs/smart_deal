@@ -45,6 +45,18 @@ class Rag::CompanionApplicabilityTest < ActiveSupport::TestCase
     assert_includes legacy.text, "todavía falta identificar qué indicador es"
   end
 
+  test "only the legacy route decides from the wording whether a condition holds" do
+    text = "Con AX1 y BX2 encendidos a la vez se cumple la condición del código."
+    reports = [ "Los dos leds están encendidos." ]
+
+    contract = Rag::CompanionApplicability.check(text: text, sources: [], technician_texts: reports, contract_route: true)
+    assert_equal text, contract.text
+    assert_empty contract.removed
+
+    legacy = Rag::CompanionApplicability.check(text: text, sources: [], technician_texts: reports, contract_route: false)
+    assert_equal [ "persistence_unconfirmed" ], legacy.removed.pluck("reason")
+  end
+
   test "a synthetic applicability publishes the rule, keeps the conclusion conditional, and drops the repeated question" do
     episode = apply_captured_turn
     checked = check(t3_plan, episode, TURN)

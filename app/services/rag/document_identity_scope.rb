@@ -1376,18 +1376,35 @@ module Rag
       resolution = resolution.with(values: (resolution.values + extra).uniq) if extra.any?
       return [] if resolution.values.empty?
 
+      matching = DocumentIdentityCatalog.current.entries.select do |entry|
+        DocumentIdentityCatalog.effectively_confirmed?(entry) &&
+          job_matches_catalog_designator?(resolution, entry) &&
+          !(entry.role.to_s != "component" && catalog_brand_conflict?(entry, resolution))
+      end
       found = []
-      DocumentIdentityCatalog.current.entries.each do |entry|
-        next unless DocumentIdentityCatalog.effectively_confirmed?(entry)
-        next unless job_matches_catalog_designator?(resolution, entry)
-        next if entry.role.to_s != "component" && catalog_brand_conflict?(entry, resolution)
-
+      catalog_priority(matching, extra).each do |entry|
         document = authorized_catalog_document(entry, viewer_account)
         found << document if document && found.exclude?(document)
         break if found.size >= limit
       end
       found
     end
+
+    # The model or controller the technician reported names the documents of
+    # that part first, its component documents (a drive's fault listing)
+    # ahead of the whole lift's manuals. Others that only share the brand or
+    # family follow in catalog order, so the limit never drops the named part.
+    def self.catalog_priority(entries, reported)
+      wanted = Array(reported).map { |value| DocumentIdentityCatalog.designator_label(value).delete(" ") }.compact_blank
+      return entries if wanted.empty?
+
+      entries.each_with_index.sort_by { |entry, index|
+        named = catalog_designator_labels(entry).any? { |label| wanted.include?(label.delete(" ")) }
+        rank = if named && entry.role.to_s == "component" then 0 elsif named then 1 else 2 end
+        [ rank, index ]
+      }.map(&:first)
+    end
+    private_class_method :catalog_priority
 
     def self.authorized_catalog_document(entry, viewer_account)
       wanted = KbDocument.object_key_for_match(entry.s3_key).to_s.unicode_normalize(:nfc)

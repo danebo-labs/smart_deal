@@ -16,6 +16,9 @@ module Rag
 
     module_function
 
+    # On the contract route the interpreter binds what the technician reported
+    # to the open check, so the LED referent and whether a condition holds are
+    # read there, not from these patterns.
     def check(text:, sources:, technician_texts:, contract_route: false)
       fragments = CompanionTurnPublication.claim_fragments(text)
       evidence = technician_texts.map(&:to_s)
@@ -34,7 +37,7 @@ module Rag
             (fragment.match?(LED_INFERENCE) || fragment.match?(/fuente asocia el LED (?:encendido|apagado)/i) ||
               (fragment.downcase.match?(LED_KIND) && fragment.match?(RESULT) && !fragment.match?(/(?:[«“"]|\bsi\s+(?:es|fuera|resulta|se)\b)/i)))
           "led_referent_unconfirmed"
-        elsif !persistence_reported && fragment.match?(PERSISTENCE_DECISION)
+        elsif !contract_route && !persistence_reported && fragment.match?(PERSISTENCE_DECISION)
           "persistence_unconfirmed"
         elsif inactive && fragment.match?(MODE) && fragment.match?(/(?:lo que (?:falta|respalda)|posici[oó]n|activaci[oó]n de la fotoc[eé]lula)/i)
           "mode_condition_inactive"

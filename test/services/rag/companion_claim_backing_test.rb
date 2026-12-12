@@ -202,6 +202,28 @@ class Rag::CompanionClaimBackingTest < ActiveSupport::TestCase
     assert_equal "unbacked_citation", dropped.removed.first["reason"]
   end
 
+  # Production case 105 (2026-12-11): «109-1012» joins the fault and subcode
+  # the listing and the technician write apart. A label made only of labels
+  # the source states is not a foreign one; a label beside them still is.
+  test "a fault and subcode written together are the source's own labels" do
+    listing = "**Fault 109 — Position**\n| 1012 | 77U/N active at same time | Both 77U/N active at same time | — | Locks elevator | Inspection mode or fault disappears |"
+    joined = "Para 109-1012, el manual indica «Inspection mode or fault disappears» como condición para reanudar [1]."
+    foreign = "Para 109-2023, el manual indica «Inspection mode or fault disappears» como condición para reanudar [1]."
+
+    assert_equal joined, call(joined, listing, technician: [ "Veo la falla 109 subcódigo 1012." ]).text
+    assert_equal "unbacked_residue", call(foreign, listing, technician: [ "Veo la falla 109 subcódigo 1012." ]).removed.first["reason"]
+  end
+
+  test "a label the technician dictated in lower case and a slash shorthand of the source are theirs" do
+    listing = "**Fault 109 — Position**\n| 1012 | 77U/N active at same time | Both 77U/N active at same time | — | Locks elevator | Inspection mode or fault disappears |"
+    technician = [ "Los dos leds están encendidos, la cabina está en el piso 3 de 6 pisos." ]
+    both = "Ambos LED encendidos confirman que 77U y 77N están activas a la vez, lo que el manual define como «77U/N active at same time» [1]."
+    other = "Ambos LED encendidos confirman que 77U y 77P están activas a la vez, lo que el manual define como «77U/N active at same time» [1]."
+
+    assert_equal both, call(both, listing, technician: technician).text
+    assert_equal "unbacked_residue", call(other, listing, technician: technician).removed.first["reason"]
+  end
+
   test "a correct literal quote does not carry an identifier written beside it" do
     vf5 = "Comprobar la sensibilidad del potenciómetro de regulación de fuerza de re-apertura (#54)."
     result = call("«Comprobar la sensibilidad del potenciómetro de regulación» [1] y lleva #52 al máximo.", vf5)

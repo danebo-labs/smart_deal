@@ -33,6 +33,15 @@ class Rag::DiagnosticFrameTest < ActiveSupport::TestCase
     assert_nil episode.frame
   end
 
+  test "frame commands in a code fence are absent from published prose" do
+    episode = open_episode
+    response = "```\ncand 1 10\nstage identificacion\n```\n\nSi la cerradura del piso 5 pierde tensión, la cabina se detiene."
+    published = Rag::DiagnosticFrame.consume!(episode: episode, text: response, chunks: [ source(URI, BODY) ], correlation_id: "seed")
+
+    assert_equal "Si la cerradura del piso 5 pierde tensión, la cabina se detiene.", published
+    assert_nil episode.frame
+  end
+
   test "a candidate line may repeat the row after the index" do
     episode = open_episode
     frame = consume(episode, source(URI, BODY), "cand 1 0 | AX1 abierto")

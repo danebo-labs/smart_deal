@@ -40,7 +40,7 @@ module Rag
       @identity_readings = []
       @grounded_faults = []
       @identity_candidates = []
-      identities = read_identities
+      identities = single_fault_reading(read_identities)
       selected_observations = read_observations
       checks = read_checks
       if @diagnosis&.trial_outcomes.present?
@@ -274,6 +274,7 @@ module Rag
         match = whole.find { |hit| @turn[hit.start...hit.finish] == item["span"] } || whole.first
         literal = @turn[match.start...match.finish]
         promoted = promote_reported_fault?(item, match)
+        (@promoted_faults ||= []) << literal if promoted
         item = item.merge("act" => "assert") if promoted
         remember_identity_reading(match) if item["act"] == "assert" && EQUIPMENT_SLOTS.exclude?(item["slot_hint"])
         identity = item.except("fault_evidence_span").merge("span" => literal)
@@ -295,6 +296,34 @@ module Rag
           identity
         end
       end
+    end
+
+    # A turn reports one fault. A display can show it with more than one
+    # label (a group and a number under it, a code and its detail), and each
+    # manual names those levels its own way or has none. The fault is the
+    # first label the interpreter itself asserted, else the first one the
+    # technician's statement promoted. A different label read with it stays
+    # in the turn as a mention and travels in the technician's own words.
+    def single_fault_reading(identities)
+      faults = identities.each_index.select { |index| identities[index].values_at("act", "slot_hint") == %w[assert fault_code] }
+      return identities if faults.size < 2
+
+      promoted = Array(@promoted_faults)
+      primary = faults.find { |index| promoted.exclude?(identities[index]["span"]) } || faults.first
+      label = FollowupQueryRewriter.normalize_label(identities[primary]["span"])
+      identities.each_with_index.map do |item, index|
+        next item unless faults.include?(index) && index != primary
+        next item if same_fault_label?(label, FollowupQueryRewriter.normalize_label(item["span"]))
+
+        @grounded_faults.delete(item["span"])
+        drop("identities[#{index}].act", "accompanying_fault_label")
+        item.merge("act" => "mention")
+      end
+    end
+
+    # «falla 103» and «103» write the same code.
+    def same_fault_label?(left, right)
+      left == right || " #{left} ".include?(" #{right} ") || " #{right} ".include?(" #{left} ")
     end
 
     def unconfirmed_photo_label?(span)

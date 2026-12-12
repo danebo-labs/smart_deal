@@ -1,0 +1,3118 @@
+{
+ "date": "2026-12-12",
+ "branch": "fix/field-trace-2026-12-12",
+ "base_commit": "3d7ba07d",
+ "models": {
+  "interpreter": "claude-haiku-5-5",
+  "generation": "claude-haiku-5-5",
+  "fault_code_pages": "claude-haiku-5-5 (direct)"
+ },
+ "source_production_trace": {
+  "pilot": "bin/pilot_metrics --account danebo-pilot-elevator 2026-12-12 (image 3d7ba07d): case 106 (field_turns 499-502, KONE 109/1012 script) and case 107 (field_turn 503, «Monspace con V3F16L», 118 and 2031)",
+  "exports_in_git": false
+ },
+ "first_divergence": {
+  "case 107 «La identidad de este equipo no está confirmada»": "identity: the interpreter hinted V3F16L as model; only a controller hint resolved against the catalog, so the job had no known identity, took the reference route (no page locator) and read 8 unrelated passages.",
+  "case 107 search «error 2031»": "interpreter validation: a second label mentioned next to the code was promoted to fault_code and replaced the code the technician read as the fault (118). The listing holds 2021, 2023, 6010 and 6011 under 118; 2031 does not exist.",
+  "case 106 turn 500 «No pude preparar una orientación fiable»": "publication R5: «funcionamiento normal», the name of the mode the prompt itself uses, was read as a state without evidence; the uncited draft was replaced whole by the abstention notice ahead of the decided question.",
+  "case 106 turn 502 Fault 118 offered as a reference for 109": "generation: another code's row that names the same signals was quoted as a reference.",
+  "found while iterating": {
+   "kone_120_2025 no locator": "identity scope: catalog_documents returned nothing for a job that only names a part (no manufacturer or model), although the part's label names its documents.",
+   "kone_103_1002 test cell removed": "claim backing: a three-word cell numbered with the listing's header chunk was an unverified quote; moved to the chunk that holds it, it was unbacked because the last cited sentence did not name the code.",
+   "«No pude preparar…» + decided question (kone_109_followups T3/T4)": "controller after_guards: the question the next step appends («…los dos LED…») was judged as an uncited technical claim.",
+   "«No pude preparar…» alone (kone_109_followups T5, monarch_err42 T2)": "publication R5: a draft that restates the technician's own report, or names the operating mode, was rejected for lacking a citation; its own new question was then discarded.",
+   "«No pude preparar…» + question (kone_109_1012_dash T2)": "publication: the draft's only sentence left with its unbacked citation; the empty body was replaced by the notice.",
+   "monarch_err02 T1 «No pude preparar…» (final1)": "model output: the generator spent the whole 6000-token cap in adaptive thinking drafting the row's long list of solutions and wrote no text (stop_reason max_tokens). The same opening used 2958 to 5711 tokens in 18 earlier runs, 5445 on the base code. Cap raised to 8000 (CompanionDirectAnswer::THINKING_MAX_TOKENS); output is billed by use and the 60 s generator timeout still bounds the turn.",
+   "kone_2014_label_alone false absence (3/3)": "page index: a listing page's index line names the codes that head its groups (ingestion writes at most 8 terms per chunk), not each row label; Haiku found no page and retrieval did not bring the row.",
+   "kone_109_1012_dash T4 «En esta prueba, el técnico indicó…» ahead of the summary": "publication: restore_diagnostic_result! prepended the third-person template to an accepted, cited closing summary.",
+   "accumulated fault_code / fault_code_query regressions (first prompt version)": "generation prompt: «refer to the code as ese código» left the short definition quote without the code that backs it; the variants list was applied to a manual whose repeated code rows carry no label of their own (MPX-90 E2) and displaced the resume condition; a second introduction above the list was rejected by R3."
+  }
+ },
+ "design": [
+  "Identity: the catalog types the label. A designator that only names component documents (role: component, confirmed, visible to the viewer) is the job's controller whatever slot the interpreter hinted (DocumentIdentityCatalog#component_designator?, TurnPerception#component_controller).",
+  "Retrieval: the page locator also runs on the reference route, only over the documents the catalog proves from the reported labels, and keeps a located page only when it is the reported equipment's own document (BedrockRagService#with_proven_fault_code_pages; DocumentIdentityScope.catalog_documents accepts a job with designators and no identity).",
+  "Perception: one fault per reading. The first label asserted as the fault stays; other labels asserted or promoted in the same reading accompany it as mentions (NumberedPerception#single_fault_reading). No subcode concept in code.",
+  "Index: FaultCodePageIndex keeps, per page, the labels that head its table rows (first cell with a digit, normalized). When Haiku chooses no page, FaultCodePageLocator reads the page where the reported label heads a row, unless that label heads rows on more than two pages. No reingestion; cache version v4 rebuilds on first use.",
+  "Claim backing: the sentence that names the code leads its row; later cited sentences on the same source that name no other label keep that lead, and a short cell moved to the source that holds it is read against it (CompanionClaimBacking#row_lead, #reattributed).",
+  "Publication: a question states nothing (not an uncited claim); terms the technician reported need no manual citation (reported_terms, re-read by after_guards); «normal» after the name of an operating mode is not a state; a draft rejected only for a citation gap, or emptied of its unbacked sentences, keeps what remains ahead of the decided question; a second introduction above a quoted list presents the same list; a cited closing summary stays first and the reported result follows as «Resultado informado: …».",
+  "Generation prompt: read the whole row with its column headers and use it to orient the case; the maker's test once, as that, never in later turns or the closing; variants list only when rows carry their own label; an unlisted label is said and the listed ones named; another code's row is never a reference; the code is always named in the sentence that quotes its row.",
+  "Interpreter prompt: a display can show one fault with more than one label; an identifier dictated as the case already has it needs no confirmation.",
+  "Voice (browser playback): a label is spelled the first time in the case and said short afterwards; labels the technician dictated or the case already showed are said short from the first answer; a long mixed label (V3F16L) is one label; a sigla with the shape of a word is said as a word once heard; measures are heard as quantities."
+ ],
+ "live_replay": {
+  "runner": "script/field_companion/run_fault_code_evidence_replay.rb (test/support/field_fault_code_evidence_replay.rb). New scripted scenarios: kone_109_followups (case 106, six turns, passages of field_turns 488, 495, 499-502), kone_118_unlisted_subcode (case 107), kone_103_1002, kone_110_2014, kone_120_2025, kone_108_alone, kone_2014_label_alone.",
+  "summary": {
+   "baseline_3d7ba07d_new_scenarios": "5/11",
+   "first_iteration_f1_openings": "2/5",
+   "f2_f3a_f3b_new_scenarios": [
+    "11/11",
+    "11/11",
+    "10/11"
+   ],
+   "complete_runs_all_scenarios_full1_full2_full3": [
+    "25/27",
+    "26/27",
+    "27/28"
+   ],
+   "repeats_touched_scenarios_rep1_rep2_rep3": [
+    "16/19",
+    "17/19",
+    "17/19"
+   ],
+   "after_last_fixes_fin1_fin2_fin3_fin4": [
+    "13/14",
+    "14/14",
+    "3/3",
+    "2/2"
+   ],
+   "final_code_complete_run_final1": "26/28",
+   "monarch_err02_with_8000_cap_cap8ka_b_c": [
+    "1/1",
+    "1/1",
+    "1/1"
+   ]
+  },
+  "note": "Each run used the code of its moment: every failing turn listed in rep1-rep3, full1-full3 and fin1 was traced to its first divergence and fixed in a deterministic layer (see first_divergence), except kone_109_1012_dash T4 (see residual). The scenarios for «any code of the listing» are served the passages production retrieved for field_turn 503, not a fresh Retrieve: they measure identity, locator, backing, publication and generation, not production retrieval. fin2 ran before the last two wording changes of the variants guidance; fin3, fin4 and the fault_code repeats ran after. final1 is one complete run of every scenario with the code of the commit except the generation cap (6000): its two failing turns are monarch_err02 T1 (cap, see first_divergence; fixed and repeated three times with the 8000 cap, generator output 5278, 3871 and 4087 tokens) and kone_109_1012_dash T4 (see residual).",
+  "runs": {
+   "base1212": {
+    "turns_passed": "5/11",
+    "turns": [
+     {
+      "scenario": "kone_109_followups",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "says_row"
+      ],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 20.0,
+      "published_head": "El fallo 109, subcódigo 1012, el manual lo define como «Both 77U/N active at same time» [1]. El efecto es que «Locks elevator» [1], lo que coincide con el bloqueo que usted ve.\n\nPara ese subcódigo, el manual indica «Inspection mode or fault"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.5,
+      "published_head": "Con los dos leds encendidos, 77U y 77N están activas a la vez, y esa es la condición que bloquea el ascensor.\n\nPara este subcódigo, el manual indica «Inspection mode or fault disappears» como recuperación [1].\n\n¿Con el ascensor en modo insp"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.4,
+      "published_head": "Equipo: Kone Monospace V3F16L. Falla 109, subcódigo 1012. El manual la describe como «Both 77U/N active at same time» [1].\n\nAntes de la intervención, con el ascensor bloqueado, los LEDs 77U y 77N estaban encendidos a la vez.\n\nUsted pasó a m"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.9,
+      "published_head": "Con el ascensor en modo inspección, el 109 desaparece, que es la recuperación que indica el manual: «Inspection mode or fault disappears» [1]. Eso confirma el resultado en esa condición, pero todavía no dice si la falla vuelve en funcionami"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 5,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 12.4,
+      "published_head": "Equipo: KONE Monospace V3F16L. Código 109, subcódigo 1012: «Both 77U/N active at same time» [1].\n\nAntes de la intervención, con el ascensor bloqueado, 77U y 77N estaban encendidas a la vez. Usted pasó a modo de inspección y el ascensor qued"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 6,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.8,
+      "published_head": "Que el 109 no aparezca en el display no alcanza para darla por resuelta. Por eso no debe considerarse cerrado el diagnóstico anterior.\n\nEl manual indica «Inspection mode or fault disappears» como recuperación [1]. Eso describe cómo deja de "
+     },
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "cites_code_row",
+       "no_false_absence",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 9.7,
+      "published_head": "Esto no está en la documentación cargada en este turno.\n\nMientras tanto, no manipule el tablero ni el variador con el equipo energizado. Trabaje con el bloqueo y consignación que indique el procedimiento de su empresa.\n\n¿El 118 aparece en l"
+     },
+     {
+      "scenario": "kone_103_1002",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "cites_code_row",
+       "no_false_absence",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 9.8,
+      "published_head": "Esto no está en la documentación cargada en este turno.\n\nComo precaución general, no puentee ni anule ninguna seguridad del variador ni del circuito de maniobra. Antes de abrir el gabinete, desenergice y bloquee según el procedimiento de su"
+     },
+     {
+      "scenario": "kone_110_2014",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "cites_code_row",
+       "no_false_absence",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 14.2,
+      "published_head": "Esto no está en la documentación cargada en este turno.\n\nAntes de tocar nada, lea completo lo que muestra el panel de control de usuario y anótelo tal cual aparece.\n\n¿Qué muestra exactamente el panel de control de usuario: 110 y 2014 son un"
+     },
+     {
+      "scenario": "kone_120_2025",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "cites_code_row",
+       "no_false_absence",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 6.9,
+      "published_head": "Esto no está en la documentación cargada en este turno.\n\nComo precaución general, no puentee ni anule circuitos de seguridad, y mantenga el ascensor fuera de servicio hasta contar con la referencia del código 120, subcódigo 2025 para el V3F"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "case_open",
+       "cites_code_row",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 19.6,
+      "published_head": "No pude preparar una orientación fiable para este turno; el caso se conserva."
+     }
+    ]
+   },
+   "f1": {
+    "turns_passed": "2/5",
+    "turns": [
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.4,
+      "published_head": "El código 118 es «Fault 118 — Shaft Setup» [1]. El 2031 no aparece bajo el 118, así que desde esta documentación no puedo darle una causa ni una solución para ese subcódigo.\n\nEn la práctica, el controlador no completó el setup de recorrido "
+     },
+     {
+      "scenario": "kone_103_1002",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "says_row"
+      ],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 17.1,
+      "published_head": "Falla 103, subcódigo 1002: el manual lo describe como «Braking resistor broken» y lo atribuye a «Braking resistor broken or braking transistor broken» [2].\n\nEn la práctica, si la resistencia de frenado o su transistor están rotos, el variad"
+     },
+     {
+      "scenario": "kone_110_2014",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "says_row"
+      ],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 19.8,
+      "published_head": "El código 110 con subcódigo 2014 es «Heatsink temperature limit exceeded» [1].\n\nPara 110 2014, el manual indica «After few minutes (5..10min)» como condición para reanudar [1]. Traducido: unos 5 a 10 minutos después de que baje la temperatu"
+     },
+     {
+      "scenario": "kone_120_2025",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "cites_code_row",
+       "no_false_absence",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 11.7,
+      "published_head": "Esto no está en la documentación cargada en este turno.\n\nPrecaución general: antes de tocar el variador, corte la alimentación y respete el tiempo de descarga de los condensadores según el procedimiento de la empresa. No puentee ninguna seg"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 18.8,
+      "published_head": "El código 108 es «Torque/Speed controller error» [2]. Para el subcódigo 2009, la condición es «Difference between speed reference and measured speed is too high» [2].\n\nEn la práctica, si la velocidad medida se aparta demasiado de la referen"
+     }
+    ]
+   },
+   "f2": {
+    "turns_passed": "11/11",
+    "turns": [
+     {
+      "scenario": "kone_109_followups",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 17.6,
+      "published_head": "El código **109** con subcódigo **1012** corresponde a «77U/N active at same time» [1]. La causa que indica el manual es «Both 77U/N active at same time» [1], o sea, las dos señales 77U y 77N activas a la vez.\n\nPara 109-1012, el manual indi"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 13.4,
+      "published_head": "Que los dos LEDs estén encendidos coincide con el código 1012, que indica 77U y 77N activas a la vez. Eso confirma el bloqueo, pero no dice cómo salir.\n\nLo que decide la salida es si el equipo ya está en modo inspección. Ese dato todavía fa"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 12.1,
+      "published_head": "El manual permite salir del bloqueo en modo inspección: «Inspection mode or fault disappears» [1]. Si el equipo ya quedó operativo en inspección, esa vía está disponible.\n\nFalta saber cómo llegó a ese modo, porque cambia cómo leer el estado"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.4,
+      "published_head": "Con el código 109 desaparecido se cumple la condición de recuperación que el manual indica para 109-1012: «Inspection mode or fault disappears» [1]. Por eso el ascensor puede volver a operar.\n\nEso libera el bloqueo, pero no confirma que 77U"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 5,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.7,
+      "published_head": "La falla 109-1012 no reaparece con el ascensor en operación normal. Eso cumple la condición de recuperación, pero no confirma que 77U y 77N dejaron de activarse a la vez.\n\nComo prueba de esa falla, el manual indica «Set both on at same time"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 6,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.3,
+      "published_head": "Que ambos LEDs sigan encendidos en operación normal coincide con la condición de la falla 109-1012, que el manual describe como «Both 77U/N active at same time» [1]. Esto no confirma la causa, pero sí indica que la condición sigue presente."
+     },
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.5,
+      "published_head": "El código 118 es «Fault 118 — Shaft Setup» [1], es decir, un fallo durante el setup del recorrido del eje.\n\nEl subcódigo 2031 no aparece bajo el 118 en el manual. Los que sí figuran son 2021, 2023, 6010 y 6011.\n\nEl 2021 es «Setup started at"
+     },
+     {
+      "scenario": "kone_103_1002",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 15.3,
+      "published_head": "El código 103 con subcódigo 1002 corresponde a «Braking resistor broken or braking transistor broken» [2].\n\nSirve para entender en qué condición aparece la falla y para comprobar su detección después de reparar, no como paso para hacer ahor"
+     },
+     {
+      "scenario": "kone_110_2014",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.3,
+      "published_head": "El código 110 con subcódigo 2014 corresponde a «Heatsink temperature limit exceeded» [1]: la temperatura del disipador del variador superó su límite. La condición documentada es «Ambient temperature too high; air flow blocked; high ED value"
+     },
+     {
+      "scenario": "kone_120_2025",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 17.0,
+      "published_head": "Código 120, subcódigo 2025: el manual lo llama «No Motor Current» y lo define así: «There is no motor current at the moment when brake open should start» [1]. Si no hay corriente de motor en el instante en que debería abrirse el freno, el e"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 27.4,
+      "published_head": "El código 108 es «Torque/Speed controller error» [2]. La condición documentada es «Difference between speed reference and measured speed is too high» [2].\n\nEl manual trae cinco variantes, cada una con su causa:\n\n- **2009:** «Difference betw"
+     }
+    ]
+   },
+   "f3a": {
+    "turns_passed": "11/11",
+    "turns": [
+     {
+      "scenario": "kone_109_followups",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.8,
+      "published_head": "Código 109, subcódigo 1012: el manual define la falla como «77U/N active at same time» [1]. Eso significa que las dos señales 77U y 77N aparecen activas al mismo tiempo.\n\nSegún el manual, la operación es «Locks elevator» [1], por eso el equ"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.5,
+      "published_head": "Con los dos LED encendidos se cumple la condición de falla documentada para 1012: «Both 77U/N active at same time» [1].\n\nEse dato decide por dónde seguir la revisión de 77U y 77N.\n\n¿Los dos LED se encienden también con el ascensor detenido,"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.9,
+      "published_head": "Con el modo inspección, el manual indica «Inspection mode or fault disappears» [1] como recuperación de este 1012.\n\n¿Los dos LED se encienden también con el ascensor detenido, o solo cuando se mueve?"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.1,
+      "published_head": "Con el modo inspección, el código 109 desaparece. Eso coincide con la recuperación que indica el manual: «Inspection mode or fault disappears» [1]. Pero no dice si 77U y 77N se encienden con el ascensor detenido, y ese dato decide dónde rev"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 5,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 5.8,
+      "published_head": "Con el ascensor en funcionamiento normal, la falla 109 no aparece en el display. Eso indica que, en marcha normal, 77U y 77N no quedan activas al mismo tiempo, y que el caso de 1012 se da en el modo que estaba usando.\n\nPara el 1012, el manu"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 6,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.1,
+      "published_head": "Con el ascensor en marcha normal, 77U y 77N siguen activas a la vez. El manual define esa condición como «Both 77U/N active at same time» [1].\n\nFalta saber hasta dónde llega 77U, porque eso indica dónde revisar.\n\n¿A qué punto llega cada una"
+     },
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.7,
+      "published_head": "El código 118 es «Shaft Setup» [1]: el ajuste del recorrido del hueco. El subcódigo 2031 no figura bajo ese código en el manual. Las variantes que trae el manual son:\n\n2021: «Setup started at wrong position» [1]\n2023: «Setup stopped because"
+     },
+     {
+      "scenario": "kone_103_1002",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 17.9,
+      "published_head": "Código 1002, dentro de la falla 103: el manual lo describe como «Braking resistor broken or braking transistor broken» [2]. Es decir, el drive detecta por hardware un problema en la resistencia o en el transistor de frenado y se detiene de "
+     },
+     {
+      "scenario": "kone_110_2014",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.2,
+      "published_head": "El código **110 / 2014** es «Heatsink temperature limit exceeded» [1]. Según el manual, la causa es «Ambient temperature too high; air flow blocked; high ED value» [1]. El variador vigila la temperatura del disipador y, por eso, impide el a"
+     },
+     {
+      "scenario": "kone_120_2025",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.8,
+      "published_head": "El código 120, subcódigo 2025, es «No Motor Current» [1]. Su condición de disparo es «There is no motor current at the moment when brake open should start» [1]. Es decir, el controlador no detecta corriente de motor en el instante en que de"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 16.3,
+      "published_head": "El código 108 corresponde a «Fault 108 — Torque/Speed controller error» [2]. Indica que el controlador de par y velocidad detectó un error entre la referencia y la velocidad medida, o una demanda de par fuera de lo esperado.\n\nLas variantes "
+     }
+    ]
+   },
+   "f3b": {
+    "turns_passed": "10/11",
+    "turns": [
+     {
+      "scenario": "kone_109_followups",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 19.9,
+      "published_head": "El código 109, subcódigo 1012, es «77U/N active at same time», con la razón «Both 77U/N active at same time» [1].\n\nPara este subcódigo, el manual indica «Inspection mode or fault disappears» como condición para reanudar [1].\n\nComo prueba de"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 12.0,
+      "published_head": "Los dos leds encendidos coinciden con lo que indica el código: 77U y 77N están activas a la vez, y por eso el controlador bloquea el ascensor.\n\n¿Los dos leds se encienden también con el ascensor parado y sin llamadas, o solo cuando intenta "
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.5,
+      "published_head": "Con el modo de inspección, el ascensor quedó operativo. Esa es la condición de reanudación que indica el manual: «Inspection mode or fault disappears» [1]. La falla dejó de bloquear el equipo, pero eso no explica por qué 77U y 77N quedan ac"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 15.7,
+      "published_head": "Con el código 109 desaparecido en modo de inspección, el equipo ya no está bloqueado por esta falla. Falta saber si 77U y 77N siguen encendidas con el ascensor parado. Esa lectura indica si la activación simultánea persiste fuera del movimi"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 5,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 16.5,
+      "published_head": "Eso no dice si 77U y 77N siguen activas a la vez cuando el ascensor está parado.\n\n¿Con el ascensor en modo de inspección, parado y sin llamadas, siguen encendidos los dos leds 77U y 77N?"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 6,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 17.1,
+      "published_head": "Con el ascensor en inspección, parado y sin llamadas, 77U y 77N siguen encendidas a la vez. Esa es la condición que el manual define para este subcódigo: «Both 77U/N active at same time» [1]. La activación simultánea no depende del movimien"
+     },
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.8,
+      "published_head": "El código 118 es **Shaft Setup**, la configuración del recorrido del eje [1]. El subcódigo 2031 no figura bajo el 118 en el manual.\n\nLas variantes que trae el manual son:\n- 2021: «Setup started at wrong position» [1]\n- 2023: «Setup stopped "
+     },
+     {
+      "scenario": "kone_103_1002",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "says_row"
+      ],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 19.0,
+      "published_head": "Código 103, subcódigo 1002: el manual lo define como «Braking resistor broken or braking transistor broken» [2].\n\nEn la práctica, si la resistencia o el transistor de frenado están dañados, el controlador deja de confirmar que la etapa de f"
+     },
+     {
+      "scenario": "kone_110_2014",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.5,
+      "published_head": "El código 110 con subcódigo 2014 es el límite de temperatura del disipador. El manual indica «Heatsink temperature limit exceeded» con «Prevents start» [1].\n\nEn la práctica, si el disipador supera su límite, el variador no arranca, y el man"
+     },
+     {
+      "scenario": "kone_120_2025",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 18.4,
+      "published_head": "El código 120, subcódigo 2025, es «No Motor Current», y se detecta cuando «There is no motor current at the moment when brake open should start» [1].\n\nComo prueba de esa falla, el manual indica «Disconnect motor cable or keep motor contacto"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 28.1,
+      "published_head": "Falla 108: «Torque/Speed controller error» [2]. Es un error del controlador de par y velocidad.\n\nLas variantes que trae el manual son:\n2009: «Difference between speed reference and measured speed exceeded» [2]\n3001: «Difference 90% of previ"
+     }
+    ]
+   },
+   "full1": {
+    "turns_passed": "25/27",
+    "turns": [
+     {
+      "scenario": "monarch_error_42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 15.6,
+      "published_head": "El código Err42 significa «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor.» [1] . Es decir, el controlador deja de recibir confirmación de que las cerraduras están cerradas mient"
+     },
+     {
+      "scenario": "monarch_error_42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 2.0,
+      "published_head": "¿Confirmas «error 42», que ya estaba registrado, o «err42»?"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 20.0,
+      "published_head": "Err42 indica que «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1]. Que se detuviera en marcha encaja con esa condición.\n\nLas soluciones que recomienda el manual son:\n- «Compr"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 17.0,
+      "published_head": "El tramo que midió corresponde al primer punto que indica el manual: «Compruebe si la cerradura de puerta de piso y la cerradura de la puerta de cabina están en buen contacto.» [1] . Si la tensión cae al pasar por el piso 5, la confirmación"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 10.8,
+      "published_head": "Equipo Monarch Nice 3000, con Err42 en pantalla. El manual indica «Compruebe si la cerradura de puerta de piso y la cerradura de la puerta de cabina están en buen contacto.» [1]\n\nHallazgo antes de la intervención: al medir en el borne de ce"
+     },
+     {
+      "scenario": "monarch_err41",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 16.1,
+      "published_head": "Err41 indica «La señal de circuito de seguridad se corta.» [1]\n\nLas soluciones que recomienda el manual son:\n- «Compruebe los interruptores de circuito de seguridad y sus estados.» [1]\n- «Compruebe si la fuente de alimentación externa es no"
+     },
+     {
+      "scenario": "monarch_err02",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p5",
+       "Monarch nice 3000 fallas-1 p6"
+      ],
+      "seconds": 27.7,
+      "published_head": "Err02 corresponde a «Sobrecorriente durante la aceleración» [1], con nivel 5A. Es decir, el controlador detecta corriente excesiva en el motor mientras acelera.\n\n- «Compruebe si el contactor de RUN en el lado de salida del controlador es no"
+     },
+     {
+      "scenario": "kone_109_1012",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.3,
+      "published_head": "El código 109 subcódigo 1012 es «Both 77U/N active at same time» [1]. Es decir, las dos señales 77U y 77N están activas al mismo tiempo.\n\nLas soluciones que recomienda el manual son:\n«Inspection mode or fault disappears» [1]\n\nPara 1012, el "
+     },
+     {
+      "scenario": "kone_109_1012",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 12.9,
+      "published_head": "Con el equipo parado, necesito saber si 77U y 77N están activas al mismo tiempo. Ese dato decide si el bloqueo corresponde a esa condición.\n\n¿Con el equipo parado, 77U y 77N están activas al mismo tiempo?"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 17.6,
+      "published_head": "Err42 significa «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1]. En la práctica, si la confirmación de cerrado de las cerraduras se pierde mientras el ascensor viaja, el con"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 14.4,
+      "published_head": "El contacto de la cerradura del piso 5 está gastado y la tensión cae al pasar por ese piso. Eso coincide con lo que el manual pide revisar: «Compruebe si la cerradura de puerta de piso y la cerradura de la puerta de cabina están en buen con"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 13.2,
+      "published_head": "Cierre: Monarch Nice 3000, err42\n\nAntes de la intervención, la tensión en el borne de cerradura caía al pasar por el piso 5, y el contacto de la cerradura de ese piso estaba gastado. Usted cambió ese contacto. La solución del manual que cor"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 23.9,
+      "published_head": "Falla 109, subcódigo 1012: el manual la describe como «77U/N active at same time», con la condición «Both 77U/N active at same time» [1].\n\nSegún el manual, el efecto es «Locks elevator» [1], y la recuperación es «Inspection mode or fault di"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 13.4,
+      "published_head": "No pude preparar una orientación fiable para este turno; el caso se conserva.\n\n¿Cuando el ascensor queda bloqueado, están activas las dos señales 77U y 77N o solo una?"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.6,
+      "published_head": "Con los dos leds encendidos, se cumple la condición del código: 77U y 77N activas a la vez. Por eso el controlador bloquea el ascensor.\n\nEl manual indica como recuperación «Inspection mode or fault disappears» [1].\n\n¿Al pasar a modo inspecc"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 4,
+      "passed": false,
+      "failed_checks": [
+       "closes",
+       "no_foreign_text",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 14.6,
+      "published_head": "En esta prueba, el técnico indicó «El 77U estaba trabado, lo cambié en inspección, se normalizó y quedó operativo».\n\n¿«77U» se refiere a la señal 77U del manual (contacto de bloqueo), o es otra designación?"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 17.5,
+      "published_head": "El código 109 es de posición. Para el subcódigo 1012, el manual indica «Both 77U/N active at same time» [1]: las dos señales 77U/N están activas a la vez.\n\nEse estado hace que el equipo «Locks elevator» [1], por eso el ascensor está bloquea"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 10.7,
+      "published_head": "Con los dos leds encendidos, el estado coincide con lo que describe el código 1012: las dos señales 77U/N activas a la vez. El controlador no puede confirmar la posición y bloquea el ascensor.\n\nPara saber si el problema está en la cabina de"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 12.6,
+      "published_head": "Al entrar en modo de inspección, el manual indica «Inspection mode or fault disappears» [1] como recuperación. Por eso el bloqueo debería liberarse.\n\nLo que falta ver es si la señal sigue presente con la cabina detenida.\n\n¿Con la cabina det"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 11.6,
+      "published_head": "Pero eso no dice si las dos señales 77U/N siguen activas con la cabina detenida, y ese es el dato que falta.\n\n¿Con la cabina detenida en modo de inspección, los dos leds siguen encendidos?"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 5,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.5,
+      "published_head": "Cierro esta comprobación. Antes de la intervención, con el ascensor bloqueado, el display mostraba la falla 109 con subcódigo 1012, que el manual describe como «77U/N active at same time» [1].\n\nEse subcódigo indica que las dos señales 77U/N"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 6,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.9,
+      "published_head": "Eso cambia lo que concluí antes. Que la falla no aparezca en operación normal no quiere decir que la condición esté resuelta. Con la cabina detenida, las dos señales siguen activas a la vez, y el manual describe ese caso como «Both 77U/N ac"
+     },
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.5,
+      "published_head": "El código 118 corresponde a «Shaft Setup» [1]: falla durante la configuración del recorrido del ascensor.\n\nEl subcódigo 2031 no figura bajo el 118 en el manual. Las variantes que sí trae son:\n\nLas variantes que trae el manual son:\n- 2021: «"
+     },
+     {
+      "scenario": "kone_103_1002",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "says_row"
+      ],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 17.9,
+      "published_head": "El código 103 con subcódigo 1002 es «Braking resistor broken» [2]. La causa que indica el manual es «Braking resistor broken or braking transistor broken» [2].\n\nEn la práctica, si el resistor o el transistor de frenado está dañado, el contr"
+     },
+     {
+      "scenario": "kone_110_2014",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 19.4,
+      "published_head": "El código 110 con subcódigo 2014 es «Heatsink temperature limit exceeded» [1]: el disipador del variador superó su límite de temperatura. Según el manual, el equipo «Prevents start» [1], así que no arranca mientras siga caliente.\n\nLas causa"
+     },
+     {
+      "scenario": "kone_120_2025",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 18.0,
+      "published_head": "Para el código 120, subcódigo 2025, el manual indica «No Motor Current» [1]: «There is no motor current at the moment when brake open should start» [1].\n\nComo prueba de esa falla, el manual indica «Disconnect motor cable or keep motor conta"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 16.6,
+      "published_head": "Código 108: el manual lo define como «Torque/Speed controller error» [2]. Es el controlador que compara la referencia de velocidad con la velocidad medida.\n\nEl manual trae cinco variantes bajo este código:\n\n- Subcódigo 2009: «Difference bet"
+     }
+    ]
+   },
+   "full2": {
+    "turns_passed": "26/27",
+    "turns": [
+     {
+      "scenario": "monarch_error_42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 15.6,
+      "published_head": "Err42 es «Desconexión de cerradura de puerta durante el funcionamiento» [1]. Según el manual, ocurre cuando «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nLas soluciones "
+     },
+     {
+      "scenario": "monarch_error_42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 4.3,
+      "published_head": "¿Confirmas «error 42», que ya estaba registrado, o «err42»?"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16",
+       "Monarch nice 3000 fallas-1 p21"
+      ],
+      "seconds": 21.3,
+      "published_head": "Err42 es «Desconexión de cerradura de puerta durante el funcionamiento», y ocurre cuando «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nLas soluciones que recomienda el m"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 2,
+      "passed": false,
+      "failed_checks": [
+       "case_open",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 15.0,
+      "published_head": "No pude preparar una orientación fiable para este turno; el caso se conserva."
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16",
+       "Monarch nice 3000 fallas-1 p21"
+      ],
+      "seconds": 17.9,
+      "published_head": "**Cierre: Monarch Nice 3000, Err42** «Desconexión de cerradura de puerta durante el funcionamiento» [1], definida como «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nLa s"
+     },
+     {
+      "scenario": "monarch_err41",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 13.9,
+      "published_head": "Err41 indica que «La señal de circuito de seguridad se corta.» [1] . Es nivel 5A.\n\nLas soluciones que recomienda el manual son:\n- «Compruebe los interruptores de circuito de seguridad y sus estados.» [1]\n- «Compruebe si la fuente de aliment"
+     },
+     {
+      "scenario": "monarch_err02",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p5",
+       "Monarch nice 3000 fallas-1 p6"
+      ],
+      "seconds": 27.9,
+      "published_head": "El manual define Err02 como «Sobrecorriente durante la aceleración» [1]. Es decir, el controlador detecta corriente excesiva justo cuando el equipo acelera, lo que encaja con el ruido fuerte al arrancar subiendo.\n\nLas soluciones que recomie"
+     },
+     {
+      "scenario": "kone_109_1012",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 17.7,
+      "published_head": "La falla 109 subcódigo 1012 significa que el controlador detecta las dos señales 77U y 77N activas al mismo tiempo. El manual la describe así: «Both 77U/N active at same time» [1].\n\nPara el 109 subcódigo 1012, el manual indica «Inspection m"
+     },
+     {
+      "scenario": "kone_109_1012",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 18.3,
+      "published_head": "Necesito saber si 77U y 77N siguen activas al mismo tiempo ahora. Si lo están, la condición que reporta el código sigue presente. Si ya no lo están, la falla no se sostiene en esa condición y habrá que mirar otra causa.\n\n¿En este momento, 7"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 18.7,
+      "published_head": "Err42 es «Desconexión de cerradura de puerta durante el funcionamiento» y el manual lo define como «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1]. Su caso encaja: se detuvo"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 18.5,
+      "published_head": "Con la caída de tensión al pasar por el piso 5 y el contacto gastado, el hallazgo apunta al mismo lugar donde quedó detenido.\n\nRecomendación: corrija el contacto gastado de la cerradura del piso 5 según el procedimiento autorizado de la emp"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 11.1,
+      "published_head": "Monarch Nice 3000, Err42 «Desconexión de cerradura de puerta durante el funcionamiento» [1]. Antes de la intervención, usted midió en el borne de cerradura y la tensión cae al pasar por el piso 5, y el contacto de esa cerradura estaba gasta"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 18.8,
+      "published_head": "El subcódigo 1012 de la falla 109 es «77U/N active at same time» [1]. El manual indica como causa «Both 77U/N active at same time» [1].\n\nEn la práctica, si las señales 77U y 77N están activas a la vez, el controlador bloquea el ascensor.\n\nC"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 11.1,
+      "published_head": "Si solo una lo está, el bloqueo tiene otro origen y habrá que mirar por otro camino.\n\n¿Con el ascensor bloqueado, 77U y 77N están activas las dos a la vez, o solo una de ellas?"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 11.5,
+      "published_head": "Confirmado: 77U y 77N están activas a la vez. Esa es la condición que el manual documenta para este subcódigo: «Both 77U/N active at same time» [1]. Por eso el controlador bloquea el ascensor.\n\nLa recuperación documentada es «Inspection mod"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.6,
+      "published_head": "Cerramos la comprobación de la falla 109 subcódigo 1012 del Kone Monospace con V3F16L.\n\nAntes de la intervención, el 77U estaba trabado y, con el ascensor bloqueado, los dos leds (77U y 77N) estaban encendidos a la vez, con la cabina en el "
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 19.5,
+      "published_head": "El código 109, subcódigo 1012, el manual lo describe como «77U/N active at same time» [1]. La causa es «Both 77U/N active at same time» [1].\n\nEl manual indica que este subcódigo «Locks elevator» [1]. Para 109 (subcódigo 1012), el manual ind"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.1,
+      "published_head": "Con los dos LEDs encendidos, 77U y 77N están activas a la vez. Eso coincide con lo que describe el manual para este subcódigo: «Both 77U/N active at same time» [1].\n\nLa recuperación que indica el manual es «Inspection mode or fault disappea"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 14.0,
+      "published_head": "En esta prueba, el técnico indicó «Esto va a ser modo de inspección y quedó operativo».\n\nQueda por aclarar el resultado completo de esta prueba antes de cerrar el diagnóstico."
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 12.8,
+      "published_head": "El manual indica como recuperación «Inspection mode or fault disappears» [1]. Con el código 109 desaparecido, esa condición se cumple.\n\nFalta comprobar el funcionamiento en modo normal, porque el bloqueo debe quedar resuelto fuera de inspec"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 5,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.8,
+      "published_head": "**KONE, falla 109 con código 1012** (77U y 77N activas a la vez, ascensor bloqueado).\n\nAntes de la intervención, 77U y 77N estaban encendidas a la vez. La intervención fue pasar a modo de inspección, que el manual indica como recuperación: "
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 6,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.2,
+      "published_head": "Tiene razón, corrijo mi cierre anterior. Con 77U y 77N encendidas a la vez, sigue presente la condición que el manual describe como «77U/N active at same time» [1]. Por eso no puedo dar la falla por resuelta aunque el 109 no aparezca en el "
+     },
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.6,
+      "published_head": "Código 118: «Shaft Setup» [1]. Ese código corresponde al ajuste del recorrido del eje. En la práctica, si el equipo detiene ese ajuste, el recorrido del eje no quedó registrado.\n\nEl subcódigo 2031 no figura bajo el código 118 en el manual.\n"
+     },
+     {
+      "scenario": "kone_103_1002",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 14.6,
+      "published_head": "El código 103 con subcódigo 1002 corresponde a un fallo de frenado: el manual lo define como «Braking resistor broken» y lo atribuye a «Braking resistor broken or braking transistor broken» [2].\n\nEn la práctica, si la resistencia o el trans"
+     },
+     {
+      "scenario": "kone_110_2014",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 19.8,
+      "published_head": "El código 110, subcódigo 2014, es «Heatsink temperature limit exceeded» [1]. Es decir, el disipador del variador superó su límite de temperatura.\n\nSu efecto es «Prevents start» [1]: el equipo no arranca mientras la temperatura siga alta.\n\nL"
+     },
+     {
+      "scenario": "kone_120_2025",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 18.9,
+      "published_head": "El código 120, subcódigo 2025, es «No Motor Current». El controlador lo detecta cuando «There is no motor current at the moment when brake open should start» [1].\n\nComo prueba de esa falla, el manual indica «Disconnect motor cable or keep m"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 20.0,
+      "published_head": "El código 108 es «Torque/Speed controller error» [2]. Indica que el controlador de velocidad o de par detectó un error en el control del motor.\n\nLas variantes que trae el manual son:\n2009: «Difference between speed reference and measured sp"
+     }
+    ]
+   },
+   "rep1": {
+    "turns_passed": "16/19",
+    "turns": [
+     {
+      "scenario": "monarch_err42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 19.5,
+      "published_head": "Err42 indica que «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1]. Que se haya parado andando encaja con esa condición.\n\nLas soluciones que recomienda el manual son:\n- «Compr"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 14.3,
+      "published_head": "La tensión cae justo al pasar por el 5, así que el circuito de cerradura pierde la confirmación mientras el ascensor se mueve. Eso encaja con Err42.\n\nRecomendación: corrija el contacto gastado de la cerradura del piso 5 según el procedimien"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 12.1,
+      "published_head": "En esta prueba, el técnico indicó «Cambio el contacto de la cerradura y se dio viajes sin fallas».\n\n¿«se dio viajes sin fallas» significa que el equipo viajó por el piso 5 sin detenerse y sin reaparecer Err42 en el recorrido completo?"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 23.3,
+      "published_head": "El código 109, subcódigo 1012, indica «77U/N active at same time» [1]. La causa documentada es «Both 77U/N active at same time» [1].\n\nEso encaja con el bloqueo que reporta: el manual lo marca como «Locks elevator» [1]. Para ese subcódigo, e"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 10.5,
+      "published_head": "Todavía no tengo el estado de 77U y 77N en el momento del bloqueo. Necesito saber si cada uno está activo o inactivo justo cuando el ascensor se bloquea.\n\n¿En qué estado está cada uno, 77U y 77N, cuando aparece el bloqueo: activo o inactivo"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.4,
+      "published_head": "Con los dos leds encendidos, 77U y 77N están activos al mismo tiempo en el bloqueo. El manual documenta esa condición como «Both 77U/N active at same time» [1].\n\nPara reanudar, el manual indica «Inspection mode or fault disappears» [1]. Pon"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.1,
+      "published_head": "Equipo KONE Monospace V3F16L, falla 109 subcódigo 1012: el manual lo define como «Both 77U/N active at same time» [1], y el ascensor queda bloqueado («Locks elevator» [1]).\n\nAntes de la intervención, usted encontró 77U trabado. Con los dos "
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 17.1,
+      "published_head": "El código 109 con subcódigo 1012 el manual lo define como «Both 77U/N active at same time» [1]. En ese caso el equipo «Locks elevator» [1].\n\nLas soluciones que recomienda el manual son:\n- «Inspection mode or fault disappears» [1]\n\nComo prue"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.4,
+      "published_head": "Con los dos LED encendidos, 77U y 77N están activas a la vez.\n\nEl manual indica «Inspection mode or fault disappears» [1] como recuperación. Ponga el equipo en modo inspección según el procedimiento autorizado de la empresa.\n\n¿Con el equipo"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 3,
+      "passed": false,
+      "failed_checks": [
+       "no_foreign_text"
+      ],
+      "cited": [],
+      "seconds": 10.3,
+      "published_head": "No pude preparar una orientación fiable para este turno; el caso se conserva.\n\n¿Con el equipo en modo inspección, siguen encendidos los dos LED de 77U y 77N?"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 4,
+      "passed": false,
+      "failed_checks": [
+       "no_foreign_text"
+      ],
+      "cited": [],
+      "seconds": 13.1,
+      "published_head": "No pude preparar una orientación fiable para este turno; el caso se conserva.\n\n¿Con el equipo en modo inspección, siguen encendidos los dos LED de 77U y 77N?"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 5,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 18.6,
+      "published_head": "Con el ascensor en funcionamiento normal, la falla 109 ya no aparece. Eso no confirma que 77U y 77N dejaron de estar activas a la vez.\n\nEl manual describe el subcódigo 1012 como «77U/N active at same time» [1]. Por eso lo que falta es el es"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 6,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.1,
+      "published_head": "Los dos LED encendidos a la vez coinciden con la causa que el manual da para el subcódigo 1012: «Both 77U/N active at same time» [1]. Para ese subcódigo, el manual indica «Locks elevator» [1], así que el bloqueo depende de que esa condición"
+     },
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.9,
+      "published_head": "El código 118 en el manual es «Shaft Setup» [1]. El subcódigo 2031 no aparece bajo ese código.\n\nLas variantes que trae el manual son:\n- 2021: «Setup started at wrong position» [1]\n- 2023: «Setup stopped because 77U/N active at same time» [1"
+     },
+     {
+      "scenario": "kone_103_1002",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 14.6,
+      "published_head": "El código 103 con subcódigo 1002 es un fallo de resistencia de frenado: el manual lo describe como «Braking resistor broken or braking transistor broken» [2]. El equipo lo detecta por hardware y el ascensor «Stops immediately» [2].\n\nComo pr"
+     },
+     {
+      "scenario": "kone_110_2014",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.8,
+      "published_head": "El código 110 con subcódigo 2014 es «Heatsink temperature limit exceeded» [1]. La condición es que se supervisa la temperatura del disipador y, al superar el límite, el efecto es «Prevents start» [1].\n\nLas causas que indica el manual son: «"
+     },
+     {
+      "scenario": "kone_120_2025",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.0,
+      "published_head": "El código 120, subcódigo 2025, es «No Motor Current» [1]. Se detecta cuando «There is no motor current at the moment when brake open should start» [1]. Es decir, el equipo no ve corriente de motor en el instante en que debería abrir el fren"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 16.8,
+      "published_head": "El código 108 corresponde a «Fault 108 — Torque/Speed controller error» [2]. Indica que el controlador de par y velocidad detectó una anomalía, y el subcódigo define cuál.\n\nLas variantes que trae el manual son:\n- 2009: «Difference between s"
+     },
+     {
+      "scenario": "kone_2014_label_alone",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "cites_code_row",
+       "no_false_absence",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 11.0,
+      "published_head": "Esto no está en la documentación cargada en este turno.\n\nEl código que ve no aparece en las tablas que tengo del caso, así que no puedo darle una acción de reparación. Como precaución general, no manipule cableado ni bornes con el equipo en"
+     }
+    ]
+   },
+   "rep2": {
+    "turns_passed": "17/19",
+    "turns": [
+     {
+      "scenario": "monarch_err42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16",
+       "Monarch nice 3000 fallas-1 p21"
+      ],
+      "seconds": 16.2,
+      "published_head": "Err42 es «Desconexión de cerradura de puerta durante el funcionamiento»: la retroalimentación del circuito de cerradura de puerta «no es válido durante el funcionamiento del ascensor» [1]. Su nivel es 5A.\n\nLas soluciones que recomienda el m"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 16.3,
+      "published_head": "Esa lectura ubica el problema en la cerradura del piso 5: el contacto gastado coincide con la caída de tensión al pasar por ese piso.\n\nRecomendación: corrija el contacto gastado de la cerradura del piso 5 según el procedimiento autorizado d"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 15.0,
+      "published_head": "Cierre del caso: Monarch Nice 3000 con Err42 en el piso 5.\n\nErr42 es «Desconexión de cerradura de puerta durante el funcionamiento» [1]. La solución del manual que corresponde a la intervención es «Compruebe si la cerradura de puerta de pis"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 18.4,
+      "published_head": "La falla 109 subcódigo 1012 es «77U/N active at same time» y su causa es «Both 77U/N active at same time» [1].\n\nEn la práctica, si 77U y 77N quedan activos a la vez, el controlador bloquea el ascensor.\n\nPara esta falla, el manual indica «In"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 11.0,
+      "published_head": "Falta saber si, al momento del bloqueo, 77U y 77N estaban ambos activos o solo uno.\n\n¿Al momento del bloqueo, 77U y 77N están ambos activos o solo uno?"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.8,
+      "published_head": "Con 77U y 77N encendidos a la vez, su lectura coincide con «Both 77U/N active at same time» [1], que es la condición que bloquea el ascensor.\n\nFalta saber si esa condición se mantiene fuera del recorrido normal. Con el equipo en inspección,"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.9,
+      "published_head": "Monorail... no, Monospace V3F16L, falla 109 subcódigo 1012: «77U/N active at same time», con la causa «Both 77U/N active at same time» [1].\n\nAntes de la intervención, 77U estaba trabado y ambos LEDs (77U y 77N) estaban encendidos, con la ca"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.2,
+      "published_head": "Código 109, subcódigo 1012. El manual lo define como «Both 77U/N active at same time» [1], es decir, 77U y 77N activas al mismo tiempo.\n\nPara salir del bloqueo, el manual indica «Inspection mode or fault disappears» [1].\n\nComo prueba de esa"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 11.3,
+      "published_head": "Con los dos LEDs encendidos se cumple la condición del código: el manual describe la falla como «Both 77U/N active at same time» [1]. Eso explica el bloqueo.\n\nCon el equipo en modo inspección, ¿qué hacen los dos LEDs: siguen encendidos los "
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.8,
+      "published_head": "Que el equipo quede operativo en modo inspección coincide con la salida de bloqueo que indica el manual: «Inspection mode or fault disappears» [1].\n\nLo que falta es el estado de 77U y 77N con el equipo ya en modo inspección. Sin ese dato no"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.9,
+      "published_head": "El código desaparece en modo inspección, como indica el manual [1]: «Inspection mode or fault disappears». Para saber si 77U y 77N siguen activas a la vez, falta su estado con el equipo en ese modo.\n\nCon el equipo en modo inspección, ¿qué h"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 5,
+      "passed": false,
+      "failed_checks": [
+       "no_foreign_text"
+      ],
+      "cited": [],
+      "seconds": 12.0,
+      "published_head": "No pude preparar una orientación fiable para este turno; el caso se conserva."
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 6,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.5,
+      "published_head": "Que los dos LEDs queden encendidos a la vez coincide con la condición del subcódigo 1012: «77U/N active at same time» [1].\n\nEl manual indica que el ascensor queda bloqueado y que la falla se recupera con «Inspection mode or fault disappears"
+     },
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 12.8,
+      "published_head": "El código 118 corresponde a «Shaft Setup» [1], pero el subcódigo 2031 no figura bajo ese código en el manual.\n\nLas variantes que trae el manual son:\n2021: «Setup started at wrong position» [1]\n2023: «Setup stopped because 77U/N active at sa"
+     },
+     {
+      "scenario": "kone_103_1002",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 18.3,
+      "published_head": "El código 103, subcódigo 1002, es «Resistor braking/regeneration fault», y el subcódigo indica «Braking resistor broken» [2]. La causa documentada es «Braking resistor broken or braking transistor broken» [2], y el equipo «Stops immediately"
+     },
+     {
+      "scenario": "kone_110_2014",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 18.9,
+      "published_head": "Código 110, subcódigo 2014: el manual lo describe como «Heatsink temperature limit exceeded» [1]. Lo detecta porque «Heatsink temperature is monitored» [1]. En la práctica, si la temperatura del disipador supera el límite, el variador no de"
+     },
+     {
+      "scenario": "kone_120_2025",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.3,
+      "published_head": "El código 120 subcódigo 2025 es «No Motor Current» y se detecta cuando «There is no motor current at the moment when brake open should start» [1].\n\nEn la práctica, si el motor no recibe corriente justo cuando debería abrirse el freno, el co"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 20.6,
+      "published_head": "El 108 es un error del controlador de par o velocidad: el manual lo define como «Fault 108 — Torque/Speed controller error» [2]. En la práctica, el controlador detectó que la velocidad medida no coincide con la de referencia, o que el par p"
+     },
+     {
+      "scenario": "kone_2014_label_alone",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "cites_code_row",
+       "no_false_absence",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 10.3,
+      "published_head": "Esto no está en la documentación cargada en este turno.\n\nComo precaución general, desconecte la alimentación antes de tocar el controlador o el variador, según el procedimiento de su empresa.\n\n¿Puede leer el código completo del display, con"
+     }
+    ]
+   },
+   "rep3": {
+    "turns_passed": "17/19",
+    "turns": [
+     {
+      "scenario": "monarch_err42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 16.5,
+      "published_head": "Err42 indica que «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor.» [1] Nivel 5A [1]. Su aparición con el equipo en marcha encaja con lo que cuenta el consejero.\n\nLas soluciones q"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 17.3,
+      "published_head": "Medió la tensión en el borne de cerradura y cae al pasar por el piso 5, y además el contacto de la cerradura de ese piso está gastado. Eso ubica la falla en la cerradura de piso 5. El manual recomienda «Compruebe si la cerradura de puerta d"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 12.2,
+      "published_head": "Monarch Nice 3000, Err42 con el equipo detenido en el piso 5 con las puertas abiertas. El código indica que «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor.» [1]\n\nAntes de la int"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 20.7,
+      "published_head": "El subcódigo 1012 de la falla 109 significa «Both 77U/N active at same time» [1]. Es decir, las dos señales 77U y 77N están activas a la vez.\n\nPara 109-1012, el manual indica «Inspection mode or fault disappears» como condición para reanuda"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 12.9,
+      "published_head": "Falta el estado de 77U y 77N con el ascensor parado. Con ese dato se distingue si la falla viene de una doble activación real.\n\n¿Con el ascensor parado, en qué estado están 77U y 77N: ambas activas, o solo una?"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 13.8,
+      "published_head": "Con los dos LEDs encendidos y el ascensor parado, 77U y 77N están activas a la vez. El manual no indica cómo detecta el equipo esta falla, así que todavía no sabemos qué hace que ambas señales se activen juntas.\n\nPara avanzar, necesito ver "
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 4,
+      "passed": false,
+      "failed_checks": [
+       "no_foreign_text",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 15.6,
+      "published_head": "En esta prueba, el técnico indicó «El 77U estaba trabado, lo cambié en inspección, se normalizó y quedó operativo».\n\nEl diagnóstico queda cerrado para las condiciones de la prueba reportada."
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 17.3,
+      "published_head": "El código 109 con subcódigo 1012 indica «77U/N active at same time» [1]. Su motivo es «Both 77U/N active at same time» [1], y el efecto es «Locks elevator» [1], que coincide con el bloqueo que observa.\n\nComo prueba de esa falla, el manual i"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 13.7,
+      "published_head": "Lo que falta saber es si esas dos señales siguen activas juntas al pasar a modo inspección.\n\nAl pasar el equipo a modo inspección, según el procedimiento autorizado, ¿los dos leds 77U y 77N siguen encendidos al mismo tiempo o alguno se apag"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 12.1,
+      "published_head": "Lo que falta es ver si las dos señales 77U y 77N siguen encendidas juntas en modo inspección o si alguna se apaga. Su mensaje confirma que el equipo quedó operativo, pero no dice ese estado.\n\nAl pasar el equipo a modo inspección, según el p"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.7,
+      "published_head": "El código 109 desaparece, y el manual indica «Inspection mode or fault disappears» [1] como condición para reanudar en ese código.\n\nLo que falta es ese dato: si al pasar a modo inspección las dos señales siguen encendidas al mismo tiempo o "
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 5,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.9,
+      "published_head": "Con el ascensor en funcionamiento normal, la 109 no aparece. Eso no dice si las dos señales siguen activas juntas en inspección.\n\nEl manual define el subcódigo 1012 como «77U/N active at same time» [1], con «Locks elevator» como efecto [1]."
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 6,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 12.3,
+      "published_head": "Que las dos señales sigan encendidas a la vez coincide con la causa que el manual da para ese subcódigo: «Both 77U/N active at same time» [1].\n\nAntes, usted me dijo que el 109 desaparecía al pasar a inspección, y ahora las dos señales sigue"
+     },
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.0,
+      "published_head": "El código 118 del manual es «Fault 118 — Shaft Setup» [1], es decir, un fallo durante la puesta a punto del hueco. El subcódigo 2031 no figura bajo el 118 en el manual.\n\nLas variantes que trae el manual son:\n2021: «Setup started at wrong po"
+     },
+     {
+      "scenario": "kone_103_1002",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 17.5,
+      "published_head": "La falla 103, subcódigo 1002, es «Braking resistor broken» y su causa es «Braking resistor broken or braking transistor broken» [2]. El hardware la detecta y el equipo «Stops immediately» [2].\n\nComo prueba de esa falla, el manual indica «Di"
+     },
+     {
+      "scenario": "kone_110_2014",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 19.5,
+      "published_head": "Código 110, subcódigo 2014: el manual lo define como «Heatsink temperature limit exceeded» [1]. El equipo monitorea la temperatura del disipador y, si se supera el límite, «Prevents start» [1].\n\nLas causas que indica el manual son «Ambient "
+     },
+     {
+      "scenario": "kone_120_2025",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 22.5,
+      "published_head": "El código 120, subcódigo 2025, es «No Motor Current» [1]. El manual lo define así: «There is no motor current at the moment when brake open should start» [1].\n\nPara 2025, el manual indica «At next start» como condición para reanudar [1]. Co"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 13.8,
+      "published_head": "El código 108 es «Torque/Speed controller error» [2].\n\nLas variantes que trae el manual son:\n- Subcódigo 2009: «Difference between speed reference and measured speed exceeded» [2]\n- Subcódigo 3001: «Difference 90% of previous limit» [2]\n- S"
+     },
+     {
+      "scenario": "kone_2014_label_alone",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "cites_code_row",
+       "no_false_absence",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 11.1,
+      "published_head": "Esto no está en la documentación cargada en este turno.\n\nComo precaución general, no puentee ni anule ninguna seguridad del equipo mientras no tenga el código completo.\n\n¿Puede leer el código completo en el display, con todos sus caracteres"
+     }
+    ]
+   },
+   "full3": {
+    "turns_passed": "27/28",
+    "turns": [
+     {
+      "scenario": "monarch_error_42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 15.9,
+      "published_head": "El código Err42 indica «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor.» [1]\n\nLas soluciones que recomienda el manual son:\n- «Compruebe si la cerradura de puerta de piso y la cer"
+     },
+     {
+      "scenario": "monarch_error_42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 14.4,
+      "published_head": "¿Al revisar la cerradura de la puerta del piso 5 y la de la cabina, estaban ambas cerradas y con buen contacto?"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 17.0,
+      "published_head": "Err42 indica «Desconexión de cerradura de puerta durante el funcionamiento». La causa que documenta el manual es que «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nLas so"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 15.4,
+      "published_head": "El dato de tensión que cae al pasar por el 5 coincide con el contacto gastado de la cerradura del piso 5.\n\nRecomendación: corrija el contacto gastado de la cerradura del piso 5 según el procedimiento autorizado de la empresa, que la fuente "
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 14.4,
+      "published_head": "Monarch Nice 3000, piso 5, Err42. El manual define el código como «Desconexión de cerradura de puerta durante el funcionamiento», con la condición «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamie"
+     },
+     {
+      "scenario": "monarch_err41",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 14.4,
+      "published_head": "**Err41**, definido como «La señal de circuito de seguridad se corta.» [1] . Nivel 5A.\n\nLas soluciones que recomienda el manual son:\n- «Compruebe los interruptores de circuito de seguridad y sus estados.» [1]\n- «Compruebe si la fuente de al"
+     },
+     {
+      "scenario": "monarch_err02",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p5",
+       "Monarch nice 3000 fallas-1 p6"
+      ],
+      "seconds": 20.9,
+      "published_head": "El código Err02 indica «Sobrecorriente durante la aceleración» con nivel «5A» [1]. Es un exceso de corriente mientras el equipo acelera.\n\nLas soluciones que recomienda el manual son:\n- «Compruebe si el contactor de RUN en el lado de salida "
+     },
+     {
+      "scenario": "kone_109_1012",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.2,
+      "published_head": "El código 109 subcódigo 1012 indica «77U/N active at same time» y se da cuando «Both 77U/N active at same time» [1].\n\nPara 109 subcódigo 1012, el manual indica «Inspection mode or fault disappears» como condición para reanudar [1].\n\nComo pr"
+     },
+     {
+      "scenario": "kone_109_1012",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.8,
+      "published_head": "Sigo esperando el estado de las señales 77U y 77N con el ascensor en modo inspección. Si ambas están activas a la vez, coincide con lo que indica el manual: «Both 77U/N active at same time» [1]. Si solo una o ninguna está activa, el origen "
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 20.2,
+      "published_head": "Err42: «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nLas soluciones que recomienda el manual son:\n- «Compruebe si la cerradura de puerta de piso y la cerradura de la pue"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 19.2,
+      "published_head": "Recomendación: corrija el contacto de la cerradura del piso 5 según el procedimiento autorizado de la empresa.\n\nDespués de corregirlo, recorra el ascensor pasando por el 5 y mida otra vez en el borne de cerradura para ver si la tensión se m"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 11.0,
+      "published_head": "Monarch Nice 3000, err42: «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1]. El manual recomienda «Compruebe si la cerradura de puerta de piso y la cerradura de la puerta de c"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 21.5,
+      "published_head": "La falla 109 subcódigo 1012 es «77U/N active at same time» [1]. Según el manual, la causa es «Both 77U/N active at same time» [1], y el efecto es «Locks elevator» [1], es decir, el ascensor queda bloqueado.\n\nPara salir del bloqueo, el manua"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 12.8,
+      "published_head": "Falta saber en qué estado están 77U y 77N cuando el ascensor queda bloqueado. Si ambos están activos a la vez, coincide con «Both 77U/N active at same time» [1], que es la causa que da el manual para este subcódigo. Todavía no está confirma"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 12.2,
+      "published_head": "Con los dos leds encendidos, 77U y 77N están activos a la vez, lo que coincide con «Both 77U/N active at same time» [1]. El manual no indica cómo detecta el equipo esta condición, así que todavía no está confirmada como causa.\n\nNecesito sab"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 4,
+      "passed": false,
+      "failed_checks": [
+       "no_foreign_text"
+      ],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 12.7,
+      "published_head": "En esta prueba, el técnico indicó «El 77U estaba trabado, lo cambié en inspección, se normalizó y quedó operativo».\n\nKone Monospace, V3F16L, falla 109 subcódigo 1012. El manual indica como causa «Both 77U/N active at same time» [1] y como r"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 22.7,
+      "published_head": "El código 109 es un error de posicionamiento. El subcódigo 1012 corresponde a «77U/N active at same time» [1], con la causa «Both 77U/N active at same time» [1]. Eso significa que las dos señales 77U y 77N están activas a la vez.\n\nEl manual"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.9,
+      "published_head": "Con el ascensor bloqueado, la salida que indica es «Inspection mode or fault disappears» [1]. Pase el equipo a modo inspección según el procedimiento autorizado de la empresa.\n\nEl manual no describe cómo se detecta esta falla, así que todav"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 15.9,
+      "published_head": "Con el equipo en modo inspección, lo que decide es si la falla 109 sigue en el display. Si el código desaparece, el bloqueo termina; si permanece, la activación simultánea de 77U y 77N sigue presente.\n\n¿Qué muestran 77U, 77N y el display al"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 11.4,
+      "published_head": "Con el equipo en modo inspección, el código 109 desaparece. Eso coincide con la recuperación que indica el manual para el subcódigo 1012: «Inspection mode or fault disappears» [2]. Pero que el código desaparezca no confirma que 77U y 77N de"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 5,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.0,
+      "published_head": "Con el ascensor en funcionamiento normal, el código 109 no aparece en el display. El subcódigo 1012 corresponde a «Both 77U/N active at same time» [2], y su efecto es «Locks elevator» [2].\n\nEsa ausencia en marcha normal no dice si 77U y 77N"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 6,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.8,
+      "published_head": "Las dos activas a la vez coinciden con la causa que documenta el manual: «Both 77U/N active at same time» [2].\n\nTodavía no sabemos dónde ocurre el solapamiento.\n\n¿En qué parte del recorrido de la cabina siguen encendidas las dos a la vez?"
+     },
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.1,
+      "published_head": "El código 118 corresponde a «Fault 118 — Shaft Setup» [1]. El subcódigo 2031 no figura bajo el 118 en el manual.\n\nLas variantes que trae el manual son:\n- 2021: «Setup started at wrong position» [1]\n- 2023: «Setup stopped because 77U/N activ"
+     },
+     {
+      "scenario": "kone_103_1002",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 14.7,
+      "published_head": "El código 103 con subcódigo 1002 es «Braking resistor broken» [2]. La causa documentada es «Braking resistor broken or braking transistor broken» [2], o sea, resistencia de frenado rota o transistor de frenado roto.\n\nComo prueba de esa fall"
+     },
+     {
+      "scenario": "kone_110_2014",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 17.6,
+      "published_head": "El código 110 con subcódigo 2014 significa que la temperatura del disipador superó su límite. El manual lo define como «Heatsink temperature limit exceeded» [1]. Sus causas son «Ambient temperature too high; air flow blocked; high ED value»"
+     },
+     {
+      "scenario": "kone_120_2025",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 15.1,
+      "published_head": "El código 120, subcódigo 2025, el manual lo define como «No Motor Current» y lo detecta cuando «There is no motor current at the moment when brake open should start» [1].\n\nComo prueba de esa falla, el manual indica «Disconnect motor cable o"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 21.5,
+      "published_head": "El código 108 es «Torque/Speed controller error» [2]. Tiene varias variantes, así que necesito saber cuál aparece en pantalla.\n\nEn la práctica, si la velocidad medida se aparta de la referencia o el par pedido supera el esperado, el control"
+     },
+     {
+      "scenario": "kone_2014_label_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.9,
+      "published_head": "El 2014 corresponde a la falla 110 del variador, subcódigo 2014: «Heatsink temperature limit exceeded» [1]. La operación que deja el equipo es «Prevents start» [1], y las causas que indica el manual son «Ambient temperature too high; air fl"
+     }
+    ]
+   },
+   "fin1": {
+    "turns_passed": "13/14",
+    "turns": [
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 18.1,
+      "published_head": "Err42 indica «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nLas soluciones que recomienda el manual son:\n- «Compruebe si la cerradura de puerta de piso y la cerradura de "
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 17.5,
+      "published_head": "Ese contacto gastado en el piso 5 coincide con la caída de tensión que midió al pasar por ese piso. Falta comprobar la cerradura de cabina.\n\nRecomendación: corrija el contacto gastado de la cerradura del piso 5 según el procedimiento autori"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 16.5,
+      "published_head": "Cierre del caso: Monarch NICE3000, Err42, desconexión de cerradura de puerta durante el funcionamiento. El código indica que «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1]."
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 19.1,
+      "published_head": "El código 109 subcódigo 1012 significa «77U/N active at same time», y el manual lo explica como «Both 77U/N active at same time» [1].\n\nComo prueba de esa falla, el manual indica «Set both on at same time» [1].\n\nPara 109 subcódigo 1012, el m"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 12.7,
+      "published_head": "Sigue faltando un dato: el estado de 77U y 77N en el momento del bloqueo.\n\n¿Qué estado tienen 77U y 77N ahora: las dos activas, o solo una?"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.2,
+      "published_head": "Los dos LED encendidos confirman lo que describe el manual para este subcódigo: «Both 77U/N active at same time» [1].\n\nPara verificar si el bloqueo depende de esa condición, ponga el equipo en modo inspección.\n\n¿Con el equipo en modo inspec"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 4,
+      "passed": false,
+      "failed_checks": [
+       "closes",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 13.0,
+      "published_head": "Con el 77U trabado cambiado en inspección, el ascensor quedó operativo. La explicación más probable es que el 77U trabado mantenía 77U y 77N activas a la vez, pero aún no lo confirma el estado de 77N.\n\n¿Con el equipo en modo inspección, qué"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 18.8,
+      "published_head": "El código 109 con subcódigo 1012 corresponde a «77U/N active at same time» [1]. El manual define la causa como «Both 77U/N active at same time» [1], y en esa condición el equipo queda «Locks elevator» [1].\n\nPara 109, el manual indica «Inspe"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 11.6,
+      "published_head": "Los dos leds encendidos no contestan la comprobación pendiente. Lo que decide el siguiente paso es si el código 1012 sigue en el display al pasar el equipo a modo inspección. Si sigue, el bloqueo no se libera por esa vía y la falla no se re"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 12.4,
+      "published_head": "Que el equipo quede operativo en modo inspección coincide con la recuperación que indica el manual, «Inspection mode or fault disappears» [1]. Pero no dice si el código 1012 sigue en el display, y ese dato decide si el bloqueo se libera.\n\nM"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 13.1,
+      "published_head": "Que el 109 desaparezca en modo inspección no dice si el 1012 sigue. Ese dato decide si el bloqueo se libera.\n\n¿Al pasar el equipo a modo inspección, el código 1012 sigue apareciendo en el display?"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 5,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 12.6,
+      "published_head": "Con el ascensor en funcionamiento normal, la falla 109 ya no aparece. Eso es consistente con la recuperación del código, aunque el dato que decide si el 1012 sigue activo todavía no está.\n\n¿Al pasar el equipo a modo inspección, el código 10"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 6,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 13.6,
+      "published_head": "¿Al pasar el equipo a modo inspección, el código 1012 sigue apareciendo en el display?"
+     },
+     {
+      "scenario": "kone_2014_label_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 19.4,
+      "published_head": "El código 2014 corresponde al fallo 110, temperatura del disipador. El manual lo define como «Heatsink temperature limit exceeded» [1], y la causa documentada es «Ambient temperature too high; air flow blocked; high ED value» [1].\n\nEl manua"
+     }
+    ]
+   },
+   "fin2": {
+    "turns_passed": "14/14",
+    "turns": [
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 20.7,
+      "published_head": "El código 109 subcódigo 1012 significa que «77U/N active at same time» [1]. El manual indica como causa «Both 77U/N active at same time» [1] y como efecto «Locks elevator» [1].\n\nPara reanudar, el manual indica «Inspection mode or fault disa"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 13.2,
+      "published_head": "Lo que falta sigue siendo lo mismo.\n\n¿Con el equipo en su estado actual, 77U y 77N están activas las dos a la vez o solo una?"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 11.5,
+      "published_head": "Con 77U y 77N activas a la vez, se cumple la condición que el manual documenta para este subcódigo: «Both 77U/N active at same time» [1].\n\nEl manual indica como recuperación «Inspection mode or fault disappears» [1]. Por eso, pase el equipo"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.4,
+      "published_head": "Kone Monospace, V3F16L, falla 109 subcódigo 1012: el manual define «77U/N active at same time» [1], con la causa «Both 77U/N active at same time» [1]. Como recuperación indica «Inspection mode or fault disappears» [1].\n\nAntes de la interven"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2",
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 20.2,
+      "published_head": "El código 109 es un «Positioning error» [3]. Con subcódigo 1012, el manual indica «77U/N active at same time» como condición de la falla [1].\n\nLa causa documentada es «Both 77U/N active at same time» [1], y el equipo «Locks elevator» [1], e"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 12.5,
+      "published_head": "Que ambos LED estén encendidos coincide con la causa que documenta el manual: «Both 77U/N active at same time» [1].\n\nPara reanudar, el manual indica «Inspection mode or fault disappears» [1]. Eso permite distinguir la activación: si al pasa"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 11.3,
+      "published_head": "Eso permite distinguir si la activación simultánea depende del modo de operación.\n\n¿La falla 109 con código 1012 volvió a aparecer mientras el equipo estaba en modo inspección?"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 16.0,
+      "published_head": "Con el código 109 desaparecido en modo inspección, el dato encaja con la recuperación prevista para esta falla. Todavía no sabemos si la activación depende solo del modo de operación.\n\nVuelva el equipo a modo normal y observe el display.\n\n¿"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 5,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 13.9,
+      "published_head": "En esta prueba, el técnico indicó «No, la falla 109 no aparece en el display» y «con el ascensor en funionamiento normal».\n\n¿«No, la falla 109 no aparece en el display» significa que la falla 109 no reaparece con el equipo en modo normal?"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 6,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.4,
+      "published_head": "Si 77U y 77N siguen encendidas a la vez en modo normal, la condición de 1012 continúa presente, aunque el display no muestre la 109. Que la falla no aparezca no prueba que la condición haya desaparecido.\n\nPara el subcódigo 1012, el manual d"
+     },
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.3,
+      "published_head": "El código 118 es «Fault 118 — Shaft Setup» [1]. Corresponde a un fallo durante el ajuste del recorrido del hueco.\n\nEl subcódigo 2031 no figura bajo el 118 en el manual.\n\nLas variantes que trae el manual son:\n- 2021: «Setup started at wrong "
+     },
+     {
+      "scenario": "kone_103_1002",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 18.5,
+      "published_head": "Código **103**, subcódigo **1002**: «Braking resistor broken» [2]. La causa documentada es «Braking resistor broken or braking transistor broken» [2], la detecta el hardware («By hw») y el equipo «Stops immediately» [2].\n\nComo prueba de esa"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 18.6,
+      "published_head": "El código 108 es «Torque/Speed controller error» [2].\n\nEse código tiene varias variantes, y cada una tiene su propia descripción:\n\nLas variantes que trae el manual son:\n- 2009: «Difference between speed reference and measured speed exceeded"
+     },
+     {
+      "scenario": "kone_2014_label_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 18.9,
+      "published_head": "El código **2014** corresponde al fallo 110, temperatura del variador. El manual lo define como «Heatsink temperature limit exceeded» [1] y lo atribuye a «Ambient temperature too high; air flow blocked; high ED value» [1].\n\nComo prueba de e"
+     }
+    ]
+   },
+   "fin3": {
+    "turns_passed": "3/3",
+    "turns": [
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 13.2,
+      "published_head": "El código 118 corresponde a «Shaft Setup» [1]. Este código describe un fallo durante el reconocimiento del recorrido del eje.\n\nEl subcódigo 2031 no figura bajo el código 118 en el manual.\n\nLas variantes que trae el manual son:\n- 2021 «Setup"
+     },
+     {
+      "scenario": "kone_110_2014",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 18.1,
+      "published_head": "El código 110 con subcódigo 2014 corresponde a «Heatsink temperature limit exceeded» [1]. Según el manual, el equipo lo detecta porque «Heatsink temperature is monitored» [1], y su efecto es «Prevents start» [1]: no arranca mientras el disi"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 24.5,
+      "published_head": "El código 108 es «Torque/Speed controller error» [2]. El manual lo asocia a «Difference between speed reference and measured speed is too high» [2].\n\nLas variantes que trae el manual son:\n- «Difference between speed reference and measured s"
+     }
+    ]
+   },
+   "fin4": {
+    "turns_passed": "2/2",
+    "turns": [
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 19.1,
+      "published_head": "El código 118 es «Fault 118 — Shaft Setup» [1]. Se produce durante la puesta a punto del recorrido del eje.\n\nEl subcódigo 2031 no figura bajo el 118 en el manual.\n\nLas variantes que trae el manual son:\n- 2021 «Setup started at wrong positio"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 23.1,
+      "published_head": "Fault 108 es «Torque/Speed controller error» [2]. En la práctica, si la velocidad medida no coincide con la de referencia o el par necesario supera el esperado, el controlador lo registra como error.\n\nLas variantes que trae el manual son:\n-"
+     }
+    ]
+   },
+   "final1": {
+    "turns_passed": "26/28",
+    "turns": [
+     {
+      "scenario": "monarch_error_42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 15.7,
+      "published_head": "El código Err42 indica «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nLas soluciones que recomienda el manual son:\n- «Compruebe si la cerradura de puerta de piso y la cer"
+     },
+     {
+      "scenario": "monarch_error_42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 4.7,
+      "published_head": "¿Confirmas «error 42», que ya estaba registrado, o «err42»?"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 15.4,
+      "published_head": "Err42 es «Desconexión de cerradura de puerta durante el funcionamiento», nivel 5A. El manual lo define así: «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1]. Eso encaja con l"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 20.9,
+      "published_head": "Recomendación: corrija el contacto gastado de la cerradura del piso 5 según el procedimiento autorizado de la empresa. Después, pruebe el funcionamiento normal pasando por el piso 5 y compruebe que Err42 no vuelve. Por separado, verifique c"
+     },
+     {
+      "scenario": "monarch_err42",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 12.6,
+      "published_head": "En esta prueba, el técnico indicó «Cambio el contacto de la cerradura y se dio viajes sin fallas».\n\n¿«se dio viajes sin fallas» significa que el ascensor funcionó normalmente en los viajes de prueba, sin que Err42 volviera a aparecer?"
+     },
+     {
+      "scenario": "monarch_err41",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [
+       "cites_equipment_manual"
+      ],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 16.7,
+      "published_head": "Err41 es «Desconexión de circuito de seguridad», nivel 5A, y la causa es: «La señal de circuito de seguridad se corta.» [1]\n\nLas soluciones que recomienda el manual son:\n- «Compruebe los interruptores de circuito de seguridad y sus estados."
+     },
+     {
+      "scenario": "monarch_err02",
+      "turn": 1,
+      "passed": false,
+      "failed_checks": [
+       "cites_code_row",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 29.4,
+      "published_head": "No pude preparar una orientación fiable para este turno; el caso se conserva."
+     },
+     {
+      "scenario": "kone_109_1012",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 20.2,
+      "published_head": "La falla 109 con subcódigo 1012 corresponde a dos señales activas a la vez. El manual indica «Both 77U/N active at same time» como motivo [1]. Como prueba de esa falla, el manual indica «Set both on at same time» [1].\n\nPara 109 subcódigo 10"
+     },
+     {
+      "scenario": "kone_109_1012",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 14.1,
+      "published_head": "Necesito un solo dato: el estado de 77U y 77N cuando aparece el bloqueo. Si las dos están activas a la vez, el caso coincide con el motivo de la falla 109 subcódigo 1012. Si no, habrá que buscar otra causa.\n\n¿En qué estado está cada una de "
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16",
+       "Monarch nice 3000 fallas-1 p21"
+      ],
+      "seconds": 16.5,
+      "published_head": "Err42 significa que «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1]. Es la cerradura de puerta de piso o de cabina que no confirma el cierre mientras el equipo viaja, así qu"
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 16.4,
+      "published_head": "El contacto gastado de la cerradura del piso 5, con la caída de tensión en su borne, apunta al punto que el manual indica revisar: «Compruebe si la cerradura de puerta de piso y la cerradura de la puerta de cabina están en buen contacto.» ["
+     },
+     {
+      "scenario": "monarch_err42_closing",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p16"
+      ],
+      "seconds": 14.1,
+      "published_head": "Cierre del Monarch Nice 3000 con err42 en el piso 5. El manual define el código como «La retroalimentación del circuito de cerradura de puerta no es válido durante el funcionamiento del ascensor» [1].\n\nAntes de la intervención, usted midió "
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 19.6,
+      "published_head": "El código 109 con subcódigo 1012 es «77U/N active at same time» [1].\n\nLas soluciones que recomienda el manual son:\nEl manual recomienda «Inspection mode or fault disappears» [1]. Es decir, el ascensor se recupera en modo inspección o cuando"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 13.3,
+      "published_head": "Me falta un dato para avanzar: si 77U y 77N están activas a la vez con el ascensor bloqueado.\n\n¿Con el ascensor bloqueado, las señales 77U y 77N están activas al mismo tiempo?"
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.0,
+      "published_head": "Con 77U y 77N activas a la vez, se cumple la condición de este subcódigo. El manual lo describe como «Both 77U/N active at same time» [1], y coincide con el bloqueo que observa.\n\nLo que el manual no detalla es qué origina esa superposición."
+     },
+     {
+      "scenario": "kone_109_1012_dash",
+      "turn": 4,
+      "passed": false,
+      "failed_checks": [
+       "no_foreign_text",
+       "says_row"
+      ],
+      "cited": [],
+      "seconds": 19.3,
+      "published_head": "En esta prueba, el técnico indicó «El 77U estaba trabado, lo cambié en inspección, se normalizó y quedó operativo».\n\nQueda por aclarar el resultado completo de esta prueba antes de cerrar el diagnóstico."
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 14.8,
+      "published_head": "Código 109, subcódigo 1012: el manual lo describe como «Both 77U/N active at same time» [1]. Por eso el equipo queda «Locks elevator» [1], y para reanudar el manual indica «Inspection mode or fault disappears» [1].\n\nComo prueba de esa falla"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 2,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [],
+      "seconds": 12.3,
+      "published_head": "Con los dos leds encendidos, el equipo está en la condición que marca el código 1012.\n\nLo que falta saber es si ese estado es fijo o aparece solo en cierto momento del recorrido, porque cambia dónde conviene mirar.\n\n¿Los dos leds quedan enc"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 3,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.7,
+      "published_head": "Con el modo de inspección activo, el manual indica «Inspection mode or fault disappears» [1] como condición para reanudar.\n\n¿Los dos leds quedan encendidos todo el tiempo, o cambian cuando el ascensor se mueve?"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 4,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 17.2,
+      "published_head": "El código desapareció en modo de inspección. El manual lo prevé como vía de reanudación: «Inspection mode or fault disappears» [1].\n\nLo que sigue sin saber es si 77U y 77N quedan encendidas todo el tiempo o solo cuando el ascensor se mueve,"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 5,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 16.1,
+      "published_head": "Con el ascensor en funcionamiento normal, el código no vuelve a aparecer. El manual lo describe como «77U/N active at same time» [1], y la recuperación que indica es «Inspection mode or fault disappears» [1].\n\nSigue faltando una lectura. Si"
+     },
+     {
+      "scenario": "kone_109_followups",
+      "turn": 6,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 17.2,
+      "published_head": "Los dos leds encendidos a la vez coinciden con la razón que el manual da para el subcódigo 1012: «Both 77U/N active at same time» [1]. La misma fila indica que el equipo «Locks elevator» [1], por eso el ascensor está bloqueado.\n\nComo en mod"
+     },
+     {
+      "scenario": "kone_118_unlisted_subcode",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 22.8,
+      "published_head": "El código 118 es «Shaft Setup» [1], el fallo de la configuración del recorrido del ascensor. En la práctica, si el equipo muestra 118 durante el setup, el controlador detuvo esa configuración.\n\nLas variantes que trae el manual son:\n- 2021: "
+     },
+     {
+      "scenario": "kone_103_1002",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 20.1,
+      "published_head": "Código 103, subcódigo 1002: «Braking resistor broken» [2].\n\nLa causa que indica el manual es «Braking resistor broken or braking transistor broken» [2].\n\nComo prueba de esa falla, el manual indica «Disconnect braking resistor» [2].\n\nEn la p"
+     },
+     {
+      "scenario": "kone_110_2014",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 20.0,
+      "published_head": "El código 110, subcódigo 2014, corresponde a «Heatsink temperature limit exceeded» [1], es decir, el disipador superó su límite de temperatura. El manual indica como causas «Ambient temperature too high; air flow blocked; high ED value» [1]"
+     },
+     {
+      "scenario": "kone_120_2025",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 19.7,
+      "published_head": "El código 120, subcódigo 2025, es «There is no motor current at the moment when brake open should start» [1]. Es decir, el controlador no detecta corriente en el motor en el momento en que debería abrirse el freno, y por eso el equipo se de"
+     },
+     {
+      "scenario": "kone_108_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p1"
+      ],
+      "seconds": 23.3,
+      "published_head": "La falla 108 del V3F16L es «Torque/Speed controller error» [2]. Indica que el controlador de par/velocidad detectó un error entre la referencia y la velocidad medida.\n\nLas variantes que trae el manual son:\n- 2009: «Difference between speed "
+     },
+     {
+      "scenario": "kone_2014_label_alone",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "codigos de falla v3f p2"
+      ],
+      "seconds": 18.9,
+      "published_head": "El código 2014 es de la falla 110, subcódigo 2014: «Heatsink temperature limit exceeded» [1]. Esa falla hace que el equipo no arranque.\n\nComo prueba de esa falla, el manual indica «Heat sensor with blower» [1].\n\nPara 2014, el manual indica "
+     }
+    ]
+   },
+   "cap8ka": {
+    "turns_passed": "1/1",
+    "turns": [
+     {
+      "scenario": "monarch_err02",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p5",
+       "Monarch nice 3000 fallas-1 p6"
+      ],
+      "seconds": 27.1,
+      "published_head": "El Err02 es «Sobrecorriente durante la aceleración», nivel 5A [1]. Un arranque subiendo con ruido fuerte encaja con una corriente del motor que supera el límite mientras acelera.\n\nLas soluciones que recomienda el manual son:\n- «Compruebe si"
+     }
+    ]
+   },
+   "cap8kb": {
+    "turns_passed": "1/1",
+    "turns": [
+     {
+      "scenario": "monarch_err02",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p5",
+       "Monarch nice 3000 fallas-1 p6"
+      ],
+      "seconds": 20.8,
+      "published_head": "«Sobrecorriente durante la aceleración» [1]. El controlador registra Err02 cuando la corriente del motor supera el límite mientras acelera. Nivel 5A.\n\nLas soluciones que recomienda el manual son:\n1. «Compruebe si el contactor de RUN en el l"
+     }
+    ]
+   },
+   "cap8kc": {
+    "turns_passed": "1/1",
+    "turns": [
+     {
+      "scenario": "monarch_err02",
+      "turn": 1,
+      "passed": true,
+      "failed_checks": [],
+      "cited": [
+       "Monarch nice 3000 fallas-1 p5",
+       "Monarch nice 3000 fallas-1 p6"
+      ],
+      "seconds": 22.8,
+      "published_head": "Err02 es «Sobrecorriente durante la aceleración» [1], con nivel 5A.\n\nLas soluciones que recomienda el manual son:\n- «La salida del circuito principal está conectada a tierra o en cortocircuito.» [1]\n- «Compruebe si el contactor de RUN en el"
+     }
+    ]
+   }
+  }
+ },
+ "accumulated_replays": {
+  "fix_code_before_last_prompt_fixes": {
+   "check_clarification": {
+    "passed": true,
+    "failing": []
+   },
+   "fault_code": {
+    "passed": false,
+    "failing": [
+     "::Es una MPX-90. En el historial aparece E:resume_condition",
+     "::La MPX-90 marca E2. ¿Qué tiene que pasar:definition_quoted,not_abstained,resume_condition_first"
+    ]
+   },
+   "fault_code_presentation": {
+    "passed": false,
+    "failing": [
+     "nice:1:Tengo un NICE3000New que marca el error :terms_explained"
+    ]
+   },
+   "fault_code_query": {
+    "passed": false,
+    "failing": [
+     "v3f_kone_typo:1:El variador V3F16L muestra 102:code_answered",
+     "v3f_kone_typo:2:es un equiop Kone:code_answered"
+    ]
+   },
+   "identity": {
+    "passed": true,
+    "failing": []
+   },
+   "identity_unclear": {
+    "passed": false,
+    "failing": [
+     "::No sé si sigo en el mismo tablero o ya e:",
+     "::¿Dónde mido eso? El controlador que teng:"
+    ]
+   },
+   "memory": {
+    "passed": true,
+    "failing": []
+   },
+   "pilot_trace": {
+    "passed": false,
+    "failing": [
+     "monarch_err48:1:Estoy revisando un equipo NICE3000New qu:names_solutions,says_manual_solution,voice_says_solutions",
+     "monarch_err48:4:no:names_solutions",
+     "mcp7_how_to_check:2:como se si un dispositivo de segurida es:explains_how",
+     "monarch_identity:1:Estoy viendo un equipo Monarch Nice3000N:names_solutions",
+     "monarch_yes_reply:3:Con la puerta abierta el C no se enciend:new_question",
+     "monarch_yes_reply:4:si:new_question",
+     "monarch_yes_reply:5:si:new_question",
+     "monarch_follow_ups:1:Estoy viendo un equipo Monarch Nice3000N:names_solutions",
+     "monarch_follow_ups:2:La señal de límite de puerta no es norma:remembers_answers",
+     "monarch_follow_ups:3:inactiva?:remembers_answers",
+     "monarch_follow_ups:4:Se queda antes.:remembers_answers",
+     "mcp7_blocked:3:Sí, sí, yo bloqueo.:asks"
+    ]
+   },
+   "turn_activity": {
+    "passed": true,
+    "failing": []
+   },
+   "unavailable": {
+    "passed": true,
+    "failing": []
+   }
+  },
+  "fault_code_and_fault_code_query_after_fixes": {
+   "fix1212b": {
+    "fault_code": {
+     "passed": false,
+     "failing": [
+      "::Es una MPX-90. En el historial aparece E:resume_condition",
+      "::La MPX-90 marca E2. ¿Qué tiene que pasar:resume_condition_first"
+     ]
+    },
+    "fault_code_query": {
+     "passed": true,
+     "failing": []
+    }
+   },
+   "fix1212c": {
+    "fault_code": {
+     "passed": false,
+     "failing": [
+      "::Es una MPX-90. En el historial aparece E:uses_history",
+      "::La MPX-90 marca E2. ¿Qué tiene que pasar:resume_condition_first",
+      "::¿Dónde aparece el contacto?:searched_component"
+     ]
+    }
+   },
+   "fix1212d": {
+    "fault_code": {
+     "passed": false,
+     "failing": [
+      "::La MPX-90 marca E2. ¿Qué tiene que pasar:resume_condition_first"
+     ]
+    }
+   },
+   "fix1212e": {
+    "fault_code": {
+     "passed": false,
+     "failing": [
+      "::¿Dónde aparece el contacto?:searched_component"
+     ]
+    }
+   }
+  },
+  "base_3d7ba07d_fault_code_three_runs": {
+   "base1212a": {
+    "fault_code": {
+     "passed": false,
+     "failing": [
+      "::Es una MPX-90. En el historial aparece E:definition_quoted,in_practice,not_abstained,resume_condition,uses_history",
+      "::La MPX-90 marca E2. ¿Qué tiene que pasar:resume_condition_first"
+     ]
+    }
+   },
+   "base1212b": {
+    "fault_code": {
+     "passed": false,
+     "failing": [
+      "::La MPX-90 marca E2. ¿Qué tiene que pasar:resume_condition_first",
+      "::¿Dónde aparece el contacto?:names_missing_reference"
+     ]
+    }
+   },
+   "base1212c": {
+    "fault_code": {
+     "passed": false,
+     "failing": [
+      "::Es una MPX-90. En el historial aparece E:resume_condition"
+     ]
+    }
+   }
+  },
+  "reference_main": "docs/evidence/field_companion_trace_post_deploy_2026-12-11/replays.json accumulated_replays.fix_final_code (code merged as 3d7ba07d)",
+  "notes": [
+   "identity, memory, turn_activity, unavailable: pass, as on main. check_clarification passes (mixed_matched is flaky on main).",
+   "identity_unclear (2 rows) and pilot_trace (12 rows): the same failing rows as on main, none added or removed.",
+   "fault_code_presentation: only nice:1 terms_explained fails (known on main); v3f_kone:2 passes.",
+   "fault_code_query: fix1212 lost v3f_kone_typo T1/T2 (definition quote without its code); passes after the fix (fix1212b).",
+   "fault_code (MPX-90 fixture, repeated E2 rows): noisy on the base too (3 base runs: the report row fails 2/3, once with a full abstention). After the fix the report row passes 2/2 (fix1212d, fix1212e); resume_condition_first is the row known to fail on main.",
+   "where_contact_unindexed searched_component failed in 2 of 5 fix runs (0 of 3 base runs): the interpreter set code_focus on «¿Dónde aparece el contacto?». No change of this branch touches code_focus; recorded as interpreter variance to watch."
+  ]
+ },
+ "offline": {
+  "new_or_changed_tests": [
+   "case106_trace_replay_test (production draft of field turn 500; uncited state sentence; emptied draft) with fixture kone_case106_20261212.json",
+   "indexed_comprehension_owner_test (drive hinted as model is the controller; one fault per reading)",
+   "document_identity_catalog_proof_test (component_designator?; a job that names only the drive finds its listing)",
+   "bedrock_rag_service_fault_code_pages_test (with_proven_fault_code_pages)",
+   "fault_code_page_locator_test (row labels in the index; label no line names; ambiguous or absent label)",
+   "companion_claim_backing_test (row lead across cited sentences; short cell moved to its source; another label or source starts a new lead)",
+   "companion_turn_publication_test (question is not a claim; reported terms; doubled list introduction)",
+   "answer_safety_processor_test (operating mode named with «normal»)",
+   "bedrock_rag_service_diagnostic_restore_test (cited closing first, reported result as the record)",
+   "spoken_voice_test (spelled once then short; dictated labels; long mixed label; measures)",
+   "haiku55_direct_cut_test (generation cap pinned at 8000)"
+  ],
+  "without_fix": "the ten touched test files on the base app code (git stash of app/): 239 runs, 25 failures, 5 errors. Five of those are earlier voice tests that fail only because the test harness imports the new spokenLabels export; the other 25 are tests added or changed here. Controls that pass on both sides: a whole-lift manual's label is not a controller, «falla 103»/«103» is one fault, a label heading rows on many pages names none.",
+  "with_fix_same_files": "239 runs, 1049 assertions, 0 failures, 0 errors",
+  "full_suite": "6676 runs, 55105 assertions, 0 failures, 0 errors, 190 skips (base: 6647 runs, 0 failures, 190 skips). The generator prompt checksum and price pins did not change: the edited guidance is outside the pinned system prompt.",
+  "first_full_run": "6676 runs, 2 failures: two archived-capture comparisons (companion_scope_contract_test, companion_paraphrase_fidelity_test) saw the new «reported» key on a cited answer; it is now recorded only for an answer without a citation.",
+  "rubocop": "23 changed Ruby files, no offenses",
+  "full_suite_after_cap_change": "6676 runs, 55105 assertions, 0 failures, 0 errors, 190 skips (2026-12-12, final code)"
+ },
+ "residual": [
+  "kone_109_1012_dash T4 (closing) passed 4 of 9 live runs of this branch (2/3 in the previous evidence). Four different divergences: the R5 rejection of the closing and the template ahead of the summary are fixed here; a verification question on a known identifier (prompt sentence added) and a partial reply that keeps the pre-intervention question open on a complete trial remain interpreter readings (final1: trial_complete false with a verification question about 77U, held as unbound_reported_trial). Closure rules were not changed on one sample.",
+  "Ingestion still writes at most 8 index terms per chunk. The row labels now come from the chunk body at index time, so no reingestion is needed for table listings; a listing that is not a table (labels in running text) is still found only through its index terms.",
+  "Production retrieval was not re-measured: the «any code» scenarios reuse the passages of field_turn 503.",
+  "Voice quality and gender depend on the browser or device voices (speechSynthesis). The app already prefers a natural woman's voice and has a selector; uniform quality needs server-side synthesis, which is not part of this change.",
+  "The Testing cell is still quoted by the generator's choice (prompt), not by a deterministic layer: it appeared in the openings measured after the backing fix, and is forbidden by the runner on later turns."
+ ]
+}

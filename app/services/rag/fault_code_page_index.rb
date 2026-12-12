@@ -6,13 +6,21 @@ module Rag
   # One line per page of a manual, from the header ingestion writes at the
   # top of every chunk: the page's title line and its [SEARCH_ALIASES: ...].
   # FaultCodePageLocator reads it to find which pages hold a reported code.
-  # Reads only the first bytes of each chunk, keeps the index in Rails.cache,
+  # The header names at most a few terms, so a listing page's line names the
+  # codes that head its groups and not every row. Each page also keeps the
+  # labels that head its table rows, whatever the manual calls them, for the
+  # label the line does not name.
+  # Reads the first bytes of each chunk, keeps the index in Rails.cache,
   # never writes to S3 and never calls Retrieve.
   class FaultCodePageIndex
-    CACHE_VERSION = "v3"
+    CACHE_VERSION = "v4"
     CACHE_TTL = 7.days
     MAX_INDEX_CHUNKS = SectionNeighborExpander::MAX_INDEX_CHUNKS
-    HEAD_BYTES = 1_200
+    HEAD_BYTES = 16_000
+    # A row's label is the short first cell of a table row that carries a
+    # digit, as «2014», «Err42» or «F5-37».
+    MAX_LABEL_CHARS = 24
+    MAX_PAGE_LABELS = 120
     # The index terms carry the meaning; a section title only frames them.
     # A page split in several chunks keeps every chunk's terms.
     MAX_TITLE_CHARS = 60
@@ -21,7 +29,7 @@ module Rag
     CHUNK_FILE = /chunk_p(?<page>\d+)_(?<part>\d+)\.txt\z/
     ALIASES_HEADER = "[SEARCH_ALIASES:"
 
-    Page = Data.define(:page, :keys, :line)
+    Page = Data.define(:page, :keys, :line, :rows)
 
     class << self
       def invalidate!(prefix)
@@ -48,6 +56,21 @@ module Rag
         terms = terms.compact_blank.uniq(&:downcase)
         [ title&.first(MAX_TITLE_CHARS), terms.join(", ").presence ].compact.join(" | ").first(MAX_LINE_CHARS)
       end
+
+      # The labels that head the table rows of a page, each once, as the
+      # technician would be compared against them (normalize_label).
+      def rows_for(heads)
+        Array(heads).flat_map { |head|
+          head.to_s.each_line.filter_map do |line|
+            next unless line.start_with?("|")
+
+            cell = line.split("|", 3)[1].to_s.strip
+            next if cell.empty? || cell.length > MAX_LABEL_CHARS || !cell.match?(/\d/)
+
+            FollowupQueryRewriter.normalize_label(cell).presence
+          end
+        }.uniq.first(MAX_PAGE_LABELS)
+      end
     end
 
     # @param store [#list_keys, #download_head] the bucket of the chunk folder
@@ -59,7 +82,7 @@ module Rag
     def pages(prefix)
       cached = Rails.cache.read(self.class.cache_key(prefix))
       rows = cached.is_a?(Array) ? cached : build(prefix)
-      rows.map { |row| Page.new(page: row["page"], keys: row["keys"], line: row["line"]) }
+      rows.map { |row| Page.new(page: row["page"], keys: row["keys"], line: row["line"], rows: Array(row["rows"])) }
     end
 
     private
@@ -71,8 +94,8 @@ module Rag
       }.sort.first(MAX_INDEX_CHUNKS)
       heads = read_heads(keys.map(&:last))
       rows = keys.group_by(&:first).map do |page, entries|
-        line = self.class.line_for(entries.filter_map { |entry| heads[entry.last].presence })
-        { "page" => page, "keys" => entries.map(&:last), "line" => line }
+        texts = entries.filter_map { |entry| heads[entry.last].presence }
+        { "page" => page, "keys" => entries.map(&:last), "line" => self.class.line_for(texts), "rows" => self.class.rows_for(texts) }
       end
       Rails.cache.write(self.class.cache_key(prefix), rows, expires_in: CACHE_TTL) if rows.any?
       rows

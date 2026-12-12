@@ -37,6 +37,61 @@ class SpokenVoiceTest < ActiveSupport::TestCase
     assert_equal [ { "role" => "question", "text" => "¿Qué encontraste?" } ], missing
   end
 
+  test "a label is spelled the first time and said short when it comes again" do
+    segments = voice("segments", language: "es",
+      text: "Usted reporta 77U y 77N activas a la vez. Si 77U sigue activa, el bloqueo sigue. ¿77U y 77N siguen encendidas?")
+
+    assert_equal [
+      { "role" => "body", "text" => "Usted reporta siete, siete, u y siete, siete, ene activas a la vez. Si 77 u sigue activa, el bloqueo sigue." },
+      { "role" => "question", "text" => "¿77 u y 77 ene siguen encendidas?" }
+    ], segments
+  end
+
+  test "a label already spelled in the case is said short, keeping a leading zero and a decimal point" do
+    segments = voice("segments", language: "es", heard: %w[77U S03 P7.4 0102 LRD],
+      text: "Con 77U activa, S03 vuelve. P7.4 y 0102 siguen. LRD también, y 77N no.")
+
+    assert_equal [
+      { "role" => "body", "text" => "Con 77 u activa, ese cero tres vuelve. pe 7 punto 4 y cero uno cero dos siguen. ele erre de también, y siete, siete, ene no." }
+    ], segments
+  end
+
+  # Pilot feedback 2026-12-12: hearing «V3F16L» spelled back is tiring. The
+  # technician dictated it, so the answer that opens the case says it short.
+  test "the labels the technician dictated are said short from the first answer" do
+    dictated = voice("labels", language: "es",
+      text: "Estoy con un KONE Monospace con V3F16L. Mido 24 VDC en el borne AX1 y veo la falla 0102, el LED DOWN encendido.")
+    segments = voice("segments", language: "es", heard: dictated,
+      text: "El V3F16L de KONE muestra la falla 0102. Revise AX1 y después BX2 con el LED y la LRD.")
+
+    assert_equal %w[KONE V3F16L AX1 0102 LED], dictated
+    assert_equal [
+      { "role" => "body", "text" => "El uve 3 efe 16 ele de Kone muestra la falla cero uno cero dos. " \
+        "Revise a equis 1 y después be, equis, dos con el Led y la ele, erre, de." }
+    ], segments
+  end
+
+  test "a long label that mixes letters and digits is one label, spelled once" do
+    segments = voice("segments", language: "es", text: "El variador V3F16L usa la placa LCE230. El V3F16L sigue.")
+
+    assert_equal [
+      { "role" => "body", "text" => "El variador uve, tres, efe, uno, seis, ele usa la placa ele, ce, e, dos, tres, cero. El uve 3 efe 16 ele sigue." }
+    ], segments
+  end
+
+  test "a measure is heard as a quantity and never spelled as a code" do
+    spanish = voice("segments", language: "es",
+      text: "La lectura fue 23,8 Vcc en AX1 y 24V en BX2. Debe haber 24 VDC, 380 VAC, 50 Hz, 1 V y 4 kΩ. ¿Mide 24 V?")
+    plain = voice("segments", language: "es", text: "El piso 3 A queda a 5 m del borne W. Espere 30 s a 40 °C.")
+    english = voice("segments", language: "en", text: "It reads 24 VDC at 50 Hz.")
+
+    assert_equal "La lectura fue 23,8 voltios de corriente continua en a, equis, uno y 24 voltios en be, equis, dos. " \
+      "Debe haber 24 voltios de corriente continua, 380 voltios de corriente alterna, 50 hercios, 1 voltio y 4 kiloohmios.", spanish[0]["text"]
+    assert_equal "¿Mide 24 voltios?", spanish[1]["text"]
+    assert_equal "El piso 3 A queda a 5 metros del borne W. Espere 30 segundos a 40 grados Celsius.", plain[0]["text"]
+    assert_equal "It reads 24 volts direct current at 50 hertz.", english[0]["text"]
+  end
+
   test "a spanish answer prefers a chilean voice and never an english one" do
     voices = [
       { "voiceURI" => "en", "name" => "Samantha", "lang" => "en-US", "localService" => true },
@@ -70,7 +125,7 @@ class SpokenVoiceTest < ActiveSupport::TestCase
 
   def voice(operation, **payload)
     program = <<~JS
-      import { matchesLanguage, playbackSegments, readVoiceChoice, resolveVoice, writeVoiceChoice } from #{JSON.generate("file://#{MODULE_PATH}")}
+      import { matchesLanguage, playbackSegments, readVoiceChoice, resolveVoice, spokenLabels, writeVoiceChoice } from #{JSON.generate("file://#{MODULE_PATH}")}
       const request = JSON.parse(process.env.VOICE_REQUEST)
       const storage = {
         data: new Map(),
@@ -78,7 +133,8 @@ class SpokenVoiceTest < ActiveSupport::TestCase
         setItem(key, value) { this.data.set(key, value) }
       }
       let result
-      if (request.operation === "segments") result = playbackSegments(request.text, request.language)
+      if (request.operation === "segments") result = playbackSegments(request.text, request.language, request.heard ? new Set(request.heard) : null)
+      else if (request.operation === "labels") result = spokenLabels(request.text, request.language)
       else if (request.operation === "resolve") result = resolveVoice(request.voices, request.language, request.choice || null)
       else if (request.operation === "matches") result = matchesLanguage(request.voice, request.language)
       else if (request.operation === "remember") {

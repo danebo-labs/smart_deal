@@ -141,7 +141,7 @@ module Rag
             previous = nil
           else
             previous = kept_sentence(sentence, previous: previous, cited: cited)
-            cited = previous if previous&.match?(CITATION_PATTERN)
+            cited = row_lead(cited, previous)
           end
           previous_removed = previous.nil? || (@removed.size > before && @removed.last["reason"] == "unbacked_citation") unless label?(sentence)
           previous
@@ -236,7 +236,7 @@ module Rag
       reason = drop_reason(sentence)
       return sentence if reason.nil?
 
-      moved = reattributed(sentence) if reason == "unverified_quote"
+      moved = reattributed(sentence, cited) if reason == "unverified_quote"
       return moved if moved
       if reason == "unbacked_citation" &&
           (kept = bind_table_quantity(sentence, previous) || row_cell_after_code(sentence, cited) ||
@@ -293,6 +293,22 @@ module Rag
       sentence if drop_reason(sentence).nil?
     ensure
       @row_context = nil
+    end
+
+    # The sentence that names the code leads its row. The cited sentences
+    # after it that quote the same source and name no other label keep that
+    # lead, as «La causa que indica el manual es «…» [1].» between the code
+    # and a short cell of its row. Another source, or another label, starts
+    # a new lead.
+    def row_lead(lead, kept)
+      return lead unless kept&.match?(CITATION_PATTERN)
+      return kept if lead.nil? || kept.scan(CITATION_PATTERN).flatten.uniq != lead.scan(CITATION_PATTERN).flatten.uniq
+
+      names_label?(kept) ? kept : lead
+    end
+
+    def names_label?(sentence)
+      sentence.gsub(QUOTE_PATTERN, " ").gsub(CITATION_PATTERN, " ").scan(CODE_TOKEN).any? { |token| token.match?(/\d/) }
     end
 
     def table_quantity_rows(source, quotes, values)
@@ -437,7 +453,7 @@ module Rag
 
     # Only a single [n], and only when one other citable source holds every
     # quote with its condition; several or none keep the rejection.
-    def reattributed(sentence)
+    def reattributed(sentence, cited = nil)
       numbers = sentence.scan(CITATION_PATTERN).flatten.map(&:to_i).uniq
       return nil unless numbers.one?
 
@@ -453,7 +469,9 @@ module Rag
 
       target = holders.first + 1
       moved = sentence.gsub("[#{numbers.first}]", "[#{target}]")
-      return nil unless drop_reason(moved).nil?
+      # A short cell moved to the source that holds it is still read against
+      # the row the answer is quoting there.
+      return nil unless drop_reason(moved).nil? || row_cell_after_code(moved, cited)
 
       @reattributed << { "sentence" => sentence, "from" => numbers.first, "to" => target }
       moved

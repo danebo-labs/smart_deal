@@ -560,6 +560,75 @@ class Rag::CompanionTurnPublicationTest < ActiveSupport::TestCase
       "Las soluciones que recomienda el manual son:")
   end
 
+  # Accumulated replay 2026-12-12 (fault_code, concrete_question): the draft
+  # put its own sentence above the list's line. That first line was taken for
+  # an attribution to the manual and the whole turn was replaced.
+  test "a second introduction right under the first presents the same quoted list" do
+    listing = "| E2 | Cerradura de puerta dañada | Cerrar Cerradura |\n| E2 | Cerradura de puerta abierta, detiene el ascensor | Cerrar Cerradura |"
+    text = <<~TEXT.strip
+      El manual trae dos variantes para E2:
+
+      Las variantes que trae el manual son:
+      E2: «Cerradura de puerta dañada» [1]
+      E2: «Cerradura de puerta abierta, detiene el ascensor» [1]
+    TEXT
+    accepted = publish(text, [ source(listing) ])
+
+    assert accepted.accepted?, accepted.reasons.inspect
+    assert Rag::CompanionTurnPublication.introduces_quoted_list?(text, "El manual trae dos variantes para E2:")
+    # The first line still asserts when what follows the second is not the manual's words.
+    loose = text.sub("E2: «Cerradura de puerta dañada» [1]", "E2: revise la cerradura.")
+    assert_not Rag::CompanionTurnPublication.introduces_quoted_list?(loose, "El manual trae dos variantes para E2:")
+    assert_not publish(loose, [ source(listing) ]).accepted?
+  end
+
+  # Live replay 2026-12-12 (kone_109_followups, turns 3 and 4): the accepted
+  # draft cited nothing and the decided question named the LEDs. The check
+  # after the guards read the question as an uncited technical claim and the
+  # turn opened with the notice that no guidance could be prepared.
+  test "the question a turn asks is not an uncited technical claim" do
+    sources = [ source("| 1012 | 77U/N active at same time | Both 77U/N active at same time |") ]
+    body = "Falta saber si las dos señales siguen activas a la vez ahora que el equipo está en modo inspección. " \
+           "Ese dato dice si la condición del bloqueo se mantiene."
+    question = "¿Con el equipo en modo inspección, siguen encendidos los dos LED de 77U y 77N?"
+    accepted = publish(body, sources)
+
+    assert accepted.accepted?, accepted.reasons.inspect
+    assert_nil Rag::CompanionTurnPublication.after_guards("#{body}\n\n#{question}", accepted.to_h)
+    assert publish("#{body}\n\n#{question}", sources).accepted?
+  end
+
+  test "an uncited claim about a state stays rejected next to a question" do
+    sources = [ source("| 1012 | 77U/N active at same time | Both 77U/N active at same time |") ]
+    claim = "El LED de la señal está encendido y por eso el equipo se bloquea. ¿Siguen activas las dos señales?"
+
+    assert_equal [ "technical_without_citation" ], publish(claim, sources).reasons.pluck("detail")
+    assert_equal [ "technical_without_citation" ],
+      Rag::CompanionTurnPublication.after_guards(claim, { "quotes" => [] }).pluck("detail")
+  end
+
+  # Live replay 2026-12-12 (kone_109_followups, turn 5): the draft restated
+  # the report, cited nothing and was replaced whole by the notice that no
+  # guidance could be prepared.
+  test "a sentence that restates what the technician reported cites no manual" do
+    sources = [ source("| 1012 | 77U/N active at same time | Both 77U/N active at same time |") ]
+    report = [ "No, la falla 109 no aparece en el display.", "El led de la placa está encendido y mido 24V." ]
+    restated = "El código 109 ya no aparece. El LED sigue encendido como lo reportó, con 24 V."
+    accepted = Rag::CompanionTurnPublication.call(text: restated, sources: sources, technician_texts: report)
+
+    assert accepted.accepted?, accepted.reasons.inspect
+    assert_equal [ "24 v", "encendido", "led" ], accepted.reported.sort
+    assert_nil Rag::CompanionTurnPublication.after_guards(restated, accepted.to_h)
+    # A state, a value or an identifier the technician did not report still needs its citation.
+    [ "El LED sigue encendido y el otro queda apagado.", "El LED sigue encendido y debe medir 48 V.",
+      "El LED sigue encendido: revise el borne X23." ].each do |added|
+      rejected = Rag::CompanionTurnPublication.call(text: added, sources: sources, technician_texts: report)
+      assert_equal [ "technical_without_citation" ], rejected.reasons.pluck("detail"), added
+      assert_equal [ "technical_without_citation" ], Rag::CompanionTurnPublication.after_guards(added, accepted.to_h).pluck("detail"), added
+    end
+    assert_equal [ "technical_without_citation" ], publish(restated, sources).reasons.pluck("detail")
+  end
+
   test "guidance on how to look goes uncited but may not bring a value the sources lack" do
     sources = [ source("Segurança na Casa de Máquina: 101 até P1.") ]
     look = "Mire el contacto del dispositivo. Si el LED de seguridad está apagado, la cadena está abierta."

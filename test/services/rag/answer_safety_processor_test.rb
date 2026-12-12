@@ -306,6 +306,10 @@ class Rag::AnswerSafetyProcessorTest < ActiveSupport::TestCase
   # without documented evidence must still be blocked.
   test "uso normal is ordinary wording and estado normal still needs evidence" do
     assert_not Rag::AnswerSafetyProcessor.requires_evidence?("que el EA no vuelva en uso normal")
+    # Pilot trace 2026-12-12 (case 106, turn 500): the name of the mode the
+    # prompt itself uses was read as a state without evidence.
+    assert_not Rag::AnswerSafetyProcessor.requires_evidence?("Vuelva el ascensor a funcionamiento normal y observe el display")
+    assert_not Rag::AnswerSafetyProcessor.requires_evidence?("Return the lift to normal operation and watch the display")
     assert Rag::AnswerSafetyProcessor.requires_evidence?("el contacto queda en estado normal")
   end
 

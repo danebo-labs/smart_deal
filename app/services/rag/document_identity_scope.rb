@@ -1367,9 +1367,11 @@ module Rag
       return [] if viewer_account.nil? || limit.to_i <= 0
 
       identity = coerce_identity(identity_or_episode)
-      return [] unless identity.is_a?(EquipmentIdentity)
+      return [] if identity == :malformed
 
-      resolution = resolve_needles(identity)
+      # A job that only names a part's label (a drive, a board) has no
+      # identity of its own yet; that label still names its documents.
+      resolution = identity.is_a?(EquipmentIdentity) ? resolve_needles(identity) : empty_resolution
       return [] if resolution.conflict
 
       extra = Array(designators).map { |value| value.to_s.strip }.compact_blank

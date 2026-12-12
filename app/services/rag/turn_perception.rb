@@ -1671,7 +1671,25 @@ module Rag
         )
       end
 
+      component = component_controller(item, designator)
+      return component if component
+
       identifier(item["span"], item["act"])
+    end
+
+    # The catalog says what the label is. A label that only names a part of
+    # a lift in the confirmed documents the viewer may read is that part's
+    # label on this job, whether the interpreter took it for the model, the
+    # controller or a bare designator.
+    def component_controller(item, designator)
+      return unless @indexed && item["act"] == "assert" && designator.status == :exact
+      return unless catalog_normalizes?(item["span"], designator.value)
+      return unless @catalog.respond_to?(:component_designator?) &&
+        @catalog.component_designator?(item["span"], viewer_account: @viewer_account)
+
+      disagree(item["span"], item["slot_hint"], "controller")
+      note_rule("component_designator", item["span"], "controller")
+      fact(item["span"], "assert", "controller", designator.value, "user", nil)
     end
 
     def remainder_identity(item, context)

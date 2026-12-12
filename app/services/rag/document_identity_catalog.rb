@@ -98,6 +98,18 @@ module Rag
       designator_resolution(prefixed.select { |row| row[:norm] == canons.first[:norm] }, :prefix)
     end
 
+    # Every confirmed document that lists this exact label documents a part
+    # of a lift (a drive, a control board), not a whole lift: the label names
+    # that part, whichever word the technician used for it.
+    def component_designator?(token, viewer_account: nil)
+      norm = designator_label(token).delete(" ")
+      return false if norm.blank?
+
+      rows = visible_rows(designator_rows.select { |row| row[:norm].delete(" ") == norm }, viewer_account)
+      rows = rows.select { |row| self.class.effectively_confirmed?(row[:entry]) }
+      rows.any? && rows.all? { |row| row[:entry].role.to_s == "component" }
+    end
+
     # One contiguous window names a brand and designator of the same visible,
     # confirmed entry. A model may have a space before digits in dictation.
     # Two different pairs return nil. A shorter token does not select a longer

@@ -30,8 +30,12 @@ module Rag
     /x.freeze
     EVIDENCE_SENSITIVE_VALUE_PATTERN =
       /\b\d+(?:[.,]\d+)?\s*(?:V(?:AC|DC)?|A|HZ|NM|BAR|MM|CM|°C)\b/i.freeze
+    # «Normal» after the name of a way of running the equipment («uso
+    # normal», «funcionamiento normal», «marcha normal», «normal operation»)
+    # names that mode.
+    # It is a state only when it qualifies a reading («estado normal»).
     EVIDENCE_SENSITIVE_STATE_PATTERN =
-      /\b(?:LED|encendid[oa]|apagad[oa]|(?<!uso )normal|fallo|fault|on|off)\b/i.freeze
+      /\b(?:LED|encendid[oa]|apagad[oa]|(?<!uso |funcionamiento |operación |operacion |servicio |modo |marcha )normal(?! operation| service| mode| use)|fallo|fault|on|off)\b/i.freeze
 
     CONNECTION_CLAIM_PATTERN =
       /(?:conect|borna|terminal|cablead|wired|→|->)/i.freeze
@@ -130,6 +134,14 @@ module Rag
       text.match?(IDENTIFIER_PATTERN) ||
         text.match?(EVIDENCE_SENSITIVE_VALUE_PATTERN) ||
         text.match?(EVIDENCE_SENSITIVE_STATE_PATTERN)
+    end
+
+    # The identifiers, values and states requires_evidence? looks for, as the
+    # text writes them.
+    def self.evidence_terms(text)
+      [ IDENTIFIER_PATTERN, EVIDENCE_SENSITIVE_VALUE_PATTERN, EVIDENCE_SENSITIVE_STATE_PATTERN ].flat_map do |pattern|
+        text.to_s.to_enum(:scan, pattern).map { Regexp.last_match(0) }
+      end
     end
 
     # Fail-closed applies only to answers that carry evidence-sensitive claims

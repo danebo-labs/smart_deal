@@ -32,7 +32,7 @@ module Rag
     BOLD_PATTERN = /\*\*[^*]+\*\*/.freeze
     MIN_CONDITION_WORDS = 3
 
-    Result = Struct.new(:accepted, :reasons, :signals, :quotes, :how_to_look, keyword_init: true) do
+    Result = Struct.new(:accepted, :reasons, :signals, :quotes, :how_to_look, :reported, keyword_init: true) do
       def accepted?
         accepted == true
       end
@@ -44,7 +44,8 @@ module Rag
           "signals" => signals,
           "quotes" => quotes,
           # Read again by after_guards.
-          "how_to_look" => how_to_look.presence
+          "how_to_look" => how_to_look.presence,
+          "reported" => reported.presence
         }.compact
       end
     end
@@ -68,11 +69,14 @@ module Rag
         signals.concat(guard_signals(guards))
         quotes, quote_reasons = reconcile_guarded_quotes(published, quotes, guards)
         reasons.concat(quote_reasons)
-        reasons.concat(guard_reasons(published, quotes, locale, how_to_look: how_to_look))
+        # Only an answer without a citation is judged on its own terms.
+        reported = published.match?(CITATION_PATTERN) ? [] : reported_terms(published, technician_texts)
+        reasons.concat(guard_reasons(published, quotes, locale, how_to_look: how_to_look, reported: reported))
         reasons << reason("R5", "guidance_value_not_in_sources") if how_to_look && guidance_foreign_value?(published, delivered, technician_texts)
         signals.concat(content_signals(body, delivered))
 
-        Result.new(accepted: reasons.empty?, reasons: reasons, signals: signals, quotes: quotes, how_to_look: how_to_look)
+        Result.new(accepted: reasons.empty?, reasons: reasons, signals: signals, quotes: quotes, how_to_look: how_to_look,
+          reported: reported)
       end
 
       def claim_fragments(text)
@@ -96,7 +100,8 @@ module Rag
 
         quotes = Array(publication.is_a?(Hash) ? publication["quotes"] : publication&.quotes)
         how_to_look = publication.is_a?(Hash) ? publication["how_to_look"] : publication&.how_to_look
-        reasons = guard_reasons(text.to_s, quotes, locale, how_to_look: how_to_look)
+        reported = publication.is_a?(Hash) ? publication["reported"] : publication&.reported
+        reasons = guard_reasons(text.to_s, quotes, locale, how_to_look: how_to_look, reported: reported)
         reasons.empty? ? nil : reasons
       end
 
@@ -166,9 +171,16 @@ module Rag
 
       # The lines right under an introduction, up to the blank line, with or
       # without list markers: a single solution often comes without one.
+      # A second introduction right under the first («El manual trae dos
+      # variantes:» and then «Las variantes que trae el manual son:») presents
+      # the same list: the items are the lines under the last of them.
       def quoted_block(text)
-        block = text.to_s.sub(/\A[ \t]*\n/, "").split(/\n[ \t]*\n/, 2).first.to_s
-        block.lines.map { |item| item.strip.sub(/\A(?:[-*•]|\d+[.)])\s+/, "") }.reject(&:empty?)
+        block, rest = text.to_s.sub(/\A\s*\n/, "").split(/\n[ \t]*\n/, 2)
+        items = block.to_s.lines.map { |item| item.strip.sub(/\A(?:[-*•]|\d+[.)])\s+/, "") }.reject(&:empty?)
+        bare = ->(item) { item.delete("*").end_with?(":") && !item.match?(QUOTE_PATTERN) && !item.match?(CITATION_PATTERN) }
+        return quoted_block(rest) if items.one? && rest && bare.call(items.first)
+
+        items.size > 1 && bare.call(items.first) ? items.drop(1) : items
       end
 
       def question_sentence?(fragment)
@@ -456,12 +468,12 @@ module Rag
 
       # how_to_look: the technician asked how to observe something. The answer
       # is field practice in Danebo's words, so it has no passage to cite.
-      def guard_reasons(text, quotes, locale, how_to_look: false)
+      def guard_reasons(text, quotes, locale, how_to_look: false, reported: nil)
         reasons = []
         body = text.to_s.strip
         if body.empty? || unavailable_marker?(body, locale)
           reasons << reason("R5", "empty_or_marker")
-        elsif !how_to_look && technical_without_citation?(body)
+        elsif !how_to_look && technical_without_citation?(body, reported)
           reasons << reason("R5", "technical_without_citation")
         end
         missing = Array(quotes).reject { |quote| text.to_s.include?(quote_text(quote)) }
@@ -488,11 +500,38 @@ module Rag
         text == missing || text == uncited
       end
 
-      def technical_without_citation?(text)
+      # reported: the identifiers, values and states of this text that the
+      # technician reported (reported_terms).
+      def technical_without_citation?(text, reported = nil)
         return false if text.match?(CITATION_PATTERN)
         return false if not_loaded_only?(text)
 
-        AnswerSafetyProcessor.requires_evidence?(text)
+        # A question asks for a datum and states none: «¿Siguen encendidos
+        # los dos LED?» after an uncited sentence is not a technical claim.
+        claims = companion_fragments(text).reject { |fragment| question_only?(fragment) }
+        (evidence_terms(claims.join("\n")) - Array(reported)).any?
+      end
+
+      def evidence_terms(text)
+        AnswerSafetyProcessor.evidence_terms(text).map { |term| term.downcase.squish }.uniq
+      end
+
+      # What the technician reported is theirs to state. A sentence that
+      # names only identifiers, values and states of the report restates it
+      # and has no manual to cite: «Con el ascensor en funcionamiento normal
+      # el código ya no aparece» after the technician said exactly that. A
+      # term counts when the report writes it as its own word, with the
+      # spacing or the plural the technician used.
+      def reported_terms(text, technician_texts)
+        reports = Array(technician_texts).map(&:to_s).compact_blank
+        return [] if reports.empty?
+
+        evidence_terms(text).select do |term|
+          pieces = term.scan(/[[:alnum:]]+|[^[:alnum:][:space:]]+/).map { |piece| Regexp.escape(piece) }
+          plural = term.match?(/\A[[:alpha:]]+\z/) ? "(?:e?s)?" : ""
+          pattern = /(?<![[:alnum:]])#{pieces.join('\s*')}#{plural}(?![[:alnum:]])/i
+          reports.any? { |report| report.match?(pattern) }
+        end
       end
 
       def not_loaded_only?(text)

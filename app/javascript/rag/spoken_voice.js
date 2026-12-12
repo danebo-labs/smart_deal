@@ -2,10 +2,14 @@
 // literal; this module only prepares what speechSynthesis will say.
 //
 // A technical token is spelled when it already looks like a sigla or a code:
-// two to five capitals, a leading zero, or letters mixed with digits.
+// two to five capitals, a leading zero, or letters mixed with digits in any
+// number of runs (S03, 77U, V3F16L).
 // A hyphen, slash, or underscore does not make a token technical. Inside a
 // token that already matched, those marks only separate the characters and
-// are not spoken as their own word. The device does not report voice gender,
+// are not spoken as their own word. Hearing a label spelled again and again
+// tires the technician: it is spelled the first time it is heard, and after
+// that it is said short, its digits as the number they write and its letters
+// by name, without pauses. The device does not report voice gender,
 // so the default voice is ranked by the names platforms give their voices.
 
 export const QUESTION_PAUSE_MS = 450
@@ -19,7 +23,7 @@ const WOMAN_VOICE = /(?<!\p{L})(?:google español|paulina|m[oó]nica|marisol|ang
 // Apple's Eloquence and novelty voices: synthetic by design.
 const ROBOTIC_VOICE = /^(?:eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|albert|zarvox|trinoids|fred|organ)(?!\p{L})/iu
 
-const TOKEN = /(?<![\p{L}\p{N}])(?:[A-Za-z]+\d+(?:\.\d+)?|\d+[A-Za-z]+|0\d+|[A-Z]{2,5})(?![\p{L}\p{N}])/gu
+const TOKEN = /(?<![\p{L}\p{N}])(?:(?:[A-Za-z]+\d+|\d+[A-Za-z]+)[A-Za-z\d]*(?:\.\d+)?|0\d+|[A-Z]{2,5})(?![\p{L}\p{N}])/gu
 const CONTINUATION = /^[-_/][A-Za-z]{2,5}(?![\p{L}\p{N}])/u
 // Ordinary words that manuals print in capitals. They are not codes, and
 // spelling them reads the letter W in DOWN as "uve doble".
@@ -39,6 +43,44 @@ const EN_LETTERS = {
 }
 const ES_DIGITS = [ "cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve" ]
 const EN_DIGITS = [ "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine" ]
+// A measure is heard as a quantity. «24 VDC» read as a code is three
+// spelled letters; a technician says «24 voltios de corriente continua».
+// Symbols of the units a manual gives readings in, as they are written. A
+// lone «A» or «W» after a number also names a floor, a terminal or a motor
+// phase, so those two are left as written.
+const UNITS = {
+  V: [ "voltio", "voltios", "volt", "volts" ],
+  VDC: [ "voltio de corriente continua", "voltios de corriente continua", "volt direct current", "volts direct current" ],
+  VCC: [ "voltio de corriente continua", "voltios de corriente continua", "volt direct current", "volts direct current" ],
+  VAC: [ "voltio de corriente alterna", "voltios de corriente alterna", "volt alternating current", "volts alternating current" ],
+  VCA: [ "voltio de corriente alterna", "voltios de corriente alterna", "volt alternating current", "volts alternating current" ],
+  mV: [ "milivoltio", "milivoltios", "millivolt", "millivolts" ],
+  kV: [ "kilovoltio", "kilovoltios", "kilovolt", "kilovolts" ],
+  mA: [ "miliamperio", "miliamperios", "milliamp", "milliamps" ],
+  Hz: [ "hercio", "hercios", "hertz", "hertz" ],
+  kHz: [ "kilohercio", "kilohercios", "kilohertz", "kilohertz" ],
+  kW: [ "kilovatio", "kilovatios", "kilowatt", "kilowatts" ],
+  "Ω": [ "ohmio", "ohmios", "ohm", "ohms" ],
+  "kΩ": [ "kiloohmio", "kiloohmios", "kilohm", "kilohms" ],
+  "MΩ": [ "megaohmio", "megaohmios", "megohm", "megohms" ],
+  mm: [ "milímetro", "milímetros", "millimeter", "millimeters" ],
+  cm: [ "centímetro", "centímetros", "centimeter", "centimeters" ],
+  m: [ "metro", "metros", "meter", "meters" ],
+  ms: [ "milisegundo", "milisegundos", "millisecond", "milliseconds" ],
+  s: [ "segundo", "segundos", "second", "seconds" ],
+  min: [ "minuto", "minutos", "minute", "minutes" ],
+  rpm: [ "revolución por minuto", "revoluciones por minuto", "revolution per minute", "revolutions per minute" ],
+  "m/s": [ "metro por segundo", "metros por segundo", "meter per second", "meters per second" ],
+  kg: [ "kilo", "kilos", "kilogram", "kilograms" ],
+  "°C": [ "grado Celsius", "grados Celsius", "degree Celsius", "degrees Celsius" ]
+}
+// Written both ways in manuals: «24 Vdc», «24 VDC».
+const UNIT_SPELLINGS = { Vdc: "VDC", Vcc: "VCC", Vac: "VAC", Vca: "VCA", RPM: "rpm", HZ: "Hz" }
+const UNIT_SYMBOLS = [ ...Object.keys(UNITS), ...Object.keys(UNIT_SPELLINGS) ].sort((a, b) => b.length - a.length)
+const MEASURE = new RegExp(
+  `(?<![\\p{L}\\p{N}.,])(\\d+(?:[.,]\\d+)?)[ \\t]?(${UNIT_SYMBOLS.map((unit) => unit.replace("/", "\\/")).join("|")})(?![\\p{L}\\p{N}/])`, "gu"
+)
+
 const SPANISH_REGIONS = {
   AR: "español de Argentina",
   BO: "español de Bolivia",
@@ -63,8 +105,18 @@ const SPANISH_REGIONS = {
   VE: "español de Venezuela"
 }
 
-export function playbackSegments(text, language) {
-  const spoken = tidy(spellForSpeech(String(text || ""), language))
+// heard: the labels already spelled to this listener (a Set the caller keeps
+// for the case). Without it, only this text's own repeats are said short.
+// The labels a text names, as playback keys them. The technician knows the
+// ones they dictated and the case already showed the ones in its earlier
+// answers: the caller adds them to the Set so the voice says them short.
+export function spokenLabels(text, language) {
+  const plain = measuresForSpeech(String(text || ""), primary(language) === "en")
+  return labelSpans(plain).map(([ start, end ]) => plain.slice(start, end).toUpperCase())
+}
+
+export function playbackSegments(text, language, heard = null) {
+  const spoken = tidy(spellForSpeech(String(text || ""), language, heard || new Set()))
   if (!spoken) return []
 
   const english = primary(language) === "en"
@@ -157,12 +209,36 @@ export function writeVoiceChoice(storage, voice) {
   }
 }
 
-function spellForSpeech(text, language) {
+function measuresForSpeech(text, english) {
+  return text.replace(MEASURE, (_, amount, symbol) => {
+    const names = UNITS[UNIT_SPELLINGS[symbol] || symbol]
+    const one = amount === "1"
+    return `${amount} ${names[(english ? 2 : 0) + (one ? 0 : 1)]}`
+  })
+}
+
+function spellForSpeech(source, language, heard) {
   const english = primary(language) === "en"
-  const matches = [ ...String(text || "").matchAll(TOKEN) ]
+  const text = measuresForSpeech(String(source || ""), english)
   let out = ""
   let cursor = 0
-  for (const match of matches) {
+  for (const [ start, end ] of labelSpans(text)) {
+    const token = text.slice(start, end)
+    const label = token.toUpperCase()
+    out += text.slice(cursor, start)
+    out += ` ${heard.has(label) ? sayToken(token, english) : spellToken(token, english)} `
+    heard.add(label)
+    cursor = end
+  }
+  return out + text.slice(cursor)
+}
+
+// Where the text writes a label: a sigla or a code, with the short suffix a
+// hyphen, slash or underscore joins to it.
+function labelSpans(text) {
+  const spans = []
+  let cursor = 0
+  for (const match of text.matchAll(TOKEN)) {
     if (match.index < cursor) continue
     let end = match.index + match[0].length
     let continuation = CONTINUATION.exec(text.slice(end))
@@ -170,16 +246,10 @@ function spellForSpeech(text, language) {
       end += continuation[0].length
       continuation = CONTINUATION.exec(text.slice(end))
     }
-    if (ORDINARY_CAPITALS.has(text.slice(match.index, end))) {
-      out += text.slice(cursor, end)
-      cursor = end
-      continue
-    }
-    out += text.slice(cursor, match.index)
-    out += ` ${spellToken(text.slice(match.index, end), english)} `
     cursor = end
+    if (!ORDINARY_CAPITALS.has(text.slice(match.index, end))) spans.push([ match.index, end ])
   }
-  return out + text.slice(cursor)
+  return spans
 }
 
 function spellToken(token, english) {
@@ -197,8 +267,43 @@ function spellToken(token, english) {
   return names.join(", ")
 }
 
+// A sigla with the shape of a word: it has a vowel, and no cluster of
+// consonants a voice cannot say (KONE and LED, not LRD or SDI).
+const WORD_SHAPE = /^(?=.*[AEIOU])(?![^AEIOU]{2})(?!.*[^AEIOU]{3})(?!.*[^AEIOU]{2}$)[A-Z]+$/i
+
+// A label already heard. A run of digits is left for the voice to read as a
+// number; one that starts with zero keeps each digit, or the zero is lost.
+// A sigla with the shape of a word is said as that word.
+function sayToken(token, english) {
+  if (WORD_SHAPE.test(token)) return token[0] + token.slice(1).toLowerCase()
+
+  const letters = english ? EN_LETTERS : ES_LETTERS
+  const digits = english ? EN_DIGITS : ES_DIGITS
+  const names = []
+  let run = ""
+  const number = () => {
+    if (!run) return
+    names.push(run.length > 1 && run.startsWith("0") ? [ ...run ].map((digit) => digits[Number(digit)]).join(" ") : run)
+    run = ""
+  }
+  for (const ch of token) {
+    if (ch >= "0" && ch <= "9") {
+      run += ch
+      continue
+    }
+    number()
+    if (ch === ".") names.push(english ? "point" : "punto")
+    else {
+      const name = letters[ch.toUpperCase()]
+      if (name) names.push(name)
+    }
+  }
+  number()
+  return names.join(" ")
+}
+
 function tidy(text) {
-  return text.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([,.;:!?？])/g, "$1").replace(/\s+/g, " ").trim()
+  return text.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([,.;:!?？])/g, "$1").replace(/([¿¡])[ \t]+/g, "$1").replace(/\s+/g, " ").trim()
 }
 
 function preferVoice(pool, language) {

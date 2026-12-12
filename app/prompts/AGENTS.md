@@ -34,7 +34,9 @@
 | `batch_chunking_prompt.rb`, `field_photo_prompt.rb`, `vision_topology_prompt.rb` | ingestion and photo reading | Not per-turn |
 
 `bedrock/companion_turn.txt` is not loaded by application code (checked
-2026-12-12); confirm before editing it.
+2026-12-12). It is the pinned reference system prompt of the VF5 captures:
+`companion_assembly_test` fixes its SHA-256 and the VF5 evidence cites it. Do
+not edit or delete it without updating that test and the evidence notes.
 
 Guidance kept in Ruby constants is prompt text: the rules below apply to it.
 

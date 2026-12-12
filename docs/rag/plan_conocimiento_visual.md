@@ -71,7 +71,7 @@ está todo aquí y en el Apéndice.
 1. Este documento completo, incluido el **Registro de hallazgos de implementación** al final:
    contiene correcciones de fases anteriores que pueden invalidar lo que lees arriba. Si una
    sección está marcada `⚠️ revisado en I-NN`, la entrada `I-NN` gana.
-2. [AGENTS.md](AGENTS.md) y el `AGENTS.md` con scope de cada directorio que toques
+2. [AGENTS.md](../../AGENTS.md) y el `AGENTS.md` con scope de cada directorio que toques
    (`app/services/rag/`, `app/prompts/`, `app/services/bedrock/`, `test/`).
 3. `docs/ACTIVE_ARCHITECTURE.md` y `docs/RAG_SEGURIDADES_STATUS.md`.
 4. `docs/rag/hallazgos_gate_piloto.md` (H-01…H-05, hallazgos abiertos de la Fase 2 anterior).
@@ -151,22 +151,22 @@ Verificado sobre `SEGURIDADES 1.1-1.pdf` (98 páginas, 960×540, export de Power
    Censo en el **Apéndice C**.
 4. **Nada de eso llega al modelo.** No hay rasterización, OCR ni extracción de layout en el
    repo (0 hits de textract/ocr/pdftoppm/poppler/rasterize).
-   [pdf_page_splitter_service.rb](app/services/pdf_page_splitter_service.rb) parte la página en
+   [pdf_page_splitter_service.rb](../../app/services/pdf_page_splitter_service.rb) parte la página en
    un PDF de una hoja y
-   [batch_chunking_prompt.rb:502-512](app/prompts/batch_chunking_prompt.rb#L502-L512) la manda
+   [batch_chunking_prompt.rb:502-512](../../app/prompts/batch_chunking_prompt.rb#L502-L512) la manda
    como bloque `document`. El modelo recibe las etiquetas **en orden de lectura**, que es lo
    que destruye la agrupación: `tmp/pdfs/seguridades.txt` muestra el aplanamiento literal —
    `CONECTOR AI  CONECTOR AG / LIMITADOR / FINAL …`.
-   [page_image_density_analyzer.rb](app/services/page_image_density_analyzer.rb) sólo lee
+   [page_image_density_analyzer.rb](../../app/services/page_image_density_analyzer.rb) sólo lee
    *dimensiones* de XObjects; `PdfImageDetector` sólo *presencia*.
 5. **El contrato v7 entonces prohíbe adivinar, correctamente.**
-   [batch_chunking_prompt.rb:310-335](app/prompts/batch_chunking_prompt.rb#L310-L335)
+   [batch_chunking_prompt.rb:310-335](../../app/prompts/batch_chunking_prompt.rb#L310-L335)
    (*"line position is not evidence"*) y
-   [generation.txt:35-39](app/prompts/bedrock/generation.txt#L35-L39).
+   [generation.txt:35-39](../../app/prompts/bedrock/generation.txt#L35-L39).
 
 ### Defecto 2 — El router nunca escala a visión para documentos visualmente complejos
 
-[file_multimodal_router.rb:126-137](app/services/file_multimodal_router.rb#L126-L137) manda una
+[file_multimodal_router.rb:126-137](../../app/services/file_multimodal_router.rb#L126-L137) manda una
 página a Opus 4.8 sólo si `text_layer_chars < 100 && image_area_ratio > 0.7`.
 
 **Eso es un gate de "página escaneada", no de "complejidad visual".** Una lámina con dos fotos
@@ -180,7 +180,7 @@ plausible que Opus, viendo la lámina, sí hubiera captado relaciones que Sonnet
 medido, y medirlo es el Gate B.
 
 **El clasificador correcto ya existe y ya se paga.**
-[page_relevance_filter.rb:409-419](app/services/page_relevance_filter.rb#L409-L419)
+[page_relevance_filter.rb:409-419](../../app/services/page_relevance_filter.rb#L409-L419)
 (`BatchFilter::HAIKU_BATCH_SYSTEM`) ya recorre cada página con Haiku en ventanas de ≤20 páginas
 para decidir keep/drop. Ampliar **su schema JSON** para que en la misma llamada emita un
 veredicto de complejidad visual cuesta ~0 tokens extra y es exactamente el triaje descrito: el
@@ -197,7 +197,7 @@ jerarquía real está impresa en tres niveles en el divisor (`ALJO` / `CONTROL L
 ### Lo que NO es el problema
 
 - **`AnswerSafetyProcessor` no rechaza esto.** `IDENTIFIER_PATTERN`
-  ([:18-30](app/services/rag/answer_safety_processor.rb#L18-L30)) matchea `X…`, `CN-\d`, `B\d`,
+  ([:18-30](../../app/services/rag/answer_safety_processor.rb#L18-L30)) matchea `X…`, `CN-\d`, `B\d`,
   `C\d`, `[DLT]\d`, `LED-?\d` — **nunca `CONECTOR AI`/`AG`**. El guard ni se dispara. Lo único
   que rechaza este conocimiento es un párrafo del prompt. Verificado leyendo el patrón.
   ⚠️ **revisado en I-24:** sigue siendo cierto de `IDENTIFIER_PATTERN` (que no se tocó), pero
@@ -538,7 +538,7 @@ producen la evidencia dura del Gate A.
 Cierra las dos decisiones abiertas de la Fase 2 anterior.
 
 **0a · H-05 (suite dependiente del orden).**
-[locale_switchable.rb:17](app/controllers/concerns/locale_switchable.rb#L17) asigna
+[locale_switchable.rb:17](../../app/controllers/concerns/locale_switchable.rb#L17) asigna
 `I18n.locale` global en un `before_action` sin restaurar; con hilos Puma reutilizados
 (`RAILS_MAX_THREADS=5`) se filtra fuera de la request. Es el único `I18n.locale =` sin scope del
 repo; todo lo demás ya usa `I18n.with_locale`. Fix:
@@ -554,7 +554,7 @@ repo; todo lo demás ya usa `I18n.with_locale`. Fix:
 **0b · H-03 (hueco de seguridad).** `BoardHeading.mentioned?("EDEL-K3 …", "… EDEL-K2 …")` es
 `true`: `word_match?` acepta 4 chars de prefijo común y las hermanas con guion comparten seis.
 Desde la Fase 2 anterior eso decide "responder en vez de preguntar"
-([ambiguous_model_responder.rb:113-137](app/services/rag/ambiguous_model_responder.rb#L113-L137))
+([ambiguous_model_responder.rb:113-137](../../app/services/rag/ambiguous_model_responder.rb#L113-L137))
 ⇒ con una sola hermana recuperada el técnico recibe respuesta **sobre la placa equivocada**.
 
 **Fix sin tocar `word_match?`**: capa de rechazo `sibling_conflict?` dentro de `mentioned?` — si
@@ -577,7 +577,7 @@ revert, y anotarlo.
 La palanca de generalidad. **No añade ninguna llamada LLM.**
 
 - **Extender el schema de la llamada Haiku que ya corre**
-  ([page_relevance_filter.rb:409-419](app/services/page_relevance_filter.rb#L409-L419)). Hoy
+  ([page_relevance_filter.rb:409-419](../../app/services/page_relevance_filter.rb#L409-L419)). Hoy
   devuelve `{"pages":[{"page":N,"keep":bool,"reason":"…"}]}`. Añadir por página:
   `visual_complexity` (`none|moderate|high`), `has_visual_relations` (bool: ¿hay líneas,
   llamadas o flechas que enlacen elementos entre sí?), `component_count` (imágenes pequeñas
@@ -586,7 +586,7 @@ La palanca de generalidad. **No añade ninguna llamada LLM.**
 - **Nuevo** `app/services/document_class_profile.rb`: agrega los veredictos de página a una
   clase de **documento** (`text_manual | visual_technical | mixed | photo_set`) y fija
   presupuesto y tiers por defecto. Se apoya en el `Result` que
-  [file_multimodal_router.rb](app/services/file_multimodal_router.rb) ya devuelve.
+  [file_multimodal_router.rb](../../app/services/file_multimodal_router.rb) ya devuelve.
 - **Corregir el gate del router** (`route_page`, :126-137). El gate actual
   (`text_chars < 100 && ratio > 0.7`) se **conserva** como detector de página escaneada, y se le
   añade un segundo disparador de complejidad visual: **polilíneas presentes Y ≥N imágenes
@@ -1068,7 +1068,7 @@ leer, y es la mayor palanca de cobertura del plan entero.
   parte de un subconjunto.
 - **Nuevo prompt de extracción de relaciones**, reutilizando la forma `from`/`to`/`evidence` que
   **ya existe** en
-  [field_photo_prompt.rb:55-61](app/prompts/field_photo_prompt.rb#L55-L61)
+  [field_photo_prompt.rb:55-61](../../app/prompts/field_photo_prompt.rb#L55-L61)
   (`documented_connections`). **No se inventa schema.**
 - Emite los **mismos** registros v8 con `method: vision`.
 - Respeta `docs/RAG_SEGURIDADES_BENCHMARK.md:109-115`: enriquecimiento **en ingesta**, nunca
@@ -1370,7 +1370,7 @@ sólo corre donde aquélla no emite veredicto. `IDENTIFIER_PATTERN` quedó intac
 contrapartidas medidas en **I-24** y **I-25**.
 
 **6b — Relajación con procedencia**, reemplazando
-[generation.txt:35-39](app/prompts/bedrock/generation.txt#L35-L39):
+[generation.txt:35-39](../../app/prompts/bedrock/generation.txt#L35-L39):
 
 ⚠️ **revisado en I-29 e I-30.** El párrafo dado abajo en la versión original de esta fase no
 incluía la frase "A TOPOLOGY_EDGE pair is not a claim that those are the only two components
@@ -1402,7 +1402,7 @@ vetado; y la licencia está anclada a un tipo de registro que **sólo la ingesta
 procedencia `leader_line` vs `vision` visible en la respuesta.
 
 **Cerrada en `82093a8` (I-30).** El párrafo de arriba reemplazó
-[generation.txt:35-39](app/prompts/bedrock/generation.txt#L35-L39) tal cual, con el añadido de
+[generation.txt:35-39](../../app/prompts/bedrock/generation.txt#L35-L39) tal cual, con el añadido de
 I-29 ya incorporado. En `rag/answer_safety_processor.rb`, el guardia de pares trazados
 (`traced_pair?`, extendido de 6a) ahora lee cada bloque `FIELD_RECORD`/`END_FIELD_RECORD` por
 separado (antes leía todas las líneas `ACTION:` sueltas del texto) para poder emparejar cada
@@ -1670,7 +1670,7 @@ Cada elección es portante:
 - **`ACTION: A -> B`** hace que la línea matchee `CONNECTION_CLAIM_PATTERN` (:36-37) y nombre
   ambos extremos en un mismo fragmento — lo que exige `reject_unsupported_connection_claims`
   (:144-152). Es byte-idéntico a lo que ya renderiza la ruta de foto
-  ([field_photo_results_parser.rb:62](app/services/field_photo_results_parser.rb#L62)). Cero
+  ([field_photo_results_parser.rb:62](../../app/services/field_photo_results_parser.rb#L62)). Cero
   gramática nueva del lado de respuesta.
 - **`RECORD_TYPE`** no se valida contra lista en `FieldRecordParser#build_record` ⇒ sin cambio de
   parser por el tipo.

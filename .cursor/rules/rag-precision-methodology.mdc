@@ -4,6 +4,15 @@ globs:
 alwaysApply: false
 ---
 
+> **Scope (2026-12-12).** This methodology is for a planned precision cycle
+> with a frozen holdout and a dual gate (aggregate precision plus independent
+> safety). It is not the per-trace loop. For a production trace of the field
+> companion (fix the first divergence, accumulated replays, cumulative branch),
+> follow `AGENTS.md` → «Working Method: Production Trace → Fix» and
+> `docs/field_companion/TURN_PIPELINE.md`. The design rule in `AGENTS.md`
+> (semantic, layered, any manual) applies to both.
+
+
 # Metodología de cierre de precisión RAG (validada en producción en este repo — el caso más complejo del SaaS)
 
 ## Contexto / cómo llegamos a esta metodología

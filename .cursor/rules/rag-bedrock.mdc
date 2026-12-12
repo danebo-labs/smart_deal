@@ -1,36 +1,20 @@
 ---
-
-description: AWS Bedrock and RAG optimization rules
-globs:
-
-* app/services/bedrock/**
-* app/services/rag/**
-* app/services/query_orchestrator_service.rb
-* app/services/sql_generation_service.rb
-* app/prompts/**
-
-
+description: Companion pipeline, RAG and Bedrock: pointer to AGENTS.md
+globs: app/services/bedrock/**,app/services/rag/**,app/services/bedrock_rag_service.rb,app/prompts/**
+alwaysApply: false
 ---
 
-# RAG Rules
+# Companion pipeline, RAG and Bedrock
 
-* Prefer single-pass retrieval/generation flows
-* Minimize retrieval payload size
-* Prefer metadata filtering before semantic expansion
-* Avoid unnecessary reranking
-* Avoid chained LLM calls unless accuracy materially improves
-* Avoid unnecessary orchestration stages
-* Prefer simpler retrieval paths
+The engineering rules for this repository live in `AGENTS.md` files, the single
+source for every AI tool. This rule only points there; do not add rules here.
 
-# Cost & Latency
+Read before editing:
 
-* Optimize for production latency
-* Minimize Bedrock round trips
-* Reuse existing retrieval context whenever possible
-* Prefer smaller high-relevance context windows
+* `AGENTS.md` (root): mission, Design Rule, Working Method
+* `app/services/rag/AGENTS.md`: turn pipeline, publication contract, corpus scope
+* `app/services/bedrock/AGENTS.md`: Bedrock clients, legacy RetrieveAndGenerate lane
+* `app/prompts/AGENTS.md`: live prompts and how prompt changes are measured
+* `docs/field_companion/TURN_PIPELINE.md`: layers, owners, capture events
 
-# Safety
-
-* Never fabricate technical data
-* Missing data -> DATA_NOT_AVAILABLE
-* Ambiguous data -> REQUIRE_FIELD_VERIFICATION
+Also read the nearest scoped `AGENTS.md` of every directory you touch.

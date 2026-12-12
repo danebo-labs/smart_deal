@@ -1,16 +1,17 @@
 ---
+description: Testing: pointer to AGENTS.md
+globs: test/**
 alwaysApply: true
 ---
+
 # Testing
 
-* Minitest only
-* All behavioral changes require tests
-* Prefer fast isolated tests
-* Avoid excessive integration/system tests
-* Prefer deterministic tests
-* Avoid unnecessary fixtures
+The engineering rules for this repository live in `AGENTS.md` files, the single
+source for every AI tool. This rule only points there; do not add rules here.
 
-# Performance
+Read before editing:
 
-* Keep tests fast
-* Avoid expensive setup when unnecessary
+* `test/AGENTS.md`: Minitest, capture-replay tests, environment
+* `script/AGENTS.md`: live field companion replays
+
+Also read the nearest scoped `AGENTS.md` of every directory you touch.

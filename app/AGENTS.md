@@ -39,6 +39,7 @@
 * Prefer `pluck`, `select`, `exists?`, and `preload` where appropriate.
 * Avoid unnecessary ActiveRecord instantiation.
 * Avoid callback-heavy flows in latency-sensitive paths.
+* Avoid fan-out architectures and polling when a direct path works.
 * Use jobs only for genuinely long-running work.
 * Keep user-facing request cycles minimal.
 

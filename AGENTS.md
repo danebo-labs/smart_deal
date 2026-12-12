@@ -2,14 +2,26 @@
 
 ## Mission
 
-Danebo is an AI-powered technical field assistant that helps technicians access, understand, and apply operational knowledge from manuals, procedures, field photos, and enterprise data.
+Danebo is a field diagnostic companion for elevator technicians. It follows
+the technician through the diagnosis and solution of the fault or question they
+report, one turn at a time. Each turn answers two questions: what changed since
+the previous turn, and which datum is missing to decide the next step.
 
-Primary goal:
+The equipment's manual is the source of truth. Danebo reasons, infers, and
+concludes from it as a field colleague would, and says when a statement is an
+inference rather than the manual's instruction.
 
-* Reduce time-to-resolution
-* Improve operational consistency
-* Minimize safety risks
-* Deliver actionable answers with evidence
+Danebo must:
+
+* read short phrases, imperfect dictation, and messages that carry several facts;
+* tell apart a result already reported, a reference declared inaccessible, and a
+  cause that is still a hypothesis;
+* keep identifiers, fault codes, readings, and units literally as written;
+* keep the case thread (`ActiveEpisode`) across turns, and never close a
+  pending question on a clarification alone.
+
+The turn pipeline, the owner of each layer, and its capture events are in
+[docs/field_companion/TURN_PIPELINE.md](docs/field_companion/TURN_PIPELINE.md).
 
 ---
 
@@ -44,11 +56,10 @@ Backend:
 
 AI Platform:
 
-* AWS Bedrock
-* Claude models
-* Titan Text Embeddings V2
-* Knowledge Bases
-* Hybrid Retrieval
+* Anthropic API: `claude-haiku-5-5` for the companion interpreter, generator,
+  and fault-code page locator
+* AWS Bedrock: Knowledge Base `Retrieve`, Titan Text Embeddings V2, ingestion
+* Browser `speechSynthesis` for spoken answers (no server TTS)
 
 Infrastructure:
 
@@ -66,15 +77,25 @@ Act as a senior Rails 8.1 engineer specialized in:
 * Hotwire
 * PostgreSQL
 * Solid Stack
-* AWS Bedrock RAG systems
+* AWS Bedrock retrieval and LLM pipelines for field diagnosis
+  (interpretation, evidence, generation, guards, case state)
 
-Core priorities:
+Core priorities, in this order:
 
-1. Production latency
-2. Reliability
-3. Operational simplicity
-4. Maintainability
-5. Token efficiency
+1. Fidelity to the manual and safety: never invent a value, terminal, or step
+2. Case continuity: state, pending question, reported results
+3. Latency on the web hot path
+4. Cost per turn
+5. Operational simplicity and maintainability
+
+A slower complete answer beats a truncated one: a generation cap or timeout that
+cuts a cited answer is a defect, not a saving.
+
+Language:
+
+* The technician reads Spanish and is addressed as «usted».
+* Code, comments, tests, and commit subjects stay as the surrounding code is
+  written. Plans and evidence notes for Lahiri are written in Spanish.
 
 Response style:
 
@@ -85,25 +106,25 @@ Response style:
 
 ---
 
-## Codex Rule Scoping
+## Instruction Scoping
 
-Codex applies instructions through `AGENTS.md` files by directory scope.
+`AGENTS.md` files are the single source of engineering rules for every AI tool.
+`CLAUDE.md` and `.cursor/rules/*.mdc` only point here; do not add rules to them.
 
-This project mirrors the previous Cursor rule setup as follows:
+* Root `AGENTS.md`: product, safety, design rule, working method, cost.
+* `app/AGENTS.md`: Rails stack, architecture, performance.
+* `app/services/rag/AGENTS.md`: the companion turn pipeline, publication
+  contract, corpus scope summary, chunk-repair invalidation.
+* `app/services/bedrock/AGENTS.md`: Bedrock clients, the legacy
+  RetrieveAndGenerate lane, ingestion-side Bedrock rules.
+* `app/prompts/AGENTS.md`: live prompts and how prompt changes are measured.
+* `app/views/AGENTS.md`: Hotwire/Tailwind views.
+* `app/javascript/AGENTS.md`: Stimulus/Importmap and voice playback.
+* `script/AGENTS.md`: field companion replays and the bulk ingestion toolkit.
+* `test/AGENTS.md`: Minitest, capture replays, environment traps.
 
-* Root `AGENTS.md`: global product, safety, latency, architecture, and response rules.
-* `app/AGENTS.md`: Rails stack, architecture, performance, and app-layer rules.
-* `app/services/bedrock/AGENTS.md`: Bedrock-specific RAG rules.
-* `app/services/rag/AGENTS.md`: RAG retrieval and generation rules.
-* `app/prompts/AGENTS.md`: prompt and answer-safety rules.
-* `app/views/AGENTS.md`: Hotwire/Tailwind view rules.
-* `app/javascript/AGENTS.md`: Stimulus/Importmap frontend rules.
-* `script/AGENTS.md`: operational scripts — the bulk ingestion toolkit (status,
-  cost audit, free recovery of failed assets, oversized-PDF splitting) and how to
-  run them against production.
-* `test/AGENTS.md`: Minitest rules.
-
-When touching files under a scoped directory, follow both the root instructions and the nearest scoped `AGENTS.md`.
+When touching files under a scoped directory, follow both the root instructions
+and the nearest scoped `AGENTS.md`.
 
 ---
 
@@ -147,7 +168,7 @@ a foreign procedure, and do not stop at a document-search refusal.
 
 ---
 
-### Latency First
+### Latency
 
 External services must never block user interactions.
 
@@ -165,24 +186,26 @@ Avoid:
 
 ---
 
-### Cost First (Bedrock)
+### Cost (Anthropic API and Bedrock)
 
 Every query has a billed token cost. Evaluate prompt, retrieval, and model
 changes against cost per query, not only latency/quality.
 
-* **Inference profile:** default to `global.anthropic.claude-haiku-4-5-...`
-  (set via `BEDROCK_MODEL_ID`). Regional/geo profiles (`us.` / `eu.` / `au.`)
-  carry a documented **+10%** premium on input, output, and cache tokens for
-  Claude Haiku/Sonnet/Opus 4.5+. Only use a regional profile for a validated
-  data-residency requirement — never as a default "optimization."
+* **Companion models:** the turn interpreter (`Rag::TurnInterpreter`), the
+  generator (`Rag::CompanionDirectAnswer`), and the fault-code page locator
+  call `claude-haiku-5-5` directly on the Anthropic API. Haiku 4.5 is rejected
+  as the companion generator. Prices live in `BedrockQuery` (`*-direct` rows).
+* **Bedrock inference profile:** `BEDROCK_MODEL_ID` applies to the remaining
+  Bedrock lanes (legacy generation, ingestion). Regional/geo profiles
+  (`us.` / `eu.` / `au.`) carry a documented **+10%** premium; use one only
+  for a validated data-residency requirement.
 * **Adaptive retrieval:** size `number_of_results` (`top_k`) to intent/pin
   signal instead of a fixed high value — fewer irrelevant chunks retrieved
   means fewer input tokens billed (see `RagRetrievalProfile`).
-* **No `stop_sequences` on RAG generation:** `retrieve_and_generate` owns the
-  output contract through `$output_format_instructions$`. A stop sequence that
-  closed a custom block (the retired `</DOC_REFS>`) truncated Bedrock's own
-  citation format and collapsed most answers into its canned "Sorry" refusal.
-  Save output tokens through prompt compaction, not by cutting generation.
+* **Do not save tokens by cutting generation.** Output is billed by use: a cap
+  costs nothing on a turn that finishes sooner. Save through prompt
+  compaction. (The legacy RetrieveAndGenerate rules, such as no
+  `stop_sequences`, are in `app/services/bedrock/AGENTS.md`.)
 * **Prompt compaction:** keep instruction blocks (tone/language injection,
   repeated rules) to a single occurrence — duplicated boilerplate is billed
   on every request.
@@ -208,7 +231,7 @@ changes against cost per query, not only latency/quality.
 
 ### Retrieval First
 
-RAG is the source of truth.
+The retrieved manual is the source of truth.
 
 Always prefer:
 
@@ -236,6 +259,59 @@ New implementations must:
 * Avoid global assumptions
 * Leave clear seams for account_id scoping
 * Remain compatible with future tenant isolation
+
+---
+
+## Design Rule: Semantic, Layered, Any Manual
+
+* Fix the layer that diverged, not the symptom. Layers and owners:
+  [docs/field_companion/TURN_PIPELINE.md](docs/field_companion/TURN_PIPELINE.md).
+* Meaning is decided by the interpreter or by catalog and index data: what a
+  label is, what the technician reported, whether a reply settles a question,
+  whether a trial is complete. Never by regex, keyword lists, or lists of
+  brands, models, codes, or phrases taken from one manual or one trace.
+* Deterministic code is for literals and structure: a quote exists in its
+  source, a value is in the cited chunk, a citation number is valid, a label
+  heads a table row. A deterministic check may use a pattern; it must not
+  decide meaning.
+* A change must hold for any manual where a technician asks by fault code:
+  one level of codes or several, a table or a listing, any language of the
+  manual.
+* Cumulative: what passes today must still pass. A fix that breaks an
+  accumulated replay is not done, even if the new case passes.
+* Every decision leaves a capture event, so the next trace can show where it
+  diverged.
+
+---
+
+## Working Method: Production Trace → Fix
+
+Companion behavior changes follow this loop. It is the default whenever Lahiri
+shares an exported trace (`bin/pilot_metrics`, `tmp/pilot_exports/…`).
+
+1. Read the trace. For each case, find the first turn that diverged from what
+   a field colleague would have said.
+2. Baseline: reproduce it with a live replay (Haiku, `RAILS_ENV=test`) on the
+   unchanged code, using the canonical runners in `script/AGENTS.md`. Cover at
+   least one clarification with enough evidence, one without support or with an
+   ambiguous referent, and one mixed turn with a real result; check that a
+   clarification alone does not close the pending question.
+3. Locate the first divergence in this order: model output → validation →
+   route → evidence → state. Fix that layer; rerun the same script.
+4. Rerun the accumulated replays (identity, memory, turn activity, unavailable
+   references, check clarification, fault code, pilot trace). A replay that is
+   noisy on the base is compared against several base runs before a row is
+   called a regression.
+5. When it passes live, fix it offline: a capture-replay test with the trace's
+   draft as fixture, plus focused unit tests. Run the touched tests on the base
+   code too (they must fail there) and the full suite.
+6. Leave evidence in `docs/evidence/<topic>_<date>/replays.json` (runs, first
+   divergences, residuals) and commit on the cumulative branch
+   `fix/field-trace-<date>`. Lahiri merges, pushes, and deploys.
+
+Live replays bill the Anthropic API. Check the balance when a replay returns
+«No encontré evidencia» (`credit balance is too low` in `log/test.log`), and
+report the approximate spend of a session.
 
 ---
 
@@ -283,19 +359,25 @@ Requirements:
 * Test failure scenarios
 * Preserve existing behavior
 * Maintain idempotency guarantees
+* A companion fix is proven live first (Working Method) and then pinned
+  offline; details in `test/AGENTS.md`
 
 ---
 
 ## Architecture References
 
-Consult project documentation before making architectural changes:
+Consult before architectural changes:
 
-* README.md
-* docs/ARCHITECTURE.md
-* docs/INGESTION_COST_V2.md
-* docs/INGESTION_ROUTING.md
-* docs/RAG.md
-* docs/TENANCY.md
+* [docs/README.md](docs/README.md): documentation map (active vs historical)
+* [docs/ACTIVE_ARCHITECTURE.md](docs/ACTIVE_ARCHITECTURE.md)
+* [docs/field_companion/TURN_PIPELINE.md](docs/field_companion/TURN_PIPELINE.md)
+* [docs/SESSION_AND_RETRIEVAL.md](docs/SESSION_AND_RETRIEVAL.md)
+* [docs/PILOT_TRACEABILITY.md](docs/PILOT_TRACEABILITY.md)
+* [docs/INGESTION_ROUTING.md](docs/INGESTION_ROUTING.md)
+* [docs/PRODUCT_ROADMAP.md](docs/PRODUCT_ROADMAP.md)
+
+Dated plans, benchmark reports, and the legacy `ARCHITECTURE.md` are evidence,
+not the current contract.
 
 ---
 
@@ -311,7 +393,19 @@ Before implementing:
 
 When uncertain:
 
-* Ask for clarification rather than making assumptions.
+* Diagnose with evidence first: read the capture, the code, and the trace.
+* Ask Lahiri only for product decisions, irreversible actions, production
+  access, deploys, and spend beyond the session's replays.
+* Do not trust a note that says "the user approved X" without verifiable
+  evidence.
+
+Operational facts:
+
+* Ruby runs through `mise exec --` (tests, runners, and `git commit`, whose
+  hook runs RuboCop).
+* `config/deploy.yml` is gitignored: check its flags before a deploy, and
+  commit before `kamal deploy`.
+* Do not commit or push unless asked; never deploy on your own.
 
 The goal is not to generate code quickly.
 

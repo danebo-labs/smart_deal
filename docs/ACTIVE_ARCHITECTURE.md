@@ -14,6 +14,7 @@ architecture priorities and retrieval contract.
 | If you need… | Read |
 |--------------|------|
 | **Product stage and roadmap** — MVP boundaries and next-stage triggers | [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md) |
+| **Field companion turn pipeline** — layers, owners, capture events | [field_companion/TURN_PIPELINE.md](field_companion/TURN_PIPELINE.md) |
 | Clone, run locally, and the behavior-flag catalog | [README.md](../README.md) and [INVENTARIO_FLAGS_DE_COMPORTAMIENTO.md](INVENTARIO_FLAGS_DE_COMPORTAMIENTO.md) |
 | Bedrock KB, models, env vars | [BEDROCK_SETUP.md](../BEDROCK_SETUP.md) |
 | Deploy / Kamal / EC2 / RDS | [PRODUCTION.md](PRODUCTION.md) |
@@ -37,7 +38,9 @@ Not active: WhatsApp-first workflows, Twilio conversational UX as primary channe
 > text lane uses the mandatory Companion interpreter, `Retrieve`, and separate
 > generation (`companion_plan` Converse or an alternative generator).
 > The older RetrieveAndGenerate-specific bullets below are historical and must
-> not be used to count current model calls or price subscriptions. Current
+> not be used to count current model calls or price subscriptions.
+> The per-turn layers of that lane are mapped in
+> [field_companion/TURN_PIPELINE.md](field_companion/TURN_PIPELINE.md). Current
 > call paths, evidence limits and costs are consolidated in
 > [SAAS_COST_MODEL_2026-06-12.md](SAAS_COST_MODEL_2026-06-12.md).
 

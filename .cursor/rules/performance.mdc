@@ -1,44 +1,17 @@
 ---
+description: Performance and latency: pointer to AGENTS.md
+globs: app/**/*.rb,app/**/*.js
 alwaysApply: true
 ---
 
----
+# Performance and latency
 
-description: Performance and latency optimization rules
-globs:
+The engineering rules for this repository live in `AGENTS.md` files, the single
+source for every AI tool. This rule only points there; do not add rules here.
 
-* app/**/*.rb
-* app/**/*.js
-  
----
+Read before editing:
 
-# Performance Priorities
+* `AGENTS.md` (root): priorities, Latency, Cost (Anthropic API and Bedrock), Performance Rules
+* `app/AGENTS.md`: Performance
 
-Optimize for production latency and operational simplicity.
-
-# Rules
-
-* Minimize Bedrock/API calls
-* Minimize DB queries
-* Avoid unnecessary orchestration
-* Avoid unnecessary async jobs
-* Avoid fan-out architectures
-* Avoid polling when unnecessary
-* Avoid unnecessary Turbo broadcasts
-* Avoid unnecessary callbacks
-* Avoid N+1 queries
-* Prefer direct execution paths
-* Prefer deterministic Rails logic over additional LLM calls
-* Prefer low-query-count solutions
-* Optimize hot request paths
-
-# Database
-
-* Prefer pluck/select/exists? when appropriate
-* Avoid unnecessary ActiveRecord instantiation
-* Avoid callback-heavy flows in latency-sensitive paths
-
-# Async
-
-* Use jobs only for genuinely long-running work
-* Keep user-facing request cycles minimal
+Also read the nearest scoped `AGENTS.md` of every directory you touch.

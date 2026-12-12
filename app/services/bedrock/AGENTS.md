@@ -26,3 +26,16 @@
 * Make retry behavior explicit and bounded.
 * Keep handlers idempotent; Solid Queue may retry jobs.
 
+## Legacy RetrieveAndGenerate Lane
+
+The companion does not call `RetrieveAndGenerate` (see
+`docs/ACTIVE_ARCHITECTURE.md`, correction of 2026-10-28). The code path remains
+(`BedrockRagService#local_retrieve_and_generate`). When touching it:
+
+* No `stop_sequences`: `retrieve_and_generate` owns the output contract through
+  `$output_format_instructions$`. A stop sequence that closed a custom block
+  (the retired `</DOC_REFS>`) truncated Bedrock's citation format and produced
+  its canned "Sorry" refusal.
+* `$output_format_instructions$` must be the last thing in the rendered prompt
+  (`BedrockRagService::OUTPUT_FORMAT_PLACEHOLDER`).
+

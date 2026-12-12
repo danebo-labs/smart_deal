@@ -40,6 +40,38 @@ Two rules that have already caused incidents:
   answer forever and reports a frozen state. `BulkUploadStatusReport` already
   does this.
 
+## Field companion replays (live Haiku, local)
+
+Runners live in `script/field_companion/`; their logic is in
+`test/support/field_*_replay.rb`. Each one writes a capture per turn and a
+`summary.json` to `IDENTITY_REPLAY_DIRECTORY`, exits non-zero when a turn fails,
+and bills the Anthropic API (a 28-turn run cost about US$0.15 at the repo's
+Haiku 5.5 price, 2026-12-12). None writes a production case.
+
+| Runner | Covers |
+|---|---|
+| `run_turn_activity_replay.rb` | Turn classification and routing (no retrieval or generation) |
+| `run_identity_replay.rb` (`IDENTITY_REPLAY_SCENARIO=identity` / `memory`) | Identity from field reports; case memory |
+| `run_identity_unclear_replay.rb` | Identity stated inside an unclear turn mid-case |
+| `run_unavailable_replay.rb` | A reference declared inaccessible |
+| `run_check_clarification_replay.rb` | Clarification with and without support; mixed turn |
+| `run_pilot_trace_replay.rb` (`PILOT_TRACE_DIRECTORY`) | Turns of an exported production trace with their passages |
+| `run_fault_code_replay.rb`, `run_fault_code_query_replay.rb`, `run_fault_code_presentation_replay.rb` | Fault-code answer, query, and shape |
+| `run_fault_code_evidence_replay.rb` (`FAULT_CODE_SCENARIOS`, `FAULT_CODE_MIRROR`) | Scripted fault-code cases from traces, with production passages from a local S3 mirror |
+
+Common environment:
+
+```bash
+RAILS_ENV=test IDENTITY_REPLAY_LIVE=1 BEDROCK_INFERENCE=blocked \
+SHOW_RAG_SOURCES=true KNOWLEDGE_BASE_S3_BUCKET=multimodal-source-destination \
+IDENTITY_REPLAY_DIRECTORY=<out> \
+mise exec -- bin/rails runner script/field_companion/run_<name>_replay.rb
+```
+
+The accumulated set is all of the above. Rerun it after any companion change.
+Runners named after a dated phase (`f1_*`, `phase*`, `vf5_*`, `stage2_*`) are
+records of finished experiments; do not extend them.
+
 ## Conversational baseline replay
 
 `script/production_conversational_baseline_v2.rb` replays the frozen

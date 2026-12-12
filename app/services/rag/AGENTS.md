@@ -12,7 +12,7 @@
 ## Companion Turn Pipeline
 
 The layers, their owners, and their capture events are in
-[docs/field_companion/TURN_PIPELINE.md](../../../docs/field_companion/TURN_PIPELINE.md).
+[docs/ACTIVE_ARCHITECTURE.md](../../../docs/ACTIVE_ARCHITECTURE.md) (sections 4–7).
 Fix the layer where a trace first diverged:
 
 * **Interpretation** (`TurnInterpreter`): meaning of the message. Change its

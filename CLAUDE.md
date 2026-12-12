@@ -11,10 +11,10 @@ diverge across AI tools.
    references required for the task.
 4. For a field companion change or a production trace, follow the Working
    Method in [AGENTS.md](AGENTS.md) and the layer map in
-   [docs/field_companion/TURN_PIPELINE.md](docs/field_companion/TURN_PIPELINE.md).
+   [docs/ACTIVE_ARCHITECTURE.md](docs/ACTIVE_ARCHITECTURE.md).
 
-Do not treat the legacy [ARCHITECTURE.md](ARCHITECTURE.md), completed plans, or
-dated benchmark reports as the current application contract.
+Completed plans and dated benchmark reports are not the current application
+contract.
 
 ## Current product scope
 

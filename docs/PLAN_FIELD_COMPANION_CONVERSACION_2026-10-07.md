@@ -1,5 +1,10 @@
 # Field Companion: conversación técnica real
 
+> **Histórico (12-dic-2026).** El diseño posterior es
+> [DISENO_FIELD_COMPANION_20261119.md](field_companion/DISENO_FIELD_COMPANION_20261119.md)
+> y la arquitectura vigente está en [ACTIVE_ARCHITECTURE.md](ACTIVE_ARCHITECTURE.md).
+> Este plan no es la cola de trabajo actual.
+
 ## Continuación vigente tras el cierre VF5 — 29 de octubre de 2026
 
 **Precedencia.** Esta sección sustituye el estado operativo del 19 de octubre y las indicaciones históricas de que no existe una conversación textual aceptada. No reabre las fases del plano ni declara `EPISODIO_VALIDADO`. El resto del documento conserva el historial y el contrato del trabajo pendiente.

@@ -176,8 +176,8 @@ Upload (web chat; same job shape for other channels)
        ├─ active_entities        ← WhatsApp pin store
        └─ KbSyncBroadcaster → Turbo (indexing / retrying / indexed / failed)
 
-Follow-up RAG (web)
-  └─ retrieve_and_generate with entity filter when pins exist (force_entity_filter)
+Follow-up turn (web companion; full path in ACTIVE_ARCHITECTURE.md §5)
+  └─ Retrieve with entity filter when pins exist (force_entity_filter)
        └─ KbDocumentEnrichmentService (doc_refs) → kb_documents aliases only
 ```
 

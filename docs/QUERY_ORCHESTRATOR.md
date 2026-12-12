@@ -1,5 +1,9 @@
 # Hybrid query orchestrator
 
+> **Not the current turn path (2026-12-12).** The orchestrator runs only with
+> `QUERY_ROUTING_ENABLED=true`, off by default. How a technician's turn runs
+> today: [ACTIVE_ARCHITECTURE.md](ACTIVE_ARCHITECTURE.md).
+
 Query and attachment routing for the authenticated web app.
 
 `QUERY_ROUTING_ENABLED` is disabled by default in the MVP, so normal text

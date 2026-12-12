@@ -100,6 +100,81 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
     assert_equal "user", episode.fact("controller").fetch("source")
   end
 
+  # Pilot case 107 (2026-12-12): the interpreter took «V3F16L» for the model.
+  # It stayed an untyped identifier, the job had no equipment of its own and
+  # the drive's fault listing was never read.
+  test "a drive the interpreter took for the model is the controller its catalog entry documents" do
+    episode, = with_drive_listing do
+      interpret("Estoy viendo un equipo Monspace con V3F16L.") do
+        numbered(identities: [ { "span" => "V3F16L", "act" => "assert", "slot_hint" => "model" } ])
+      end
+    end
+
+    assert_equal %w[known V3F16L user], episode.fact("controller").values_at("status", "value", "source")
+    assert_not_equal "known", episode.fact("model")&.dig("status")
+  end
+
+  test "a label of a whole lift's manual is not taken for a controller" do
+    episode, = with_drive_listing(role: "equipment") do
+      interpret("Estoy viendo un equipo Monspace con V3F16L.") do
+        numbered(identities: [ { "span" => "V3F16L", "act" => "assert", "slot_hint" => "designator" } ])
+      end
+    end
+
+    assert_not_equal "known", episode.fact("controller")&.dig("status")
+    assert_includes episode.identifiers.pluck("value"), "V3F16L"
+  end
+
+  # Pilot case 107: «el código de error 118 y el subcódigo 2031». The second
+  # label was promoted to the fault and the search asked for «error 2031».
+  test "a label read with the fault stays a mention and the asserted one is the fault" do
+    turn = "Veo el código de error 118 y el subcódigo 2031 en el display."
+    episode, _client, events = interpret(turn) do |spans|
+      numbered(observations: [ 0 ], identities: [
+        { "span" => "118", "act" => "assert", "slot_hint" => "fault_code", "fault_evidence_span" => 0 },
+        { "span" => "2031", "act" => "mention", "slot_hint" => "fault_code" }
+      ])
+    end
+
+    assert_equal "118", episode.fact("fault_code").fetch("value")
+    assert_includes field_drops(events).pluck("reason"), "accompanying_fault_label"
+    assert_includes episode.observations.pluck("text").join(" "), "2031"
+  end
+
+  test "two labels asserted for one fault keep the first, whatever levels the manual has" do
+    episode, = interpret("Se detiene apenas arranca y muestra el error 120, subcódigo 2025.") do
+      numbered(observations: [ 0 ], identities: [
+        { "span" => "120", "act" => "assert", "slot_hint" => "fault_code" },
+        { "span" => "2025", "act" => "assert", "slot_hint" => "fault_code" }
+      ])
+    end
+
+    assert_equal "120", episode.fact("fault_code").fetch("value")
+  end
+
+  test "two labels the statement promotes keep the first as the fault" do
+    episode, = interpret("El variador no arranca, marca 110 y abajo 2014.") do
+      numbered(observations: [ 0 ], identities: [
+        { "span" => "110", "act" => "mention", "slot_hint" => "fault_code" },
+        { "span" => "2014", "act" => "mention", "slot_hint" => "fault_code" }
+      ])
+    end
+
+    assert_equal "110", episode.fact("fault_code").fetch("value")
+  end
+
+  test "the same code written two ways is one fault and no label is set aside" do
+    episode, _client, events = interpret("En el display veo la falla 103 con el código 1002.") do
+      numbered(observations: [ 0 ], identities: [
+        { "span" => "falla 103", "act" => "assert", "fault_evidence_span" => 0 },
+        { "span" => "103", "act" => "mention", "slot_hint" => "fault_code" }
+      ])
+    end
+
+    assert_equal "103", episode.fact("fault_code").fetch("value")
+    assert_not_includes field_drops(events).pluck("reason"), "accompanying_fault_label"
+  end
+
   test "a mixed report preserves the answered check and the separately reported literal code" do
     result = "AX1 quedó apagado."
     event = "El historial registró la alarma CF-05."
@@ -458,6 +533,20 @@ class Rag::IndexedComprehensionOwnerTest < ActiveSupport::TestCase
       reloaded = Rag::ActiveEpisode.parse(JSON.parse(JSON.generate(session.active_episode)), now: now)
       [ reloaded, interpreter, events ]
     end
+  end
+
+  # A confirmed catalog entry for a drive's fault listing the viewer may read.
+  def with_drive_listing(role: "component", &block)
+    account = accounts(:legacy)
+    key = "bulk_uploads/3/2026-08-24/codigos de falla v3f.pdf"
+    uid = SecureRandom.uuid
+    KbDocument.create!(account: account, s3_key: key, display_name: "codigos de falla v3f", document_uid: uid, aliases: [])
+    entry = {
+      "account_id" => account.id.to_s, "document_id" => uid, "s3_key" => key, "display_name" => "codigos de falla v3f",
+      "brands" => [ "KONE" ], "designators" => [ "V3F16L" ], "confirmed" => true, "role" => role,
+      "evidence_page" => 1, "evidence_text" => "KONE V3F16L Drive FAULT CODES"
+    }
+    Rag::DocumentIdentityCatalog.with_catalog(Rag::DocumentIdentityCatalog.new({ "documents" => [ entry ] }), &block)
   end
 
   def numbered(**changes)

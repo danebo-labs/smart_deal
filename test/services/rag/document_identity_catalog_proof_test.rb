@@ -67,6 +67,41 @@ class Rag::DocumentIdentityCatalogProofTest < ActiveSupport::TestCase
     assert_equal [ @document ], found
   end
 
+  # Pilot case 107 (2026-12-12): the technician named only the drive, so
+  # the job had no maker or model and no identity of its own.
+  test "a job that names only the drive still finds the drive's listing" do
+    episode = { "v" => 1, "episode_id" => "ep-v3f", "updated_at" => Time.current.iso8601, "facts" => {
+      "controller" => { "status" => "known", "source" => "user", "value" => "V3F16L", "correlation_id" => "query:t1" }
+    } }
+
+    found = with_listing_catalog do
+      Rag::DocumentIdentityScope.catalog_documents(episode, viewer_account: @account, limit: 3, designators: [ "V3F16L" ])
+    end
+    other = with_listing_catalog do
+      Rag::DocumentIdentityScope.catalog_documents(episode, viewer_account: @account, limit: 3, designators: [ "V3F25" ])
+    end
+
+    assert_equal [ @document ], found
+    assert_empty other
+  end
+
+  test "the catalog says a label names a part when every confirmed document that lists it is a part's" do
+    lift = entry(SecureRandom.uuid, "bulk_uploads/3/monospace.pdf", account_id: @account.id.to_s)
+      .merge("designators" => [ "MonoSpace", "V3F18" ], "role" => "equipment")
+
+    with_listing_catalog(extra: [ lift ]) do
+      catalog = Rag::DocumentIdentityCatalog.current
+      assert catalog.component_designator?("V3F16L")
+      assert catalog.component_designator?("V3-F16L")
+      assert_not catalog.component_designator?("MonoSpace")
+      assert_not catalog.component_designator?("V3F18")
+      assert_not catalog.component_designator?("V3F99")
+    end
+    with_listing_catalog(confirmed: false) do
+      assert_not Rag::DocumentIdentityCatalog.current.component_designator?("V3F16L")
+    end
+  end
+
   # Production case 105 (2026-12-11): three MonoSpace manuals come earlier in
   # the catalog and filled the limit, so the V3F16L fault listing the
   # technician's drive prints was never offered.

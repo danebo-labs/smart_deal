@@ -1,0 +1,245 @@
+{
+  "commit": "3d7ba07d",
+  "episode_id": "ep_6800b595be64a537",
+  "source": "pilot trace 2026-12-12, field case 106, field turn 500",
+  "turns": [
+    {
+      "number": 4,
+      "correlation_id": "query:7d7c9fde-30d6-4808-9bfc-05ff22b3b805",
+      "message": "El código 109 desaparece.",
+      "interpreter_raw": {
+        "move": "answer_pending",
+        "observations": [
+          0
+        ],
+        "clarification_target": null,
+        "new_work_evidence": -1,
+        "checks": [
+          {
+            "span": 0,
+            "status": "done",
+            "result_span": 0
+          }
+        ],
+        "identities": [],
+        "replies": [
+          {
+            "part_id": "p2",
+            "state": "complete",
+            "spans": [
+              0
+            ],
+            "missing": [],
+            "reason": "El técnico informa que la falla 109 desaparece con el ascensor en modo de inspección.",
+            "next_question": "¿Al volver el ascensor a funcionamiento normal, la falla 109 vuelve a aparecer en el display?"
+          }
+        ],
+        "symptom": {
+          "status": "undetermined",
+          "symptom_span": -1,
+          "test_span": -1,
+          "trial_complete": false
+        },
+        "search": [
+          "Kone Monospace falla 109 subcódigo 1012",
+          "77U 77N activas a la vez",
+          "modo de inspección falla 109"
+        ],
+        "code_focus": true
+      },
+      "episode_before": {
+        "v": 1,
+        "episode_id": "ep_6800b595be64a537",
+        "status": "active",
+        "opened_at": "2026-12-11T23:55:26-03:00",
+        "updated_at": "2026-12-12T00:01:54-03:00",
+        "opened_by": "query:52096c8d-807f-4569-ba7f-b639be13c103",
+        "goal": {
+          "text": "Veo en el display falla 109 con su código 1012.",
+          "correlation_id": "query:52096c8d-807f-4569-ba7f-b639be13c103",
+          "truncated": false
+        },
+        "facts": {
+          "controller": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "query:52096c8d-807f-4569-ba7f-b639be13c103",
+            "at": "2026-12-11T23:55:26-03:00",
+            "value": "V3F16L"
+          },
+          "fault_code": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "query:52096c8d-807f-4569-ba7f-b639be13c103",
+            "at": "2026-12-11T23:55:26-03:00",
+            "value": "falla 109"
+          },
+          "manufacturer": {
+            "status": "known",
+            "source": "user",
+            "correlation_id": "query:52096c8d-807f-4569-ba7f-b639be13c103",
+            "at": "2026-12-11T23:55:26-03:00",
+            "value": "KONE"
+          }
+        },
+        "identifiers": [
+          {
+            "value": "Monospace",
+            "source": "user",
+            "correlation_id": "query:52096c8d-807f-4569-ba7f-b639be13c103"
+          }
+        ],
+        "pending_question": {
+          "type": "documented_context",
+          "question": "¿Con el ascensor en modo de inspección, la falla 109 sigue apareciendo en el display?",
+          "targets": [],
+          "purpose": "diagnostic",
+          "why": "Saber si la falla 109 persiste en modo de inspección permite distinguir si el bloqueo sigue activo o si la condición de 77U y 77N ya no se da.",
+          "asked_cid": "query:807658b5-7407-4502-b618-31f0d95abd04",
+          "id": "q2",
+          "parts": [
+            {
+              "id": "p2",
+              "role": "main",
+              "text": "¿Con el ascensor en modo de inspección, la falla 109 sigue apareciendo en el display?"
+            }
+          ]
+        },
+        "conflicts": [],
+        "observations": [
+          {
+            "text": "El ascensor está bloqueado.",
+            "correlation_id": "query:52096c8d-807f-4569-ba7f-b639be13c103"
+          },
+          {
+            "text": "Veo en el display falla 109 con su código 1012.",
+            "correlation_id": "query:52096c8d-807f-4569-ba7f-b639be13c103"
+          },
+          {
+            "text": "Los dos leds están encendidos.",
+            "correlation_id": "query:bebb58c3-9d97-4de9-9583-7785dba1e37b"
+          },
+          {
+            "text": "Esto va a ser modo de inspección y quedó operativo.",
+            "correlation_id": "query:807658b5-7407-4502-b618-31f0d95abd04"
+          },
+          {
+            "text": "Esto va a ser modo de inspección",
+            "correlation_id": "query:807658b5-7407-4502-b618-31f0d95abd04"
+          }
+        ],
+        "checks": [
+          {
+            "subject": "Esto va a ser modo de inspección",
+            "status": "done",
+            "correlation_id": "query:807658b5-7407-4502-b618-31f0d95abd04",
+            "result": "Esto va a ser modo de inspección",
+            "operation": [
+              "check"
+            ]
+          }
+        ],
+        "excerpts": [
+          {
+            "text": "Estoy viendo una falla en un equipo Kone Monospace con V3F16L",
+            "cid": "query:52096c8d-807f-4569-ba7f-b639be13c103",
+            "a": 0,
+            "b": 61,
+            "source": "turn_excerpt"
+          }
+        ],
+        "qc": 1,
+        "id_seq": {
+          "q": 2,
+          "p": 2,
+          "r": 2
+        },
+        "replies": [
+          {
+            "id": "r1",
+            "q": "q1",
+            "p": "p1",
+            "state": "complete",
+            "cid": "query:bebb58c3-9d97-4de9-9583-7785dba1e37b",
+            "a": 0,
+            "b": 30,
+            "purpose": "diagnostic",
+            "asked_cid": "query:52096c8d-807f-4569-ba7f-b639be13c103"
+          },
+          {
+            "id": "r2",
+            "q": "q2",
+            "p": "p2",
+            "state": "partial",
+            "cid": "query:807658b5-7407-4502-b618-31f0d95abd04",
+            "a": 0,
+            "b": 51,
+            "sp": [
+              [
+                "technician",
+                0,
+                51
+              ],
+              [
+                "technician",
+                0,
+                32
+              ]
+            ],
+            "purpose": "diagnostic",
+            "asked_cid": "query:bebb58c3-9d97-4de9-9583-7785dba1e37b"
+          }
+        ],
+        "frame": {
+          "equip": "known",
+          "stage": "identificacion",
+          "entry": {
+            "uri": "s3://multimodal-source-destination/bulk_chunks/3/5538e641f8eb36b85b1d84d3dc09fac1c45b/chunk_p2_1.txt",
+            "page": 2,
+            "row": 10
+          }
+        }
+      },
+      "draft": "Con el código 109 desaparecido en modo de inspección, el bloqueo ya no aparece en ese modo.\n\nAhora falta saber qué pasa en funcionamiento normal. Vuelva el ascensor a funcionamiento normal y observe el display.\n\n<marco>\ncand 1 10\nstage identificacion\n</marco>\n\n<seguimiento accion=\"nueva\" finalidad=\"diagnostico\" motivo_pregunta=\"Distingue si la condición de 77U y 77N reaparece en funcionamiento normal o si el 109 solo se mantiene en inspección.\" origen=\"terreno\">Al volver el ascensor a funcionamiento normal, ¿la falla 109 vuelve a aparecer en el display?</seguimiento>",
+      "published": "No pude preparar una orientación fiable para este turno; el caso se conserva.\n\n¿Al volver el ascensor a funcionamiento normal, la falla 109 vuelve a aparecer en el display?",
+      "sources": [
+        {
+          "number": 1,
+          "row": "0 [DOCUMENT: codigos de falla v3f.pdf]\n1 [SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/codigos de falla v3f.pdf]\n2 [SEARCH_ALIASES: fault 109, fault 110, fault 118, fault 120, position lost, heatsink temperature, shaft setup, start sequence]\n3 S10 — TROUBLESHOOTING: V3F16L Fault Codes (Page 2 of 2)\n4 This page continues the fault code reference table for the KONE V3F16L drive. It covers four fault groups: Position (109), Drive Temperature (110), Shaft Setup (118), and Start Sequence (120). Each entry lists fault code, subcode, description, reason, detection method, operation effect, recovery, and testing method.\n5 ---\n6 **Fault 109 — Position**\n7 | Subcode | Description | Reason | Detection | Operation | Recovery | Testing |\n8 |---|---|---|---|---|---|---|\n9 | 3005 | Position lost | Too big position update; position not in sync with shaft signals | By comparing shaft image to the input signals | Slow down | After position is found again | Cause big position update |\n10 | 1012 | 77U/N active at same time | Both 77U/N active at same time | — | Locks elevator | Inspection mode or fault disappears | Set both on at same time |\n11 ---\n12 **Fault 110 — Drive Temperature**\n13 | Subcode | Description | Reason | Detection | Operation | Recovery | Testing |\n14 |---|---|---|---|---|---|---|\n15 | 2014 | Heatsink temperature limit exceeded | Ambient temperature too high; air flow blocked; high ED value | Heatsink temperature is monitored | Prevents start | After few minutes (5..10min) | Heat sensor with blower |\n16 ---\n17 **Fault 118 — Shaft Setup**\n18 | Subcode | Description | Reason | Detection | Operation | Recovery | Testing |\n19 |---|---|---|---|---|---|---|\n20 | 2021 | Setup started at wrong position | Car is not well below 61:n edge before start | 61:n is on when entering the speed reference phase 1 | Stops immediately | Retry setup | Start setup very near of 61:n edge |\n21 | 2023 | Setup stopped because 77U/N active at same time | 77U/N sequence is not correct | 77:U/N/S sequence is verified | Stops immediately | Check shaft switches in inspection mode and retry setup | Cause wrong 77U/N signal during setup (simulator) |\n22 | 6010 | Reports minimum 61U/N overlap | Diagnostic information to avoid too small overlap | Overlap is measured during setup run | Value is shown after setup | Not needed | Cause very short and very long overlaps |\n23 | 6011 | Reports maximum 61U/N overlap | Diagnostic information to avoid too high overlaps | Overlap is measured during setup run | Value is shown after setup | Not needed | Cause very short and very long overlaps |\n24 Data 1 for 6010 and 6011: floor. Data 2 for 6010 and 6011: overlap mm.\n25 ---\n26 **Fault 120 — Start Sequence**\n27 | Subcode | Description | Reason | Detection | Operation | Recovery | Testing |\n28 |---|---|---|---|---|---|---|\n29 | 1 | RollBack warning (Hidden with LCE 5.1.x or newer) | Previous stop was abnormal; next start is Special start | Motor is started with very high start torque, rollback is possible | At normal stop | — | Cause quick stop; next start is 'special start' |\n30 | 2025 | No Motor Current | Could occur when start is aborted at very late phase, or motor contactor is not energized or motor cable is not connected | There is no motor current at the moment when brake open should start | Stops immediately | At next start | Disconnect motor cable or keep motor contactor open |\n31 | 2026 | Tacho signal active at wrong time | Tachometer has very high noise level or lift moves too early at start | Speed is over 2cm/sec while brake control is still in inactive | Stops immediately | At next start | Open brake just at start or keep brake relay closed |\n32 Copyright © 1999 Kone Corporation. All rights reserved.",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/5538e641f8eb36b85b1d84d3dc09fac1c45b/chunk_p2_1.txt",
+          "metadata": {
+            "account_id": "3",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/codigos de falla v3f.pdf",
+            "original_filename": "codigos de falla v3f.pdf",
+            "canonical_name": "codigos de falla v3f",
+            "page_number": 2
+          }
+        },
+        {
+          "number": 2,
+          "row": "0 [DOCUMENT: codigos de falla v3f.pdf]\n1 [SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/codigos de falla v3f.pdf]\n2 [SEARCH_ALIASES: 804611, 804612, KONE V3F16L, V3F16L drive fault codes, Risto Jokinen, ECC/Kimmo Aarnio]\n3 S0 — DOCUMENT IDENTIFICATION\n4 | Field | Value |\n5 |-|-|\n6 | TECHNICAL_ID | KONE V3F16L Drive |\n7 | REGIONAL_NORMATIVE | DATA_NOT_AVAILABLE |\n8 | IMAGE_QUALITY | CLEAR |\n9 | CONFIDENCE | HIGH |\n10 | ERA | MODERN_MICROPROCESSOR |\n11 Drawing No: 804611. Auto-generated from document #804612 — do not manually modify. Issue: V3F16L. Compiled by: HAT/Risto Jokinen (Petteri Kangas, Pekka Vuoti). Changed by: HAT/Risto Jokinen. Checked by: HAT/Marko Karppinen. Approved by: ECC/Kimmo Aarnio. Language: en. SW: MS EXCEL 7.0. Date: 14.1.2003. Copyright © 1999 Kone Corporation. All rights reserved.\n12 ORIGINAL_FILE_NAME: PIPELINE_INJECTED\n13 NORMALIZED_FILE_NAME: PIPELINE_INJECTED\n14 SOURCE_URI: PIPELINE_INJECTED",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/5538e641f8eb36b85b1d84d3dc09fac1c45b/chunk_p1_1.txt",
+          "metadata": {
+            "account_id": "3",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/codigos de falla v3f.pdf",
+            "original_filename": "codigos de falla v3f.pdf",
+            "canonical_name": "codigos de falla v3f",
+            "page_number": 1
+          }
+        },
+        {
+          "number": 3,
+          "row": "0 [DOCUMENT: codigos de falla v3f.pdf]\n1 [SOURCE_URI: s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/codigos de falla v3f.pdf]\n2 [SEARCH_ALIASES: fault 102, fault 103, fault 104, fault 105, fault 106, fault 107, fault 108, drive overcurrent]\n3 S10 — TROUBLESHOOTING: V3F16L Drive Fault Codes (Page 1 of 2)\n4 This table covers fault codes 102–109 (heading only for 109 on this page). Each entry lists: fault code, subcode, description, reason, detection method, drive operation on fault, recovery method, and testing procedure.\n5 ---\n6 **Fault 102 — Drive Overcurrent**\n7 | Subcode | Description | Reason | Detection | Operation | Recovery | Testing |\n8 |-|-|-|-|-|-|-|\n9 | 2001 | Peak value over limit | Overcurrent | By hw | Stops immediately | — | — |\n10 | 2002 | Over current | Short circuit in motor terminals | By hw | Stops immediately | — | — |\n11 ---\n12 **Fault 103 — Resistor braking/regeneration fault**\n13 | Subcode | Description | Reason | Detection | Operation | Recovery | Testing |\n14 |-|-|-|-|-|-|-|\n15 | 1002 | Braking resistor broken | Braking resistor broken or braking transistor broken | By hw | Stops immediately | — | Disconnect braking resistor |\n16 ---\n17 **Fault 104 — Motor Protection**\n18 | Subcode | Description | Reason | Detection | Operation | Recovery | Testing |\n19 |-|-|-|-|-|-|-|\n20 | 2003 | Motor termistor | Motor overheat or motor termistor cable disconnected | On/OFF ptc or thermostat | Drive will not start | After ~5mins when motor temperature is lower | By lowering limits or by replacing motor ptc with potentiometer |\n21 ---\n22 **Fault 105 — Power supply fault**\n23 | Subcode | Description | Reason | Detection | Operation | Recovery | Testing |\n24 |-|-|-|-|-|-|-|\n25 | 2006 | DC link supervision | Too low main voltage or running at 2 phase | By comparator on Inverter board | Drive can not start, or makes quick stop in moving state | When power is ok, 3 sec recovery time | Adjustable supply |\n26 ---\n27 **Fault 106 — Drive standby error**\n28 | Subcode | Description | Reason | Detection | Operation | Recovery | Testing |\n29 |-|-|-|-|-|-|-|\n30 | 1001 | TFC (Tacho fault counter) | Too many Torque/speed controller errors in row — this monitors Differ errors | — | Locks elevator when over limit | By RDF/Inspection mode | Remove velocity feedback |\n31 ---\n32 **Fault 107 — lwd weighting error**\n33 | Subcode | Description | Reason | Detection | Operation | Recovery | Testing |\n34 |-|-|-|-|-|-|-|\n35 | 2008 | lwd out of range | Not adjusted or missing | By comparing measured value to the limits | Inhibits next start | When lwd works correctly | Disconnect lwd |\n36 ---\n37 **Fault 108 — Torque/Speed controller error**\n38 | Subcode | Description | Reason | Detection | Operation | Recovery | Testing |\n39 |-|-|-|-|-|-|-|\n40 | 2009 | Difference between speed reference and measured speed exceeded | Difference between speed reference and measured speed is too high | By comparing measured value to the reference | Stops immediately | After few seconds, increments tacho fault counter | Remove/disturb speed measurement |\n41 | 3001 | Difference 90% of previous limit | Difference between speed reference and measured speed is very near limit | By comparing measured value to the reference | Alarm shown after run | — | — |\n42 | 2010 | Motor torque limit exceeded | Needed torque over expected | By torque/speed controller | Stops immediately | After few seconds, increments tacho fault counter | — |\n43 | 3002 | 90% of motor torque used | Needed torque very near of expected | — | Alarm shown after run | — | — |\n44 | 2011 | Stalling protection | Motor does not rotate | By comparing measured value to the reference | Stops immediately | After few seconds, increments tacho fault counter | Disconnect brake, and cause accurate levelling |\n45 ---\n46 **Fault 109 — Positioning error** (details continue on page 2)",
+          "uri": "s3://multimodal-source-destination/bulk_chunks/3/5538e641f8eb36b85b1d84d3dc09fac1c45b/chunk_p1_2.txt",
+          "metadata": {
+            "account_id": "3",
+            "original_source_uri": "s3://multimodal-source-destination/bulk_uploads/3/2026-08-24/codigos de falla v3f.pdf",
+            "original_filename": "codigos de falla v3f.pdf",
+            "canonical_name": "codigos de falla v3f",
+            "page_number": 1
+          }
+        }
+      ]
+    }
+  ]
+}

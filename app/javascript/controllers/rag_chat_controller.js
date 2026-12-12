@@ -3,7 +3,7 @@
 import { Controller } from "@hotwired/stimulus"
 import { createConsumer } from "@rails/actioncable"
 import { FieldDictation } from "rag/field_dictation"
-import { matchesLanguage, playbackSegments, QUESTION_PAUSE_MS, readVoiceChoice, resolveVoice, SPOKEN_PREVIEW, voiceKey, voiceLanguageLabel, voicesForLanguage, writeVoiceChoice } from "rag/spoken_voice"
+import { matchesLanguage, playbackSegments, spokenLabels, QUESTION_PAUSE_MS, readVoiceChoice, resolveVoice, SPOKEN_PREVIEW, voiceKey, voiceLanguageLabel, voicesForLanguage, writeVoiceChoice } from "rag/spoken_voice"
 import { renderSources } from "rag/sources_renderer"
 import { formatAnswerForWeb } from "rag/answer_presenter"
 import { hasSelectableEvidenceCards, renderEvidenceResolution } from "rag/evidence_cards_renderer"
@@ -742,6 +742,10 @@ export default class extends Controller {
     } else {
       this.addMessage(turn.message, "user")
     }
+    // The technician knows the labels they dictated, and the case already
+    // showed those of its earlier answers: the voice does not spell them.
+    this.noteLabels(turn.message)
+    if (turn.status === "completed" && !autoSpeak) this.noteLabels(saved.spoken || saved.published_text)
     if (turn.status === "completed") {
       this._setLocale(saved.render?.response_locale)
       this.renderAssistantAnswer({
@@ -1755,12 +1759,27 @@ export default class extends Controller {
     button.setAttribute("aria-pressed", playing ? "true" : "false")
   }
 
+  // The labels already spelled aloud in the open case, kept while it is open.
+  heardLabels() {
+    const id = this.caseId || ""
+    if (!this.spelledLabels || this.spelledLabels.id !== id) this.spelledLabels = { id, labels: new Set() }
+    return this.spelledLabels.labels
+  }
+
+  noteLabels(text) {
+    if (typeof text !== "string" || !text) return
+    const labels = this.heardLabels()
+    for (const label of spokenLabels(text, this.localeValue || "es")) labels.add(label)
+  }
+
   // One playback owns the synthesizer. A later read cancels the previous one.
   // The whole answer, including the pause before its question, reports a
   // single start and a single terminal event.
   speakAnswer(text, lang, playbackPath, trigger = "automatic", button = null, voiceOverride = null) {
     if (typeof text !== "string" || !text.trim() || !this.speechReady()) return
-    const segments = playbackSegments(text, lang)
+    // An answer read on its own turn does not spell again a label this case
+    // already spelled; a read the technician asks for spells it once more.
+    const segments = playbackSegments(text, lang, trigger === "automatic" ? this.heardLabels() : null)
     if (!segments.length) return
 
     const canceled = this.stopPlayback("interrupted")

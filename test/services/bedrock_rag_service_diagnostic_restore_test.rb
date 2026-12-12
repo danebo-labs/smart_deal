@@ -49,6 +49,20 @@ class BedrockRagServiceDiagnosticRestoreTest < ActiveSupport::TestCase
     assert_not_includes result[:answer], ".»"
   end
 
+  # Live replay 2026-12-12 (kone_109_1012_dash, turn 4): the accepted closing
+  # summary opened with «En esta prueba, el técnico indicó…».
+  test "a cited closing summary stays first and the reported result follows it as the record" do
+    summary = "Falla 109 con 1012: el manual indica como recuperación «Inspection mode or fault disappears» [1].\n\n" \
+              "Resultado: el ascensor quedó operativo."
+    turn = "El 77U estaba trabado, lo cambié en inspección, se normalizó y quedó operativo."
+    result = { answer: summary }
+
+    restore(result, Diagnosis.new(turn, nil), question: turn)
+
+    assert_equal "#{summary}\n\nResultado informado: «#{turn.chomp('.')}».", result[:answer]
+    assert_not_includes result[:answer], "el técnico indicó"
+  end
+
   private
 
   def restore(result, diagnosis, question: "¿Qué observas?")

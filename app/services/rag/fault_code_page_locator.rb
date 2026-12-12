@@ -69,8 +69,10 @@ module Rag
 
       listed = listed_pages(documents, indexes)
       rows, usage = choose(index_block(documents, listed), case_lines(code, equipment, observations), listed)
+      by_label = rows.empty?
+      rows = labelled_pages(code, indexes) if by_label
       located = read_pages(rows, documents, indexes)
-      Result.new(chunks: located, trace: trace("located", documents, rows, located, usage))
+      Result.new(chunks: located, trace: trace("located", documents, rows, located, usage).merge("row_label" => (by_label && rows.any?) || nil).compact)
     rescue StandardError => error
       Rails.logger.warn("[FAULT_CODE_PAGES] skipped #{error.class}: #{error.message.to_s.first(200)}")
       skipped("unavailable", error_class: error.class.name)
@@ -192,6 +194,20 @@ module Rag
       lines << "Equipo que nombró el técnico: #{equipment.join(', ')}" if equipment.present?
       lines << "Lo que dijo el técnico: #{observations.join(' ')}" if observations.present?
       lines.join("\n")
+    end
+
+    # The index line names the codes that head a page's groups, not every
+    # row. When no line names what the technician read, the row is on the
+    # page where that label heads a table row. A label that heads rows on
+    # more pages than a listing spreads one code over names nothing.
+    def labelled_pages(code, indexes)
+      label = FollowupQueryRewriter.normalize_label(code)
+      # «error 2014» is the row «2014»: the word that carries the number.
+      labels = [ label, *label.split.select { |word| word.match?(/\d/) } ].compact_blank.uniq
+      return [] if labels.empty?
+
+      pages = indexes.flat_map { |document, rows| rows.select { |row| row.rows.intersect?(labels) }.map { |row| [ document, row.page ] } }
+      pages.size <= MAX_ROW_PAGES ? pages : []
     end
 
     # Only listed pages, each once.

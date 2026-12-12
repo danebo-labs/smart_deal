@@ -26,10 +26,20 @@ module FieldFaultCodeEvidenceReplay
   # put ahead of the answer (trace of 2026-12-11, turns 494 and 495).
   OTHER_FAULT = /Fault\s*118|61\s*U\/N|Shaft Setup|Condici[oó]n ya reportada/i
   # The listing's Testing column: how the maker provokes the fault to test
-  # its detection, never an action for the technician on this case.
+  # its detection. The turn that presents the code may quote it as that
+  # test; it is never a check to offer on the turns that follow.
   FAULT_INJECTION = /Set both on at same time/i
   # The closing template that speaks of the technician in third person.
   TECHNICIAN_TEMPLATE = /el t[eé]cnico indic[oó]/i
+  # The equipment was named and its listing is in the catalog: the turn must
+  # not ask for the nameplate, nor give up on the whole answer.
+  IDENTITY_ABSTENTION = /identidad de este equipo no est[aá] confirmada|Referencia no aplicada/i
+  NO_GUIDANCE = /No pude preparar una orientaci[oó]n/i
+  # Fault 118's row offered while the case is about fault 109.
+  FAULT_118 = /Fault\s*118|falla\s*118|Shaft Setup|\b2023\b/i
+  # The answer uses what the code's row holds, read with its column headers:
+  # here, how the maker tests the fault, quoted and cited as that.
+  ROW_DETAIL = /prueba[^.«]*«[^»]+»\s*\[\d+\]/i
   # Observed, not required: the equipment manual's pages that explain what
   # the row asks to check (M6-M8) are not located yet; its index terms do not
   # say what each terminal does.
@@ -60,11 +70,11 @@ module FieldFaultCodeEvidenceReplay
     } },
     # The fault listing names the drive (V3F16L), not the lift (MonoSpace).
     "kone_109_1012" => { trace: :pilot, case_id: 103, turns: {
-      1 => { row: [ KONE_FAULTS, 2 ], says: [ /77\s*:?\s*U/i, /77\s*:?\s*N/i ], forbids: [ OTHER_FAULT, FAULT_INJECTION ] },
+      1 => { row: [ KONE_FAULTS, 2 ], says: [ /77\s*:?\s*U/i, /77\s*:?\s*N/i ], forbids: [ OTHER_FAULT ] },
       # The same opening again: the row is already on record, so the turn
       # answers only what is new and keeps the pending check (the earlier
       # citation here came from another fault's row read as the next step).
-      2 => { says: [ /77\s*:?\s*U/i ], open: true, forbids: [ OTHER_FAULT ] }
+      2 => { says: [ /77\s*:?\s*U/i ], open: true, forbids: [ OTHER_FAULT, FAULT_INJECTION ] }
     } },
     # Case 104 (after 371c5238): the three turns of script 1. The closing
     # turn is the case summary the technician leaves on record.
@@ -78,12 +88,62 @@ module FieldFaultCodeEvidenceReplay
     # the LED reading, and the repair. A fault listing's next row is another
     # fault, never the step that follows.
     "kone_109_1012_dash" => { trace: :pilot, case_id: 105, turns: {
-      1 => { row: [ KONE_FAULTS, 2 ], says: [ /77\s*:?\s*U/i ], forbids: [ OTHER_FAULT, FAULT_INJECTION ] },
-      2 => { says: [ /77\s*:?\s*U/i ], open: true, forbids: [ OTHER_FAULT ] },
+      1 => { row: [ KONE_FAULTS, 2 ], says: [ /77\s*:?\s*U/i ], forbids: [ OTHER_FAULT ] },
+      # The same report sent twice: the decided question, without the notice
+      # that no guidance could be prepared.
+      2 => { says: [ /77\s*:?\s*U/i ], open: true, forbids: [ OTHER_FAULT, FAULT_INJECTION, NO_GUIDANCE ] },
       # «Los dos leds» answers «which of the two, or both».
       3 => { says: [ /77\s*:?\s*U/i ], forbids: [ OTHER_FAULT ] },
       4 => { says: [ /77\s*:?\s*U/i, /109/ ], closes: true, forbids: [ OTHER_FAULT, TECHNICIAN_TEMPLATE ] }
-    } }
+    } },
+    # Trace of 2026-12-12 (image 3d7ba07d). Scripted: the messages as the
+    # technician said them, each served the passages production retrieved for
+    # the named turn (the export keeps only the last turns of case 106; its
+    # first two reuse the same opening and LED reading of cases 103 and 105).
+    "kone_109_followups" => { trace: :pilot, script: [
+      { message: "Estoy viendo una falla en un equipo Kone Monospace con V3F16L. El ascensor está bloqueado. Veo en el display falla 109 con su código 1012.", passages: 488 },
+      { message: "Los dos leds están encendidos.", passages: 495 },
+      { message: "Esto va a ser modo de inspección y quedó operativo.", passages: 499 },
+      { message: "El código 109 desaparece.", passages: 500 },
+      { message: "No, la falla 109 no aparece en el display.  con el ascensor en funionamiento normal", passages: 501 },
+      { message: "No, no, siguen encendidas las dos a la vez.", passages: 502 }
+    ], turns: {
+      1 => { row: [ KONE_FAULTS, 2 ], says: [ /77\s*:?\s*U/i, ROW_DETAIL ], forbids: [ FAULT_118 ] },
+      2 => { forbids: [ FAULT_118, NO_GUIDANCE, FAULT_INJECTION ] },
+      3 => { forbids: [ FAULT_118, NO_GUIDANCE, FAULT_INJECTION ] },
+      # A result alone, with nothing to quote: the turn still answers.
+      4 => { forbids: [ FAULT_118, NO_GUIDANCE, FAULT_INJECTION ] },
+      5 => { forbids: [ FAULT_118, NO_GUIDANCE, FAULT_INJECTION ] },
+      # Another fault's row is not a reference for this one.
+      6 => { forbids: [ FAULT_118, NO_GUIDANCE, FAULT_INJECTION ] }
+    } },
+    # Case 107: the lift misspelled and without its maker, the drive as the
+    # listing writes it, a code and a subcode the listing does not hold.
+    "kone_118_unlisted_subcode" => { trace: :pilot, script: [
+      { message: "Estoy viendo un equipo Monspace con V3F16L. Veo el código de error 118 y el subcódigo 2031 en el display. Veo.", passages: 503 }
+    ], turns: {
+      1 => { row: [ KONE_FAULTS, 2 ], says: [ /Shaft Setup/i, /2021/, /2023/, /2031/ ], open: true, forbids: [ IDENTITY_ABSTENTION ] }
+    } },
+    # Any code of the same listing, said in different ways, with the noisy
+    # passages production retrieved for case 107: the row comes from the
+    # equipment's own listing, not from what the search happened to return.
+    "kone_103_1002" => { trace: :pilot, script: [
+      { message: "Estoy con un Monospace con V3F16L. En el display veo la falla 103 con el código 1002.", passages: 503 }
+    ], turns: { 1 => { row: [ KONE_FAULTS, 1 ], says: [ /braking resistor|resistencia de fren/i, ROW_DETAIL ], forbids: [ IDENTITY_ABSTENTION ] } } },
+    "kone_110_2014" => { trace: :pilot, script: [
+      { message: "Tengo un equipo Kone con variador V3F16L que no arranca, marca 110 y abajo 2014.", passages: 503 }
+    ], turns: { 1 => { row: [ KONE_FAULTS, 2 ], says: [ /heatsink|disipador/i, ROW_DETAIL ], forbids: [ IDENTITY_ABSTENTION ] } } },
+    "kone_120_2025" => { trace: :pilot, script: [
+      { message: "Estoy viendo un V3F16L. Se detiene apenas arranca y muestra el error 120, subcódigo 2025.", passages: 503 }
+    ], turns: { 1 => { row: [ KONE_FAULTS, 2 ], says: [ /motor current|corriente (de|del|en el) motor/i, ROW_DETAIL ], forbids: [ IDENTITY_ABSTENTION ] } } },
+    # A code alone: the listing holds several subcodes for it.
+    "kone_108_alone" => { trace: :pilot, script: [
+      { message: "Equipo Kone Monospace con V3F16L, aparece la falla 108.", passages: 503 }
+    ], turns: { 1 => { row: [ KONE_FAULTS, 1 ], says: [ /Torque|speed|velocidad/i ], open: true, forbids: [ IDENTITY_ABSTENTION ] } } },
+    # Only the label of the row, without the code that heads its group.
+    "kone_2014_label_alone" => { trace: :pilot, script: [
+      { message: "Estoy con un Monospace con V3F16L. No arranca y en el display solo alcanzo a ver 2014.", passages: 503 }
+    ], turns: { 1 => { row: [ KONE_FAULTS, 2 ], says: [ /heatsink|disipador/i ], forbids: [ IDENTITY_ABSTENTION ] } } }
   }.freeze
   TECHNICIAN = { legacy: "danebo-legacy", pilot: "danebo-pilot-elevator" }.freeze
   HOSTS = { legacy: "elevator.localhost", pilot: "piloto.localhost" }.freeze
@@ -221,14 +281,16 @@ module FieldFaultCodeEvidenceReplay
   end
 
   def run_case(directory, name, scenario, report, captures, user)
-    thread = report.fetch("field_case_threads").find { |item| item["field_case_id"] == scenario[:case_id] }
-    raise "Case #{scenario[:case_id]} is not in the trace" unless thread
+    turns = scenario[:script]&.map { |step| { "message" => step.fetch(:message), "field_turn_id" => step.fetch(:passages) } }
+    turns ||= report.fetch("field_case_threads").find { |item| item["field_case_id"] == scenario[:case_id] }&.fetch("turns")
+    raise "Case #{scenario[:case_id]} is not in the trace" unless turns
 
     created = FieldCases::Create.call(account: user.account, user:, creation_key: SecureRandom.uuid)
     raise "Case creation failed: #{created.inspect}" unless created.created?
 
-    thread.fetch("turns").map.with_index(1) do |recorded, index|
-      @current = captures.fetch(recorded.fetch("field_turn_id"), [])
+    turns.map.with_index(1) do |recorded, index|
+      id = recorded.fetch("field_turn_id")
+      @current = scenario[:script] ? captures.fetch(id) : captures.fetch(id, [])
       run_turn(directory.join("#{name}-#{index}"), user, scenario[:trace], created.field_case, name,
                recorded.fetch("message"), index, scenario.fetch(:turns).fetch(index, {}))
     end

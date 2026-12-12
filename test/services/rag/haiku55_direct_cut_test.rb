@@ -119,8 +119,8 @@ class Rag::Haiku55DirectCutTest < ActiveSupport::TestCase
     previous = ENV["COMPANION_DIRECT_MODEL_ID"]
     ENV.delete("COMPANION_DIRECT_MODEL_ID")
     assert_equal "claude-haiku-5-5", Rag::CompanionDirectAnswer.configured_model_id
-    assert_equal 6_000, Rag::CompanionDirectAnswer.generation_max_tokens
-    assert_equal 6_000, Rag::CompanionDirectAnswer.generation_max_tokens
+    assert_equal 8_000, Rag::CompanionDirectAnswer.generation_max_tokens
+    assert_equal 8_000, Rag::CompanionDirectAnswer.generation_max_tokens
     assert_equal "adaptive", Rag::CompanionDirectAnswer.thinking_mode
     assert_nil Rag::CompanionDirectAnswer.effort
     [
@@ -151,22 +151,24 @@ class Rag::Haiku55DirectCutTest < ActiveSupport::TestCase
 
   # Otis T1, 20261127T162001Z: 4_000 tokens of adaptive thinking, no text,
   # and the abstention line published to the technician.
+  # Monarch Err02 opening, 2026-12-12: 6_000 tokens of thinking over a long
+  # list of solutions, no text, and the same abstention line.
   test "the generation cap follows the mode, an explicit value wins and a bad one falls back to the mode" do
     previous = ENV["COMPANION_DIRECT_MAX_TOKENS"]
     ENV.delete("COMPANION_DIRECT_MAX_TOKENS")
     params = { model_id: "claude-haiku-5-5", system: [ { text: "s" } ], messages: [ { role: "user", content: [ { text: "m" } ] } ] }
 
-    assert_equal 6_000, Rag::CompanionDirectAnswer.anthropic_payload(params)[:max_tokens]
+    assert_equal 8_000, Rag::CompanionDirectAnswer.anthropic_payload(params)[:max_tokens]
     ENV["COMPANION_DIRECT_MAX_TOKENS"] = "1234"
     assert_equal 1_234, Rag::CompanionDirectAnswer.generation_max_tokens
     %w[0 -5 abc].each do |bad|
       ENV["COMPANION_DIRECT_MAX_TOKENS"] = bad
-      assert_equal 6_000, Rag::CompanionDirectAnswer.generation_max_tokens, bad
+      assert_equal 8_000, Rag::CompanionDirectAnswer.generation_max_tokens, bad
     end
     ENV.delete("COMPANION_DIRECT_MAX_TOKENS")
-    assert_equal 6_000, Rag::CompanionDirectAnswer.anthropic_payload(params)[:max_tokens]
+    assert_equal 8_000, Rag::CompanionDirectAnswer.anthropic_payload(params)[:max_tokens]
     ENV["COMPANION_DIRECT_MAX_TOKENS"] = "abc"
-    assert_equal 6_000, Rag::CompanionDirectAnswer.generation_max_tokens
+    assert_equal 8_000, Rag::CompanionDirectAnswer.generation_max_tokens
   ensure
     previous.nil? ? ENV.delete("COMPANION_DIRECT_MAX_TOKENS") : ENV["COMPANION_DIRECT_MAX_TOKENS"] = previous
   end

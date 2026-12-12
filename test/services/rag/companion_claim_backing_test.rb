@@ -621,6 +621,43 @@ class Rag::CompanionClaimBackingTest < ActiveSupport::TestCase
     [ other, unnamed ].each { |result| assert_equal [ "unbacked_citation" ], result.removed.pluck("reason") }
   end
 
+  # Live replay 2026-12-12, kone_103_1002: the draft named the code, quoted
+  # the cause, and then the row's three-word test cell, numbered with the
+  # listing's header chunk. The cell was removed as an unverified quote.
+  DRIVE_ROWS = "### Fault 103 — Braking resistor\n" \
+               "| 1002 | Braking resistor broken | Braking resistor broken or braking transistor broken | By hw | Stops immediately | — | Disconnect braking resistor |\n" \
+               "### Fault 107 — LWD\n| 2008 | lwd out of range | Not adjusted or missing | By comparing | Inhibits next start | — | Disconnect lwd |"
+  DRIVE_HEAD = "Fault codes of the drive. Each fault lists its subcodes."
+  DRIVE_LEAD = "El código 103 con 1002 es «Braking resistor broken» [1]. " \
+               "La causa que indica el manual es «Braking resistor broken or braking transistor broken» [1]."
+  DRIVE_TEST = "Como prueba de esa falla, el manual indica «Disconnect braking resistor»"
+
+  test "a short cell keeps the row's lead across a cited sentence that names no other label" do
+    result = call("#{DRIVE_LEAD} #{DRIVE_TEST} [1].", DRIVE_ROWS)
+
+    assert_empty result.removed
+    assert_includes result.text, "#{DRIVE_TEST} [1]."
+  end
+
+  test "a short cell numbered with another source moves to the one that holds its row" do
+    result = call("#{DRIVE_LEAD}\n\n#{DRIVE_TEST} [2].", DRIVE_ROWS, DRIVE_HEAD)
+
+    assert_empty result.removed
+    assert_includes result.text, "#{DRIVE_TEST} [1]."
+    assert_equal [ [ 2, 1 ] ], result.reattributed.map { |row| [ row["from"], row["to"] ] }
+  end
+
+  test "another label or another source starts a new lead for a short cell" do
+    other_label = call("#{DRIVE_LEAD} El 2008 es «lwd out of range» [1]. #{DRIVE_TEST} [1].", DRIVE_ROWS)
+    other_source = call("#{DRIVE_LEAD} El listado «lists its subcodes» por cada falla [2]. #{DRIVE_TEST} [1].", DRIVE_ROWS, DRIVE_HEAD)
+    unnamed = call("La causa que indica el manual es «Braking resistor broken or braking transistor broken» [1]. #{DRIVE_TEST} [2].",
+      DRIVE_ROWS, DRIVE_HEAD)
+
+    assert_equal [ "#{DRIVE_TEST} [1]." ], other_label.removed.pluck("sentence")
+    assert_includes other_source.removed.pluck("sentence"), "#{DRIVE_TEST} [1]."
+    assert_equal [ "#{DRIVE_TEST} [2]." ], unnamed.removed.pluck("sentence")
+  end
+
   # Live replay 2026-12-11, where_contact_unindexed: both sentences named the
   # missing plan and were dropped as attributions to the manual.
   MPX_LISTING = "| E2 | Cerradura de puerta dañada | Cerrar Cerradura |"

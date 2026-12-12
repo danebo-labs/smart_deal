@@ -994,6 +994,9 @@ class BedrockRagService
           )
         end
       end
+      if direct && case_text && @companion_code_search
+        chunks = with_proven_fault_code_pages(chunks, episode: episode, correlation_id: query_correlation_id, attribution: attribution)
+      end
       if direct
         return direct_reference_result(
           question: question, raw_question: raw_turn, chunks: chunks, retrieval: retrieval,
@@ -1426,6 +1429,13 @@ class BedrockRagService
   def citation_gap_only?(result)
     reasons = Array(result.dig(:companion_publication, "reasons"))
     reasons.one? && reasons.first["rule"] == "R5" && reasons.first["detail"] == "technical_without_citation"
+  end
+
+  # Nothing of the draft is left after its unbacked sentences were removed.
+  # The generator's own statement that it has no answer is not this case.
+  def emptied_draft?(result, guarded)
+    reasons = Array(result.dig(:companion_publication, "reasons"))
+    guarded.to_s.strip.empty? && reasons.one? && reasons.first["rule"] == "R5" && reasons.first["detail"] == "empty_or_marker"
   end
 
   def without_evidence_claims(text)
@@ -2308,6 +2318,33 @@ class BedrockRagService
     located + Array(chunks).reject { |chunk| uris.include?(chunk[:location_uri]) }
   end
 
+  # The same pages for a job whose maker the technician has not named. Only
+  # the documents the identity catalog proves from the reported labels
+  # are read, never those the search happened to return, and a located page
+  # is kept when it is the reported equipment's own document.
+  def with_proven_fault_code_pages(chunks, episode:, correlation_id:, attribution:)
+    search = @companion_code_search
+    catalog = Rag::DocumentIdentityScope.catalog_documents(
+      Rag::EquipmentIdentity.from_episode(episode), viewer_account: @account,
+      limit: Rag::FaultCodePageLocator::MAX_DOCUMENTS, designators: reported_designators(episode)
+    )
+    return chunks if catalog.empty?
+
+    result = fault_code_page_locator(attribution, correlation_id).call(
+      code: search.code, equipment: search.equipment, observations: search.observations,
+      chunks: [], catalog_documents: catalog
+    )
+    located = result.chunks.select { |chunk| Rag::ReferenceWarning.confirmed_equipment?(episode, chunk) }
+    if Rag::ValidationCapture.active?
+      Rag::ValidationCapture.record("fault_code_pages",
+        result.trace.merge("catalog" => catalog.map(&:display_name), "kept" => located.pluck(:location_uri)))
+    end
+    return chunks if located.empty?
+
+    uris = located.pluck(:location_uri).to_set
+    located + Array(chunks).reject { |chunk| uris.include?(chunk[:location_uri]) }
+  end
+
   def fault_code_page_locator(attribution, correlation_id)
     Rag::FaultCodePageLocator.new(attribution: attribution, correlation_id: correlation_id)
   end
@@ -3023,6 +3060,18 @@ class BedrockRagService
           restore_diagnostic_result!(result, diagnosis, question, locale)
         end
       end
+      if !accepted && !field_trial && !field_replacement && !selected.closes? && selected.line.present? &&
+          !result[:applicability_violation] && (citation_gap_only?(result) || emptied_draft?(result, guarded))
+        # The draft cites nothing and one of its sentences states a value or
+        # a state: that sentence leaves, the rest stays ahead of the decided
+        # question, and the turn does not open with the notice that no
+        # guidance could be prepared. A draft whose every sentence left with
+        # its unbacked citation has nothing more to say: the decided question
+        # is the turn. Ruby assembled this body.
+        result[:answer] = without_evidence_claims(guarded.to_s)
+        field_replacement = true
+        Rag::ValidationCapture.record("companion_citation_gap", "kept" => result[:answer], "draft" => guarded.to_s)
+      end
       publish_next_step!(result, selected, citations: citations, question: question, passages: passages, locale: locale, sources: sources,
                          episode: diagnostic_episode, correlation_id: correlation_id)
       if field_replacement && !result[:applicability_violation]
@@ -3170,12 +3219,16 @@ class BedrockRagService
     # «A.». «B.» read as two broken sentences; the closing mark stays outside.
     spans = missing.map { |span| span.strip.sub(/[.!?…]+\z/, "") }
     quotes = spans.map { |span| "«#{span}»" }.join(locale.to_s.start_with?("en") ? " and " : " y ")
-    report = I18n.t("rag.diagnostic_reported_result", locale: locale, result: quotes)
+    # A cited closing is the case summary, as in publish_reported_trial!: it
+    # stays first and the result it does not state literally follows it as
+    # the record, not as a sentence about the technician ahead of it.
+    summary = text.match?(Rag::CompanionTurnPublication::CITATION_PATTERN)
+    report = I18n.t(summary ? "rag.diagnostic_reported_result_record" : "rag.diagnostic_reported_result", locale: locale, result: quotes)
     guarded = Rag::AnswerSafetyProcessor.new(locale: locale).call(report, evidence: [], require_cited_evidence: true)
     publication = Rag::CompanionTurnPublication.call(text: report, guarded_text: guarded, sources: [], technician_texts: [ question, *results ], locale: locale)
     return unless publication.accepted? && spans.all? { |span| guarded.include?(span) }
 
-    result[:answer] = [ guarded, text ].compact_blank.join("\n\n")
+    result[:answer] = (summary ? [ text, guarded ] : [ guarded, text ]).compact_blank.join("\n\n")
     Rag::ValidationCapture.record("diagnostic_result_restored", "spans" => missing)
   end
 

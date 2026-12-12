@@ -100,7 +100,7 @@ class Rag::FaultCodePageLocatorTest < ActiveSupport::TestCase
 
   test "a page that is not in the index is never read" do
     result = locator(Client.new([ { "document" => "D1", "page" => 99 }, { "document" => "D7", "page" => 16 } ]))
-      .call(code: "Err42", equipment: [], observations: [], chunks: [ retrieved(LISTING, 7, LISTING_SOURCE) ])
+      .call(code: "Err77", equipment: [], observations: [], chunks: [ retrieved(LISTING, 7, LISTING_SOURCE) ])
 
     assert_empty result.chunks
     assert_empty result.trace["row_pages"]
@@ -161,6 +161,49 @@ class Rag::FaultCodePageLocatorTest < ActiveSupport::TestCase
     end
   end
 
+  # Live replay 2026-12-12 (kone_2014_label_alone): the technician read only
+  # the label of the row. The listing's index line names the codes that head
+  # its groups («fault 110»), Haiku found no page and the answer said the
+  # documentation did not have it.
+  test "the index keeps the labels that head each page's table rows" do
+    drive_listing
+    pages = Rag::FaultCodePageIndex.new(store: @store).pages(LISTING)
+
+    assert_equal %w[err02], pages.find { |row| row.page == 5 }.rows
+    assert_equal %w[3005 1012 2014], pages.find { |row| row.page == 30 }.rows
+    assert_not_includes pages.find { |row| row.page == 30 }.line, "2014"
+  end
+
+  test "a label no index line names is found where it heads a table row" do
+    drive_listing
+    client = Client.new([])
+
+    [ "2014", "error 2014" ].each do |code|
+      result = locator(client).call(code: code, equipment: [ "V3F16L" ], observations: [], chunks: [ retrieved(LISTING, 7, LISTING_SOURCE) ])
+
+      assert_equal [ "chunk_p30_1.txt" ], result.chunks.map { |chunk| chunk[:location_uri].split("/").last }, code
+      assert_equal [ "D1 p30" ], result.trace["row_pages"]
+      assert_equal true, result.trace["row_label"]
+    end
+  end
+
+  test "the pages Haiku chose stay, and a label that heads rows on many pages names none" do
+    drive_listing
+    3.times { |index| page(LISTING, 40 + index, 1, LISTING_SOURCE, "Parámetros", "parámetros", "| 7 | Tiempo de puerta |") }
+    chosen = locator(Client.new([ { "document" => "D1", "page" => 16 } ]))
+      .call(code: "2014", equipment: [], observations: [], chunks: [ retrieved(LISTING, 7, LISTING_SOURCE) ])
+    spread = locator(Client.new([])).call(code: "7", equipment: [], observations: [], chunks: [ retrieved(LISTING, 7, LISTING_SOURCE) ])
+    absent = locator(Client.new([])).call(code: "2031", equipment: [], observations: [], chunks: [ retrieved(LISTING, 7, LISTING_SOURCE) ])
+
+    assert_equal [ "D1 p16" ], chosen.trace["row_pages"]
+    assert_nil chosen.trace["row_label"]
+    [ spread, absent ].each do |result|
+      assert_empty result.chunks
+      assert_empty result.trace["row_pages"]
+      assert_nil result.trace["row_label"]
+    end
+  end
+
   test "a failed request leaves the evidence as it was" do
     client = Client.new([])
     def client.create(**) = raise(IOError, "connection reset")
@@ -175,6 +218,14 @@ class Rag::FaultCodePageLocatorTest < ActiveSupport::TestCase
 
   def locator(client)
     Rag::FaultCodePageLocator.new(store_for: ->(_bucket) { @store }, client: client, correlation_id: "query:t")
+  end
+
+  def drive_listing
+    page(LISTING, 30, 1, LISTING_SOURCE, "S10 — Drive fault codes", "fault 109, fault 110, position lost, heatsink temperature",
+      "**Fault 109 — Position**\n\n| Subcode | Description | Reason |\n|---|---|---|\n| 3005 | Position lost | Too big position update |\n" \
+      "| 1012 | 77U/N active at same time | Both 77U/N active at same time |\n\n**Fault 110 — Drive Temperature**\n\n" \
+      "| Subcode | Description | Reason |\n|---|---|---|\n| 2014 | Heatsink temperature limit exceeded | Ambient temperature too high |")
+    @store = Store.new(@files)
   end
 
   def page(prefix, number, part, source, title, terms, body)

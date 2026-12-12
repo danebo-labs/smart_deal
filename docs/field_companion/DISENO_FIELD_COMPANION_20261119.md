@@ -1,5 +1,11 @@
 # Rediseño de Danebo Field Companion
 
+> **Arquitectura vigente (12-dic-2026):** [ACTIVE_ARCHITECTURE.md](../ACTIVE_ARCHITECTURE.md).
+> Este documento es el plan del rediseño que le dio la forma actual (un dueño
+> por decisión; el modelo propone, Ruby valida) y su historia. Sus contratos de
+> las secciones 3.4 a 3.11 siguen siendo el detalle de esos módulos; el estado y
+> el mapa de dueños actuales están en el documento de arquitectura.
+
 Origen: 19 de noviembre de 2026. Plan vigente revisado el 24 de noviembre de 2026.
 
 Estado: F1 hecha. F2 aceptada en vivo con el caso 120. F3 implementada; la proyección fotográfica se conservó en la aceptación del 30-nov. **Pasos 0 a 6 aceptados offline. Paso 7 aceptado en vivo el 30-nov-2026.** Sonnet `claude-sonnet-5-5` devolvió `ok=true` para Otis 29 (`20261130T124735Z`, 6/6) y Thyssen B (`20261130T125214Z`, 5/5), sobre la base `b6f612d9` y la misma huella de código, en el commit `5b01f082eedf7f7657036b31c6c49e3cfe60380c`. Hipótesis y verificación en ambos, cero violaciones deterministas, 11/11 seguimientos válidos y 1/11 reparaciones. La evidencia está en el cierre del Paso 7 y en la sección 8. El Paso 8 está completo offline, sin corrida en vivo posterior al retiro de la bandera. La latencia no es criterio de aceptación. O3 no se activa.

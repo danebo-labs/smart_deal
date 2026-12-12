@@ -48,7 +48,7 @@ Canonical catalog, effects, and the retirement proposal:
 
 | Area | Summary |
 |------|---------|
-| **RAG chat** | Bedrock Knowledge Base, hybrid orchestrator (optional Text-to-SQL) |
+| **Field diagnostic companion** | Per-turn interpreter (Haiku 5.5), Bedrock Knowledge Base `Retrieve` + Rerank, cited generation (Haiku 5.5), deterministic publication guards and next-step decision. One owner per layer: [docs/ACTIVE_ARCHITECTURE.md](docs/ACTIVE_ARCHITECTURE.md) |
 | **Field-photo diagnosis** | Direct visual recognition for technician photos; diagnostic output remains separate from indexed organizational knowledge |
 | **Retrieval fidelity** | Pins are the current session's evidence scope and the user can change them. A pinned miss does not silently reopen that session's unpinned corpus and does not change another account's catalog. Explicit source narrowing, adaptive retrieval budgets, and literal-label safety for photos stay as they are. Quality/cost baseline: [RAG benchmark 2026-06-09](docs/RAG_QUALITY_BENCHMARK_2026-06-09.md) |
 | **Chat uploads** | Field photos use direct diagnosis; documents use Claude chunking via `CustomChunkingPipeline` — text, PDF, **Word, Excel, PowerPoint** (via LibreOffice); see [WEB_CUSTOM_CHUNKING.md](docs/WEB_CUSTOM_CHUNKING.md) |
@@ -59,7 +59,7 @@ Canonical catalog, effects, and the retirement proposal:
 | **Auth** | Devise |
 | **Tenant branding** | Per-host logo, favicon, title, footer (`elevadores-climb` on `ascensoresclimb.danebo.ai`) — [docs/ACCOUNT_BRANDING.md](docs/ACCOUNT_BRANDING.md) |
 
-Detail: [docs/ACTIVE_ARCHITECTURE.md](docs/ACTIVE_ARCHITECTURE.md).
+Architecture (single source for humans and agents): [docs/ACTIVE_ARCHITECTURE.md](docs/ACTIVE_ARCHITECTURE.md).
 
 ## Quick start
 
@@ -82,7 +82,7 @@ Foreman / `Procfile.dev`.
 | **Complete documentation index** | [docs/README.md](docs/README.md) |
 | **Behavior flags and Companion default** | [docs/INVENTARIO_FLAGS_DE_COMPORTAMIENTO.md](docs/INVENTARIO_FLAGS_DE_COMPORTAMIENTO.md) |
 | Product stage and roadmap | [docs/PRODUCT_ROADMAP.md](docs/PRODUCT_ROADMAP.md) |
-| Active architecture | [docs/ACTIVE_ARCHITECTURE.md](docs/ACTIVE_ARCHITECTURE.md) |
+| **Architecture (single source)** | [docs/ACTIVE_ARCHITECTURE.md](docs/ACTIVE_ARCHITECTURE.md) |
 | Production / Kamal / AWS | [docs/PRODUCTION.md](docs/PRODUCTION.md) |
 | Engineering rules | [AGENTS.md](AGENTS.md) and scoped `AGENTS.md` files |
 
@@ -93,7 +93,7 @@ Foreman / `Procfile.dev`.
 | App | Ruby ([`.ruby-version`](.ruby-version)), Rails 8.1+, PostgreSQL |
 | UI | Hotwire (Turbo, Stimulus), Tailwind, Importmap |
 | Jobs / cache / cable | Solid Queue, Solid Cache, Solid Cable |
-| AI | AWS Bedrock; Anthropic API for bulk ZIP + optional web chunking |
+| AI | Anthropic API (`claude-haiku-5-5` interpreter, generator and page locator; `claude-sonnet-5-5` field photos; Message Batches for ingestion); AWS Bedrock Knowledge Base (Retrieve, Rerank, Titan embeddings); Groq speech-to-text |
 | Deploy | Kamal, Docker, EC2, RDS |
 
 ## Setup
@@ -158,4 +158,3 @@ include only `bulk_chunks/`. `INGESTION_REENQUEUE` is documented in
 
 - **Bedrock IAM:** `docs/bedrock-iam-policy.json`
 - **Image compression:** [docs/IMAGE_COMPRESSION.md](docs/IMAGE_COMPRESSION.md)  
-- **Legacy architecture doc (may be stale):** [ARCHITECTURE.md](ARCHITECTURE.md)

@@ -15,6 +15,6 @@ Read before editing:
 * `app/services/rag/AGENTS.md`: turn pipeline, publication contract, corpus scope
 * `app/services/bedrock/AGENTS.md`: Bedrock clients, legacy RetrieveAndGenerate lane
 * `app/prompts/AGENTS.md`: live prompts and how prompt changes are measured
-* `docs/field_companion/TURN_PIPELINE.md`: layers, owners, capture events
+* `docs/ACTIVE_ARCHITECTURE.md`: the single architecture document (layers, owners, capture events)
 
 Also read the nearest scoped `AGENTS.md` of every directory you touch.

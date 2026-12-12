@@ -8,10 +8,9 @@ evidence and are not descriptions of the active product.
 
 | Need | Canonical document |
 |---|---|
+| **Architecture (single source):** style, infrastructure, modules and owners, a turn step by step, publication contract, observability, legacy routes, known debt | [ACTIVE_ARCHITECTURE.md](ACTIVE_ARCHITECTURE.md) |
 | Product stage, MVP boundaries, and next stage | [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md) |
-| Knowledge model and unpinned retrieval | Catalog and pin vocabulary: [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md#knowledge-model-29-sep-2026). Unpinned filter: [SESSION_AND_RETRIEVAL.md](SESSION_AND_RETRIEVAL.md#shared-corpus-current-contract). The discovery cycle F0–F8 is closed in [PLAN_FIELD_COMPANION_DISCOVERY_2026-09-29.md](PLAN_FIELD_COMPANION_DISCOVERY_2026-09-29.md). Recovery after the failed product smoke is [PLAN_FIELD_COMPANION_RECOVERY_2026-09-30.md](PLAN_FIELD_COMPANION_RECOVERY_2026-09-30.md). Current companion queue: [PLAN_FIELD_COMPANION_CONVERSACION_2026-10-07.md](PLAN_FIELD_COMPANION_CONVERSACION_2026-10-07.md#estado-actual-2026-10-19). The 9 Oct isolated pass stays `ETAPA_2_BLOQUEADA` and is not that queue. |
-| Active architecture and engineering priorities | [ACTIVE_ARCHITECTURE.md](ACTIVE_ARCHITECTURE.md) |
-| Field companion turn pipeline: layers, owners, capture events, where traces diverged | [field_companion/TURN_PIPELINE.md](field_companion/TURN_PIPELINE.md) |
+| Knowledge model and unpinned retrieval | Catalog and pin vocabulary: [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md#knowledge-model-29-sep-2026). Unpinned filter: [SESSION_AND_RETRIEVAL.md](SESSION_AND_RETRIEVAL.md#shared-corpus-current-contract). The discovery cycle F0–F8 is closed in [PLAN_FIELD_COMPANION_DISCOVERY_2026-09-29.md](PLAN_FIELD_COMPANION_DISCOVERY_2026-09-29.md). Recovery after the failed product smoke is [PLAN_FIELD_COMPANION_RECOVERY_2026-09-30.md](PLAN_FIELD_COMPANION_RECOVERY_2026-09-30.md). The October companion plan is historical; the last redesign and the current architecture are in [ACTIVE_ARCHITECTURE.md](ACTIVE_ARCHITECTURE.md). |
 | Behavior flags, Companion dependencies, and proposed retirement | [INVENTARIO_FLAGS_DE_COMPORTAMIENTO.md](INVENTARIO_FLAGS_DE_COMPORTAMIENTO.md) |
 | Local setup and configuration | [README.md](../README.md) |
 | Production deployment and AWS operations | [PRODUCTION.md](PRODUCTION.md) |
@@ -45,7 +44,7 @@ dated provider invoices/usage are the cost authorities. `bedrock_daily_costs` is
 | Behavior flags and Companion controls | [INVENTARIO_FLAGS_DE_COMPORTAMIENTO.md](INVENTARIO_FLAGS_DE_COMPORTAMIENTO.md) | Active catalog. Product target is not implemented yet |
 | Web home and mobile UX | [WEB_HOME.md](WEB_HOME.md) | Active |
 | Sessions, pins, and retrieval scope | [SESSION_AND_RETRIEVAL.md](SESSION_AND_RETRIEVAL.md) | Active |
-| Query orchestration | [QUERY_ORCHESTRATOR.md](QUERY_ORCHESTRATOR.md) | Active |
+| Query orchestration (Text-to-SQL / hybrid) | [QUERY_ORCHESTRATOR.md](QUERY_ORCHESTRATOR.md) | Off by default (`QUERY_ROUTING_ENABLED`); not the turn path |
 | Document ingestion routing | [INGESTION_ROUTING.md](INGESTION_ROUTING.md) | Active; live field-photo diagnosis is a separate non-ingestion path — still never a `KbDocument`/KB source, now with bounded S3 retention for re-ask reuse |
 | Web document ingestion | [WEB_CUSTOM_CHUNKING.md](WEB_CUSTOM_CHUNKING.md) | Active for documents; not for live diagnostic photos |
 | Metrics and queues | [METRICS.md](METRICS.md) | Active; dashboard routes and home usage footer are disabled by default |
@@ -60,7 +59,8 @@ dated provider invoices/usage are the cost authorities. `bedrock_daily_costs` is
 
 | Document | Status |
 |---|---|
-| [PLAN_FIELD_COMPANION_CONVERSACION_2026-10-07.md](PLAN_FIELD_COMPANION_CONVERSACION_2026-10-07.md#estado-actual-2026-10-19) | **Current companion plan.** Operational queue: «Estado actual, 2026-10-19». Phases 0–5 of the Elemont drawing stay the phase numbering. Bounded acceptances stand; `EPISODIO_VALIDADO` is not declared and stays reserved for that drawing episode. The clean-start debug is in `7a5c35b`. Order 2 is the Fermator VF5+ textual case, symptom «la puerta se reabre sola», matrix [field_companion/CASO_FERMATOR_VF5_REABRE_SOLA_2026-10-19.md](field_companion/CASO_FERMATOR_VF5_REABRE_SOLA_2026-10-19.md). The 19 Oct local pass stopped in preflight, before generation: [field_companion/EJECUCION_FERMATOR_VF5_REABRE_SOLA_2026-10-19.md](field_companion/EJECUCION_FERMATOR_VF5_REABRE_SOLA_2026-10-19.md). Reading `Y7RZWMFJSR` was already authorized; that stop is not a missing authorization. The later seven-message pass is [field_companion/EJECUCION_FERMATOR_VF5_REABRE_SOLA_2026-10-20.md](field_companion/EJECUCION_FERMATOR_VF5_REABRE_SOLA_2026-10-20.md) and is not a textual acceptance. The selection note is [field_companion/SELECCION_MANUAL_TEXTUAL_2026-10-19.md](field_companion/SELECCION_MANUAL_TEXTUAL_2026-10-19.md). Order 3 is the Elemont drawing case, corrected and still pending execution, [field_companion/CASO_ELEMONT_MH_LINEAL_2026-10-19.md](field_companion/CASO_ELEMONT_MH_LINEAL_2026-10-19.md). Regression is transversal and is not order 3. Neither case is a second queue. A later textual acceptance does not close the drawing phases. Friday 23 Oct 2026 is the Gonzalo commitment and is not a viability claim. Support audit: [AUDITORIA_COMPANION_RAG_2026-10-19.md](AUDITORIA_COMPANION_RAG_2026-10-19.md), not a second queue. A‴ stays a secondary regression. The 14-turn Journey A pass remains historical continuity evidence with verdict `ETAPA_2_BLOQUEADA`. |
+| [field_companion/DISENO_FIELD_COMPANION_20261119.md](field_companion/DISENO_FIELD_COMPANION_20261119.md) | **Last companion redesign.** Steps 0–8 closed 24–30 Nov 2026: one owner per decision, the model proposes and Ruby validates, `CheckOutcome` and `NextStep`. Its sections 3.4–3.11 are the module contracts. Current state and owners: [ACTIVE_ARCHITECTURE.md](ACTIVE_ARCHITECTURE.md). |
+| [PLAN_FIELD_COMPANION_CONVERSACION_2026-10-07.md](PLAN_FIELD_COMPANION_CONVERSACION_2026-10-07.md) | **Historical.** October companion plan and its execution record; superseded by the 19 Nov redesign. Not the current work queue. |
 | [PLAN_FIELD_COMPANION_RECOVERY_2026-09-30.md](PLAN_FIELD_COMPANION_RECOVERY_2026-09-30.md) | **Recovery record.** F0–F8 stay closed. Product smoke failed. R1A is `CLOSED — PASS`. R1B is implemented; its production smoke is postponed and does not block the 7 October plan. R2 is absorbed there and is not the next phase. R3 is postponed. Session contract: [SESSION_AND_RETRIEVAL.md](SESSION_AND_RETRIEVAL.md) and [ACTIVE_ARCHITECTURE.md](ACTIVE_ARCHITECTURE.md). |
 | [PLAN_FIELD_COMPANION_DISCOVERY_2026-09-29.md](PLAN_FIELD_COMPANION_DISCOVERY_2026-09-29.md) | **Closed.** Assisted document discovery through F8 `KEEP_B`. Not the recovery plan. Post-close fixes live in the 30-sep recovery document. |
 | [rag/plan_conocimiento_visual.md](rag/plan_conocimiento_visual.md) | Canonical handoff for phased visual-knowledge ingestion work. Phases 0-6 closed, Gate A-bis passed, **Gate B run: vision relations failed the bar and are switched off; vision keeps component identity** — Phase 7 now waits on human decision #6 |
@@ -122,8 +122,10 @@ investigating the corresponding dated run:
   directory-specific rules.
 - [CLAUDE.md](../CLAUDE.md) is only a compatibility pointer to those canonical
   instructions.
-- [ARCHITECTURE.md](../ARCHITECTURE.md) is a legacy WhatsApp-centric snapshot;
-  do not use it as current architecture.
+- [ACTIVE_ARCHITECTURE.md](ACTIVE_ARCHITECTURE.md) is the only architecture
+  document. The legacy root `ARCHITECTURE.md` and
+  `field_companion/TURN_PIPELINE.md` were folded into it and removed on
+  2026-12-12.
 - The other `.cursor/rules/*.mdc` files only point to the `AGENTS.md` files
   (2026-12-12); rules are added to `AGENTS.md`, never to them.
 - The per-trace working method for the field companion is in

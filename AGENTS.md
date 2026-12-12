@@ -20,8 +20,9 @@ Danebo must:
 * keep the case thread (`ActiveEpisode`) across turns, and never close a
   pending question on a clarification alone.
 
-The turn pipeline, the owner of each layer, and its capture events are in
-[docs/field_companion/TURN_PIPELINE.md](docs/field_companion/TURN_PIPELINE.md).
+The architecture, the owner of each layer of a turn, and its capture events
+are in [docs/ACTIVE_ARCHITECTURE.md](docs/ACTIVE_ARCHITECTURE.md), the single
+architecture document.
 
 ---
 
@@ -265,7 +266,7 @@ New implementations must:
 ## Design Rule: Semantic, Layered, Any Manual
 
 * Fix the layer that diverged, not the symptom. Layers and owners:
-  [docs/field_companion/TURN_PIPELINE.md](docs/field_companion/TURN_PIPELINE.md).
+  [docs/ACTIVE_ARCHITECTURE.md](docs/ACTIVE_ARCHITECTURE.md) (sections 4–7).
 * Meaning is decided by the interpreter or by catalog and index data: what a
   label is, what the technician reported, whether a reply settles a question,
   whether a trial is complete. Never by regex, keyword lists, or lists of
@@ -369,15 +370,15 @@ Requirements:
 Consult before architectural changes:
 
 * [docs/README.md](docs/README.md): documentation map (active vs historical)
-* [docs/ACTIVE_ARCHITECTURE.md](docs/ACTIVE_ARCHITECTURE.md)
-* [docs/field_companion/TURN_PIPELINE.md](docs/field_companion/TURN_PIPELINE.md)
+* [docs/ACTIVE_ARCHITECTURE.md](docs/ACTIVE_ARCHITECTURE.md): the single
+  architecture document; update it in the same commit when a change moves a
+  layer's owner, adds a model call, changes infrastructure, or retires a route
 * [docs/SESSION_AND_RETRIEVAL.md](docs/SESSION_AND_RETRIEVAL.md)
 * [docs/PILOT_TRACEABILITY.md](docs/PILOT_TRACEABILITY.md)
 * [docs/INGESTION_ROUTING.md](docs/INGESTION_ROUTING.md)
 * [docs/PRODUCT_ROADMAP.md](docs/PRODUCT_ROADMAP.md)
 
-Dated plans, benchmark reports, and the legacy `ARCHITECTURE.md` are evidence,
-not the current contract.
+Dated plans and benchmark reports are evidence, not the current contract.
 
 ---
 

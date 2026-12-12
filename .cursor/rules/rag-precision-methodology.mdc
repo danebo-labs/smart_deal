@@ -9,7 +9,7 @@ alwaysApply: false
 > safety). It is not the per-trace loop. For a production trace of the field
 > companion (fix the first divergence, accumulated replays, cumulative branch),
 > follow `AGENTS.md` → «Working Method: Production Trace → Fix» and
-> `docs/field_companion/TURN_PIPELINE.md`. The design rule in `AGENTS.md`
+> `docs/ACTIVE_ARCHITECTURE.md`. The design rule in `AGENTS.md`
 > (semantic, layered, any manual) applies to both.
 
 

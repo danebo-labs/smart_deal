@@ -1,5 +1,12 @@
 # AWS Bedrock Configuration
 
+> **Scope (2026-12-12).** This file covers AWS credentials, IAM, and the
+> Knowledge Base. The field companion's interpreter, generator, and page
+> locator call `claude-haiku-5-5` on the Anthropic API, not a Bedrock
+> inference profile. `BEDROCK_MODEL_ID` below (`BedrockClient::QUERY_MODEL_ID`)
+> serves the remaining Bedrock lanes. Architecture:
+> [docs/ACTIVE_ARCHITECTURE.md](docs/ACTIVE_ARCHITECTURE.md).
+
 ## Requirements
 
 1. **AWS credentials:** `access_key_id` and `secret_access_key`, or a Bedrock API key / bearer token generated in the AWS console.
